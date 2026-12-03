@@ -25,6 +25,8 @@ Commands:
   auth status                   Show locally stored cloud authentication status.
   auth logout                   Remove cloud credentials and report revocation.
   context                       Show the selected store and local defaults.
+  ui [--port 0..65535]          Serve /ui for a local store on 127.0.0.1 (default port 7330) until stopped;
+                                print the Worker's /ui address for a cloud connection.
   agent install HOST            Install a user-scope lifecycle hook.
   agent remove HOST             Remove the owned lifecycle hook.
   agent context HOST            Read hook input and return host context JSON.

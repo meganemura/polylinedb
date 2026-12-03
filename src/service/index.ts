@@ -2,12 +2,10 @@
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
 import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispatch.ts";
-import { issueActions, uiNotFoundResponse, uiResponse, uiWriteResponse, type ActivityCursor, type IssueAction, type UiCaller, type UiRoute, type WriteRoute } from "./ui/index.ts";
-import { formLimitBytes, readForm } from "./form.ts";
+import { serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
 import { issueFieldsFor, operationFor } from "./released-issues.ts";
 import { PolylinedbError } from "../records/index.ts";
-import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas, parseIssueId, parseOperation, parseRequestId } from "../records/index.ts";
-import type { Status } from "../records/index.ts";
+import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas, parseOperation, parseRequestId } from "../records/index.ts";
 import type { Operation } from "../records/index.ts";
 import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts";
 
@@ -132,7 +130,7 @@ function checkOrigin(request: Request, env: Environment, target: { kind: string 
   const origin = request.headers.get('origin');
   // A /ui write accepts only a missing Origin or this request's own origin. ALLOWED_ORIGINS stays out of that decision.
   if (target.kind === 'write') {
-    if (origin === null || origin === new URL(request.url).origin) return;
+    if (uiWriteOriginAllowed(request)) return;
     throw new PolylinedbError('forbidden_origin', 'Origin is not allowed.', 403);
   }
   if (origin === null) return;
@@ -246,99 +244,13 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
   }
 }
 
-function scopeName(value: string): boolean {
-  return value.trim().length > 0 && !value.includes('\u0000') && !/\p{Cc}/u.test(value) && new TextEncoder().encode(value).length <= 256;
-}
+type Target = { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | UiTarget;
 
-const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const satisfies readonly Status[];
-
-function projectFilters(url: URL): { status?: Status; label?: string } | 'invalid' {
-  const status = url.searchParams.get('status');
-  const label = url.searchParams.get('label');
-  const filters: { status?: Status; label?: string } = {};
-  if (status !== null) {
-    if (!projectStatuses.includes(status as Status)) return 'invalid';
-    filters.status = status as Status;
-  }
-  if (label !== null) {
-    if (!scopeName(label)) return 'invalid';
-    filters.label = label;
-  }
-  return filters;
-}
-
-function projectRoute(pathname: string): UiRoute | null {
-  const segments = pathname.slice('/ui/p/'.length).split('/');
-  if (segments.length < 2) return null;
-  const decoded: string[] = [];
-  for (const segment of segments) {
-    if (segment.length === 0) return null;
-    let value: string;
-    try { value = decodeURIComponent(segment); } catch { return null; }
-    if (!scopeName(value)) return null;
-    decoded.push(value);
-  }
-  const tool = decoded[0];
-  if (tool === undefined) return null;
-  return { page: 'project', tool, project: decoded.slice(1).join('/') };
-}
-
-type Target = { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | { kind: 'ui'; route: UiRoute } | { kind: 'write'; route: WriteRoute }
-  | { kind: 'redirect'; location: string } | { kind: 'missing' };
-
-function issueTarget(pathname: string): Target {
-  const rest = pathname.slice('/ui/i/'.length);
-  const slash = rest.indexOf('/');
-  const idPart = slash === -1 ? rest : rest.slice(0, slash);
-  const action = slash === -1 ? '' : rest.slice(slash + 1);
-  if (idPart.length === 0 || (action !== '' && !issueActions.includes(action as IssueAction))) return { kind: 'missing' };
-  let value: string;
-  try { value = decodeURIComponent(idPart); } catch { return { kind: 'missing' }; }
-  try {
-    const id = parseIssueId(value);
-    return action === '' ? { kind: 'ui', route: { page: 'issue', id } } : { kind: 'write', route: { kind: 'issue', id, action: action as IssueAction } };
-  } catch { return { kind: 'missing' }; }
-}
-
-// The views of the earlier /ui keep working as links: each moved permanently to the page that now shows the same thing.
-const movedViews: Readonly<Record<string, string>> = { '/ui/inbox': '/ui', '/ui/working': '/ui/agents', '/ui/blocked': '/ui/stuck', '/ui/recent': '/ui/activity' };
-const pages: Readonly<Record<string, UiRoute>> = {
-  '/ui': { page: 'today' }, '/ui/agents': { page: 'agents' }, '/ui/activity': { page: 'activity' }, '/ui/landing': { page: 'landing' }, '/ui/stuck': { page: 'stuck' },
-  '/ui/projects': { page: 'projects' }, '/ui/search': { page: 'search', query: '' }, '/ui/new': { page: 'new' },
-  '/ui/posts': { page: 'posts', project: null, handle: '', minStars: '0', after: null },
-};
-
-// An after link carries the feed cursor and its store incarnation. Without `after` the page shows the newest events.
-function activityCursor(url: URL): { after?: ActivityCursor | 'invalid' } {
-  const after = url.searchParams.get('after');
-  if (after === null) return {};
-  const incarnation = url.searchParams.get('incarnation');
-  const since = /^(0|[1-9][0-9]{0,15})$/.test(after) ? Number(after) : NaN;
-  if (!Number.isSafeInteger(since) || incarnation === null || !/^[a-f0-9]{32}$/.test(incarnation)) return { after: 'invalid' };
-  return { after: { since, incarnation } };
-}
-
-function requestTarget(pathname: string, method: string): Target {
-  if (pathname === '/mcp') return { kind: 'mcp' };
-  if (pathname === '/v1/operations') return { kind: 'operations' };
-  if (pathname === '/v1/version') return { kind: 'version' };
-  const moved = movedViews[pathname];
-  if (moved !== undefined) return { kind: 'redirect', location: moved };
-  if (pathname === '/ui/new' && method === 'POST') return { kind: 'write', route: { kind: 'new' } };
-  if (pathname === '/ui/landing/landed') return { kind: 'write', route: { kind: 'landed' } };
-  const page = Object.hasOwn(pages, pathname) ? pages[pathname] : undefined;
-  if (page !== undefined) return { kind: 'ui', route: page };
-  if (pathname.startsWith('/ui/p/')) {
-    const route = projectRoute(pathname);
-    return route === null ? { kind: 'missing' } : { kind: 'ui', route };
-  }
-  if (pathname.startsWith('/ui/i/')) return issueTarget(pathname);
-  return { kind: 'missing' };
-}
-
-// Only an explicit application/json asks for JSON. A browser form post sends */* too, and it gets the redirect or the page.
-function wantsJson(request: Request): boolean {
-  return (request.headers.get('accept') ?? '').split(',').some(entry => entry.split(';')[0]?.trim().toLowerCase() === 'application/json');
+function requestTarget(url: URL, method: string): Target {
+  if (url.pathname === '/mcp') return { kind: 'mcp' };
+  if (url.pathname === '/v1/operations') return { kind: 'operations' };
+  if (url.pathname === '/v1/version') return { kind: 'version' };
+  return uiTarget(url, method) ?? { kind: 'missing' };
 }
 
 function uiCaller(caller: Caller, dispatcher: Dispatcher, env: Environment): UiCaller {
@@ -354,7 +266,7 @@ export async function handleRequest(
   const started = performance.now();
   try {
     const url = new URL(request.url);
-    const target = requestTarget(url.pathname, request.method);
+    const target = requestTarget(url, request.method);
     if (target.kind === 'missing') return json({ error: { code: 'not_found', message: 'Route not found.' } }, 404);
     if (target.kind === 'redirect') return new Response(null, { status: 301, headers: { location: target.location, 'cache-control': 'no-store' } });
     checkOrigin(request, env, target);
@@ -363,32 +275,9 @@ export async function handleRequest(
       if (request.method !== 'GET') return json({ error: { code: 'method_not_allowed', message: 'Use GET.' } }, 405, { allow: 'GET' });
       return json(await readServerInfo(env.DB));
     }
-    if (target.kind === 'write') {
-      if (request.method !== 'POST') return json({ error: { code: 'method_not_allowed', message: 'Use POST.' } }, 405, { allow: 'POST' });
-      // Dispatch keeps its own smaller limit: its only field is a 4096-character note.
-      const dispatch = target.route.kind === 'issue' && target.route.action === 'dispatch';
-      const form = await readForm(request, dispatch ? 16 * 1024 : formLimitBytes);
-      const answer = await uiWriteResponse(d1Executor(env.DB), actorLabels(env), target.route, uiCaller(caller, dispatcher, env), form, wantsJson(request),
-        (issueId, posted) => dispatcher.press(posted, env, caller, issueId));
-      answer.headers.set('server-timing', `worker;dur=${(performance.now() - started).toFixed(1)}`);
-      return answer;
-    }
-    if (target.kind === 'ui') {
-      if (request.method !== 'GET') return json({ error: { code: 'method_not_allowed', message: 'Use GET.' } }, 405, { allow: 'GET' });
-      let route = target.route;
-      const viewer = uiCaller(caller, dispatcher, env);
-      if (route.page === 'project') {
-        const filters = projectFilters(url);
-        if (filters === 'invalid') return uiNotFoundResponse(viewer, actorLabels(env));
-        route = { ...route, ...filters };
-      }
-      if (route.page === 'activity') route = { page: 'activity', ...activityCursor(url) };
-      if (route.page === 'search') route = { page: 'search', query: url.searchParams.get('q') ?? '' };
-      if (route.page === 'posts') {
-        const value = (name: string) => { const given = url.searchParams.get(name); return given === null || given.trim() === '' ? null : given.trim(); };
-        route = { page: 'posts', project: value('project'), handle: value('handle') ?? '', minStars: value('min_stars') ?? '0', after: value('after') };
-      }
-      const page = await uiResponse(d1Executor(env.DB), actorLabels(env), route, viewer, url, request.headers.get('if-none-match'));
+    if (target.kind === 'ui' || target.kind === 'write' || target.kind === 'not_found_page') {
+      const page = await serveUi(request, target, { db: d1Executor(env.DB), labels: actorLabels(env), caller: uiCaller(caller, dispatcher, env),
+        dispatch: (issueId, posted) => dispatcher.press(posted, env, caller, issueId) });
       // Workers advance this clock only across I/O, so the duration is the time spent waiting on Access keys and D1.
       page.headers.set('server-timing', `worker;dur=${(performance.now() - started).toFixed(1)}`);
       return page;

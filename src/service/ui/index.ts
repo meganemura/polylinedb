@@ -4,7 +4,6 @@
  */
 import { executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import type { DispatchControl, DispatchOutcome } from '../dispatch.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
 import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, searchPage, stuckPage, tabCounts, todayPage,
@@ -12,20 +11,17 @@ import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage,
 import { readActivity, readIssueView, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
-import type { Viewer, ViewerRole } from './html.ts';
+import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
+import { formLimitBytes, readForm } from './form.ts';
+import type { PostsQuery, UiRoute, UiTarget } from './routes.ts';
 
 export { bodyAfterTitle, title } from './html.ts';
 export { pageScript, speculationRules } from './assets.ts';
 export { issueActions, returnPath, type IssueAction, type WriteRoute } from './writes.ts';
 export type { ActivityCursor } from './pages.ts';
-export type { ViewerRole } from './html.ts';
-export type { DispatchControl } from '../dispatch.ts';
+export type { DispatchControl, DispatchOutcome, ViewerRole } from './html.ts';
+export { uiTarget, type PostsQuery, type UiRoute, type UiTarget } from './routes.ts';
 
-export type UiRoute = { page: 'today' } | { page: 'agents' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
-  | { page: 'projects' } | { page: 'project'; tool: string; project: string; status?: Status; label?: string } | { page: 'search'; query: string }
-  | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery);
-/** The posts filters as the address bar carries them; the read validates them, so a bad value becomes a sentence on the page. */
-export type PostsQuery = { project: string | null; handle: string; minStars: string; after: string | null };
 /** Who reads the page: the caller from Access, its role, and what Dispatch would do for it. */
 export type UiCaller = { actor: Actor; role: ViewerRole; dispatch: DispatchControl };
 
@@ -197,4 +193,35 @@ export async function uiWriteResponse(db: SqlExecutor, labels: ReadonlyMap<strin
   if (answer.location !== undefined) return new Response(null, { status: answer.status, headers: { location: answer.location, 'cache-control': 'no-store' } });
   if (answer.json !== undefined) return new Response(JSON.stringify(answer.json), { status: answer.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   return new Response(answer.html ?? '', { status: answer.status, headers: { ...(await htmlHeaders()), 'cache-control': 'no-store' } });
+}
+
+/** What a host hands /ui for one request: the store, the actor labels, who is asking, and how a Dispatch press is delivered. */
+export type UiHost = { db: SqlExecutor; labels: ReadonlyMap<string, string>; caller: UiCaller; dispatch: (id: string, form: URLSearchParams | 'invalid') => Promise<DispatchOutcome> };
+
+/** A /ui write accepts only a missing Origin or the request's own origin, so another site's form cannot post here. */
+export function uiWriteOriginAllowed(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  return origin === null || origin === new URL(request.url).origin;
+}
+
+// Only an explicit application/json asks for JSON. A browser form post sends */* too, and it gets the redirect or the page.
+function wantsJson(request: Request): boolean {
+  return (request.headers.get('accept') ?? '').split(',').some(entry => entry.split(';')[0]?.trim().toLowerCase() === 'application/json');
+}
+
+const methodNotAllowed = (allow: 'GET' | 'POST') => new Response(JSON.stringify({ error: { code: 'method_not_allowed', message: `Use ${allow}.` } }),
+  { status: 405, headers: { 'content-type': 'application/json', allow } });
+
+/** Serves one /ui page or write for a caller the host already admitted. Moved views and unknown /ui paths stay with the host, which answers them before Access. */
+export async function serveUi(request: Request, target: Extract<UiTarget, { kind: 'ui' | 'write' | 'not_found_page' }>, host: UiHost): Promise<Response> {
+  if (target.kind === 'write') {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    // Dispatch keeps its own smaller limit: its only field is a 4096-character note.
+    const dispatch = target.route.kind === 'issue' && target.route.action === 'dispatch';
+    const form = await readForm(request, dispatch ? 16 * 1024 : formLimitBytes);
+    return uiWriteResponse(host.db, host.labels, target.route, host.caller, form, wantsJson(request), host.dispatch);
+  }
+  if (request.method !== 'GET') return methodNotAllowed('GET');
+  if (target.kind === 'not_found_page') return uiNotFoundResponse(host.caller, host.labels);
+  return uiResponse(host.db, host.labels, target.route, host.caller, new URL(request.url), request.headers.get('if-none-match'));
 }

@@ -2,21 +2,11 @@
 import type { Caller } from './access.ts';
 import { d1Executor, type D1DatabaseLike } from './d1.ts';
 import { issueDispatchScope } from '../records/index.ts';
+import type { DispatchControl, DispatchOutcome } from './ui/index.ts';
 
 export const dispatchSecretNames = ['POLYLINEDB_DISPATCH_WEBHOOK_URL', 'POLYLINEDB_DISPATCH_WEBHOOK_KEY'] as const;
 
-export type DispatchControl = 'ready' | 'unavailable' | 'hidden';
-
-export type DispatchOutcome =
-  | { kind: 'sent' }
-  | { kind: 'already_sent'; phase: 'in_flight' | 'delivered' }
-  | { kind: 'retried'; delivered: boolean }
-  | { kind: 'not_sent' }
-  | { kind: 'conflict' }
-  | { kind: 'unavailable' }
-  | { kind: 'not_permitted' }
-  | { kind: 'not_found' }
-  | { kind: 'invalid_form' };
+export type { DispatchControl, DispatchOutcome };
 
 type DispatchSettings = { [Name in (typeof dispatchSecretNames)[number]]?: string };
 type DispatchEnv = DispatchSettings & { DB: D1DatabaseLike };

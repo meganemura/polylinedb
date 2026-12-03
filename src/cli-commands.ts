@@ -24,6 +24,8 @@ import { defaultMaxDurationSeconds, maximumMaxDurationSeconds, keepaliveExitCode
 
 type CloudClientModule = typeof import('./cloud-client/index.ts');
 let cloudClientModule: CloudClientModule | undefined;
+// The local /ui server loads node:http, which no other local command needs, so only `pd ui` loads it.
+const loadLocalUi = () => import('./cli-ui.ts');
 async function loadCloudClient(): Promise<CloudClientModule> {
   if (cloudClientModule === undefined) cloudClientModule = await import('./cloud-client/index.ts');
   return cloudClientModule;
@@ -55,6 +57,7 @@ const commandFlags: Record<string, readonly string[]> = {
   memory_context: ['project', 'after', 'limit', 'max-bytes', 'with-revision'],
   agent_install: [], agent_remove: [], agent_context: [],
   connection: ['url'],
+  ui: ['port'],
   init: ['stealth', 'tool', 'project'], context: [], export: ['file', 'historical'], import: ['file'], actor: [], show: ['with-land-order'],
   create: ['tool', 'project', 'body', 'body-file', 'type', 'status', 'priority', 'label', 'parent', 'discovered-from', 'request-id'],
   comment: ['body', 'body-file', 'handle', 'via', 'reply-to'], comment_edit: ['body', 'body-file', 'expected'],
@@ -326,6 +329,18 @@ async function main(argv: readonly string[]): Promise<void> {
   if (command === 'upgrade') {
     if (selected.kind !== 'local') invalid('Use the documented operator procedure to upgrade D1');
     process.stdout.write(JSON.stringify(upgradeStore({ directory: selected.directory })) + '\n');
+    return;
+  }
+  if (command === 'ui') {
+    // A cloud connection already has /ui on its Worker, behind Access; the local server is for a local store only.
+    if (selected.kind === 'cloud') { process.stdout.write(JSON.stringify({ mode: 'cloud', url: new URL('/ui', selected.url).href }) + '\n'); return; }
+    const port = one('port') === undefined ? 7330 : integer(one('port') ?? '');
+    if (port < 0 || port > 65535) invalid('--port must be from 0 through 65535');
+    if (actor === undefined) invalid('Local connection requires an actor');
+    openStore({ directory: selected.directory }).close();
+    const server = await (await loadLocalUi()).startLocalUi({ directory: selected.directory, actor: { id: actor, kind: actorKind }, port, hostname: '127.0.0.1' });
+    process.stdout.write(JSON.stringify({ mode: 'local', url: server.url, data_dir: selected.directory, actor }) + '\n');
+    await new Promise<void>(stop => { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void server.close().then(stop); }); });
     return;
   }
   if (selected.kind === 'local' && command === 'actor') { process.stdout.write(JSON.stringify({ actor }) + '\n'); return; }

@@ -1,7 +1,20 @@
 /** Shared /ui text rules and markup: escaping, titles, times, chips, form parts, and the page chrome. Reads and writes stay in the page and write modules. */
 import type { Actor, Issue, Status } from '../../records/index.ts';
-import type { DispatchControl } from '../dispatch.ts';
 import { faviconHref, pageScript, palette, speculationRules, sprite, styles, type IconName } from './assets.ts';
+
+/** What the Dispatch button shows: ready to press, shown but unavailable, or not shown. The host decides; the pages only draw it. */
+export type DispatchControl = 'ready' | 'unavailable' | 'hidden';
+/** What one Dispatch press did, as the host reports it back to the write that rendered the answer. */
+export type DispatchOutcome =
+  | { kind: 'sent' }
+  | { kind: 'already_sent'; phase: 'in_flight' | 'delivered' }
+  | { kind: 'retried'; delivered: boolean }
+  | { kind: 'not_sent' }
+  | { kind: 'conflict' }
+  | { kind: 'unavailable' }
+  | { kind: 'not_permitted' }
+  | { kind: 'not_found' }
+  | { kind: 'invalid_form' };
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';

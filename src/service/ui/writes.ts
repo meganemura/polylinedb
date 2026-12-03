@@ -5,8 +5,7 @@
  */
 import { executeOperation, parseIssueId, parseOperation, projectSummaries, PolylinedbError, type ClaimInspection, type Issue, type ItemResolve, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import type { DispatchOutcome } from '../dispatch.ts';
-import { escape, fullTime, hidden, icon, idLink, joined, person, secondsOf, shortTitle, statusWord, type Viewer } from './html.ts';
+import { escape, fullTime, hidden, icon, idLink, joined, person, secondsOf, shortTitle, statusWord, type DispatchOutcome, type Viewer } from './html.ts';
 import { doneKinds, type DoneKind } from './brief.ts';
 import { issuePage, messagePage, newPage, newProject, tabCounts, type FreshProject } from './pages.ts';
 import { readIssueView } from './reads.ts';
