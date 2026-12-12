@@ -22,6 +22,7 @@ export const d1Files = [
   'test/dependencies-d1.integration.ts',
   'test/land-order-d1.integration.ts',
   'test/resources-d1.integration.ts',
+  'test/read-budget-d1.integration.ts',
 ];
 
 type Outcome = { file: string; status: number | null; output: string; seconds: number };

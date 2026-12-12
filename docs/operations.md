@@ -719,17 +719,18 @@ Schema 10 adds comment edits, and portable snapshot 8 carries `version`, `update
 Schema 11 adds posts and stars, and portable snapshot 9 carries `handle`, `via`, and `reply_to` on every comment, and a `stars` collection. A reply follows its target in the comment order.
 Schema 12 adds asks and checks, and portable snapshot 10 carries an `issue_items` collection, ordered by issue and then `n`, with each item's `request_id`.
 Schema 13 adds discovery links, and portable snapshot 11 carries an `issue_discoveries` collection of `issue_id` and `discovered_from`, ordered by issue. Each link must agree with the `discovered_from` of the create request that filed the issue.
+Schema 14 adds two indexes, so a read of one issue or one project does not scan the whole store. The portable snapshot stays at version 11.
 Import rotates the store incarnation and records no events, so the feed of the destination starts empty.
 Version 0.3.0 uses physical schema 6 and portable snapshot 5.
 Version 0.2.0 uses schema 5 and snapshot 4.
 Repository configuration retains its existing version rules.
-Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, or 12 store after making a private backup.
+Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, or 13 store after making a private backup.
 An upgrade from schema 2 through 6 starts with an empty change feed.
 Every upgrade leaves `closed_at` and `closed_by` null on existing issues, including closed ones; it does not guess a close time from `updated_at`.
 An upgrade adds no land-order edges and no resource entries.
 An upgrade from schema 2 through 9 gives each existing comment version 1 with a null `updated_at` and `updated_by`.
-Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks and no discovery links. The upgrades from schema 9, 10, 11, and 12 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
-After the upgrade, an installed CLI that predates schema 13 refuses the store, because it requires its own schema version.
+Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks and no discovery links. The upgrades from schema 9, 10, 11, 12, and 13 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
+After the upgrade, an installed CLI that predates schema 14 refuses the store, because it requires its own schema version.
 Use `pd snapshot convert --from 2 --file OLD --output NEW` to convert a v2 snapshot before import.
 For a v3, v4, v5, v6, v7, v8, v9, or v10 snapshot, use `--from 3`, `--from 4`, `--from 5`, `--from 6`, `--from 7`, `--from 8`, `--from 9`, or `--from 10` instead.
 The conversion from v7 gives each comment version 1 with a null `updated_at` and `updated_by`.

@@ -1,4 +1,4 @@
-// Holds records in an older schema: current operations as an earlier release issued them, and schema 6, 7, 8, 9, 10, 11 or 12 stores made from a current one.
+// Holds records in an older schema: current operations as an earlier release issued them, and schema 6, 7, 8, 9, 10, 11, 12 or 13 stores made from a current one.
 import type { DatabaseSync } from 'node:sqlite';
 import { CHANGE_KIND_REBUILD_STATEMENTS, CHANGE_STATEMENTS, ITEM_KIND_REBUILD_STATEMENTS, STAR_KIND_REBUILD_STATEMENTS } from '../../src/records/store/changes-sql.ts';
 import { SCHEMA_V9_ADDITIONS } from '../../src/records/persistence/schema.ts';
@@ -42,8 +42,13 @@ const feedTriggers = (statements: readonly string[]) => {
   return statements.filter((sql, index) => sql.startsWith('CREATE TRIGGER ') && /\bchange_events\b/.test(sql) && !statements.slice(index + 1).some(later => name(later) === name(sql)));
 };
 
+export function downgradeToSchema13(database: DatabaseSync): void {
+  database.exec('BEGIN; DROP INDEX claim_requests_issue; DROP INDEX issues_project; UPDATE schema_version SET version = 13; COMMIT');
+}
+
 // Schema 13 added discovery links and rebuilt change_events for claim reports, so the downgrade drops the links, the report trigger, and every report event, then runs the schema 12 rebuild and recreates the schema 12 triggers that name the table.
 export function downgradeToSchema12(database: DatabaseSync): void {
+  downgradeToSchema13(database);
   const triggers = feedTriggers(SCHEMA_V12_STATEMENTS);
   if (triggers.length === 0) throw new Error('Schema 12 has no change feed triggers');
   database.exec("BEGIN; DROP TABLE issue_discoveries; DROP TRIGGER claim_requests_change_report; DELETE FROM change_events WHERE kind = 'claim_reported'");

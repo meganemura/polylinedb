@@ -98,7 +98,8 @@ export async function executeDependencyOperation(db: SqlExecutor, operation: Dep
   const caller = asActor(by);
   const actor = caller.id;
   if (operation.op === 'dependency_worklist') {
-    const rows = await db.reads.all(issueQueries.dependencyWorklist, { state: operation.state, tool: operation.tool ?? null, project: operation.project ?? null, type: operation.type ?? null, priority: operation.priority ?? null, label: operation.label ?? null, after: operation.after === undefined ? '' : issueSortKey(operation.after), limit: operation.limit + 1 });
+    const query = operation.project === undefined ? issueQueries.dependencyWorklist : issueQueries.dependencyWorklistByProject;
+    const rows = await db.reads.all(query, { state: operation.state, tool: operation.tool ?? null, project: operation.project ?? null, type: operation.type ?? null, priority: operation.priority ?? null, label: operation.label ?? null, after: operation.after === undefined ? '' : issueSortKey(operation.after), limit: operation.limit + 1 });
     const all = rows.map(issueRow); const issues = all.slice(0, operation.limit);
     return { issues, next_cursor: all.length > operation.limit ? issues.at(-1)?.id ?? null : null };
   }

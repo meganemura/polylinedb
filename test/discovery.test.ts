@@ -8,10 +8,10 @@ import { DatabaseSync } from 'node:sqlite';
 import * as hegel from '@hegeldev/hegel';
 import * as gs from '@hegeldev/hegel/generators';
 import { node } from 'solarsql/node';
-import { initializeStore, openStore, upgradeStore } from '../src/local-store/index.ts';
+import { exportHistoricalSnapshot, initializeStore, openStore, upgradeStore } from '../src/local-store/index.ts';
 import { executeOperation, parseOperation } from '../src/records/index.ts';
 import type { Actor } from '../src/records/index.ts';
-import { SCHEMA_SQL, SCHEMA_V12_SQL, canonicalSnapshot, convertSnapshotV10, parseSnapshot } from '../src/records/persistence/persistence.ts';
+import { SCHEMA_SQL, SCHEMA_V12_SQL, SCHEMA_V13_SQL, canonicalSnapshot, convertSnapshotV10, parseSnapshot } from '../src/records/persistence/persistence.ts';
 import type { SqlExecutor } from '../src/records/persistence/persistence.ts';
 import { checkSchema12Discovery, populateSchema12Discovery, runDiscoveryFlow } from './fixtures/discovery-flow.ts';
 
@@ -51,19 +51,32 @@ test('discovery links on local SQLite: both directions, refusals, replays, and n
   await runDiscoveryFlow(freshStore(t).db);
 });
 
-test('a populated schema 12 store upgrades to schema 13 with no links and the canonical DDL, and links follow', async t => {
+test('a populated schema 12 store upgrades to schema 14 with no links and the canonical DDL, and links follow', async t => {
   const directory = join(root(t), 'populated'); mkdirSync(directory, { mode: 0o700 });
   const path = join(directory, 'polylinedb.sqlite');
   const legacy = new DatabaseSync(path); legacy.exec(SCHEMA_V12_SQL);
   let populated: { id: string };
   try { populated = await populateSchema12Discovery(executor(legacy)); } finally { legacy.close(); }
   chmodSync(path, 0o600);
-  assert.deepEqual(upgradeStore({ directory }), { result: 'upgraded', version: 13, database_path: path });
+  assert.deepEqual(upgradeStore({ directory }), { result: 'upgraded', version: 14, database_path: path });
   const schema = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   const upgraded = new DatabaseSync(path, { readOnly: true }); const fresh = new DatabaseSync(':memory:'); fresh.exec(SCHEMA_SQL);
   try { assert.deepEqual(upgraded.prepare(schema).all(), fresh.prepare(schema).all()); } finally { upgraded.close(); fresh.close(); }
   const store = openStore({ directory });
   try { await checkSchema12Discovery(store.db, populated); } finally { store.close(); }
+});
+
+test('a schema 13 store with links exports its snapshot before the upgrade and the same one after it', async t => {
+  const directory = join(root(t), 'linked'); mkdirSync(directory, { mode: 0o700 });
+  const path = join(directory, 'polylinedb.sqlite');
+  const legacy = new DatabaseSync(path); legacy.exec(SCHEMA_V13_SQL);
+  try { await runDiscoveryFlow(executor(legacy)); } finally { legacy.close(); }
+  chmodSync(path, 0o600);
+  const historical = exportHistoricalSnapshot({ directory });
+  assert.equal(historical.issue_discoveries.length, 3);
+  assert.equal(upgradeStore({ directory }).result, 'upgraded');
+  const store = openStore({ directory });
+  try { assert.equal(canonicalSnapshot(store.exportSnapshot()), canonicalSnapshot(historical)); } finally { store.close(); }
 });
 
 test('property: every issue lists exactly the issues that name it as discovered_from, in issue order', async t => {

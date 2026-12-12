@@ -14,12 +14,13 @@ export { SCHEMA_V9_SQL } from './schema-v9.ts';
 export { SCHEMA_V10_SQL } from './schema-v10.ts';
 export { SCHEMA_V11_SQL } from './schema-v11.ts';
 export { SCHEMA_V12_SQL } from './schema-v12.ts';
+export { SCHEMA_V13_SQL } from './schema-v13.ts';
 import { SCHEMA_V9_STATEMENTS } from './schema-v9.ts';
 import { SCHEMA_V10_STATEMENTS } from './schema-v10.ts';
 import { SCHEMA_V11_STATEMENTS } from './schema-v11.ts';
 import { SCHEMA_V12_STATEMENTS } from './schema-v12.ts';
 import { statuses, issueTypes, fields } from '../../transition/index.ts';
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 export const MEMORY_SCHEMA_SQL = `
 CREATE TABLE memories (
@@ -216,7 +217,13 @@ export const SCHEMA_V13_ADDITIONS = [
   ...CLAIM_REPORT_CHANGE_STATEMENTS,
   ...DISCOVERY_STATEMENTS,
 ];
-export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12): readonly string[] {
+// Schema 14 adds two indexes after the schema 13 objects. D1 limits the rows that queries read in a day, and without these
+// showing one issue reads every claim receipt in the store and listing one project reads every issue.
+export const SCHEMA_V14_ADDITIONS = [
+  'CREATE INDEX claim_requests_issue ON claim_requests(issue_id, incarnation, generation, revision)',
+  'CREATE INDEX issues_project ON issues(project, sort_key)',
+];
+export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13): readonly string[] {
   return [
     `INSERT INTO schema_version(version) SELECT 0 WHERE (SELECT count(*) FROM schema_version) <> 1 OR NOT EXISTS (SELECT 1 FROM schema_version WHERE version = ${previous})`,
     ...(previous === 2 ? MEMORY_SCHEMA_SQL.split(';').map(sql => sql.trim()).filter(Boolean) : []),
@@ -229,7 +236,8 @@ export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 
     ...(previous < 10 ? SCHEMA_V10_ADDITIONS : []),
     ...(previous < 11 ? SCHEMA_V11_ADDITIONS : []),
     ...(previous < 12 ? SCHEMA_V12_ADDITIONS : []),
-    ...SCHEMA_V13_ADDITIONS,
+    ...(previous < 13 ? SCHEMA_V13_ADDITIONS : []),
+    ...SCHEMA_V14_ADDITIONS,
     `UPDATE schema_version SET version = ${SCHEMA_VERSION} WHERE version = ${previous}`,
   ];
 }
@@ -246,5 +254,6 @@ export const SCHEMA_STATEMENTS = [
   ...SCHEMA_V11_ADDITIONS,
   ...SCHEMA_V12_ADDITIONS,
   ...SCHEMA_V13_ADDITIONS,
+  ...SCHEMA_V14_ADDITIONS,
 ];
 export const SCHEMA_SQL = SCHEMA_STATEMENTS.join(';\n') + ';\n';

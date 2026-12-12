@@ -22,5 +22,5 @@ try {
   await populated.batch(schemaUpgradeStatements(12).map(sql => populated.prepare(sql)));
   assert.deepEqual((await populated.prepare(schema).all()).results, (await database.prepare(schema).all()).results);
   await checkSchema12Discovery(d1Executor(populated), written);
-  process.stdout.write('PASS: workerd D1 records where an issue was found, shows both directions, refuses an unknown source, treats a changed link on replay as a request conflict, holds nothing back, and the schema 12 to 13 upgrade adds the canonical links table\n');
+  process.stdout.write('PASS: workerd D1 records where an issue was found, shows both directions, refuses an unknown source, treats a changed link on replay as a request conflict, holds nothing back, and the upgrade from schema 12 adds the canonical links table\n');
 } finally { await runtime.dispose(); }

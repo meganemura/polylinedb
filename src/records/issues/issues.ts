@@ -406,7 +406,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
     case 'reopen': return update(db, operation.id, [{ field: 'status', value: 'open', expected: operation.expected }], caller, {}, operation.claim_proof);
     case 'update': return update(db, operation.id, operation.changes, caller, operation, operation.claim_proof);
     case 'list': case 'search': {
-      const query = operation.tool === undefined ? issueQueries.list
+      const query = operation.tool === undefined ? operation.project === undefined ? issueQueries.list : issueQueries.listByProject
         : operation.project === undefined ? issueQueries.listByTool
         : operation.status === undefined ? issueQueries.listByScope
         : issueQueries.listByStatus;

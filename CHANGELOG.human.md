@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+The shared database now does far less work each time an agent opens, claims, or lists issues. Before, opening one issue read the whole claim history of the store, so a busy day with several agents could use up Cloudflare's free daily limit and stop pd until 00:00 UTC. Upgrade a local store with `pd upgrade`; the shared database needs its migration, which can run before or after the server update.
+
 When several agents, such as Claude Code and Codex, work on the same issues, the polylinedb skill now starts with a short list of steps: check that no one else holds the issue, claim it with a label that says which agent you are, mark it in progress, keep the claim alive and comment as you go, and close it or give it back when you stop. Other agents and you can then see in pd who is working on what.
 
 You can now use the web UI with a local store. Run `pd ui` and open the address it prints (`http://127.0.0.1:7330/ui` by default) to get the same Today, Agents, Stuck, Landing, Activity, Projects, Posts, and issue pages you know from the cloud, reading and writing your local SQLite file as your local actor. It answers only on your own machine, and another website cannot post to it. The Dispatch button is not there, because it needs the cloud. Press Ctrl-C to stop it.
