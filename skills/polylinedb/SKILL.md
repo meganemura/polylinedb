@@ -49,7 +49,7 @@ Continue:
 
 Finish:
 
-- Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof. Close before you release, because release ends the proof.
+- Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof, then `claim_release`. Close does not release the claim, and release ends the proof, so close first.
 - Done and waiting on the queue: `claim_handoff`, as "Publish and record the tip" says.
 - Stopping before it is done: push `work/<issue id>`, `comment` what is done and what remains, `update` the status to `open` with the proof, then `claim_release`.
 
