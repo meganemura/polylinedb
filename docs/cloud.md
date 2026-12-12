@@ -393,6 +393,26 @@ Check the deployed hostname and all alternate routes in the dashboard.
 Disable or protect alternate hostnames and preview routes.
 Neither compilation nor a deployment receipt proves the database binding or the OAuth path.
 
+### Find the cause of a failed request
+
+The Worker answers an unexpected failure with `internal_error` and a fixed message. Workers Logs has the cause:
+
+```sh
+cf observability tail --worker "$POLYLINEDB_WORKER_NAME"
+```
+
+- `unexpected_failure` has the `route`, the `op` when the request names one, and an `error` excerpt. The excerpt replaces each run of 20 or more identifier characters with `[redacted]`.
+- `storage_limit_reached` has the same fields and `limit`, which is `read` or `write`. The caller gets that code with status 503.
+
+The Workers Free plan allows 5 million rows read and 100,000 rows written a day for all D1 databases of the account. D1 works again after 00:00 UTC.
+To find the queries that used the rows, run:
+
+```sh
+cf d1 insights queries --database-id "$PD_D1_DATABASE_ID" --order-by rows_read --limit 10
+```
+
+### Repair a missing workerd binary
+
 If `cf` reports a missing platform-specific workerd binary, repair the CLI installation before deployment.
 Preserve optional dependencies when installing `cf`.
 Do not change the application to bypass that installation failure.

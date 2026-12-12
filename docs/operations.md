@@ -581,6 +581,8 @@ It exposes `initialize`, `ping`, `tools/list`, and `tools/call`.
 CLI errors use the same error object on stderr.
 Exit codes are 0 for success, 2 for invalid input, 3 for missing issues, 4 for conflicts, and 1 for other failures.
 
+`storage_limit_reached` means that the cloud database used its daily Cloudflare limit of rows read or written. The exit code is 1. D1 refused the statement, so a write did not happen. Retry after 00:00 UTC with the same `request_id`.
+
 An unexpected failure has the code `internal_error`, exit code 1, and a fixed message.
 The CLI does not print the message of the underlying error.
 A SQLite trigger can set that message to any text, and a filesystem error message contains local paths.

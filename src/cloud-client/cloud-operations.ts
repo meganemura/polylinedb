@@ -753,6 +753,13 @@ async function readResponse(response: Response, signal: AbortSignal): Promise<un
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
+// The 503 codes a Worker may send, with the client's own guidance, so no server text reaches the terminal.
+const unavailable = {
+  invalid_access_configuration: 'Cloud Access is misconfigured. Check the Worker Access configuration.',
+  jwks_unavailable: 'Cloud signing keys are temporarily unavailable. Retry later with the same request ID when one was returned.',
+  storage_limit_reached: 'The cloud database reached its daily Cloudflare limit. Retry after 00:00 UTC with the same request ID when one was returned.',
+} as const;
+
 export async function executeCloudOperation(input: {
   origin: string; operation: Operation; authorize: () => Promise<string>; fetch?: typeof fetch;
 }): Promise<OperationResult> {
@@ -799,11 +806,8 @@ export async function executeCloudOperation(input: {
     if (response.status !== 200) {
       if (response.status === 503) {
         const error = known(known(value, ['error']).error, ['code', 'message']);
-        if ((error.code !== 'invalid_access_configuration' && error.code !== 'jwks_unavailable') || typeof error.message !== 'string' || error.message.length > 4096) return invalid();
-        const message = error.code === 'invalid_access_configuration'
-          ? 'Cloud Access is misconfigured. Check the Worker Access configuration.'
-          : 'Cloud signing keys are temporarily unavailable. Retry later with the same request ID when one was returned.';
-        throw new PolylinedbError(error.code, message, 503);
+        if (typeof error.code !== 'string' || !Object.hasOwn(unavailable, error.code) || typeof error.message !== 'string' || error.message.length > 4096) return invalid();
+        throw new PolylinedbError(error.code, unavailable[error.code as keyof typeof unavailable], 503);
       }
       if (![400, 404, 409].includes(response.status)) return invalid();
       const error = known(known(value, ['error']).error, ['code', 'message'], ['details']);

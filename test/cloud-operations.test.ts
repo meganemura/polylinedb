@@ -349,6 +349,20 @@ test('transport reports unavailable signing keys with fixed guidance and retains
   assert.deepEqual(sentOperation, operation);
 });
 
+test('transport reports the daily storage limit with fixed guidance and retains the create request ID', async () => {
+  const requestId = crypto.randomUUID();
+  const operation = parseOperation({ op: 'create', prefix: 'pd', request_id: requestId, tool: 'test', project: 'cloud', body: 'sample' });
+  await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation, authorize: async () => 'synthetic-secret',
+    fetch: async () => Response.json({ error: { code: 'storage_limit_reached', message: 'server text' } }, { status: 503 }) }), error => {
+      assert.ok(error instanceof PolylinedbError);
+      assert.equal(error.code, 'storage_limit_reached');
+      assert.equal(error.message, 'The cloud database reached its daily Cloudflare limit. Retry after 00:00 UTC with the same request ID when one was returned.');
+      assert.equal(error.status, 503);
+      assert.deepEqual(error.details, { request_id: requestId });
+      return true;
+    });
+});
+
 test('transport rejects malformed JWKS errors and JWKS codes under other statuses', async () => {
   const exact = { error: { code: 'jwks_unavailable', message: 'Authentication unavailable' } };
   const invalidResponses = [

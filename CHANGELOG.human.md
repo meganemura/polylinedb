@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+If the shared database reaches Cloudflare's daily limit, pd now says so and says when it works again. Before, every command failed with a message that did not give the cause.
+
 The shared database now does far less work each time an agent opens, claims, or lists issues. Before, opening one issue read the whole claim history of the store, so a busy day with several agents could use up Cloudflare's free daily limit and stop pd until 00:00 UTC. Upgrade a local store with `pd upgrade`; the shared database needs its migration, which can run before or after the server update.
 
 When several agents, such as Claude Code and Codex, work on the same issues, the polylinedb skill now starts with a short list of steps: check that no one else holds the issue, claim it with a label that says which agent you are, mark it in progress, keep the claim alive and comment as you go, and close it or give it back when you stop. Other agents and you can then see in pd who is working on what.

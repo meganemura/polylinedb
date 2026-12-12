@@ -2,6 +2,7 @@
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
 import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispatch.ts";
+import { dailyLimitReached, failureExcerpt } from "./failures.ts";
 import { serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
 import { issueFieldsFor, operationFor } from "./released-issues.ts";
 import { PolylinedbError } from "../records/index.ts";
@@ -83,13 +84,22 @@ function rpcError(id: string | number | null, code: number, message: string, sta
   return json({ jsonrpc: '2.0', id, error: { code, message } }, status);
 }
 
-function publicError(error: unknown): { status: number; body: Record<string, unknown> } {
+type FailedAt = { route: string; op?: string };
+
+// The caller gets a fixed message, so the log line is the only record of what failed. It names the route and the operation, never the input or the actor's token.
+function publicError(error: unknown, at: FailedAt): { status: number; body: Record<string, unknown> } {
   if (error instanceof PolylinedbError) {
     return { status: error.status, body: { error: { code: error.code, message: error.message, details: error.details } } };
   }
   if (error instanceof AccessError) {
     return { status: error.status, body: { error: { code: error.code, message: error.message } } };
   }
+  const limit = dailyLimitReached(error);
+  if (limit !== undefined) {
+    console.error({ event: 'storage_limit_reached', ...at, limit });
+    return { status: 503, body: { error: { code: 'storage_limit_reached', message: `The database reached its daily row ${limit} limit. It works again after 00:00 UTC.` } } };
+  }
+  console.error({ event: 'unexpected_failure', ...at, error: failureExcerpt(error) });
   return { status: 500, body: { error: { code: 'internal_error', message: 'The operation could not complete.' } } };
 }
 
@@ -236,7 +246,7 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
         const output = await execute(request, env, operation, caller);
         return result({ content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output, isError: false });
       } catch (error) {
-        const failure = publicError(error);
+        const failure = publicError(error, { route: '/mcp', op: params.name });
         return result({ content: [{ type: 'text', text: JSON.stringify(failure.body) }], structuredContent: failure.body, isError: true });
       }
     }
@@ -253,6 +263,16 @@ function requestTarget(url: URL, method: string): Target {
   return uiTarget(url, method) ?? { kind: 'missing' };
 }
 
+// A page path carries issue IDs and project names, so every page logs as /ui.
+function routeName(target: Target): string {
+  switch (target.kind) {
+    case 'mcp': return '/mcp';
+    case 'operations': return '/v1/operations';
+    case 'version': return '/v1/version';
+    default: return '/ui';
+  }
+}
+
 function uiCaller(caller: Caller, dispatcher: Dispatcher, env: Environment): UiCaller {
   return { actor: caller.actor, role: caller.access === 'read' ? 'reader' : caller.actor.kind === 'agent' ? 'agent' : 'human', dispatch: dispatcher.control(env, caller) };
 }
@@ -264,9 +284,11 @@ export async function handleRequest(
   dispatcher: Dispatcher = dispatchIssues,
 ): Promise<Response> {
   const started = performance.now();
+  let at: FailedAt = { route: 'unresolved' };
   try {
     const url = new URL(request.url);
     const target = requestTarget(url, request.method);
+    at = { route: routeName(target) };
     if (target.kind === 'missing') return json({ error: { code: 'not_found', message: 'Route not found.' } }, 404);
     if (target.kind === 'redirect') return new Response(null, { status: 301, headers: { location: target.location, 'cache-control': 'no-store' } });
     checkOrigin(request, env, target);
@@ -289,9 +311,11 @@ export async function handleRequest(
       answer.headers.set('server-timing', `worker;dur=${(performance.now() - started).toFixed(1)}`);
       return answer;
     }
-    return json(issueFieldsFor(request)(await execute(request, env, operationFor(request, parseRequested('/v1/operations', await readJson(request), caller)), caller)));
+    const operation = operationFor(request, parseRequested('/v1/operations', await readJson(request), caller));
+    at = { ...at, op: operation.op };
+    return json(issueFieldsFor(request)(await execute(request, env, operation, caller)));
   } catch (error) {
-    const failure = publicError(error);
+    const failure = publicError(error, at);
     return json(issueFieldsFor(request)(failure.body), failure.status, failure.status === 401 ? { 'www-authenticate': 'Bearer' } : {});
   }
 }
