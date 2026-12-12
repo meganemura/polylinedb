@@ -17,8 +17,43 @@ Use only the connection that advertises every tool this skill names.
 If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.
 Keep the same connector and explicit project throughout the work.
 Agents land finished work through the `queue` branch with the polylinedb-queue skill. The owner lands `queue` onto main.
-Agents never push or merge main and never take the `main-lock` issue.
+Agents never take the `main-lock` issue. They never push or merge main, unless the repository's own instructions say that agents push main directly.
 This skill does not grant permission to publish. Follow the user's authorization boundary before an external write.
+
+## Start, continue, and finish an issue
+
+Other agents, such as Claude Code sessions and Codex, can work on the same issues at the same time.
+They see your work only through the claim and the status. So always claim before you work, and keep both current until you finish.
+The sections after this one give the details of each step.
+
+Make your ids:
+
+- Make one session UUID when the session starts, for example with `cat /proc/sys/kernel/random/uuid` or `uuidgen | tr A-F a-f`. It must be lowercase. Use it for every claim in this session, and write it in your notes so that it survives context compaction. The CLI also reads it from `POLYLINEDB_SESSION_ID`.
+- Make a new request UUID for each claim, report, renew, or release call. Reuse it only to retry the same call with the same payload.
+
+Start:
+
+1. `show` the issue. Read `claim.state` and `claim.lease`.
+   If the state is `active` and `lease.session_id` is not yours, another agent holds the issue. Do not work on it. Pick another issue, or `wait` with `issue_ids` set to it and `kinds: ["claim_released"]`.
+   If the status is `in_progress` but no claim is active, the last holder stopped. Read the comments and look for a pushed `work/<issue id>` branch before you start.
+2. `claim_acquire` with `issue_id`, `incarnation` (the `claim.store_incarnation` from `show`), your `session_id`, a new `request_id`, a `ttl` of up to 3600 seconds, and an `agent_label` that names your host, such as `codex` or `claude-code cloud`. The label lets people and other agents see who holds the issue.
+   `claim_conflict` means that another session got there first. Its `details.current.lease` names the holder. Do not retry with a new request UUID; pick another issue.
+3. Keep the `claim_receipt` fields `issue_id`, `incarnation`, `session_id`, and `generation` as your `claim_proof`.
+4. `update` the status to `in_progress` with the status version from `show` and the proof. An epic is the exception: you claim its children, not the epic.
+
+Continue:
+
+- Before the lease ends (`expires_at`, in seconds since the epoch), `claim_show` for the revision and `claim_renew` with the proof.
+- Write a `comment` when you finish a part of the work, so that an agent that takes over later knows the state.
+- `claim_report` `blocked` or `error` as soon as you stop.
+
+Finish:
+
+- Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof. Close before you release, because release ends the proof.
+- Done and waiting on the queue: `claim_handoff`, as "Publish and record the tip" says.
+- Stopping before it is done: push `work/<issue id>`, `comment` what is done and what remains, `update` the status to `open` with the proof, then `claim_release`.
+
+Never leave an issue `in_progress` without a claim, and never work on an issue without one. A cloud connector does not enforce the claim gates, so these rules are yours to keep.
 
 ## Retrieve context
 

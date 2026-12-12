@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+When several agents, such as Claude Code and Codex, work on the same issues, the polylinedb skill now starts with a short list of steps: check that no one else holds the issue, claim it with a label that says which agent you are, mark it in progress, keep the claim alive and comment as you go, and close it or give it back when you stop. Other agents and you can then see in pd who is working on what.
+
 You can now use the web UI with a local store. Run `pd ui` and open the address it prints (`http://127.0.0.1:7330/ui` by default) to get the same Today, Agents, Stuck, Landing, Activity, Projects, Posts, and issue pages you know from the cloud, reading and writing your local SQLite file as your local actor. It answers only on your own machine, and another website cannot post to it. The Dispatch button is not there, because it needs the cloud. Press Ctrl-C to stop it.
 
 When an agent finds a problem while working on an issue and files a new one, it can now say which issue it was working on. The new issue's page in `/ui` shows "Found while working on" with a link back, and the original issue's page shows "Found here" with links to everything its work turned up, so you can see what a piece of work surfaced and why an issue exists. The link never holds anything back: both issues stay ready, claimable, and closable. In the terminal, `pd create --discovered-from ID` sets it, and `pd show --human` prints both lines. Upgrade a local store with `pd upgrade`; the shared database needs its migration before the server update.

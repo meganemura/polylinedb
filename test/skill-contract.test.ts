@@ -75,3 +75,13 @@ test('the skill asks for one post per finished issue, under the claim, and a sta
   assert.ok(skill.includes('When a post helped you, `star` it with your handle.'));
   assert.ok(skill.includes('Pass `handle` and `via` only on a lesson, never on a status, verification, or handoff comment'));
 });
+
+// Claude Code sessions and Codex work on the same issues at once and see each other only through claims and status.
+test('the skill gives a short start, continue, and finish procedure that keeps the claim and status visible', () => {
+  assert.ok(skill.includes('## Start, continue, and finish an issue'));
+  assert.ok(skill.includes('Make one session UUID when the session starts'));
+  assert.ok(skill.includes('`incarnation` (the `claim.store_incarnation` from `show`)'));
+  assert.ok(skill.includes('If the state is `active` and `lease.session_id` is not yours, another agent holds the issue. Do not work on it.'));
+  assert.ok(skill.includes('`update` the status to `in_progress` with the status version from `show` and the proof.'));
+  assert.ok(skill.includes('Never leave an issue `in_progress` without a claim, and never work on an issue without one.'));
+});
