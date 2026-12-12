@@ -109,6 +109,9 @@ pd --actor local:owner claim release --claim-proof "$PROOF_JSON" --expected-revi
 クレームのライフサイクルが始まった後は、status の書き込みに現在の証明が要る。
 force が無視するのは前提条件だけである。
 `in_progress` にするには、epic でない限り、常に現在の証明が要る。
+クレームを取得した issue の作業が終わったら、現在のステータスのバージョンとクレームの証明を指定して `pd close` を実行し、その後に `pd claim release` を実行する。
+issue を閉じてもクレームは有効なまま残る。
+先にクレームを解放すると、issue を閉じるための証明が無効になる。
 期限、確認、引き継ぎ、再試行の規則は [ownership coordination](docs/claims.md) を参照する。
 ローカルのエージェントごとに actor を分けるには [local agent actors](docs/agent-actors.md) を参照する。
 

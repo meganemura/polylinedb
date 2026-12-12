@@ -94,6 +94,8 @@ Replace placeholders with observed values and retained lowercase UUIDs.
 Read field and claim revisions before each new mutation.
 After a claim lifecycle starts, status writes require a current proof, and force overrides prerequisites only.
 Setting `in_progress` always requires a current proof, unless the issue is an epic.
+When you finish work on a claimed issue, run `pd close` with the current status version and claim proof, then run `pd claim release`.
+Closing the issue leaves the claim active. Releasing it invalidates the proof you need to close the issue.
 See [ownership coordination](docs/claims.md) for deadlines, inspection, handoff, and retry rules.
 Give each local agent its own actor with [local agent actors](docs/agent-actors.md).
 
