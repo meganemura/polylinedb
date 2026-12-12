@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-polylinedb (polyline database) は、ローカルのツールとクラウドのエージェントのための個人用 issue ストアである。
+polylinedb（polyline database）は、ローカルのツールとクラウド上のエージェントの両方から使える個人用の課題管理ストアである。
 コマンドは `pd`、スコープなしの npm パッケージ名は `polylinedb` である。
-CLI は、作業中のリポジトリの外にある SQLite ファイル 1 つか、認証済みのクラウド接続のどちらかを選ぶ。
+CLI では、作業中のリポジトリの外に置いた単一の SQLite ファイルか、認証済みのクラウド接続を選んで使う。
 Cloudflare Worker は、D1 をデータベースにして、同じ操作を HTTP とリモート MCP で提供する。
 この 2 つは独立したストアであり、polylinedb は両者を同期しない。
 
