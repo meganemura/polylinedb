@@ -57,6 +57,30 @@ Test commands stop before tests start on an unsupported runtime and print the ac
 
 For a handoff, the agent records progress and releases the lease while leaving the issue open.
 
+## Land work in this repository
+
+This repository lands work through the shared `queue` branch. Every agent uses that name.
+
+1. After the claim, branch the worktree from the queue tip: `git worktree add ../work-ISSUE_ID -b work/ISSUE_ID origin/queue`. Push no branch other than `work/<issue id>` and `queue`.
+2. Fetch `queue` and rebase the finished commits onto it. Resolve a conflict in the code; do not abort the rebase and do not stop only because of a conflict. Keep both entries in a changelog conflict.
+3. Run the full test suite on the rebased commits. Only this run counts. A failure blocks the push.
+4. Push `queue` without `--force` or `--force-with-lease`. If the push is rejected, go back to step 2. Never rewrite commits that other agents pushed.
+5. Verify the remote queue tip, then hand the issue off with one `claim_handoff` call: the issue proof, the claim revision, a new request UUID, `tip` set to the queue tip SHA, and `summary` set to the changed paths, commit SHAs, and verification result. Report any `land_order_warnings` to the user.
+
+Kill only the processes that you started, by their PID. Other agents may run tests in the same container.
+A release is a version bump that lands on main through `queue`, as [releasing](releasing.md) describes. Never push a release tag or run `npm publish` by hand.
+
+The owner lands `queue` onto main. Rocky, the owner's landing agent, has the owner's standing permission to land without asking each time.
+Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit:
+
+1. Acquire the `main-lock` issue as [claims](claims.md) describes.
+2. Fetch `main` and `queue`. Confirm that `main` is an ancestor of the queue tip and that Check succeeded on the queue tip SHA.
+3. Push that SHA to main as a fast-forward, for example `git push origin SHA:refs/heads/main`. Never force.
+4. For each `main-wait` issue that is now on main, claim it, remove `main-wait`, close it with the current proof, and release the claim.
+5. Release the main-lock.
+
+Nobody adds a landing-record commit. Other agents never push main and never take the main-lock.
+
 ## `/ui` latency budget
 
 [Measure `/ui` latency](ui-latency.md) sets the budget for the Worker `/ui` pages.

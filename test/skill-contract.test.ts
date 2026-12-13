@@ -46,15 +46,14 @@ test('the skill takes capabilities from advertised schemas rather than release s
   assert.doesNotMatch(skill, /\bunreleased\b|\bpre-release\b|\bnot yet (released|published)\b/i, 'the skill has no release status');
 });
 
-test('the queue skill copies match and keep pd issue ids out of the changelogs and commit messages', () => {
-  const queue = readFileSync(new URL('../skills/polylinedb-queue/SKILL.md', import.meta.url), 'utf8');
-  assert.equal(readFileSync(new URL('../.cursor/skills/polylinedb-queue/SKILL.md', import.meta.url), 'utf8'), queue);
-  assert.ok(queue.includes('Never write pd issue ids, such as `pd-149`, into either file'));
-  assert.ok(queue.includes('Never write a pd issue id, such as `pd-149` or `pd-65.3`, into a commit message.'));
-  assert.ok(queue.includes('as `docs/releasing.md` in the repository describes. Never push a release tag or run `npm publish` by hand.'));
-  assert.ok(queue.includes('Nobody adds a landing-record commit.'));
-  assert.ok(queue.includes('Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit.'));
-  assert.doesNotMatch(queue, /landing changelog commit|one commit on top of the commits being landed/);
+test('the repository keeps its landing rules and pd issue ids out of the changelogs and commit messages', () => {
+  const workflow = readFileSync(new URL('../docs/agent-workflow.md', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('Neither changelog names pd issue ids'));
+  assert.ok(workflow.includes('never name a pd issue id'));
+  assert.ok(workflow.includes('Never push a release tag or run `npm publish` by hand.'));
+  assert.ok(workflow.includes('Nobody adds a landing-record commit.'));
+  assert.ok(workflow.includes('Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit'));
+  assert.doesNotMatch(workflow, /landing changelog commit|one commit on top of the commits being landed/);
   assert.ok(readFileSync(new URL('../CLAUDE.md', import.meta.url), 'utf8').includes('[docs/releasing.md](docs/releasing.md)'));
 });
 

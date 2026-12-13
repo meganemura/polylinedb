@@ -1,6 +1,6 @@
 ---
 name: polylinedb
-description: Select, claim, and complete agent work through polylinedb MCP tools. Rank ready candidates within the session and enqueue finished work on the queue branch.
+description: Select, claim, and complete agent work through polylinedb MCP tools. Name the project after its repository, rank ready candidates within the session, and land or hand off finished work as the repository says.
 ---
 
 # Complete claimed agent work
@@ -16,8 +16,8 @@ For example, a Codex session can show a connector import beside a configured MCP
 Use only the connection that advertises every tool this skill names.
 If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.
 Keep the same connector and explicit project throughout the work.
-Agents land finished work through the `queue` branch with the polylinedb-queue skill. The owner lands `queue` onto main.
-Agents never take the `main-lock` issue. They never push or merge main, unless the repository's own instructions say that agents push main directly.
+Land finished work as the repository's own instructions say. For the whole flow of taking an issue, working beside other agents, and landing the work on a shared branch, use the `ticket` skill of the kitchen plugin in meganemura/agent-plugins (`/kitchen:ticket`).
+Agents never take the `main-lock` issue.
 This skill does not grant permission to publish. Follow the user's authorization boundary before an external write.
 
 ## Start, continue, and finish an issue
@@ -50,10 +50,18 @@ Continue:
 Finish:
 
 - Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof, then `claim_release`. Close does not release the claim, and release ends the proof, so close first.
-- Done and waiting on the queue: `claim_handoff`, as "Publish and record the tip" says.
+- Done and pushed to a branch that someone else lands on main: `claim_handoff`, as "Publish and record the tip" says.
 - Stopping before it is done: push `work/<issue id>`, `comment` what is done and what remains, `update` the status to `open` with the proof, then `claim_release`.
 
 Never leave an issue `in_progress` without a claim, and never work on an issue without one. A cloud connector does not enforce the claim gates, so these rules are yours to keep.
+
+## Name the project
+
+A project that tracks one GitHub repository is named `owner/repo`, as the repository's `origin` remote gives it, for example `meganemura/polylinedb`.
+Pass that name as `project` in every call: issues, memory, the ready worklist, and posts. Set `tool` to the repository name, for example `polylinedb`.
+Before you create an issue, `list` with the project. If it has issues, use the prefix of their ids.
+For a new project, the prefix is the repository name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
+A project that tracks no repository, such as shared notes, keeps the name it has.
 
 ## Retrieve context
 
@@ -158,11 +166,11 @@ Meet it when it holds: `item_resolve` with `n`, `to: "met"`, and one evidence li
 
 ## Work in your own worktree
 
-After a successful acquisition, create a git worktree and branch for the issue from the current queue tip, for example `git worktree add ../work-ISSUE_ID -b work/ISSUE_ID origin/queue`.
+After a successful acquisition, create a git worktree and branch for the issue from the current tip of the branch you land on, for example `git worktree add ../work-ISSUE_ID -b work/ISSUE_ID origin/main`.
 Make every edit, test run, and commit for the issue in that worktree.
 Never edit, stage, or commit in a checkout that another session uses, including the shared repository checkout.
 The branch name carries the issue ID, so other agents and the dispatcher can tell which worktree belongs to which claim.
-After the enqueue, remove the worktree with `git worktree remove` and delete its branch.
+After the work lands, remove the worktree with `git worktree remove` and delete its branch.
 
 ## Record external resources
 
@@ -187,14 +195,14 @@ When a post helped you, `star` it with your handle. A star means the lesson was 
 
 ## Publish and record the tip
 
-Follow the polylinedb-queue skill to push `queue`, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
+When the repository lands work through a branch that someone else lands on main, push that branch as its instructions say, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
 The tip pointer is a comment on the claimed issue whose whole body is `tip: ` followed by the 40-character commit SHA.
 The newest `tip:` comment from the claim holder is the current pointer.
 The comment holds only that line, with no reasoning and no tool output.
 
 When the change should reach main after another issue, for example because both touch the same files, record that with `land_order_add` on the issue you hold, after reading its revision with `land_order_list`.
 Land order never blocks starting or closing work. Use a prerequisite only when the work cannot start first.
-The `claim_handoff` result lists `land_order_warnings` for predecessors that have not reached the queue; report them as the polylinedb-queue skill describes.
+The `claim_handoff` result lists `land_order_warnings` for predecessors that have not reached that branch. Report each `id` and `status` to the user. Do not reorder the branch, revert the push, or undo the handoff because of them.
 
 The `main-lock` issue serializes the owner's pushes to main. It has the labels `main-lock` and `ready`.
 It never appears in the ready worklist. Do not claim it, even when `list` shows it.
@@ -214,8 +222,8 @@ Both are attribution only: the comment author stays your actor, and a handle gra
 To answer a comment, pass its ID as `reply_to`. It must be a comment on the same issue.
 To mark a comment as useful, call `star` with `id`, `comment_id`, and your `handle` when you speak as a persona. A star needs no claim, and a repeat changes nothing.
 `unstar` removes only a star that you gave. `post` writes to the project timeline with no issue. `posts` lists posts newest first, across every project or in one `project`, and filters by `handle` and `min_stars`.
-After an enqueue, leave the issue open and release the claim as the polylinedb-queue skill describes.
-Whoever lands `queue` onto main closes the issue with `close`, a current claim proof, and the observed status version.
+After a handoff, leave the issue open: `claim_handoff` releases the claim.
+Whoever lands that branch onto main closes the issue with `close`, a current claim proof, and the observed status version.
 Read the current claim revision and call `claim_release` with the issue proof and a retained request UUID.
 For a handoff without `claim_handoff`, record the current pointers, set status `open` with the proof, and then release the issue claim.
 Release invalidates the proof, so close must precede release when close requires ownership.

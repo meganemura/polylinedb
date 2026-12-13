@@ -97,7 +97,7 @@ The HTTP endpoint remains `/v1/operations`; MCP tool names match the operation n
 
 ## Skill installation and lifecycle
 
-The package includes `skills/polylinedb/SKILL.md` and `skills/polylinedb-queue/SKILL.md`.
+The package includes `skills/polylinedb/SKILL.md`.
 Copy or link both complete directories into the host's supported skill directory, then refresh skill discovery.
 A consumer repository does not carry these skills, so install them on the agent host.
 The documented user directories are `~/.codex/skills`, `~/.claude/skills`, and `~/.cursor/skills`.

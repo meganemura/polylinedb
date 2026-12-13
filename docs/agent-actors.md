@@ -70,4 +70,4 @@ git worktree add ../work-ISSUE_ID -b work/ISSUE_ID origin/queue
 Agents that share one working tree mix their changes.
 `git add` and test runs then pick up another agent's uncommitted files, and a commit can depend on a change that another agent has not finished.
 A separate worktree keeps each claim's files apart, and the branch name ties the worktree to the issue ID.
-Enqueue with the [queue skill](../skills/polylinedb-queue/SKILL.md), then remove the worktree with `git worktree remove` and delete the branch.
+Enqueue as [the agent workflow](agent-workflow.md#land-work-in-this-repository) describes, then remove the worktree with `git worktree remove` and delete the branch.

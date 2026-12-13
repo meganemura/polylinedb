@@ -33,7 +33,7 @@ Version `0.6.0` adds comment edits, external resources, land order, `claim_hando
    RELEASE_VERSION=X.Y.Z node scripts/release-notes.ts
    ```
 
-5. Enqueue the commit on `queue` with the queue skill (`skills/polylinedb-queue/SKILL.md`), including the full test suite after the final rebase.
+5. Enqueue the commit on `queue` as [the agent workflow](agent-workflow.md#land-work-in-this-repository) describes, including the full test suite after the final rebase.
 6. Once Check is green on the queue tip, the owner or rocky fast-forwards main to it under the main-lock. A landing adds no commit of its own.
 7. The push to main that changes `package.json` starts the `Publish` workflow. The owner reviews the run and approves the `publish` environment.
 

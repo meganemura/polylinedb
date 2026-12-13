@@ -158,11 +158,9 @@ search は、本文とコメントの中の文字列を、そのままの形で�
 ## エージェントのスキルを使う
 
 パッケージには、MCP で作業を選び、クレームし、完了させるエージェントのための [polylinedb スキル](skills/polylinedb/SKILL.md) が入っている。
-完了したコミットを共有の `queue` ブランチに積む [polylinedb-queue スキル](skills/polylinedb-queue/SKILL.md) も入っている。
-`queue` を main に載せるのはオーナーである。
-エージェントは main に push しない。
-`skills/polylinedb` と `skills/polylinedb-queue` のディレクトリを丸ごと、ホストのスキルディレクトリにコピーするかシンボリックリンクを張る。
-利用側のリポジトリはこれらのスキルを持たないので、エージェントのホストごとにインストールする。
+issue を取り、ほかのエージェントと並んで作業し、共有のブランチに入れるまでの流れには、[meganemura/agent-plugins](https://github.com/meganemura/agent-plugins) の kitchen プラグインにある `ticket` スキルを使う。
+`skills/polylinedb` のディレクトリを丸ごと、ホストのスキルディレクトリにコピーするかシンボリックリンクを張る。
+利用側のリポジトリはこのスキルを持たないので、エージェントのホストごとにインストールする。
 よく使うユーザーディレクトリは `~/.codex/skills`、`~/.claude/skills`、`~/.cursor/skills` である。
 ホストごとにインストール元を 1 つ選び、そのホストが求めるとおりにスキルの検出をやり直す。
 `pd` をエージェントの PATH に置いておく。

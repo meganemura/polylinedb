@@ -53,7 +53,6 @@
   "files": [
     "docs/",
     "skills/polylinedb/",
-    "skills/polylinedb-queue/",
     "CHANGELOG.md",
     "CHANGELOG.human.md",
     "dist/"

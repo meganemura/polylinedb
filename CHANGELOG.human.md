@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+The queue skill is gone from the package. To take an issue, work beside other agents, and land the work, use the `ticket` skill of the kitchen plugin in meganemura/agent-plugins. The polylinedb skill now also says how to name a project: `owner/repo` for a project that tracks one GitHub repository, such as `meganemura/polylinedb`. If you linked the queue skill into a skill directory, remove that link.
+
 If the shared database reaches Cloudflare's daily limit, pd now says so and says when it works again. Before, every command failed with a message that did not give the cause.
 
 The shared database now does far less work each time an agent opens, claims, or lists issues. Before, opening one issue read the whole claim history of the store, so a busy day with several agents could use up Cloudflare's free daily limit and stop pd until 00:00 UTC. Upgrade a local store with `pd upgrade`; the shared database needs its migration, which can run before or after the server update.
