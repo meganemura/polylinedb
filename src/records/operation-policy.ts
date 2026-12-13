@@ -56,6 +56,8 @@ const operationPolicy = {
   resource_live: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   item_add: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   item_resolve: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  projects: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
+  project_rename: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
   changes: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   wait: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
 } satisfies Record<Operation['op'], OperationPolicy>;

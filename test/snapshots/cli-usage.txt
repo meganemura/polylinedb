@@ -108,6 +108,9 @@ Commands:
   owner-waits [--tool NAME] [--project NAME] [--after ID] [--limit 1..100]
                                 Unfinished issues with an open ask or labeled owner-decision or owner-action,
                                 with their direct dependents.
+  projects                      Every project name with its issue and memory counts.
+  project rename FROM TO        Move every issue and memory of FROM to TO in one write.
+                                TO may already exist; the two merge. IDs do not change.
   memory create --title TITLE --body TEXT [--request-id UUID]
   memory show ID
   memory list [--after ID] [--limit 1..100]

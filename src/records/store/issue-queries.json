@@ -42,5 +42,6 @@
   "projectNamesLike": "SELECT DISTINCT issues.project FROM issues WHERE issues.project <> :project AND (lower(issues.project) = lower(:project) OR substr(lower(issues.project), -length(:project) - 1) = '/' || lower(:project) OR substr(lower(:project), -length(issues.project) - 1) = '/' || lower(issues.project)) ORDER BY issues.project LIMIT 5",
   "projectNewestIssue": "SELECT issues.id, issues.tool FROM issues WHERE issues.project = :project ORDER BY issues.created_at DESC, issues.id DESC LIMIT 1",
   "postHandles": "SELECT handle, CAST(COUNT(*) AS INTEGER) AS posts FROM comments WHERE handle IS NOT NULL GROUP BY handle ORDER BY posts DESC, handle LIMIT :limit",
-  "postProjects": "SELECT issues.id, issues.project FROM issues WHERE issues.id IN (SELECT value FROM json_each(:ids))"
+  "postProjects": "SELECT issues.id, issues.project FROM issues WHERE issues.id IN (SELECT value FROM json_each(:ids))",
+  "projects": "SELECT counted.project, CAST(SUM(counted.issues) AS INTEGER) AS issues, CAST(SUM(counted.memories) AS INTEGER) AS memories FROM (SELECT issues.project AS project, CAST(COUNT(*) AS INTEGER) AS issues, CAST(0 AS INTEGER) AS memories FROM issues GROUP BY issues.project UNION ALL SELECT memories.project AS project, CAST(0 AS INTEGER) AS issues, CAST(COUNT(*) AS INTEGER) AS memories FROM memories GROUP BY memories.project) AS counted GROUP BY counted.project ORDER BY counted.project"
 }

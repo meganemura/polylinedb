@@ -543,6 +543,22 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       const position = known(row.wait_from, ['incarnation', 'since']);
       return { id: operation.id, item: current, items: all, wait_from: { incarnation: parseIncarnation(position.incarnation), since: count(position.since, 0) } };
     }
+    case 'projects': {
+      const row = known(value, ['projects']);
+      if (!Array.isArray(row.projects)) return invalid();
+      const projects = row.projects.map(entry => {
+        const project = known(entry, ['project', 'issues', 'memories']);
+        if (typeof project.project !== 'string' || project.project.length === 0) return invalid();
+        return { project: project.project, issues: count(project.issues, 0), memories: count(project.memories, 0) };
+      });
+      if (projects.some((entry, index) => index > 0 && (projects[index - 1]?.project ?? '') >= entry.project)) return invalid();
+      return { projects };
+    }
+    case 'project_rename': {
+      const renamed = known(known(value, ['renamed']).renamed, ['from', 'to', 'issues', 'memories']);
+      if (renamed.from !== operation.from || renamed.to !== operation.to) return invalid();
+      return { renamed: { from: operation.from, to: operation.to, issues: count(renamed.issues, 0), memories: count(renamed.memories, 0) } };
+    }
     case 'create': case 'update': case 'close': case 'reopen': return { issue: issue(known(value, ['issue']).issue) };
     default: { const exhaustive: never = operation; return exhaustive; }
   }
@@ -851,6 +867,9 @@ export async function executeCloudOperation(input: {
       }
       if (response.status === 400 && error.code === 'invalid_input' && input.operation.op === 'post' && /^op must be one of /.test(error.message) && !/\bpost\b/.test(error.message)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support posting to a timeline. Deploy a newer Worker to use it.', 400);
+      }
+      if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'projects' || input.operation.op === 'project_rename') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
+        throw new PolylinedbError('invalid_input', 'The cloud Worker does not support listing or renaming projects. Deploy a newer Worker to use them.', 400);
       }
       if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'item_add' || input.operation.op === 'item_resolve') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support asks and checks. Deploy a newer Worker to use them.', 400);

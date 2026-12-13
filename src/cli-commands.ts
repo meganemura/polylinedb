@@ -56,6 +56,7 @@ const commandFlags: Record<string, readonly string[]> = {
   memory_update: ['project', 'title', 'body', 'body-file', 'expected'], memory_delete: ['project', 'expected'],
   memory_context: ['project', 'after', 'limit', 'max-bytes', 'with-revision'],
   agent_install: [], agent_remove: [], agent_context: [],
+  projects: [], project_rename: [],
   connection: ['url'],
   ui: ['port'],
   init: ['stealth', 'tool', 'project'], context: [], export: ['file', 'historical'], import: ['file'], actor: [], show: ['with-land-order'],
@@ -184,7 +185,7 @@ async function main(argv: readonly string[]): Promise<void> {
   }
   const [first, ...rest] = positionals;
   // An issue ID never reads "edit", so `comment edit` cannot shadow `comment ID`.
-  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item'
+  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project'
     || (first === 'comment' && rest[0] === 'edit');
   const command = nested ? `${first === 'land-order' ? 'land_order' : first}_${rest[0] ?? ''}` : first;
   const operands = nested ? rest.slice(1) : rest;
@@ -197,7 +198,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire'].includes(command);
   const commentOperands = command === 'comment_edit' || command === 'star' || command === 'unstar';
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
-  if (!['connection', 'auth', 'claim_keepalive'].includes(command) && operands.length !== (itemOperands ?? (commentOperands ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
+  if (!['connection', 'auth', 'claim_keepalive'].includes(command) && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
   const one = (name: string) => flags.get(name)?.[0];
   if (command === 'snapshot_convert') {
     if ([...flags.keys()].some(key => !['file', 'output', 'from'].includes(key))) invalid('Snapshot conversion accepts only --file, --output and --from');
@@ -380,6 +381,7 @@ async function main(argv: readonly string[]): Promise<void> {
     return;
   }
   const raw: Record<string, unknown> = { op: command };
+  if (command === 'project_rename') { raw.from = operands[0]; raw.to = operands[1]; }
   if (command.startsWith('memory_')) {
     const expandedMemory = (value: string, trackForNotFound = true) => {
       const shorthand = /^(?:m)?[1-9][0-9]*$/.test(value);

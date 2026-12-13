@@ -180,6 +180,10 @@ export type Generated = {
     params: { ids: readonly SqlValue[] };
     row: { id: SqlValue; project: SqlValue };
   };
+  "SELECT counted.project, CAST(SUM(counted.issues) AS INTEGER) AS issues, CAST(SUM(counted.memories) AS INTEGER) AS memories FROM (SELECT issues.project AS project, CAST(COUNT(*) AS INTEGER) AS issues, CAST(0 AS INTEGER) AS memories FROM issues GROUP BY issues.project UNION ALL SELECT memories.project AS project, CAST(0 AS INTEGER) AS issues, CAST(COUNT(*) AS INTEGER) AS memories FROM memories GROUP BY memories.project) AS counted GROUP BY counted.project ORDER BY counted.project": {
+    params: {};
+    row: { project: SqlValue; issues: number | null; memories: number | null };
+  };
 };
 
 export const generated: Meta<Generated> = {
@@ -227,6 +231,7 @@ export const generated: Meta<Generated> = {
   "SELECT issues.id, issues.tool FROM issues WHERE issues.project = :project ORDER BY issues.created_at DESC, issues.id DESC LIMIT 1": { params: ["project"], encode: [], json: [], reads: ["issues"] },
   "SELECT handle, CAST(COUNT(*) AS INTEGER) AS posts FROM comments WHERE handle IS NOT NULL GROUP BY handle ORDER BY posts DESC, handle LIMIT :limit": { params: ["limit"], encode: [], json: [], reads: ["comments"] },
   "SELECT issues.id, issues.project FROM issues WHERE issues.id IN (SELECT value FROM json_each(:ids))": { params: ["ids"], encode: ["ids"], json: [], reads: ["issues"] },
+  "SELECT counted.project, CAST(SUM(counted.issues) AS INTEGER) AS issues, CAST(SUM(counted.memories) AS INTEGER) AS memories FROM (SELECT issues.project AS project, CAST(COUNT(*) AS INTEGER) AS issues, CAST(0 AS INTEGER) AS memories FROM issues GROUP BY issues.project UNION ALL SELECT memories.project AS project, CAST(0 AS INTEGER) AS issues, CAST(COUNT(*) AS INTEGER) AS memories FROM memories GROUP BY memories.project) AS counted GROUP BY counted.project ORDER BY counted.project": { params: [], encode: [], json: [], reads: ["issues", "memories"] },
 };
 
 export const statements = {
@@ -274,4 +279,5 @@ export const statements = {
   ["projectNewestIssue"]: "SELECT issues.id, issues.tool FROM issues WHERE issues.project = :project ORDER BY issues.created_at DESC, issues.id DESC LIMIT 1",
   ["postHandles"]: "SELECT handle, CAST(COUNT(*) AS INTEGER) AS posts FROM comments WHERE handle IS NOT NULL GROUP BY handle ORDER BY posts DESC, handle LIMIT :limit",
   ["postProjects"]: "SELECT issues.id, issues.project FROM issues WHERE issues.id IN (SELECT value FROM json_each(:ids))",
+  ["projects"]: "SELECT counted.project, CAST(SUM(counted.issues) AS INTEGER) AS issues, CAST(SUM(counted.memories) AS INTEGER) AS memories FROM (SELECT issues.project AS project, CAST(COUNT(*) AS INTEGER) AS issues, CAST(0 AS INTEGER) AS memories FROM issues GROUP BY issues.project UNION ALL SELECT memories.project AS project, CAST(0 AS INTEGER) AS issues, CAST(COUNT(*) AS INTEGER) AS memories FROM memories GROUP BY memories.project) AS counted GROUP BY counted.project ORDER BY counted.project",
 } as const;

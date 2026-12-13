@@ -1324,6 +1324,34 @@
     "required": [],
     "additionalProperties": false
   },
+  "project_rename": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "The project to rename. At most 256 UTF-8 bytes, without control characters."
+      },
+      "to": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "The new project name. It may already have issues or memories; the two merge. At most 256 UTF-8 bytes, without control characters."
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "additionalProperties": false
+  },
+  "projects": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
   "reopen": {
     "type": "object",
     "properties": {

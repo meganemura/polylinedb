@@ -62,6 +62,8 @@ Pass that name as `project` in every call: issues, memory, the ready worklist, a
 Before you create an issue, `list` with the project. If it has issues, use the prefix of their ids.
 For a new project, the prefix is the repository name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
 A project that tracks no repository, such as shared notes, keeps the name it has.
+`projects` lists every project name with its issue and memory counts; read it when you do not know the name.
+A person moves a project to a new name with `project_rename` (`from`, `to`): every issue and memory in one write, with the same ids. An agent cannot run it, so ask a person when a project has an old name.
 
 ## Retrieve context
 

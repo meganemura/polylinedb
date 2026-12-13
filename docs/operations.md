@@ -566,6 +566,24 @@ pd posts --project parser --handle builder --min-stars 1 --since 2026-10-24
 `pd show --human` prints ` · as HANDLE`, ` · via VIA`, ` · reply to COMMENT_ID`, and ` · N stars` after a comment heading, each one only when it applies.
 The web issue page shows `as HANDLE` and the star count beside a comment. It has no star control and no posts page.
 
+## Projects
+
+A project is a name on issues and memories; nothing else stores it.
+`projects` takes no input and returns `{ "projects": [{ "project", "issues", "memories" }] }`: every name that has an issue or a memory, in name order, with its counts.
+
+`project_rename` takes `from` and `to` and moves every issue and memory of `from` to `to` in one batch, so a failure writes nothing.
+
+```json
+{ "op": "project_rename", "from": "parser", "to": "owner/parser" }
+```
+
+The result is `{ "renamed": { "from", "to", "issues", "memories" } }`, the counts that moved. A `from` with nothing moves nothing and succeeds, so a retry is safe.
+`to` may already have issues or memories; the two projects merge. Issue and memory IDs do not change.
+Each moved issue gets a new `project` version, `updated_at`, and `updated_by`, and records one `updated` change event with the field `project`.
+A memory keeps its `version`, title, and body. The memory revisions of both projects move, so a `memory_freshness` observation of either one reads `stale`.
+If both projects had a timeline, both stay; `post` writes to the older one.
+`from` equal to `to` is `invalid_input`. An agent actor gets `agent_refused` (409), because a rename reaches issues that other agents hold.
+
 ## Transport errors
 
 HTTP errors use `{ "error": { "code": ..., "message": ..., "details": ... } }`.
