@@ -26,6 +26,7 @@ import type { ItemOperation, ItemResult } from './items/items.ts';
 import { readIssueItems } from './store/issue-items.ts';
 import type { Item } from './store/issue-items.ts';
 import { executeProjectOperation, parseProjectOperation, projectSchemas } from './projects/projects.ts';
+import { presentError, presentKeys, routeOperation } from './projects/projects.ts';
 import type { ProjectOperation, ProjectResult } from './projects/projects.ts';
 export type Operation = (Exclude<IssueOperation, { op: 'actor' }> & { observed_memory_revision?: MemoryRevision }) | Extract<IssueOperation, { op: 'actor' }> | MemoryOperation | DependencyOperation | ClaimOperation | ChangesOperation | WaitOperation | LandOrderOperation | ResourceOperation | PostOperation | ItemOperation | ProjectOperation;
 /** show and list add land_order only on request; list aligns it with issues. show always adds the issue's items. */
@@ -52,7 +53,15 @@ export function parseOperation(value: unknown): Operation {
   }
   return parseIssue(value);
 }
+// The domains see issue ids and current project names. A caller sees current keys, and a note for each name that moved.
 export async function executeOperation(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
+  const { operation: routed, notes } = await routeOperation(db, operation);
+  let output: OperationResult;
+  try { output = await executeRouted(db, routed, caller, store); }
+  catch (error) { throw await presentError(db, error); }
+  return { ...await presentKeys(db, output), ...notes };
+}
+async function executeRouted(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
   const actor = asActor(caller);
   if (actor.kind === 'agent' && operation.op === 'dependency_worklist' && operation.state === 'ready') {
     if (operation.label !== undefined && operation.label !== readyLabel) throw new PolylinedbError('invalid_input', `An agent reads the ready worklist through the ${readyLabel} label`, 400);

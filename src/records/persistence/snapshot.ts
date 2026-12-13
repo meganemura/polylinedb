@@ -21,6 +21,8 @@ import { itemRow } from '../store/issue-items.ts';
 import type { Item } from '../store/issue-items.ts';
 import { discoveryRow } from '../store/issue-discoveries.ts';
 import type { IssueDiscovery } from '../store/issue-discoveries.ts';
+import { compareKeys, issueKeyRow, projectMoveRow } from '../store/issue-keys.ts';
+import type { IssueKey, ProjectMove } from '../store/issue-keys.ts';
 
 export type Counter = { scope: string; last_number: number };
 export type CreateRequest = { request_id: string; actor: string; payload: string; issue_id: string };
@@ -38,9 +40,10 @@ type SnapshotV9 = Omit<SnapshotV8, 'version' | 'comments'> & { version: 9; comme
 /** An item row as stored: the item with its issue and the request ID that added it. */
 export type SnapshotItem = Item & { issue_id: string; request_id: string };
 type SnapshotV10 = Omit<SnapshotV9, 'version'> & { version: 10; issue_items: readonly SnapshotItem[] };
-export type Snapshot = Omit<SnapshotV10, 'version'> & { version: 11; issue_discoveries: readonly IssueDiscovery[] };
+type SnapshotV11 = Omit<SnapshotV10, 'version'> & { version: 11; issue_discoveries: readonly IssueDiscovery[] };
+export type Snapshot = Omit<SnapshotV11, 'version'> & { version: 12; project_moves: readonly ProjectMove[]; issue_keys: readonly IssueKey[] };
 export type SnapshotImport = { result: 'imported' | 'already_present'; issues: number; comments: number; memories: number; dependencies: number; dependency_revisions: number; dependency_requests: number; issue_claims: number; claim_requests: number;
-  land_order: number; land_order_requests: number; issue_resources: number; resource_requests: number; stars: number; issue_items: number; issue_discoveries: number; sha256: string };
+  land_order: number; land_order_requests: number; issue_resources: number; resource_requests: number; stars: number; issue_items: number; issue_discoveries: number; project_moves: number; issue_keys: number; sha256: string };
 const fail = (message: string): never => { throw new PolylinedbError('invalid_snapshot', message, 400); };
 function record(value: unknown, expected: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('Expected an object');
@@ -531,9 +534,9 @@ function parseSnapshotV10(input: unknown): SnapshotV10 {
 }
 // Snapshot 10 predates discovery links, so no issue records where it was found.
 export function convertSnapshotV10(input: unknown): Snapshot {
-  return parseSnapshot({ ...parseSnapshotV10(input), version: 11, issue_discoveries: [] });
+  return convertSnapshotV11({ ...parseSnapshotV10(input), version: 11, issue_discoveries: [] });
 }
-export function parseSnapshot(input: unknown): Snapshot {
+function parseSnapshotV11(input: unknown): SnapshotV11 {
   const source = record(input, [...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries']);
   if (source.version !== 11) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9 and 10 explicitly');
   const { issue_discoveries: discoveryRows, ...rest } = source;
@@ -556,7 +559,52 @@ export function parseSnapshot(input: unknown): Snapshot {
   }
   return { ...old, version: 11, issue_discoveries };
 }
+// Snapshot 11 predates moved projects and renamed keys, so every issue's key is its id.
+export function convertSnapshotV11(input: unknown): Snapshot {
+  return parseSnapshot({ ...parseSnapshotV11(input), version: 12, project_moves: [], issue_keys: [] });
+}
+export function parseSnapshot(input: unknown): Snapshot {
+  const source = record(input, [...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys']);
+  if (source.version !== 12) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 explicitly');
+  const { project_moves: moveRows, issue_keys: keyRows, ...rest } = source;
+  const old = parseSnapshotV11({ ...rest, version: 11 });
+  if (!Array.isArray(moveRows) || !Array.isArray(keyRows)) return fail('Snapshot collections must be arrays');
+  const project_moves = moveRows.map((value): ProjectMove => {
+    let move: ProjectMove;
+    try { move = projectMoveRow(record(value, ['project', 'moved_to', 'moved_at', 'moved_by'])); } catch { return fail('Invalid project move'); }
+    timestamp(move.moved_at);
+    return move;
+  }).sort((a, b) => compareText(a.project, b.project));
+  const moved = new Set(project_moves.map(move => move.project));
+  if (moved.size !== project_moves.length) fail('Duplicate project move');
+  // A rename keeps one hop, and a moved name holds nothing, so every caller that names it reaches the records in one read.
+  if (project_moves.some(move => moved.has(move.moved_to))) fail('A project moves to a name that moved');
+  if (old.issues.some(issue => moved.has(issue.project)) || old.memories.some(memory => moved.has(memory.project))) fail('A moved project still holds records');
+  const ids = new Set(old.issues.map(issue => issue.id));
+  const issue_keys = keyRows.map((value): IssueKey => {
+    let key: IssueKey;
+    try { key = issueKeyRow(record(value, ['key', 'issue_id', 'current'])); } catch { return fail('Invalid issue key'); }
+    if (!ids.has(key.issue_id)) fail('Key issue does not exist');
+    if (key.key !== key.issue_id && ids.has(key.key)) fail('A key names another issue');
+    return key;
+  }).sort((a, b) => compareKeys(a.key, b.key));
+  if (new Set(issue_keys.map(key => key.key)).size !== issue_keys.length) fail('Duplicate issue key');
+  // A renamed issue has exactly one current key and keeps its id among its keys, so the id still resolves.
+  const keyed = new Map<string, IssueKey[]>();
+  for (const key of issue_keys) keyed.set(key.issue_id, [...(keyed.get(key.issue_id) ?? []), key]);
+  for (const [id, keys] of keyed) if (keys.filter(key => key.current).length !== 1 || !keys.some(key => key.key === id)) fail('A renamed issue needs one current key and its id');
+  // A prefix counter never hands out a number that a top-level key already holds. A child key repeats its parent's key
+  // with the child's own number, which its parent's counter gave.
+  const counters = new Map(old.counters.map(counter => [counter.scope, counter.last_number]));
+  for (const { key } of issue_keys) {
+    if (key.includes('.')) continue;
+    const dash = key.indexOf('-');
+    if ((counters.get(key.slice(0, dash)) ?? 0) < Number(key.slice(dash + 1))) fail('A key is above its counter');
+  }
+  return { ...old, version: 12, project_moves, issue_keys };
+}
 export function canonicalSnapshot(snapshot: Snapshot): string { return JSON.stringify(parseSnapshot(snapshot)); }
+export function canonicalSnapshotV11(input: unknown): string { return JSON.stringify(parseSnapshotV11(input)); }
 export function canonicalSnapshotV10(input: unknown): string { return JSON.stringify(parseSnapshotV10(input)); }
 export function canonicalSnapshotV9(input: unknown): string { return JSON.stringify(parseSnapshotV9(input)); }
 export function canonicalSnapshotV8(input: unknown): string { return JSON.stringify(parseSnapshotV8(input)); }

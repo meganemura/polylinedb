@@ -30,7 +30,7 @@ Commands:
   agent install HOST            Install a user-scope lifecycle hook.
   agent remove HOST             Remove the owned lifecycle hook.
   agent context HOST            Read hook input and return host context JSON.
-  upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13 store to schema 14.
+  upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 store to schema 15.
   snapshot convert --from 2|3|4|5|6|7|8|9|10 --file PATH|- [--output PATH|-]
                                 Convert an older snapshot to v11 without touching a store.
   export [--file PATH|-] [--historical]

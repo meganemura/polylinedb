@@ -353,19 +353,29 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
       // The link follows the request row, which only a first, eligible creation inserts.
       const discovery: SqlStatement[] = operation.discovered_from ? [{ sql: `INSERT INTO issue_discoveries(issue_id, discovered_from)
           SELECT issue_id, ? FROM requests WHERE request_id = ? AND changes() = 1`, params: [operation.discovered_from, operation.request_id] }] : [];
-      const read = 3 + discovery.length;
+      // A child of a renamed parent gets its key under the parent's current key, and keeps its id among its keys.
+      const childKeys: SqlStatement[] = operation.parent ? [
+        { sql: `INSERT INTO issue_keys(key, issue_id, current) SELECT requests.issue_id, requests.issue_id, 0 FROM requests
+          WHERE requests.request_id = ? AND requests.actor = ? AND requests.payload = ? AND EXISTS(SELECT 1 FROM issue_keys WHERE issue_id = ? AND current = 1)
+            AND NOT EXISTS(SELECT 1 FROM issue_keys WHERE issue_id = requests.issue_id)`, params: [operation.request_id, actor, payload, operation.parent] },
+        { sql: `INSERT INTO issue_keys(key, issue_id, current) SELECT parent.key || substr(requests.issue_id, ?), requests.issue_id, 1 FROM requests
+          JOIN issue_keys AS parent ON parent.issue_id = ? AND parent.current = 1
+          WHERE requests.request_id = ? AND NOT EXISTS(SELECT 1 FROM issue_keys WHERE issue_id = requests.issue_id AND current = 1)`, params: [operation.parent.length + 1, operation.parent, operation.request_id] },
+      ] : [];
+      const read = 3 + discovery.length + childKeys.length;
       const closure = operation.status === 'closed' ? { columns: ', closed_at, closed_by', values: ', ?, ?', params: [now, actor] } : { columns: '', values: '', params: [] };
       const result = await recordingChanges(db, actor).batch([
         { sql: `INSERT INTO counters(scope, last_number) SELECT ?, 1 WHERE ${eligible}
           ON CONFLICT(scope) DO UPDATE SET last_number = last_number + 1`, params: [scope, ...gate] },
         { sql: `INSERT INTO issues(id, parent_id, sort_key, tool, project, body, status, type, priority, labels_json, created_at, created_by, updated_at, updated_by${closure.columns})
-          SELECT ? || last_number, ?, ? || printf('%016d', last_number), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${closure.values}
+          SELECT ? || last_number, ?, COALESCE((SELECT sort_key || '.' FROM issues WHERE id = ?), ?) || printf('%016d', last_number), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${closure.values}
           FROM counters WHERE scope = ? AND ${eligible}`,
-          params: [base, operation.parent ?? null, sortBase, operation.tool, operation.project, operation.body, operation.status, operation.type, operation.priority, JSON.stringify(operation.labels), now, actor, now, actor, ...closure.params, scope, ...gate] },
+          params: [base, operation.parent ?? null, operation.parent ?? null, sortBase, operation.tool, operation.project, operation.body, operation.status, operation.type, operation.priority, JSON.stringify(operation.labels), now, actor, now, actor, ...closure.params, scope, ...gate] },
         { sql: `INSERT INTO requests(request_id, actor, payload, issue_id)
           SELECT ?, ?, ?, ? || last_number FROM counters WHERE scope = ? AND ${eligible}`,
           params: [operation.request_id, actor, payload, base, scope, ...gate] },
         ...discovery,
+        ...childKeys,
         { sql: 'SELECT * FROM requests WHERE request_id = ?', params: [operation.request_id] },
         { sql: 'SELECT issues.* FROM issues JOIN requests ON requests.issue_id = issues.id WHERE requests.request_id = ?', params: [operation.request_id] },
         ...(operation.parent ? [observation(operation.parent)] : []),
