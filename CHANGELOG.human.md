@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+Checks no longer sit for hours when the test browser crashes. The run now fails and says how the browser ended. Nothing changes in pd itself.
+
 You can now see every project name in pd with how many issues and memories each has (`pd projects`), and rename a project in one step (`pd project rename OLD NEW`). The rename moves every issue and memory at once, or nothing if it fails. Their ids do not change, and if the new name already has issues or memories, the two projects become one. Before, you had to change each issue by hand and make each memory again. Only a person can rename a project, not an agent.
 
 The queue skill is gone from the package. To take an issue, work beside other agents, and land the work, use the `ticket` skill of the kitchen plugin in meganemura/agent-plugins. The polylinedb skill now also says how to name a project: `owner/repo` for a project that tracks one GitHub repository, such as `meganemura/polylinedb`. If you linked the queue skill into a skill directory, remove that link.

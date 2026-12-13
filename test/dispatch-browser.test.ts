@@ -106,6 +106,8 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const profile = mkdtempSync(join(tmpdir(), 'polylinedb-browser-'));
   const browser = spawn(browserPath!, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // Listens from the start: a browser that a signal ends keeps exitCode null, and a listener added later never fires.
+  const exited = new Promise<string>(resolve => browser.once('exit', (code, signal) => resolve(signal ?? `code ${code}`)));
   let cdp: Cdp | undefined;
   try {
     const created = await (await handleRequest(new Request(`${origin}/v1/operations`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -114,7 +116,8 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
     const endpoint = await new Promise<string>((resolve, reject) => {
       let text = '';
       browser.stderr.on('data', chunk => { text += String(chunk); const match = /DevTools listening on (ws:\/\/\S+)/.exec(text); if (match) resolve(match[1]!); });
-      browser.on('exit', code => reject(new Error(`browser exited ${code}: ${text}`)));
+      void exited.then(how => reject(new Error(`browser ended with ${how}: ${text}`)));
+      setTimeout(() => reject(new Error(`browser opened no DevTools port: ${text}`)), 20_000).unref();
     });
     const targets = await (await fetch(`http://${new URL(endpoint).host}/json/list`)).json() as { type: string; webSocketDebuggerUrl: string }[];
     cdp = await connect(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);
@@ -147,7 +150,8 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
   } finally {
     reply(503);
     cdp?.close();
-    if (browser.exitCode === null) { const exited = new Promise(resolve => browser.once('exit', resolve)); browser.kill(); await exited; }
+    browser.kill();
+    await exited;
     rmSync(profile, { recursive: true, force: true });
     await new Promise(resolve => server.close(resolve));
     sqlite.close();
