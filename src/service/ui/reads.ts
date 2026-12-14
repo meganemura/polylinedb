@@ -1,5 +1,5 @@
 /** The store reads behind /ui pages other than the lanes: one issue with everything its page shows, search hits, and the activity feed. Nothing here writes. */
-import { activityAfter, activityNewest, claimDisplay, executeOperation, issueChildren, issueParent, parseIssueId, PolylinedbError,
+import { activityAfter, activityNewest, claimDisplay, executeOperation, issueChildren, issueIdForKey, issueParent, parseIssueId, PolylinedbError,
   type ActivityPage, type Actor, type Issue } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import type { ActivityCursor, IssueView } from './pages.ts';
@@ -24,7 +24,15 @@ async function issueBlockers(db: SqlExecutor, id: string, actor: Actor): Promise
 }
 
 /** Every read of the issue page in one parallel wave, or null when the issue does not exist. */
-export async function readIssueView(db: SqlExecutor, id: string, actor: Actor): Promise<(IssueView & { incarnation: string }) | null> {
+export async function readIssueView(db: SqlExecutor, key: string, actor: Actor): Promise<(IssueView & { incarnation: string }) | null> {
+  const view = await readIssueViewOf(db, key, actor);
+  if (view !== null) return view;
+  // A key that a rename gave is no id, so the direct reads miss it. Only then is the key read, and the page read again by id.
+  const id = await issueIdForKey(db, key);
+  return id === undefined || id === key ? null : readIssueViewOf(db, id, actor);
+}
+
+async function readIssueViewOf(db: SqlExecutor, id: string, actor: Actor): Promise<(IssueView & { incarnation: string }) | null> {
   try {
     const [shown, blockers, landOrder, parent, children] = await Promise.all([
       executeOperation(db, { op: 'show', id }, actor),

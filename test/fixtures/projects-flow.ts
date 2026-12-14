@@ -23,7 +23,7 @@ function helpers(db: SqlExecutor) {
 
 export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
   const { run, sql, refusal, create, remember, revision } = helpers(db);
-  assert.deepEqual(await run({ op: 'projects' }), { projects: [] });
+  assert.deepEqual(await run({ op: 'projects' }), { projects: [], moves: [] });
 
   const moved = [await create('teahouse', 'Brew'), await create('teahouse', 'Pour')];
   const kept = await create('owner/teahouse', 'Already moved');
@@ -33,7 +33,7 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
   await remember('notes-only', 'Kettle');
   assert.deepEqual(await run({ op: 'projects' }), { projects: [
     { project: 'garden', issues: 1, memories: 0 }, { project: 'notes-only', issues: 0, memories: 1 },
-    { project: 'owner/teahouse', issues: 1, memories: 1 }, { project: 'teahouse', issues: 2, memories: 1 }] });
+    { project: 'owner/teahouse', issues: 1, memories: 1 }, { project: 'teahouse', issues: 2, memories: 1 }], moves: [] });
 
   const memoryBefore = (await run({ op: 'memory_show', project: 'teahouse', id: movedMemory })).memory as Row;
   const issueBefore = (await run({ op: 'show', id: moved[0] })).issue as Row & { versions: Row };
@@ -47,7 +47,8 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
     { renamed: { from: 'teahouse', to: 'owner/teahouse', issues: 2, memories: 1 } });
   assert.deepEqual(await run({ op: 'projects' }), { projects: [
     { project: 'garden', issues: 1, memories: 0 }, { project: 'notes-only', issues: 0, memories: 1 },
-    { project: 'owner/teahouse', issues: 3, memories: 2 }] }, 'the two projects merge and the old name is gone');
+    { project: 'owner/teahouse', issues: 3, memories: 2 }], moves: [{ project: 'teahouse', moved_to: 'owner/teahouse' }] },
+    'the two projects merge, and the old name holds nothing and links to the new one');
 
   const issueAfter = (await run({ op: 'show', id: moved[0] })).issue as Row & { versions: Row };
   assert.equal(issueAfter.project, 'owner/teahouse');
@@ -58,8 +59,7 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
 
   const memoryAfter = (await run({ op: 'memory_show', project: 'owner/teahouse', id: movedMemory })).memory as Row;
   assert.deepEqual({ ...memoryAfter, updated_at: memoryBefore.updated_at }, { ...memoryBefore, project: 'owner/teahouse', updated_by: 'bob' }, 'the memory keeps its id, version, and text');
-  const missing = await refusal(run({ op: 'memory_show', project: 'teahouse', id: movedMemory }));
-  assert.ok(missing instanceof PolylinedbError && missing.code === 'memory_not_found');
+  assert.deepEqual(await run({ op: 'memory_show', project: 'teahouse', id: movedMemory }), { memory: memoryAfter, project_moved: { from: 'teahouse', to: 'owner/teahouse' } }, 'the old name reaches the memory and says where it moved');
   assert.deepEqual(((await run({ op: 'memory_list', project: 'owner/teahouse', limit: 10 })).memories as Row[]).map(memory => memory.id), [movedMemory, keptMemory].sort());
   assert.ok(await revision('teahouse') > fromRevision, 'an observer of the old project reads its memory as stale');
   assert.ok(await revision('owner/teahouse') > toRevision, 'an observer of the new project reads its memory as stale');
@@ -67,7 +67,7 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
   const changes = ((await run({ op: 'changes', since: 0, limit: 100 })).changes as Row[]).filter(change => Number(change.seq) > since).map(({ issue_id, kind, fields, actor }) => ({ issue_id, kind, fields, actor }));
   assert.deepEqual(changes, moved.map(issue_id => ({ issue_id, kind: 'updated', fields: ['project'], actor: 'bob' })), 'each moved issue records one update of project');
 
-  assert.deepEqual(await run({ op: 'project_rename', from: 'teahouse', to: 'owner/teahouse' }), { renamed: { from: 'teahouse', to: 'owner/teahouse', issues: 0, memories: 0 } }, 'a repeat moves nothing');
+  assert.deepEqual(await run({ op: 'project_rename', from: 'teahouse', to: 'owner/teahouse' }), { renamed: { from: 'owner/teahouse', to: 'owner/teahouse', issues: 0, memories: 0 }, project_moved: { from: 'teahouse', to: 'owner/teahouse' } }, 'a repeat moves nothing');
   const same = await refusal(run({ op: 'project_rename', from: 'garden', to: 'garden' }));
   assert.ok(same instanceof PolylinedbError && same.code === 'invalid_input');
 

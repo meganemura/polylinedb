@@ -56,7 +56,7 @@ try {
   const reset = async (statements: readonly string[] = SCHEMA_STATEMENTS) => {
     const existing = await query({ sql: objects, params: [] });
     for (const { type, name } of existing.filter(object => object.type === 'view')) await query({ sql: `DROP VIEW "${String(name)}"`, params: [] });
-    for (const table of ['polylinedb_addition_receipt', 'polylinedb_snapshot_claim_archive', 'polylinedb_snapshot_claim', 'extra', 'issue_discoveries', 'issue_items', 'stars', 'change_events', 'change_writer', 'claim_requests', 'issue_claims', 'dependency_requests', 'dependencies', 'dependency_revisions', 'land_order_requests', 'land_order', 'land_order_revisions', 'resource_requests', 'issue_resources', 'resource_revisions', 'memory_requests', 'memory_counters', 'memories', 'project_memory_revisions', 'memory_store_identity', 'comments', 'requests', 'counters', 'issues', 'schema_version']) {
+    for (const table of ['polylinedb_addition_receipt', 'polylinedb_snapshot_claim_archive', 'polylinedb_snapshot_claim', 'extra', 'issue_keys', 'project_moves', 'issue_discoveries', 'issue_items', 'stars', 'change_events', 'change_writer', 'claim_requests', 'issue_claims', 'dependency_requests', 'dependencies', 'dependency_revisions', 'land_order_requests', 'land_order', 'land_order_revisions', 'resource_requests', 'issue_resources', 'resource_revisions', 'memory_requests', 'memory_counters', 'memories', 'project_memory_revisions', 'memory_store_identity', 'comments', 'requests', 'counters', 'issues', 'schema_version']) {
       if (existing.some(object => object.type === 'table' && object.name === table)) await query({ sql: `DROP TABLE ${table}`, params: [] });
     }
     await database.batch(statements.map(sql => database.prepare(sql)));
@@ -91,7 +91,7 @@ try {
   ]);
   assert.equal(await count('SELECT COUNT(*) AS n FROM polylinedb_snapshot_claim'), 0);
   assert.equal(await count('SELECT COUNT(*) AS n FROM polylinedb_snapshot_claim_archive'), 1);
-  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 2);
+  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 3);
   assert.equal((await query({ sql: 'SELECT operation_id FROM polylinedb_addition_receipt', params: [] }))[0]?.operation_id, result.operation_id);
   await assert.rejects(query({ sql: 'DELETE FROM polylinedb_addition_receipt', params: [] }), /immutable/);
   assert.deepEqual(await owner(batch, first).resume(), result);
@@ -137,7 +137,7 @@ try {
   await assert.rejects(run(loseResponse(batch, isAddition), lost), AdditionUnknown);
   assert.equal((await owner(batch, lost).resume()).outcome, 'routed');
   assert.deepEqual(readdirSync(lost).filter(name => name.startsWith('dispatch')), ['dispatch-1.json']);
-  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 2);
+  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 3);
 
   await restore();
   const edited = journal();
@@ -150,7 +150,7 @@ try {
 
   await restore();
   await Promise.all([run(), ...writes.map(statement => query(statement).catch(() => []))]).then(([outcome]) => assert.equal(outcome.outcome, 'routed'));
-  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 2);
+  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 3);
 
   for (let pause = 1; pause <= writes.length; pause += 1) {
     const paused = await restore(pause);
@@ -211,7 +211,7 @@ try {
 
   await legacy();
   await Promise.all([runLegacy(), ...legacyRestore.writes.map(statement => query(statement).catch(() => []))]).then(([outcome]) => assert.equal(outcome.outcome, 'routed'));
-  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 2);
+  assert.equal(await count("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'"), 3);
 
   for (let pause = 0; pause < legacyRestore.writes.length; pause += 1) {
     const paused = await legacy(pause);
@@ -237,7 +237,7 @@ await restore();
 const migrated = journal();
 await assert.rejects(run(loseResponse(batch, isAddition), migrated), AdditionUnknown);
 await query({ sql: 'CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY)', params: [] });
-await assert.rejects(owner(batch, migrated).resume(), (error: unknown) => error instanceof AdditionRefused && /not canonical schema 14/.test(error.message));
+await assert.rejects(owner(batch, migrated).resume(), (error: unknown) => error instanceof AdditionRefused && /not canonical schema 15/.test(error.message));
 assert.deepEqual(readdirSync(migrated).sort(), ['committed.json', 'dispatch-1.json', 'operation.json', 'retired.json']);
 await query({ sql: 'DROP TABLE d1_migrations', params: [] });
 

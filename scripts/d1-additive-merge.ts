@@ -5,10 +5,11 @@ import { issueRow, storedCommentRow } from '../src/records/persistence/persisten
 import { issueSortKey } from '../src/records/persistence/persistence.ts';
 import { fields, SCHEMA_SQL, SCHEMA_VERSION } from '../src/records/persistence/persistence.ts';
 import { discoveryRow, itemRow, memoryRow, memorySortKey, storedItemColumns } from '../src/records/persistence/persistence.ts';
+import { issueKeyRow, projectMoveRow } from '../src/records/persistence/persistence.ts';
 import { canonicalSnapshot, parseSnapshot } from '../src/records/persistence/persistence.ts';
 import type { Snapshot } from '../src/records/persistence/persistence.ts';
 
-export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'memory_store_identity', 'project_memory_revisions'] as const;
+export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'memory_store_identity', 'project_memory_revisions'] as const;
 export type Table = typeof tables[number];
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -24,6 +25,7 @@ const primaryKey: Record<Table, string> = {
   issue_claims: 'issue_id', claim_requests: 'request_id', memory_store_identity: 'singleton', project_memory_revisions: 'project',
   land_order: 'later_id', land_order_revisions: 'later_id', land_order_requests: 'request_id',
   issue_resources: 'issue_id', resource_revisions: 'issue_id', resource_requests: 'request_id', stars: 'comment_id', issue_items: 'request_id', issue_discoveries: 'issue_id',
+  project_moves: 'project', issue_keys: 'key',
 };
 // An edge table has no single-column key, so its rows are keyed and ordered by both endpoints.
 const edgeColumns: Partial<Record<Table, readonly [string, string]>> = { dependencies: ['dependent_id', 'blocker_id'], land_order: ['later_id', 'earlier_id'] };
@@ -68,6 +70,7 @@ function canonicalColumns(): Record<Table, string[]> {
       land_order: columnsFor(database, 'land_order'), land_order_revisions: columnsFor(database, 'land_order_revisions'), land_order_requests: columnsFor(database, 'land_order_requests'),
       issue_resources: columnsFor(database, 'issue_resources'), resource_revisions: columnsFor(database, 'resource_revisions'), resource_requests: columnsFor(database, 'resource_requests'),
       stars: columnsFor(database, 'stars'), issue_items: columnsFor(database, 'issue_items'), issue_discoveries: columnsFor(database, 'issue_discoveries'),
+      project_moves: columnsFor(database, 'project_moves'), issue_keys: columnsFor(database, 'issue_keys'),
       memory_store_identity: columnsFor(database, 'memory_store_identity'), project_memory_revisions: columnsFor(database, 'project_memory_revisions'),
     };
   } finally { database.close(); }
@@ -121,6 +124,7 @@ function parseRows(value: unknown): Rows {
     land_order: parseCollection(input.land_order, 'land_order'), land_order_revisions: parseCollection(input.land_order_revisions, 'land_order_revisions'), land_order_requests: parseCollection(input.land_order_requests, 'land_order_requests'),
     issue_resources: parseCollection(input.issue_resources, 'issue_resources'), resource_revisions: parseCollection(input.resource_revisions, 'resource_revisions'), resource_requests: parseCollection(input.resource_requests, 'resource_requests'),
     stars: parseCollection(input.stars, 'stars'), issue_items: parseCollection(input.issue_items, 'issue_items'), issue_discoveries: parseCollection(input.issue_discoveries, 'issue_discoveries'),
+    project_moves: parseCollection(input.project_moves, 'project_moves'), issue_keys: parseCollection(input.issue_keys, 'issue_keys'),
     memory_store_identity: parseCollection(input.memory_store_identity, 'memory_store_identity'), project_memory_revisions: parseCollection(input.project_memory_revisions, 'project_memory_revisions'),
   };
 }
@@ -138,12 +142,13 @@ function valueForIssueField(issue: Snapshot['issues'][number], field: typeof fie
   }
 }
 
-function issueRowFromSnapshot(issue: Snapshot['issues'][number]): Row {
+// A renamed issue sorts by its current key, as the operation that renamed it wrote.
+function issueRowFromSnapshot(issue: Snapshot['issues'][number], currentKeys: ReadonlyMap<string, string>): Row {
   const parentSeparator = issue.id.lastIndexOf('.');
   const row: Row = {
     id: issue.id,
     parent_id: parentSeparator < 0 ? null : issue.id.slice(0, parentSeparator),
-    sort_key: issueSortKey(issue.id),
+    sort_key: issueSortKey(currentKeys.get(issue.id) ?? issue.id),
   };
   for (const field of fields) {
     row[field === 'labels' ? 'labels_json' : field] = valueForIssueField(issue, field);
@@ -159,8 +164,9 @@ function issueRowFromSnapshot(issue: Snapshot['issues'][number]): Row {
 }
 
 function rowsFromSnapshot(snapshot: Snapshot, metadata: Pick<Rows, 'memory_store_identity' | 'project_memory_revisions'>): Rows {
+  const currentKeys = new Map(snapshot.issue_keys.filter(row => row.current).map(row => [row.issue_id, row.key]));
   return {
-    issues: snapshot.issues.map(issueRowFromSnapshot),
+    issues: snapshot.issues.map(issue => issueRowFromSnapshot(issue, currentKeys)),
     comments: snapshot.comments.map(row => ({ ...row })),
     counters: snapshot.counters.map(row => ({ ...row })),
     requests: snapshot.requests.map(row => ({ ...row })),
@@ -172,7 +178,8 @@ function rowsFromSnapshot(snapshot: Snapshot, metadata: Pick<Rows, 'memory_store
     land_order: snapshot.land_order.map(row => ({ ...row })), land_order_revisions: snapshot.land_order_revisions.map(row => ({ ...row })), land_order_requests: snapshot.land_order_requests.map(row => ({ ...row })),
     issue_resources: snapshot.issue_resources.map(row => ({ ...row })), resource_revisions: snapshot.resource_revisions.map(row => ({ ...row })), resource_requests: snapshot.resource_requests.map(row => ({ ...row })),
     stars: snapshot.stars.map(row => ({ ...row })), issue_items: snapshot.issue_items.map(storedItemColumns),
-    issue_discoveries: snapshot.issue_discoveries.map(row => ({ ...row })), ...metadata,
+    issue_discoveries: snapshot.issue_discoveries.map(row => ({ ...row })),
+    project_moves: snapshot.project_moves.map(row => ({ ...row })), issue_keys: snapshot.issue_keys.map(row => ({ ...row, current: row.current ? 1 : 0 })), ...metadata,
   };
 }
 
@@ -216,7 +223,7 @@ function snapshotFromRows(rows: Rows): Snapshot {
   for (const row of rows.memories) if (!projects.has(textField(row, 'project'))) fail('Memory project has no captured revision');
   const snapshot = parseSnapshot({
     format: 'polylinedb.snapshot',
-    version: 11,
+    version: 12,
     issues: rows.issues.map(issueRow),
     comments: rows.comments.map(storedCommentRow),
     counters: rows.counters,
@@ -231,6 +238,7 @@ function snapshotFromRows(rows: Rows): Snapshot {
     stars: rows.stars,
     issue_items: rows.issue_items.map(row => ({ ...itemRow(row), request_id: textField(row, 'request_id') })),
     issue_discoveries: rows.issue_discoveries.map(discoveryRow),
+    project_moves: rows.project_moves.map(projectMoveRow), issue_keys: rows.issue_keys.map(issueKeyRow),
   });
   assertCanonicalRows(rows, rowsFromSnapshot(snapshot, { memory_store_identity: rows.memory_store_identity, project_memory_revisions: rows.project_memory_revisions }));
   return snapshot;
@@ -261,13 +269,15 @@ function assertDisjoint(source: Rows, destination: Rows): void {
 
 function compareBinaryText(left: string, right: string): number { return left < right ? -1 : left > right ? 1 : 0; }
 
-function orderedRows(rows: readonly Row[], table: Table): Row[] {
+// An issue's place is its stored sort key, which follows its current key once a rename moved it.
+type SortKey = (id: string) => string;
+function orderedRows(rows: readonly Row[], table: Table, sortKey: SortKey = issueSortKey): Row[] {
   if (table === entryTable) return [...rows].sort((left, right) => {
     const [leftIssue, leftSeq] = entryKey(left); const [rightIssue, rightSeq] = entryKey(right);
-    return compareBinaryText(issueSortKey(leftIssue), issueSortKey(rightIssue)) || leftSeq - rightSeq;
+    return compareBinaryText(sortKey(leftIssue), sortKey(rightIssue)) || leftSeq - rightSeq;
   });
   const edge = edgeColumns[table];
-  if (edge) return [...rows].sort((left, right) => compareBinaryText(issueSortKey(textField(left, edge[0])), issueSortKey(textField(right, edge[0]))) || compareBinaryText(issueSortKey(textField(left, edge[1])), issueSortKey(textField(right, edge[1]))));
+  if (edge) return [...rows].sort((left, right) => compareBinaryText(sortKey(textField(left, edge[0])), sortKey(textField(right, edge[0]))) || compareBinaryText(sortKey(textField(left, edge[1])), sortKey(textField(right, edge[1]))));
   const pair = pairColumns[table];
   if (pair) return [...rows].sort((left, right) => compareBinaryText(textField(left, pair[0]), textField(right, pair[0])) || compareBinaryText(textField(left, pair[1]), textField(right, pair[1])));
   return [...rows].sort((left, right) => compareBinaryText(rowKey(left, table), rowKey(right, table)));
@@ -317,7 +327,7 @@ function schemaGuard(): Statement {
   });
 }
 
-function destinationGuard(table: Table, chunk: { rows: Row[]; json: string }, lower: string | undefined, upper: string | undefined): Statement {
+function destinationGuard(table: Table, chunk: { rows: Row[]; json: string }, lower: string | undefined, upper: string | undefined, sortKey: SortKey): Statement {
   const fieldList = columns[table].map(quoteIdentifier).join(', ');
   const jsonFields = columns[table].map(column => `json_extract(entry.value, '$.${column}') AS ${quoteIdentifier(column)}`).join(', ');
   const edge = edgeColumns[table];
@@ -332,7 +342,7 @@ function destinationGuard(table: Table, chunk: { rows: Row[]; json: string }, lo
     if (entry) {
       const tuple: unknown = JSON.parse(value);
       if (!Array.isArray(tuple) || tuple.length !== 2 || typeof tuple[0] !== 'string' || typeof tuple[1] !== 'number') return fail('Invalid captured resource entry key');
-      return [issueSortKey(tuple[0]), tuple[1]];
+      return [sortKey(tuple[0]), tuple[1]];
     }
     if (pair) {
       const tuple: unknown = JSON.parse(value);
@@ -342,7 +352,7 @@ function destinationGuard(table: Table, chunk: { rows: Row[]; json: string }, lo
     if (!edge) return [value];
     const tuple: unknown = JSON.parse(value);
     if (!Array.isArray(tuple) || tuple.length !== 2 || typeof tuple[0] !== 'string' || typeof tuple[1] !== 'string') return fail('Invalid captured edge tuple');
-    return [issueSortKey(tuple[0]), issueSortKey(tuple[1])];
+    return [sortKey(tuple[0]), sortKey(tuple[1])];
   });
   return checkedStatement({
     sql: `WITH captured AS (SELECT ${jsonFields} FROM json_each(?) AS entry), current_rows AS (SELECT ${fieldList} FROM ${quoteIdentifier(table)} WHERE 1${conditions}) INSERT INTO schema_version(version) SELECT 0 WHERE EXISTS (SELECT ${fieldList} FROM current_rows EXCEPT SELECT ${fieldList} FROM captured) OR EXISTS (SELECT ${fieldList} FROM captured EXCEPT SELECT ${fieldList} FROM current_rows)`,
@@ -352,10 +362,12 @@ function destinationGuard(table: Table, chunk: { rows: Row[]; json: string }, lo
 
 function destinationGuards(rows: Rows): Statement[] {
   const statements: Statement[] = [];
+  const sortKeys = new Map(rows.issues.map(row => [textField(row, 'id'), textField(row, 'sort_key')]));
+  const sortKey = (id: string) => sortKeys.get(id) ?? issueSortKey(id);
   for (const table of tables) {
-    const chunks = serializedChunks(orderedRows(rows[table], table));
+    const chunks = serializedChunks(orderedRows(rows[table], table, sortKey));
     if (chunks.length === 0) {
-      statements.push(destinationGuard(table, { rows: [], json: '[]' }, undefined, undefined));
+      statements.push(destinationGuard(table, { rows: [], json: '[]' }, undefined, undefined, sortKey));
       continue;
     }
     let lower: string | undefined;
@@ -365,7 +377,7 @@ function destinationGuards(rows: Rows): Statement[] {
       const lastRow = chunk.rows.at(-1);
       if (!lastRow) fail('Destination guard chunk must contain a row');
       const upper = index === chunks.length - 1 ? undefined : rowKey(lastRow, table);
-      statements.push(destinationGuard(table, chunk, lower, upper));
+      statements.push(destinationGuard(table, chunk, lower, upper, sortKey));
       lower = rowKey(lastRow, table);
     }
   }
@@ -411,6 +423,7 @@ function counts(rows: Rows): Record<Table, number> {
     land_order: rows.land_order.length, land_order_revisions: rows.land_order_revisions.length, land_order_requests: rows.land_order_requests.length,
     issue_resources: rows.issue_resources.length, resource_revisions: rows.resource_revisions.length, resource_requests: rows.resource_requests.length,
     stars: rows.stars.length, issue_items: rows.issue_items.length, issue_discoveries: rows.issue_discoveries.length,
+    project_moves: rows.project_moves.length, issue_keys: rows.issue_keys.length,
     memory_store_identity: rows.memory_store_identity.length, project_memory_revisions: rows.project_memory_revisions.length,
   };
 }
@@ -440,6 +453,7 @@ export function additiveMerge(input: { source: unknown; destination: unknown }):
     land_order: [...source.land_order, ...destination.land_order], land_order_revisions: [...source.land_order_revisions, ...destination.land_order_revisions], land_order_requests: [...source.land_order_requests, ...destination.land_order_requests],
     issue_resources: [...source.issue_resources, ...destination.issue_resources], resource_revisions: [...source.resource_revisions, ...destination.resource_revisions], resource_requests: [...source.resource_requests, ...destination.resource_requests],
     stars: [...source.stars, ...destination.stars], issue_items: [...source.issue_items, ...destination.issue_items], issue_discoveries: [...source.issue_discoveries, ...destination.issue_discoveries],
+    project_moves: [...source.project_moves, ...destination.project_moves], issue_keys: [...source.issue_keys, ...destination.issue_keys],
     memory_store_identity: destination.memory_store_identity,
     project_memory_revisions: [...memoryRevisions].map(([project, revision]) => ({ project, revision })),
   };

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+A renamed project no longer disappears. Its old name now leads to the new one, as a moved project does in an issue tracker, so `pd list --project OLD` and every other command that names the old project work on the new one and say where it moved. `pd projects` also lists the old names. A rename can now also give the moved issues new keys: `pd project rename OLD NEW --prefix NEW` turns `old-3` into `new-40`, and `old-3.2` into `new-40.2`. The old keys keep working and say where the issue moved, and no key is ever given to two issues. The shared database needs its schema upgraded to 15 before the new Worker is deployed.
+
 Checks no longer sit for hours when the test browser crashes. The run now fails and says how the browser ended. Nothing changes in pd itself.
 
 You can now see every project name in pd with how many issues and memories each has (`pd projects`), and rename a project in one step (`pd project rename OLD NEW`). The rename moves every issue and memory at once, or nothing if it fails. Their ids do not change, and if the new name already has issues or memories, the two projects become one. Before, you had to change each issue by hand and make each memory again. Only a person can rename a project, not an agent.

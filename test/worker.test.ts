@@ -2199,3 +2199,18 @@ test('ui: the issue page says where an issue was found and what was found while 
     assert.equal((await (await viewIssue(env, plain, auth)).text()).includes('id="found"'), false, 'an issue with no links shows no card');
   } finally { sqlite.close(); }
 });
+
+test('ui: an issue page opens by a key that a rename gave, and by the id it was filed with', async () => {
+  const { sqlite, env } = fixture();
+  const token = await assertion();
+  const auth = { 'cf-access-jwt-assertion': token };
+  try {
+    const id = await createIssue(env, token, { tool: 'polylinedb', project: 'owner/kettle', body: 'Renamed kettle' });
+    await operation(env, token, { op: 'project_rename', from: 'owner/kettle', to: 'owner/teapot', prefix: 'teapot' });
+    for (const key of ['teapot-1', id]) {
+      const page = await handleRequest(new Request(`https://issues.example/ui/i/${key}`, { headers: auth }), env, authenticate);
+      assert.equal(page.status, 200, key);
+      assert.ok((await page.text()).includes('Renamed kettle'), key);
+    }
+  } finally { sqlite.close(); }
+});

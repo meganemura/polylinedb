@@ -1338,6 +1338,11 @@
         "minLength": 1,
         "maxLength": 256,
         "description": "The new project name. It may already have issues or memories; the two merge. At most 256 UTF-8 bytes, without control characters."
+      },
+      "prefix": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]{0,15}$",
+        "description": "Give every moved issue whose key has another prefix a new key with this prefix, as a new issue gets one. The old keys keep leading to the issues."
       }
     },
     "required": [

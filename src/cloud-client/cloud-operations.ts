@@ -210,7 +210,30 @@ function openBlockers(value: unknown, dependent: string): string[] | undefined {
   for (const id of value.map(item => parseIssueId(item))) { const sort = issueSortKey(id); if (id === dependent || sort <= previous) return undefined; previous = sort; ids.push(id); }
   return ids;
 }
+// A Worker that followed a moved project name or an old issue key says so; an older Worker never does.
 function result(operation: Operation, value: unknown): OperationResult {
+  const row = object(value);
+  const { project_moved, key_moved, ...rest } = row;
+  const notes: { project_moved?: { from: string; to: string }; key_moved?: { from: string; to: string }[] } = {};
+  if (project_moved !== undefined) {
+    const moved = known(project_moved, ['from', 'to']);
+    if (typeof moved.from !== 'string' || moved.from.length === 0 || typeof moved.to !== 'string' || moved.to.length === 0) return invalid();
+    notes.project_moved = { from: moved.from, to: moved.to };
+  }
+  if (key_moved !== undefined) {
+    if (!Array.isArray(key_moved)) return invalid();
+    notes.key_moved = key_moved.map(entry => { const moved = known(entry, ['from', 'to']); return { from: parseIssueId(moved.from), to: parseIssueId(moved.to) }; });
+  }
+  // The result names the current project and keys, so the decoder checks it against the request as the Worker followed it.
+  const keys = new Map((notes.key_moved ?? []).map(moved => [moved.from, moved.to]));
+  const follow = (input: unknown): unknown => typeof input === 'string' ? keys.get(input) ?? input
+    : Array.isArray(input) ? input.map(follow)
+    : input !== null && typeof input === 'object' ? Object.fromEntries(Object.entries(input).map(([key, entry]) => [key, key === 'body' || key === 'text' ? entry : follow(entry)])) : input;
+  let followed = (keys.size ? follow(operation) : operation) as Operation;
+  if (notes.project_moved && 'project' in followed && followed.project === notes.project_moved.from) followed = { ...followed, project: notes.project_moved.to } as Operation;
+  return { ...noted(followed, rest), ...notes };
+}
+function noted(operation: Operation, value: unknown): OperationResult {
   if ('observed_memory_revision' in operation && operation.observed_memory_revision !== undefined) {
     const row = object(value);
     const { memory_freshness, ...base } = row;
@@ -544,7 +567,7 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       return { id: operation.id, item: current, items: all, wait_from: { incarnation: parseIncarnation(position.incarnation), since: count(position.since, 0) } };
     }
     case 'projects': {
-      const row = known(value, ['projects']);
+      const row = known(value, ['projects'], ['moves']);
       if (!Array.isArray(row.projects)) return invalid();
       const projects = row.projects.map(entry => {
         const project = known(entry, ['project', 'issues', 'memories']);
@@ -552,12 +575,24 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
         return { project: project.project, issues: count(project.issues, 0), memories: count(project.memories, 0) };
       });
       if (projects.some((entry, index) => index > 0 && (projects[index - 1]?.project ?? '') >= entry.project)) return invalid();
-      return { projects };
+      // An older Worker keeps no moved names and sends no moves.
+      const moves = row.moves === undefined ? [] : Array.isArray(row.moves) ? row.moves.map(entry => {
+        const move = known(entry, ['project', 'moved_to']);
+        if (typeof move.project !== 'string' || move.project.length === 0 || typeof move.moved_to !== 'string' || move.moved_to.length === 0) return invalid();
+        return { project: move.project, moved_to: move.moved_to };
+      }) : invalid();
+      return { projects, moves };
     }
     case 'project_rename': {
-      const renamed = known(known(value, ['renamed']).renamed, ['from', 'to', 'issues', 'memories']);
-      if (renamed.from !== operation.from || renamed.to !== operation.to) return invalid();
-      return { renamed: { from: operation.from, to: operation.to, issues: count(renamed.issues, 0), memories: count(renamed.memories, 0) } };
+      const renamed = known(known(value, ['renamed']).renamed, ['from', 'to', 'issues', 'memories'], ['keys']);
+      // A Worker that follows a moved name renames the project the name leads to, and says so in project_moved.
+      if (typeof renamed.from !== 'string' || renamed.from.length === 0 || renamed.to !== operation.to) return invalid();
+      const keys = renamed.keys === undefined ? undefined : Array.isArray(renamed.keys) ? renamed.keys.map(entry => {
+        const key = known(entry, ['from', 'to']);
+        return { from: parseIssueId(key.from), to: parseIssueId(key.to) };
+      }) : invalid();
+      if ((operation.prefix === undefined) !== (keys === undefined)) return invalid();
+      return { renamed: { from: renamed.from, to: operation.to, issues: count(renamed.issues, 0), memories: count(renamed.memories, 0), ...(keys === undefined ? {} : { keys }) } };
     }
     case 'create': case 'update': case 'close': case 'reopen': return { issue: issue(known(value, ['issue']).issue) };
     default: { const exhaustive: never = operation; return exhaustive; }

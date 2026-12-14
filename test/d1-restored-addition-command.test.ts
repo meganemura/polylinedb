@@ -45,7 +45,7 @@ test('the command runs, resumes, and reports the owner outcome through the injec
   assert.deepEqual(await restoredAdditionCommand(['--plan', path, '--resume'], f.ports), result);
   assert.deepEqual(await restoredAdditionCommand(['--plan', path, '--resume', '--accept-destination-edits'], f.ports), result);
   await assert.rejects(restoredAdditionCommand(['--plan', path, '--release-source'], f.ports), refusal(/addition committed; the source stays retired/));
-  assert.equal(f.destination.prepare("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'").get()?.n, 2);
+  assert.equal(f.destination.prepare("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'").get()?.n, 3);
 });
 
 test('the command refuses a plan URL that differs from the cloud connection before it builds the batch port', async context => {

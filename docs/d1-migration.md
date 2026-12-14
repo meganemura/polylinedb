@@ -1,13 +1,13 @@
 # Restore a local snapshot into D1
 
-These instructions describe schema 14 and snapshot 11.
+These instructions describe schema 15 and snapshot 12.
 Version 0.6.0 uses schema 10 and snapshot 8. No release used schema 9 and snapshot 7, but a Worker built from main before comment edits did. Versions 0.5.0 through 0.5.2 use schema 8 and snapshot 6, versions 0.3.0 and 0.4.0 use schema 6 and snapshot 5, and version 0.2.0 uses schema 5.
 
 To add a local store to an existing cloud store and change repository defaults, use the [shared-store cutover procedure](local-cloud-cutover.md).
 The additive operator requires disjoint keys and counter namespaces.
 
-The repository operator command restores snapshot v11 into a new D1 database.
-It preserves issues and their close records, comments with their edit versions, handles, `via`, and replies, stars, asks and checks, where each issue was found, memories, prerequisites, land order, external resources, claims, counters, request receipts, versions, and audit fields.
+The repository operator command restores snapshot v12 into a new D1 database.
+It preserves issues and their close records, comments with their edit versions, handles, `via`, and replies, stars, asks and checks, where each issue was found, the moved project names and old issue keys that a rename leaves, memories, prerequisites, land order, external resources, claims, counters, request receipts, versions, and audit fields.
 Ordinary `pd` commands can select SQLite or the authenticated cloud API. Snapshot maintenance remains an operator task.
 
 ## Prepare the transfer
@@ -30,7 +30,7 @@ Create a target file with mode 0600 outside Git checkouts. Environment-specific 
   "accountId": "ACCOUNT_ID",
   "databaseId": "DATABASE_UUID",
   "snapshotSha256": "CANONICAL_SNAPSHOT_SHA256",
-  "schemaVersion": 12
+  "schemaVersion": 15
 }
 ```
 
@@ -44,7 +44,7 @@ node scripts/d1-snapshot.ts verify --snapshot SNAPSHOT --target TARGET --output 
 ```
 
 The field order in the command is fixed. `inspect` reads the destination. `restore` writes the snapshot claim and missing rows.
-`verify` reads all eighteen collections and compares their canonical representation with the input.
+`verify` reads all twenty-three collections and compares their canonical representation with the input.
 Dependency edges use numeric dependent/blocker tuple pagination, and land-order edges use numeric later/earlier tuple pagination.
 Resource entries page by issue, then by entry number.
 Claim aggregates, claim receipts, land-order revisions, and resource revisions use bounded pages of 100 small records.
@@ -65,10 +65,14 @@ The excerpt replaces each run of 20 or more identifier characters with `[redacte
 <a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-or-10-deployment"></a>
 <a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-or-11-deployment"></a>
 <a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-11-or-12-deployment"></a>
+<a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-11-12-or-13-deployment"></a>
 
-## Upgrade an existing schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13 deployment
+## Upgrade an existing schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 deployment
 
-The new Worker needs schema 13 or 14. The CLI's `upgrade` command applies only to local SQLite.
+The new Worker needs schema 15. The CLI's `upgrade` command applies only to local SQLite.
+Schema 15 adds the tables `project_moves` and `issue_keys`, which keep the old names that a `project_rename` leaves. See [the moved names decision](adr/0027-moved-projects-and-keys.md).
+Apply the schema 15 upgrade before the Worker deploy. A schema 15 Worker on a schema 14 database reads no moved names and answers as before, but it fails every `project_rename` and every `create` with `parent`, because they write `issue_keys`.
+A schema 14 Worker keeps working against a schema 15 database. It does not follow a moved project name or an old key, and a child that it files under a renamed parent shows its id, not a key under the parent's current key.
 Schema 14 only adds the indexes `claim_requests_issue` and `issues_project`. A schema 13 Worker and a schema 14 Worker answer the same on either database, so apply this upgrade before or after the Worker deploy.
 Until the upgrade, each `show` reads every claim receipt in the store, and each `list`, `search`, or ready worklist for one project can read every issue. On the Workers Free plan those reads can use up the daily row limit. See [the read cost decision](adr/0026-d1-read-cost.md).
 A schema 13 Worker on a schema 12 database fails every `changes` and `wait` read and the activity page of the web view, because they read the `report_kind` and `report_text` columns of `change_events`.
@@ -209,6 +213,21 @@ Rolling back the Worker has these costs:
 - A schema 12 Worker does not read `issue_discoveries`, so the links written before the rollback stay in the table but leave `show` and the issue page until a schema 13 Worker returns. It writes none.
 - Restoring a schema 12 backup after schema 13 writes loses every write made since the backup. Follow the raw database rollback below.
 
+### Rollback of the schema 15 upgrade
+
+A schema 14 Worker runs on a schema 15 database, so a Worker rollback needs no database change.
+To return the database itself to schema 14, run these statements in one batch. They drop the moved names, so a caller that names an old project name or an old key no longer reaches the records. Run it only before any `project_rename` with a prefix, or accept that loss:
+
+```sql
+DROP TRIGGER issues_key_distinct;
+DROP TRIGGER issue_keys_distinct;
+DROP TABLE issue_keys;
+DROP TABLE project_moves;
+UPDATE schema_version SET version = 14 WHERE version = 15;
+```
+
+After a `project_rename` with a prefix, an issue sorts by its current key. A schema 14 Worker lists it in that place and names it by its id.
+
 ### Rollback of the schema 14 upgrade
 
 A schema 13 Worker runs on a schema 14 database, so a Worker rollback needs no database change.
@@ -243,8 +262,8 @@ Historical request UUIDs still replay their original receipts.
 Snapshot validation rejects dangling claim receipts and receipt counters above their aggregate, across every incarnation.
 
 A retired historical local store rejects `pd upgrade` and retains its write guards.
-Use `pd export --historical --file SNAPSHOT` for read-only recovery from canonical schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, or 13.
-That export converts the content to snapshot 11 with no discovery links before schema 13, with no asks or checks before schema 12, with empty land order and resources before schema 9, with null close records before schema 8, with each comment at version 1 and no editor before schema 10, and with no handle, `via`, reply, or star before schema 11. Schema 6, 7, and 8 claim records remain intact; earlier schemas receive empty claim collections.
+Use `pd export --historical --file SNAPSHOT` for read-only recovery from canonical schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, or 14.
+That export converts the content to snapshot 12 with no moved names before schema 15, with no discovery links before schema 13, with no asks or checks before schema 12, with empty land order and resources before schema 9, with null close records before schema 8, with each comment at version 1 and no editor before schema 10, and with no handle, `via`, reply, or star before schema 11. Schema 6, 7, and 8 claim records remain intact; earlier schemas receive empty claim collections.
 Schema 5 through 8 graph records remain intact; earlier schemas receive empty prerequisites and baseline revisions.
 It preserves creation payload strings and source attribution. Transfer it into a separately initialized destination.
 

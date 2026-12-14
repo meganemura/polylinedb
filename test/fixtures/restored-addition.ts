@@ -19,7 +19,7 @@ export type Store = ReturnType<typeof openStore>;
 /** The release 0.1.0 operator's restore of one snapshot 3 input into schema 3, from record-release-0.1.0-restore.ts. */
 export const legacyRestore: { schema_sql: string; input: unknown; sha256: string; writes: Statement[] } = JSON.parse(readFileSync(new URL('release-0.1.0-restore.json', import.meta.url), 'utf8'));
 
-/** Without posts, the store holds only what a release before posts, items, and discovery links could write, so a snapshot 10, 9, 8, or 7 input can describe it. */
+/** Without posts, the store holds only what a release before posts, items, discovery links, and rename links could write, so a snapshot 10, 9, 8, or 7 input can describe it. */
 export async function populate(store: Store, prefix: string, posts = true): Promise<void> {
   const run = (operation: unknown, actor = `${prefix}-author`) => executeOperation(store.db, parseOperation(operation), actor);
   const created = await run({ op: 'create', prefix, request_id: randomUUID(), tool: 'fixture', project: 'synthetic', body: `${prefix} epic 日本語`, type: 'epic' });
@@ -42,6 +42,9 @@ export async function populate(store: Store, prefix: string, posts = true): Prom
     await run({ op: 'item_add', id: epic, kind: 'ask', text: `${prefix} which way?`, options: ['left', 'right'], recommended: 'left', request_id: randomUUID() });
     await run({ op: 'item_resolve', id: epic, n: 1, to: 'answered', answer: 'left', note: 'keep it' }, `${prefix}-owner`);
     await run({ op: 'item_add', id: epic, kind: 'check', text: `${prefix} tests pass`, request_id: randomUUID() });
+    // A renamed project and a renamed key, so a restore and an addition carry the links a rename leaves.
+    await run({ op: 'create', prefix, request_id: randomUUID(), tool: 'fixture', project: `${prefix}-old`, body: `${prefix} moved` });
+    await run({ op: 'project_rename', from: `${prefix}-old`, to: `${prefix}-new`, prefix: `${prefix}k` }, `${prefix}-owner`);
   }
   const scope = await run({ op: 'claim_show', issue_id: epic });
   assert.ok('claim' in scope);

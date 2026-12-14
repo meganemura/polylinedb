@@ -1,4 +1,4 @@
-// Holds records in an older schema: current operations as an earlier release issued them, and schema 6, 7, 8, 9, 10, 11, 12 or 13 stores made from a current one.
+// Holds records in an older schema: current operations as an earlier release issued them, and schema 6, 7, 8, 9, 10, 11, 12, 13 or 14 stores made from a current one.
 import type { DatabaseSync } from 'node:sqlite';
 import { CHANGE_KIND_REBUILD_STATEMENTS, CHANGE_STATEMENTS, ITEM_KIND_REBUILD_STATEMENTS, STAR_KIND_REBUILD_STATEMENTS } from '../../src/records/store/changes-sql.ts';
 import { SCHEMA_V9_ADDITIONS } from '../../src/records/persistence/schema.ts';
@@ -42,7 +42,13 @@ const feedTriggers = (statements: readonly string[]) => {
   return statements.filter((sql, index) => sql.startsWith('CREATE TRIGGER ') && /\bchange_events\b/.test(sql) && !statements.slice(index + 1).some(later => name(later) === name(sql)));
 };
 
+// Schema 15 added the links a rename leaves, so the downgrade drops them with their guards.
+export function downgradeToSchema14(database: DatabaseSync): void {
+  database.exec('BEGIN; DROP TRIGGER issues_key_distinct; DROP TRIGGER issue_keys_distinct; DROP TABLE issue_keys; DROP TABLE project_moves; UPDATE schema_version SET version = 14; COMMIT');
+}
+
 export function downgradeToSchema13(database: DatabaseSync): void {
+  downgradeToSchema14(database);
   database.exec('BEGIN; DROP INDEX claim_requests_issue; DROP INDEX issues_project; UPDATE schema_version SET version = 13; COMMIT');
 }
 

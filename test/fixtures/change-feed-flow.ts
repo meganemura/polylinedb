@@ -263,7 +263,7 @@ export async function checkSchema12Upgrade(db: SqlExecutor, claim_proof: ClaimPr
   const sql = async (statement: string) => ((await db.batch([{ sql: statement, params: [] }]))[0]?.rows ?? []).map(row => ({ ...row }));
   assert.deepEqual(before.map(row => row.kind), ['created', 'claim_acquired'], 'schema 12 recorded no event for the report');
   assert.deepEqual(await sql('SELECT seq, issue_id, kind, fields_json, occurred_at, actor, relation FROM change_events ORDER BY seq'), before, 'the rebuild keeps every event with its seq');
-  assert.deepEqual(await sql('SELECT version FROM schema_version'), [{ version: 14 }]);
+  assert.deepEqual(await sql('SELECT version FROM schema_version'), [{ version: 15 }]);
   await run({ op: 'claim_report', claim_proof, kind: 'blocked', text: 'after the upgrade', request_id: crypto.randomUUID() });
   const page = await run({ op: 'changes', since: 0 });
   assert.ok('next_since' in page);

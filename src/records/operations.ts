@@ -26,6 +26,7 @@ import type { ItemOperation, ItemResult } from './items/items.ts';
 import { readIssueItems } from './store/issue-items.ts';
 import type { Item } from './store/issue-items.ts';
 import { executeProjectOperation, parseProjectOperation, projectSchemas } from './projects/projects.ts';
+import { idsMoved, namesIssues, presentError, presentKeys, readCurrentKeys, routeKeys, routeProject } from './projects/projects.ts';
 import type { ProjectOperation, ProjectResult } from './projects/projects.ts';
 export type Operation = (Exclude<IssueOperation, { op: 'actor' }> & { observed_memory_revision?: MemoryRevision }) | Extract<IssueOperation, { op: 'actor' }> | MemoryOperation | DependencyOperation | ClaimOperation | ChangesOperation | WaitOperation | LandOrderOperation | ResourceOperation | PostOperation | ItemOperation | ProjectOperation;
 /** show and list add land_order only on request; list aligns it with issues. show always adds the issue's items. */
@@ -52,7 +53,31 @@ export function parseOperation(value: unknown): Operation {
   }
   return parseIssue(value);
 }
+// The domains see issue ids and current project names. A caller sees current keys, and a note for each name that moved.
+// A key that is not an id makes the domains refuse, so only then are the keys read and the operation run again, and the
+// current keys are read beside the operation: a caller that names ids pays no read before or after it.
 export async function executeOperation(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
+  const { operation: placed, notes } = await routeProject(db, operation);
+  // A failed read beside the operation reads the keys of the result after it instead, so it never fails a write that committed.
+  // A child of a renamed parent gets its key in the write itself, which a read beside the write cannot see.
+  const childKey = placed.op === 'create' && 'parent' in placed && placed.parent !== undefined;
+  const keysRead: Promise<ReadonlyMap<string, string> | undefined> = !namesIssues(placed) ? Promise.resolve(new Map()) : childKey ? Promise.resolve(undefined) : readCurrentKeys(db).catch(() => undefined);
+  let routed = placed;
+  let output: OperationResult;
+  try { output = await executeRouted(db, placed, caller, store); }
+  catch (error) {
+    const retry = await routeKeys(db, placed).catch(() => undefined);
+    if (retry === undefined) { await keysRead; throw await presentError(db, error); }
+    routed = retry.operation;
+    if (retry.moved.length) notes.key_moved = retry.moved;
+    try { output = await executeRouted(db, routed, caller, store); }
+    catch (second) { await keysRead; throw await presentError(db, second); }
+  }
+  const keys = await keysRead;
+  if (keys && routed === placed) { const moved = idsMoved(placed, keys); if (moved.length) notes.key_moved = moved; }
+  return { ...await presentKeys(db, output, keys), ...notes };
+}
+async function executeRouted(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
   const actor = asActor(caller);
   if (actor.kind === 'agent' && operation.op === 'dependency_worklist' && operation.state === 'ready') {
     if (operation.label !== undefined && operation.label !== readyLabel) throw new PolylinedbError('invalid_input', `An agent reads the ready worklist through the ${readyLabel} label`, 400);

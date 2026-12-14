@@ -80,5 +80,5 @@ try {
     assert.deepEqual((ready.issues as { id: string }[]).map(issue => issue.id), ['pd-1', 'pd-2', 'pd-3']);
     await within('claim_acquire', { op: 'claim_acquire', issue_id: 'pd-1', incarnation, session_id: crypto.randomUUID(), request_id: crypto.randomUUID() });
   }
-  process.stdout.write('PASS: workerd D1 shows, claims, lists, searches, and ranks ready work in one project without reading the rest of the store, on a fresh schema 14 and on an upgrade from 13\n');
+  process.stdout.write('PASS: workerd D1 shows, claims, lists, searches, and ranks ready work in one project without reading the rest of the store, on a fresh schema 15 and on an upgrade from 13\n');
 } finally { await runtime.dispose(); }

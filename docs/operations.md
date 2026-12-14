@@ -568,8 +568,8 @@ The web issue page shows `as HANDLE` and the star count beside a comment. It has
 
 ## Projects
 
-A project is a name on issues and memories; nothing else stores it.
-`projects` takes no input and returns `{ "projects": [{ "project", "issues", "memories" }] }`: every name that has an issue or a memory, in name order, with its counts.
+A project is a name on issues and memories.
+`projects` takes no input and returns `{ "projects": [{ "project", "issues", "memories" }], "moves": [{ "project", "moved_to" }] }`: every name that has an issue or a memory, in name order, with its counts, and every name that a rename moved, with the name it moved to.
 
 `project_rename` takes `from` and `to` and moves every issue and memory of `from` to `to` in one batch, so a failure writes nothing.
 
@@ -582,7 +582,30 @@ The result is `{ "renamed": { "from", "to", "issues", "memories" } }`, the count
 Each moved issue gets a new `project` version, `updated_at`, and `updated_by`, and records one `updated` change event with the field `project`.
 A memory keeps its `version`, title, and body. The memory revisions of both projects move, so a `memory_freshness` observation of either one reads `stale`.
 If both projects had a timeline, both stay; `post` writes to the older one.
-`from` equal to `to` is `invalid_input`. An agent actor gets `agent_refused` (409), because a rename reaches issues that other agents hold.
+`from` equal to `to` without `prefix` is `invalid_input`. An agent actor gets `agent_refused` (409), because a rename reaches issues that other agents hold.
+
+### Moved names
+
+A rename leaves `from` as a link to `to`, as a moved project does in an issue tracker. The name holds nothing, and it cannot get records of its own.
+Every operation that names `from` as `project`, as a `project` change, or as the `from` of another rename works on `to`, and its result adds `"project_moved": { "from", "to" }`.
+A repeat of the same rename moves nothing, and a rename of `to` to a third name moves the link too, so every moved name reaches the current name in one step.
+A rename back to a moved name removes that name's link.
+
+### Renamed keys
+
+`prefix` gives each moved issue whose key has another prefix a new key from the counter of `prefix`, the next numbers in issue order, as a new issue gets one.
+A child keeps its own number under its parent's new key, so `railscan-3.2` becomes `sigfactory-40.2` when `railscan-3` becomes `sigfactory-40`.
+`from` may equal `to` with `prefix`, which renames the keys and leaves the project as it is.
+
+```json
+{ "op": "project_rename", "from": "owner/railscan", "to": "owner/sigfactory", "prefix": "sigfactory" }
+```
+
+The result adds `"keys": [{ "from", "to" }]`, one entry for each key that changed.
+An issue keeps its id, the key it was filed with, so claims, comments, dependencies, and change events stay as they were. The id and every earlier key keep leading to the issue.
+Every result names an issue by its current key, and lists sort by it. Text, such as a body or a comment, keeps the keys as they were written.
+An operation that names an issue by an earlier key works on the issue, and its result adds `"key_moved": [{ "from", "to" }]`.
+A key that another issue holds, as an id or as a key, is never given out again. A child filed under a renamed parent gets a key under the parent's current key.
 
 ## Transport errors
 
@@ -740,21 +763,22 @@ Schema 11 adds posts and stars, and portable snapshot 9 carries `handle`, `via`,
 Schema 12 adds asks and checks, and portable snapshot 10 carries an `issue_items` collection, ordered by issue and then `n`, with each item's `request_id`.
 Schema 13 adds discovery links, and portable snapshot 11 carries an `issue_discoveries` collection of `issue_id` and `discovered_from`, ordered by issue. Each link must agree with the `discovered_from` of the create request that filed the issue.
 Schema 14 adds two indexes, so a read of one issue or one project does not scan the whole store. The portable snapshot stays at version 11.
+Schema 15 adds the names a rename leaves, and portable snapshot 12 carries a `project_moves` collection of `project`, `moved_to`, `moved_at`, and `moved_by`, ordered by project, and an `issue_keys` collection of `key`, `issue_id`, and `current`, ordered by key. A moved name holds no records and moves in one hop. An issue with key rows has one current key and keeps its id among its keys, and no key names another issue.
 Import rotates the store incarnation and records no events, so the feed of the destination starts empty.
 Version 0.3.0 uses physical schema 6 and portable snapshot 5.
 Version 0.2.0 uses schema 5 and snapshot 4.
 Repository configuration retains its existing version rules.
-Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, or 13 store after making a private backup.
+Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, or 14 store after making a private backup.
 An upgrade from schema 2 through 6 starts with an empty change feed.
 Every upgrade leaves `closed_at` and `closed_by` null on existing issues, including closed ones; it does not guess a close time from `updated_at`.
 An upgrade adds no land-order edges and no resource entries.
 An upgrade from schema 2 through 9 gives each existing comment version 1 with a null `updated_at` and `updated_by`.
-Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks and no discovery links. The upgrades from schema 9, 10, 11, 12, and 13 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
-After the upgrade, an installed CLI that predates schema 14 refuses the store, because it requires its own schema version.
+Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks, no discovery links, and no moved names. The upgrades from schema 9, 10, 11, 12, 13, and 14 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
+After the upgrade, an installed CLI that predates schema 15 refuses the store, because it requires its own schema version.
 Use `pd snapshot convert --from 2 --file OLD --output NEW` to convert a v2 snapshot before import.
-For a v3, v4, v5, v6, v7, v8, v9, or v10 snapshot, use `--from 3`, `--from 4`, `--from 5`, `--from 6`, `--from 7`, `--from 8`, `--from 9`, or `--from 10` instead.
+For a v3, v4, v5, v6, v7, v8, v9, v10, or v11 snapshot, use `--from 3`, `--from 4`, `--from 5`, `--from 6`, `--from 7`, `--from 8`, `--from 9`, `--from 10`, or `--from 11` instead.
 The conversion from v7 gives each comment version 1 with a null `updated_at` and `updated_by`.
-The conversion from v8 gives each comment null `handle`, `via`, and `reply_to`, and an empty `stars` collection. The conversion from v9 adds an empty `issue_items` collection, and the conversion from v10 adds an empty `issue_discoveries` collection. Import accepts an older snapshot only after conversion.
+The conversion from v8 gives each comment null `handle`, `via`, and `reply_to`, and an empty `stars` collection. The conversion from v9 adds an empty `issue_items` collection, the conversion from v10 adds an empty `issue_discoveries` collection, and the conversion from v11 adds empty `project_moves` and `issue_keys` collections. Import accepts an older snapshot only after conversion.
 Use `pd export --historical` for read-only recovery from a canonical historical store, including a retired store.
 See [issue prerequisites](prerequisites.md) for graph commands and ready/blocked worklists.
 See [project memory](memory.md) for memory operations and upgrade details.

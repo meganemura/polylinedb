@@ -63,7 +63,8 @@ Before you create an issue, `list` with the project. If it has issues, use the p
 For a new project, the prefix is the repository name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
 A project that tracks no repository, such as shared notes, keeps the name it has.
 `projects` lists every project name with its issue and memory counts; read it when you do not know the name.
-A person moves a project to a new name with `project_rename` (`from`, `to`): every issue and memory in one write, with the same ids. An agent cannot run it, so ask a person when a project has an old name.
+A person moves a project to a new name with `project_rename` (`from`, `to`): every issue and memory in one write, with the same ids. With `prefix`, the moved issues also get new keys under that prefix. An agent cannot run it, so ask a person when a project has an old name.
+The old name and the old keys stay as links: a call that names them works on the current ones, and its result adds `project_moved` or `key_moved`. Use the current name and key from then on. Results always name issues by their current keys.
 
 ## Retrieve context
 

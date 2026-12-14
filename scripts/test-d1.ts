@@ -13,6 +13,7 @@ export const d1Files = [
   'test/comment-edit-d1.integration.ts',
   'test/posts-d1.integration.ts',
   'test/projects-d1.integration.ts',
+  'test/moved-names-d1.integration.ts',
   'test/items-d1.integration.ts',
   'test/discovery-d1.integration.ts',
   'test/d1-relay.integration.ts',

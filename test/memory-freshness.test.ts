@@ -10,6 +10,7 @@ import { executeOperation, parseOperation } from "../src/records/operations.ts";
 import { initializeStore, openStore, upgradeStore } from "../src/local-store/index.ts";
 import { SCHEMA_V2_SQL, SCHEMA_V3_SQL, ROTATE_MEMORY_IDENTITY_SQL, schemaUpgradeStatements } from "../src/records/persistence/schema.ts";
 import type { SqlExecutor } from "../src/records/store/sql.ts";
+import { issueQueries } from "../src/records/store/issue-queries.ts";
 import { executeCloudOperation } from '../src/cloud-client/cloud-operations.ts';
 
 function fixture(t: test.TestContext) {
@@ -94,12 +95,14 @@ test('issue observation scope, replay receipts, opted-out JSON and advisory fail
   const plainContext = await f.run({ op: 'memory_context', project: 'demo' }); assert.deepEqual(Object.keys(plainContext), ['project', 'store', 'memories', 'limits', 'omitted', 'next_cursor', 'notices']);
   await f.run(f.memory()); const newToken = await f.revision();
   const replay = await f.run({ ...request, observed_memory_revision: newToken }); assert('issue' in replay); assert.deepEqual(replay.issue, created.issue);
-  const snapshot = f.store.exportSnapshot(); assert.equal(snapshot.version, 11); assert.equal(snapshot.requests[0]?.payload.includes('observed_memory_revision'), false);
+  const snapshot = f.store.exportSnapshot(); assert.equal(snapshot.version, 12); assert.equal(snapshot.requests[0]?.payload.includes('observed_memory_revision'), false);
   assert.deepEqual(freshness(await f.check(newToken, { project: 'other' })), { status: 'stale', project: 'other', reason: 'project_changed' });
   assert.deepEqual(freshness(await f.run({ op: 'list', observed_memory_revision: newToken })), { status: 'current', project: 'demo' });
   const moved = await f.run({ op: 'update', id: created.issue.id, changes: [{ field: 'project', value: 'other', expected: 1 }], observed_memory_revision: newToken });
   assert.deepEqual(freshness(moved), { status: 'stale', project: 'other', reason: 'project_changed' });
-  const failed: SqlExecutor = { ...f.store.db, reads: { all: async () => { throw new Error('offline advisory'); } } };
+  // The rename links stay readable: the advisory read fails, not the read that resolves what the caller named.
+  const links: unknown[] = [issueQueries.projectMove, issueQueries.keysNamed, issueQueries.currentKeys, issueQueries.allCurrentKeys];
+  const failed: SqlExecutor = { ...f.store.db, reads: { all: (async (query: Parameters<SqlExecutor['reads']['all']>[0], params: never) => { if (links.includes(query)) return f.store.db.reads.all(query, params); throw new Error('offline advisory'); }) as SqlExecutor['reads']['all'] } };
   const success = await f.run({ op: 'comment', id: created.issue.id, body: 'Completed', observed_memory_revision: newToken }, failed);
   assert('comment' in success); assert.deepEqual(freshness(success), { status: 'unavailable', project: 'demo' });
   const shown = await f.run({ op: 'show', id: created.issue.id }); assert('comments' in shown); assert.equal(shown.comments[0]?.body, 'Completed');
@@ -178,7 +181,7 @@ test('schema 2 and 3 upgrades retain content, reject altered schemas, and roll b
     db.exec('ROLLBACK'); assert.equal(db.prepare('SELECT version FROM schema_version').get()?.version, version);
     assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'memory_store_identity'").get()?.n, 0);
     db.close(); chmodSync(path, 0o600);
-    const location = { directory, cwd: join(root, 'work') }; assert.equal(upgradeStore(location).version, 14); assert.equal(upgradeStore(location).result, 'already_current');
+    const location = { directory, cwd: join(root, 'work') }; assert.equal(upgradeStore(location).version, 15); assert.equal(upgradeStore(location).result, 'already_current');
     const store = openStore(location);
     try {
       const output = await executeOperation(store.db, parseOperation({ op: 'memory_context', project: 'empty', with_revision: true }), 'reader', { kind: 'local', database_path: path }); assert('memory_revision' in output);

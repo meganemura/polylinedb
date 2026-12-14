@@ -43,5 +43,10 @@
   "projectNewestIssue": "SELECT issues.id, issues.tool FROM issues WHERE issues.project = :project ORDER BY issues.created_at DESC, issues.id DESC LIMIT 1",
   "postHandles": "SELECT handle, CAST(COUNT(*) AS INTEGER) AS posts FROM comments WHERE handle IS NOT NULL GROUP BY handle ORDER BY posts DESC, handle LIMIT :limit",
   "postProjects": "SELECT issues.id, issues.project FROM issues WHERE issues.id IN (SELECT value FROM json_each(:ids))",
+  "projectMove": "SELECT project_moves.moved_to FROM project_moves WHERE project_moves.project = :project",
+  "keysNamed": "SELECT issue_keys.key, issue_keys.issue_id, issue_keys.current, current.key AS current_key FROM issue_keys JOIN issue_keys AS current ON current.issue_id = issue_keys.issue_id AND current.current = 1 WHERE issue_keys.key IN (SELECT value FROM json_each(:keys))",
+  "currentKeys": "SELECT issue_keys.issue_id, issue_keys.key FROM issue_keys WHERE issue_keys.current = 1 AND issue_keys.issue_id IN (SELECT value FROM json_each(:ids))",
+  "allCurrentKeys": "SELECT issue_keys.issue_id, issue_keys.key FROM issue_keys WHERE issue_keys.current = 1 ORDER BY issue_keys.issue_id LIMIT :limit",
+  "projectMoves":"SELECT project_moves.project, project_moves.moved_to FROM project_moves ORDER BY project_moves.project",
   "projects": "SELECT counted.project, CAST(SUM(counted.issues) AS INTEGER) AS issues, CAST(SUM(counted.memories) AS INTEGER) AS memories FROM (SELECT issues.project AS project, CAST(COUNT(*) AS INTEGER) AS issues, CAST(0 AS INTEGER) AS memories FROM issues GROUP BY issues.project UNION ALL SELECT memories.project AS project, CAST(0 AS INTEGER) AS issues, CAST(COUNT(*) AS INTEGER) AS memories FROM memories GROUP BY memories.project) AS counted GROUP BY counted.project ORDER BY counted.project"
 }

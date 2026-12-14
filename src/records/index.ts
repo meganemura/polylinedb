@@ -28,6 +28,7 @@ export type { LandOrder, LandOrderNeighbor, LandOrderOperation, LandOrderMutatio
 export type { Resource, ResourceEntry, ResourceOperation, ResourceAdd, ResourceUpdate, ResourceReceipt, ResourceOutcome, ResourceList, LiveResources, ResourceResult, ResourceRevision, ResourceRequest } from './resources/resources.ts';
 export type { ResourceMark, ResourceState } from '../transition/index.ts';
 export type { ProjectOperation, ProjectCount, ProjectRename, ProjectResult } from './projects/projects.ts';
+export { issueIdForKey } from './projects/projects.ts';
 export type { Star, PostOperation, StarReceipt, PostPage, PostResult, PostHandle } from './posts/posts.ts';
 export { postHandles, postProjects } from './posts/posts.ts';
 export { parseClaimProof, parseIncarnation } from './claims/claims.ts';

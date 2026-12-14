@@ -15,12 +15,13 @@ export { SCHEMA_V10_SQL } from './schema-v10.ts';
 export { SCHEMA_V11_SQL } from './schema-v11.ts';
 export { SCHEMA_V12_SQL } from './schema-v12.ts';
 export { SCHEMA_V13_SQL } from './schema-v13.ts';
+export { SCHEMA_V14_SQL } from './schema-v14.ts';
 import { SCHEMA_V9_STATEMENTS } from './schema-v9.ts';
 import { SCHEMA_V10_STATEMENTS } from './schema-v10.ts';
 import { SCHEMA_V11_STATEMENTS } from './schema-v11.ts';
 import { SCHEMA_V12_STATEMENTS } from './schema-v12.ts';
 import { statuses, issueTypes, fields } from '../../transition/index.ts';
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export const MEMORY_SCHEMA_SQL = `
 CREATE TABLE memories (
@@ -223,7 +224,31 @@ export const SCHEMA_V14_ADDITIONS = [
   'CREATE INDEX claim_requests_issue ON claim_requests(issue_id, incarnation, generation, revision)',
   'CREATE INDEX issues_project ON issues(project, sort_key)',
 ];
-export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13): readonly string[] {
+// Schema 15 keeps renamed project names and issue keys as links, after the schema 14 objects. See docs/adr/0027-moved-projects-and-keys.md.
+// A row's project holds no issue and no memory: the rename moved them, and every later call that names it acts on moved_to.
+// Only a renamed issue has key rows, so an issue without one has its id as its key. A key is never given twice: the
+// primary key holds every key an issue ever had, and the triggers keep a key apart from every other issue's id.
+export const SCHEMA_V15_ADDITIONS = [
+  `CREATE TABLE project_moves (
+    project TEXT PRIMARY KEY NOT NULL CHECK(length(project) > 0),
+    moved_to TEXT NOT NULL CHECK(length(moved_to) > 0 AND moved_to <> project),
+    moved_at TEXT NOT NULL CHECK(length(moved_at) > 0),
+    moved_by TEXT NOT NULL CHECK(length(moved_by) > 0)
+  )`,
+  `CREATE TABLE issue_keys (
+    key TEXT PRIMARY KEY NOT NULL CHECK(key GLOB '[a-z]*-[1-9]*'),
+    issue_id TEXT NOT NULL REFERENCES issues(id),
+    current INTEGER NOT NULL CHECK(current IN (0,1))
+  )`,
+  'CREATE UNIQUE INDEX issue_keys_current ON issue_keys(issue_id) WHERE current = 1',
+  `CREATE TRIGGER issue_keys_distinct BEFORE INSERT ON issue_keys
+    WHEN EXISTS (SELECT 1 FROM issues WHERE id = NEW.key AND id <> NEW.issue_id)
+    BEGIN SELECT RAISE(ABORT,'issue_key_taken'); END`,
+  `CREATE TRIGGER issues_key_distinct BEFORE INSERT ON issues
+    WHEN EXISTS (SELECT 1 FROM issue_keys WHERE key = NEW.id)
+    BEGIN SELECT RAISE(ABORT,'issue_key_taken'); END`,
+];
+export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14): readonly string[] {
   return [
     `INSERT INTO schema_version(version) SELECT 0 WHERE (SELECT count(*) FROM schema_version) <> 1 OR NOT EXISTS (SELECT 1 FROM schema_version WHERE version = ${previous})`,
     ...(previous === 2 ? MEMORY_SCHEMA_SQL.split(';').map(sql => sql.trim()).filter(Boolean) : []),
@@ -237,7 +262,8 @@ export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 
     ...(previous < 11 ? SCHEMA_V11_ADDITIONS : []),
     ...(previous < 12 ? SCHEMA_V12_ADDITIONS : []),
     ...(previous < 13 ? SCHEMA_V13_ADDITIONS : []),
-    ...SCHEMA_V14_ADDITIONS,
+    ...(previous < 14 ? SCHEMA_V14_ADDITIONS : []),
+    ...SCHEMA_V15_ADDITIONS,
     `UPDATE schema_version SET version = ${SCHEMA_VERSION} WHERE version = ${previous}`,
   ];
 }
@@ -255,5 +281,6 @@ export const SCHEMA_STATEMENTS = [
   ...SCHEMA_V12_ADDITIONS,
   ...SCHEMA_V13_ADDITIONS,
   ...SCHEMA_V14_ADDITIONS,
+  ...SCHEMA_V15_ADDITIONS,
 ];
 export const SCHEMA_SQL = SCHEMA_STATEMENTS.join(';\n') + ';\n';

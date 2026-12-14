@@ -142,10 +142,11 @@ try {
   const settled = (value: unknown) => JSON.parse(JSON.stringify(value), (key, field) => key === 'observed_at' ? undefined : field);
   const apart = [await run({ op: 'show', id }), await run({ op: 'list', limit: 2 }), await run({ op: 'search', query: 'D1', limit: 2 })];
   assert.deepEqual(settled(await readTogether()), settled(apart));
-  assert.equal(trips[0], 'batch 3', `reads started together share one D1 trip: ${trips.join(', ')}`);
+  // Each operation reads the current keys beside its own read, so three operations send six statements in the one trip.
+  assert.equal(trips[0], 'batch 6', `reads started together share one D1 trip: ${trips.join(', ')}`);
   trips.length = 0; failNextBatch = true;
   assert.deepEqual(settled(await readTogether()), settled(apart));
-  assert.deepEqual(trips.slice(0, 4), ['batch 3', 'all', 'all', 'all'], 'a failed shared trip answers each read on its own');
+  assert.deepEqual(trips.slice(0, 7), ['batch 6', 'all', 'all', 'all', 'all', 'all', 'all'], 'a failed shared trip answers each read on its own');
   trips.length = 0;
   const [shownBeside, stale] = await Promise.allSettled([
     executeOperation(tripping, parseOperation({ op: 'show', id }), 'test:d1'),

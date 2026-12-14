@@ -31,8 +31,13 @@ test('pd projects and pd project rename FROM TO run the same operations from the
   run(['init']);
   run(['create', '--tool', 'teahouse', '--project', 'teahouse', '--body', 'Brew']);
   run(['memory', 'create', '--project', 'teahouse', '--title', 'Leaves', '--body', 'Green.']);
-  assert.deepEqual(run(['projects']), { projects: [{ project: 'teahouse', issues: 1, memories: 1 }] });
+  assert.deepEqual(run(['projects']), { projects: [{ project: 'teahouse', issues: 1, memories: 1 }], moves: [] });
   assert.deepEqual(run(['project', 'rename', 'teahouse', 'owner/teahouse']), { renamed: { from: 'teahouse', to: 'owner/teahouse', issues: 1, memories: 1 } });
-  assert.deepEqual(run(['projects']), { projects: [{ project: 'owner/teahouse', issues: 1, memories: 1 }] });
+  assert.deepEqual(run(['projects']), { projects: [{ project: 'owner/teahouse', issues: 1, memories: 1 }], moves: [{ project: 'teahouse', moved_to: 'owner/teahouse' }] });
   assert.equal(run(['project', 'rename', 'teahouse'], 2).error.code, 'invalid_input');
+  assert.deepEqual(run(['project', 'rename', 'owner/teahouse', 'owner/teahouse', '--prefix', 'tea']),
+    { renamed: { from: 'owner/teahouse', to: 'owner/teahouse', issues: 0, memories: 0, keys: [{ from: 'pd-1', to: 'tea-1' }] } });
+  const shown = run(['show', 'pd-1']);
+  assert.deepEqual([shown.issue.id, shown.key_moved], ['tea-1', [{ from: 'pd-1', to: 'tea-1' }]], 'the old key leads to the issue and says where it moved');
+  assert.equal(run(['show', 'tea-1']).issue.id, 'tea-1');
 });
