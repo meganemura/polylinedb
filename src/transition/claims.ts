@@ -61,7 +61,7 @@ export const runStates = ['working', 'waiting', 'errored', 'finishing', 'quiet']
 export type RunState = typeof runStates[number];
 export type Run = { state: RunState; quiet_after: number; last: ReportedActivity | null };
 /** Ten minutes: a working holder that says nothing for longer is quiet, even while keepalive renews its lease. */
-const QUIET_AFTER_SECONDS = 600;
+export const quietAfterSeconds = 600;
 const runOf: Record<ActivityKind, RunState> = { working: 'working', blocked: 'waiting', error: 'errored', done: 'finishing' };
 export type ReportedLease = { acquired_at: number; expires_at: number; released_at: number | null };
 /**
@@ -71,6 +71,6 @@ export type ReportedLease = { acquired_at: number; expires_at: number; released_
 export function runState(lease: ReportedLease, last: ReportedActivity | null, now: number): Run {
   const state = runOf[last?.kind ?? 'working'];
   const asOf = Math.min(now, lease.released_at ?? lease.expires_at);
-  const quiet = state === 'working' && asOf - (last?.at ?? lease.acquired_at) >= QUIET_AFTER_SECONDS;
-  return { state: quiet ? 'quiet' : state, quiet_after: QUIET_AFTER_SECONDS, last };
+  const quiet = state === 'working' && asOf - (last?.at ?? lease.acquired_at) >= quietAfterSeconds;
+  return { state: quiet ? 'quiet' : state, quiet_after: quietAfterSeconds, last };
 }

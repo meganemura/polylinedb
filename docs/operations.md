@@ -764,21 +764,22 @@ Schema 12 adds asks and checks, and portable snapshot 10 carries an `issue_items
 Schema 13 adds discovery links, and portable snapshot 11 carries an `issue_discoveries` collection of `issue_id` and `discovered_from`, ordered by issue. Each link must agree with the `discovered_from` of the create request that filed the issue.
 Schema 14 adds two indexes, so a read of one issue or one project does not scan the whole store. The portable snapshot stays at version 11.
 Schema 15 adds the names a rename leaves, and portable snapshot 12 carries a `project_moves` collection of `project`, `moved_to`, `moved_at`, and `moved_by`, ordered by project, and an `issue_keys` collection of `key`, `issue_id`, and `current`, ordered by key. A moved name holds no records and moves in one hop. An issue with key rows has one current key and keeps its id among its keys, and no key names another issue.
+Schema 16 adds the roles of a project and their holder history, and portable snapshot 13 carries a `roles` collection of `project`, `slug`, `title`, `charter`, `reports_to`, `version`, and creation and update attribution, ordered by project and then slug, a `role_requests` collection of the creation receipts, ordered by request, and a `role_holds` collection of every turn at a role, ordered by hold. A hold names a role of its own project, an ended hold carries its reason, and one hold of a role is open at a time.
 Import rotates the store incarnation and records no events, so the feed of the destination starts empty.
 Version 0.3.0 uses physical schema 6 and portable snapshot 5.
 Version 0.2.0 uses schema 5 and snapshot 4.
 Repository configuration retains its existing version rules.
-Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, or 14 store after making a private backup.
+Use `pd upgrade` to upgrade a canonical local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, or 15 store after making a private backup.
 An upgrade from schema 2 through 6 starts with an empty change feed.
 Every upgrade leaves `closed_at` and `closed_by` null on existing issues, including closed ones; it does not guess a close time from `updated_at`.
 An upgrade adds no land-order edges and no resource entries.
 An upgrade from schema 2 through 9 gives each existing comment version 1 with a null `updated_at` and `updated_by`.
-Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks, no discovery links, and no moved names. The upgrades from schema 9, 10, 11, 12, 13, and 14 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
-After the upgrade, an installed CLI that predates schema 15 refuses the store, because it requires its own schema version.
+Every upgrade leaves `handle`, `via`, and `reply_to` null on existing comments and adds no stars. Every upgrade adds no asks or checks, no discovery links, no moved names, and no roles. The upgrades from schema 9, 10, 11, 12, 13, 14, and 15 keep every change event with its `seq`, so a cursor that a reader holds stays valid.
+After the upgrade, an installed CLI that predates schema 16 refuses the store, because it requires its own schema version.
 Use `pd snapshot convert --from 2 --file OLD --output NEW` to convert a v2 snapshot before import.
-For a v3, v4, v5, v6, v7, v8, v9, v10, or v11 snapshot, use `--from 3`, `--from 4`, `--from 5`, `--from 6`, `--from 7`, `--from 8`, `--from 9`, `--from 10`, or `--from 11` instead.
+For a v3, v4, v5, v6, v7, v8, v9, v10, v11, or v12 snapshot, use `--from 3`, `--from 4`, `--from 5`, `--from 6`, `--from 7`, `--from 8`, `--from 9`, `--from 10`, `--from 11`, or `--from 12` instead.
 The conversion from v7 gives each comment version 1 with a null `updated_at` and `updated_by`.
-The conversion from v8 gives each comment null `handle`, `via`, and `reply_to`, and an empty `stars` collection. The conversion from v9 adds an empty `issue_items` collection, the conversion from v10 adds an empty `issue_discoveries` collection, and the conversion from v11 adds empty `project_moves` and `issue_keys` collections. Import accepts an older snapshot only after conversion.
+The conversion from v8 gives each comment null `handle`, `via`, and `reply_to`, and an empty `stars` collection. The conversion from v9 adds an empty `issue_items` collection, the conversion from v10 adds an empty `issue_discoveries` collection, and the conversion from v11 adds empty `project_moves` and `issue_keys` collections, and the conversion from v12 adds empty `roles`, `role_requests`, and `role_holds` collections. Import accepts an older snapshot only after conversion.
 Use `pd export --historical` for read-only recovery from a canonical historical store, including a retired store.
 See [issue prerequisites](prerequisites.md) for graph commands and ready/blocked worklists.
 See [project memory](memory.md) for memory operations and upgrade details.

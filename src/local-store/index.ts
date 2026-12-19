@@ -7,8 +7,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { commentRow, issueRow, starRow, storedCommentRow } from "../records/persistence/persistence.ts";
 import { PolylinedbError } from "../records/index.ts";
 import type { SqlExecutor, SqlStatement } from "../records/persistence/persistence.ts";
-import { fields, SCHEMA_SQL, SCHEMA_VERSION, SCHEMA_V2_SQL, SCHEMA_V3_SQL, SCHEMA_V4_SQL, SCHEMA_V5_SQL, SCHEMA_V6_SQL, SCHEMA_V7_SQL, SCHEMA_V8_SQL, SCHEMA_V9_SQL, SCHEMA_V10_SQL, SCHEMA_V11_SQL, SCHEMA_V12_SQL, SCHEMA_V13_SQL, SCHEMA_V14_SQL, schemaUpgradeStatements, ROTATE_MEMORY_IDENTITY_SQL } from "../records/persistence/persistence.ts";
-import { canonicalSnapshot, parseSnapshot, convertSnapshotV2, convertSnapshotV3, convertSnapshotV4, convertSnapshotV5, convertSnapshotV6, convertSnapshotV7, convertSnapshotV8, convertSnapshotV9, convertSnapshotV10, convertSnapshotV11, discoveryRow, issueKeyRow, itemRow, projectMoveRow, storedItemColumns } from "../records/persistence/persistence.ts";
+import { fields, SCHEMA_SQL, SCHEMA_VERSION, SCHEMA_V2_SQL, SCHEMA_V3_SQL, SCHEMA_V4_SQL, SCHEMA_V5_SQL, SCHEMA_V6_SQL, SCHEMA_V7_SQL, SCHEMA_V8_SQL, SCHEMA_V9_SQL, SCHEMA_V10_SQL, SCHEMA_V11_SQL, SCHEMA_V12_SQL, SCHEMA_V13_SQL, SCHEMA_V14_SQL, SCHEMA_V15_SQL, schemaUpgradeStatements, ROTATE_MEMORY_IDENTITY_SQL } from "../records/persistence/persistence.ts";
+import { canonicalSnapshot, parseSnapshot, convertSnapshotV2, convertSnapshotV3, convertSnapshotV4, convertSnapshotV5, convertSnapshotV6, convertSnapshotV7, convertSnapshotV8, convertSnapshotV9, convertSnapshotV10, convertSnapshotV11, convertSnapshotV12, discoveryRow, holdRow, issueKeyRow, itemRow, projectMoveRow, roleRequestRow, roleRow, storedHoldColumns, storedItemColumns } from "../records/persistence/persistence.ts";
 import { claimRow, claimRequestRow } from '../records/persistence/persistence.ts';
 import type { Snapshot, SnapshotImport } from "../records/persistence/persistence.ts";
 import { issueSortKey } from "../records/persistence/persistence.ts";
@@ -81,7 +81,7 @@ function schemaVersion(database: DatabaseSync): 'empty' | 'current' {
   if (rows.length !== 1 || rows[0]?.version !== SCHEMA_VERSION) {
     throw new PolylinedbError('unsupported_schema', 'Database schema version is unsupported', 409, { supported: SCHEMA_VERSION, actual: rows.map((row) => row.version) });
   }
-  if (['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'memory_store_identity', 'project_memory_revisions', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'change_events', 'change_writer', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys'].some(name => !tables.some(table => table.name === name))) {
+  if (['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'memory_store_identity', 'project_memory_revisions', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'change_events', 'change_writer', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds'].some(name => !tables.some(table => table.name === name))) {
     throw new PolylinedbError('invalid_store', 'Database schema is incomplete', 500);
   }
   return 'current';
@@ -102,7 +102,7 @@ function connect(path: string): DatabaseSync {
 
 const retiredTables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests',
   'memory_store_identity', 'project_memory_revisions', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests',
-  'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys'] as const;
+  'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds'] as const;
 const retiredOperations = ['INSERT', 'UPDATE', 'DELETE'] as const;
 function retiredConnection(database: DatabaseSync, error: unknown): string | undefined {
   if (!database.isTransaction || !(error instanceof Error) || !('code' in error) || error.code !== 'ERR_SQLITE_ERROR' ||
@@ -115,7 +115,7 @@ function retiredConnection(database: DatabaseSync, error: unknown): string | und
     rows = database.prepare("SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger' AND name GLOB 'polylinedb_retired_*'").all();
   } catch { return undefined; }
   const version = database.prepare('SELECT version FROM schema_version').get()?.version;
-  const tables = version === 2 ? retiredTables.slice(0, 4) : version === 3 ? retiredTables.slice(0, 7) : version === 4 ? retiredTables.slice(0, 9) : version === 5 ? retiredTables.slice(0, 12) : version === 6 || version === 7 || version === 8 ? retiredTables.slice(0, 14) : version === 9 || version === 10 ? retiredTables.slice(0, 20) : version === 11 ? retiredTables.slice(0, 21) : version === 12 ? retiredTables.slice(0, 22) : version === 13 || version === 14 ? retiredTables.slice(0, 23) : retiredTables;
+  const tables = version === 2 ? retiredTables.slice(0, 4) : version === 3 ? retiredTables.slice(0, 7) : version === 4 ? retiredTables.slice(0, 9) : version === 5 ? retiredTables.slice(0, 12) : version === 6 || version === 7 || version === 8 ? retiredTables.slice(0, 14) : version === 9 || version === 10 ? retiredTables.slice(0, 20) : version === 11 ? retiredTables.slice(0, 21) : version === 12 ? retiredTables.slice(0, 22) : version === 13 || version === 14 ? retiredTables.slice(0, 23) : version === 15 ? retiredTables.slice(0, 25) : retiredTables;
   if (rows.length !== tables.length * retiredOperations.length) return undefined;
   const actual = new Map<string, { table: string; sql: string }>();
   for (const row of rows) {
@@ -148,11 +148,11 @@ function rollbackWrite(database: DatabaseSync, error: unknown): never {
 }
 
 // The exact DDL each older schema version stored, which an upgrade or a historical export requires before it reads.
-const legacySchemas = { 2: SCHEMA_V2_SQL, 3: SCHEMA_V3_SQL, 4: SCHEMA_V4_SQL, 5: SCHEMA_V5_SQL, 6: SCHEMA_V6_SQL, 7: SCHEMA_V7_SQL, 8: SCHEMA_V8_SQL, 9: SCHEMA_V9_SQL, 10: SCHEMA_V10_SQL, 11: SCHEMA_V11_SQL, 12: SCHEMA_V12_SQL, 13: SCHEMA_V13_SQL, 14: SCHEMA_V14_SQL } as const;
+const legacySchemas = { 2: SCHEMA_V2_SQL, 3: SCHEMA_V3_SQL, 4: SCHEMA_V4_SQL, 5: SCHEMA_V5_SQL, 6: SCHEMA_V6_SQL, 7: SCHEMA_V7_SQL, 8: SCHEMA_V8_SQL, 9: SCHEMA_V9_SQL, 10: SCHEMA_V10_SQL, 11: SCHEMA_V11_SQL, 12: SCHEMA_V12_SQL, 13: SCHEMA_V13_SQL, 14: SCHEMA_V14_SQL, 15: SCHEMA_V15_SQL } as const;
 type LegacyVersion = keyof typeof legacySchemas;
 function legacyVersion(rows: readonly Record<string, unknown>[]): LegacyVersion | undefined {
   const version = rows.length === 1 ? rows[0]?.version : undefined;
-  return ([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const).find(known => known === version);
+  return ([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const).find(known => known === version);
 }
 
 export function initializeStore(location: StoreLocation): { database_path: string } {
@@ -198,7 +198,7 @@ function upgradeApproved(location: StoreLocation): { result: 'upgraded' | 'alrea
         return { result: 'already_current', version: SCHEMA_VERSION, database_path };
       }
       const previous = legacyVersion(versions);
-      if (previous === undefined) throw new PolylinedbError('unsupported_schema', 'Only schemas 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14 can be upgraded', 409);
+      if (previous === undefined) throw new PolylinedbError('unsupported_schema', 'Only schemas 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 and 15 can be upgraded', 409);
       reference.exec(legacySchemas[previous]);
       const sql = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
       if (JSON.stringify(database.prepare(sql).all()) !== JSON.stringify(reference.prepare(sql).all())) throw new PolylinedbError('invalid_store', `Upgrade requires the canonical schema ${previous}`, 409);
@@ -236,7 +236,7 @@ function openApproved(location: StoreLocation): LocalStore {
     },
   };
   const readSnapshot = (): Snapshot => { const currentKeys = new Map(database.prepare('SELECT key, issue_id FROM issue_keys WHERE current = 1').all().map(row => [String(row.issue_id), String(row.key)])); return parseSnapshot({
-    format: 'polylinedb.snapshot', version: 12,
+    format: 'polylinedb.snapshot', version: 13,
     issues: database.prepare('SELECT * FROM issues').all().map(row => {
       const issue = issueRow(row);
       const split = issue.id.lastIndexOf('.');
@@ -270,6 +270,9 @@ function openApproved(location: StoreLocation): LocalStore {
     issue_discoveries: database.prepare('SELECT issue_id, discovered_from FROM issue_discoveries').all().map(discoveryRow),
     project_moves: database.prepare('SELECT * FROM project_moves').all().map(projectMoveRow),
     issue_keys: database.prepare('SELECT * FROM issue_keys').all().map(issueKeyRow),
+    roles: database.prepare('SELECT * FROM roles').all().map(roleRow),
+    role_requests: database.prepare('SELECT * FROM role_requests').all().map(roleRequestRow),
+    role_holds: database.prepare('SELECT * FROM role_holds').all().map(row => ({ ...holdRow(row), payload: String(row.payload) })),
   }); };
   return {
     db,
@@ -288,7 +291,7 @@ function openApproved(location: StoreLocation): LocalStore {
       const canonical = canonicalSnapshot(snapshot);
       const summary = { issues: snapshot.issues.length, comments: snapshot.comments.length, memories: snapshot.memories.length, dependencies: snapshot.dependencies.length, dependency_revisions: snapshot.dependency_revisions.length, dependency_requests: snapshot.dependency_requests.length, issue_claims: snapshot.issue_claims.length, claim_requests: snapshot.claim_requests.length,
         land_order: snapshot.land_order.length, land_order_requests: snapshot.land_order_requests.length,
-        issue_resources: snapshot.issue_resources.length, resource_requests: snapshot.resource_requests.length, stars: snapshot.stars.length, issue_items: snapshot.issue_items.length, issue_discoveries: snapshot.issue_discoveries.length, project_moves: snapshot.project_moves.length, issue_keys: snapshot.issue_keys.length, sha256: createHash('sha256').update(canonical).digest('hex') };
+        issue_resources: snapshot.issue_resources.length, resource_requests: snapshot.resource_requests.length, stars: snapshot.stars.length, issue_items: snapshot.issue_items.length, issue_discoveries: snapshot.issue_discoveries.length, project_moves: snapshot.project_moves.length, issue_keys: snapshot.issue_keys.length, roles: snapshot.roles.length, role_requests: snapshot.role_requests.length, role_holds: snapshot.role_holds.length, sha256: createHash('sha256').update(canonical).digest('hex') };
       database.exec('BEGIN IMMEDIATE');
       try {
         const existing = readSnapshot();
@@ -296,7 +299,7 @@ function openApproved(location: StoreLocation): LocalStore {
           database.exec('COMMIT');
           return { result: 'already_present', ...summary };
         }
-        if (existing.issues.length || existing.comments.length || existing.counters.length || existing.requests.length || existing.memories.length || existing.memory_counters.length || existing.memory_requests.length || existing.dependencies.length || existing.dependency_revisions.length || existing.dependency_requests.length || existing.issue_claims.length || existing.claim_requests.length || existing.land_order.length || existing.land_order_revisions.length || existing.land_order_requests.length || existing.issue_resources.length || existing.resource_revisions.length || existing.resource_requests.length || existing.stars.length || existing.issue_items.length || existing.issue_discoveries.length || existing.project_moves.length || existing.issue_keys.length) throw new PolylinedbError('destination_not_empty', 'Snapshot import requires an empty store or identical contents', 409);
+        if (existing.issues.length || existing.comments.length || existing.counters.length || existing.requests.length || existing.memories.length || existing.memory_counters.length || existing.memory_requests.length || existing.dependencies.length || existing.dependency_revisions.length || existing.dependency_requests.length || existing.issue_claims.length || existing.claim_requests.length || existing.land_order.length || existing.land_order_revisions.length || existing.land_order_requests.length || existing.issue_resources.length || existing.resource_revisions.length || existing.resource_requests.length || existing.stars.length || existing.issue_items.length || existing.issue_discoveries.length || existing.project_moves.length || existing.issue_keys.length || existing.roles.length || existing.role_requests.length || existing.role_holds.length) throw new PolylinedbError('destination_not_empty', 'Snapshot import requires an empty store or identical contents', 409);
         database.exec(ROTATE_MEMORY_IDENTITY_SQL);
         const columns = ['id', 'parent_id', 'sort_key', ...fields.map(field => field === 'labels' ? 'labels_json' : field), ...fields.map(field => `${field}_v`), 'created_at', 'created_by', 'updated_at', 'updated_by', 'closed_at', 'closed_by'];
         const insertIssue = database.prepare(`INSERT INTO issues (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`);
@@ -325,7 +328,7 @@ function openApproved(location: StoreLocation): LocalStore {
         for (const row of snapshot.dependency_revisions) updateRevision.run(row.revision, row.dependent_id);
         const insertDependencyRequest = database.prepare('INSERT INTO dependency_requests(request_id,actor,payload,dependent_id,blocker_id,result_revision,outcome,created_at) VALUES (?,?,?,?,?,?,?,?)');
         for (const row of snapshot.dependency_requests) insertDependencyRequest.run(row.request_id, row.actor, row.payload, row.dependent_id, row.blocker_id, row.result_revision, row.outcome, row.created_at);
-        for (const table of ['issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_discoveries', 'project_moves'] as const) for (const row of snapshot[table]) {
+        for (const table of ['issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_discoveries', 'project_moves', 'roles', 'role_requests'] as const) for (const row of snapshot[table]) {
           const columns = Object.keys(row); const values = Object.values(row);
           database.prepare(`INSERT INTO ${table}(${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).run(...values);
         }
@@ -334,6 +337,11 @@ function openApproved(location: StoreLocation): LocalStore {
         for (const item of snapshot.issue_items) {
           const row = storedItemColumns(item);
           database.prepare(`INSERT INTO issue_items(${Object.keys(row).join(',')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`).run(...Object.values(row));
+        }
+        // A hold keeps its newest report in columns, so the nested report of the snapshot is written back flat.
+        for (const hold of snapshot.role_holds) {
+          const row = storedHoldColumns(hold);
+          database.prepare(`INSERT INTO role_holds(${Object.keys(row).join(',')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`).run(...Object.values(row));
         }
         if (canonicalSnapshot(readSnapshot()) !== canonical) throw new PolylinedbError('invalid_store', 'Restored snapshot does not match the input', 500);
         database.exec('COMMIT');
@@ -357,7 +365,7 @@ function exportHistorical(location: StoreLocation): Snapshot {
   try {
     database.exec('BEGIN');
     const version = legacyVersion(database.prepare('SELECT version FROM schema_version').all());
-    if (version === undefined) throw new PolylinedbError('unsupported_schema', 'Historical export requires schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14', 409);
+    if (version === undefined) throw new PolylinedbError('unsupported_schema', 'Historical export requires schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15', 409);
     reference.exec(legacySchemas[version]);
     const guards = database.prepare("SELECT name FROM sqlite_master WHERE name GLOB 'polylinedb_retired_*'").all();
     if (guards.length && historicalRetirement(database) === undefined) throw new PolylinedbError('invalid_store', 'Historical retirement guards differ from the canonical guards', 409);
@@ -393,10 +401,15 @@ function exportHistorical(location: StoreLocation): Snapshot {
       // A schema 12 store holds snapshot 10: schema 13 changed the change feed, which no snapshot carries, and added discovery links, which convert as none.
       : version === 12 ? convertSnapshotV10({ ...issues, version: 10, comments: all('SELECT * FROM comments').map(storedCommentRow), ...memories(), ...dependencies(), ...claims(), ...landOrderAndResources(),
         stars: all('SELECT * FROM stars').map(starRow), issue_items: all('SELECT * FROM issue_items').map(row => ({ ...itemRow(row), request_id: String(row.request_id) })) })
-      // A schema 13 or 14 store holds snapshot 11: schema 14 only added indexes, and schema 15 added links that convert as none.
-      : convertSnapshotV11({ ...issues, version: 11, comments: all('SELECT * FROM comments').map(storedCommentRow), ...memories(), ...dependencies(), ...claims(), ...landOrderAndResources(),
+      // A schema 13 or 14 store holds snapshot 11: schema 14 only added indexes, and snapshot 11 predates the moved names.
+      : version === 13 || version === 14 ? convertSnapshotV11({ ...issues, version: 11, comments: all('SELECT * FROM comments').map(storedCommentRow), ...memories(), ...dependencies(), ...claims(), ...landOrderAndResources(),
         stars: all('SELECT * FROM stars').map(starRow), issue_items: all('SELECT * FROM issue_items').map(row => ({ ...itemRow(row), request_id: String(row.request_id) })),
-        issue_discoveries: all('SELECT * FROM issue_discoveries').map(discoveryRow) });
+        issue_discoveries: all('SELECT * FROM issue_discoveries').map(discoveryRow) })
+      // A schema 15 store holds snapshot 12: schema 16 added roles, which convert as none.
+      : convertSnapshotV12({ ...issues, version: 12, comments: all('SELECT * FROM comments').map(storedCommentRow), ...memories(), ...dependencies(), ...claims(), ...landOrderAndResources(),
+        stars: all('SELECT * FROM stars').map(starRow), issue_items: all('SELECT * FROM issue_items').map(row => ({ ...itemRow(row), request_id: String(row.request_id) })),
+        issue_discoveries: all('SELECT * FROM issue_discoveries').map(discoveryRow),
+        project_moves: all('SELECT * FROM project_moves').map(projectMoveRow), issue_keys: all('SELECT * FROM issue_keys').map(issueKeyRow) });
     database.exec('COMMIT'); return complete;
   } finally { reference.close(); database.close(); }
 }

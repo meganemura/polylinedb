@@ -6,10 +6,11 @@ import { issueSortKey } from '../src/records/persistence/persistence.ts';
 import { fields, SCHEMA_SQL, SCHEMA_VERSION } from '../src/records/persistence/persistence.ts';
 import { discoveryRow, itemRow, memoryRow, memorySortKey, storedItemColumns } from '../src/records/persistence/persistence.ts';
 import { issueKeyRow, projectMoveRow } from '../src/records/persistence/persistence.ts';
+import { holdRow, roleRequestRow, roleRow, storedHoldColumns } from '../src/records/persistence/persistence.ts';
 import { canonicalSnapshot, parseSnapshot } from '../src/records/persistence/persistence.ts';
 import type { Snapshot } from '../src/records/persistence/persistence.ts';
 
-export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'memory_store_identity', 'project_memory_revisions'] as const;
+export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds', 'memory_store_identity', 'project_memory_revisions'] as const;
 export type Table = typeof tables[number];
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -26,11 +27,13 @@ const primaryKey: Record<Table, string> = {
   land_order: 'later_id', land_order_revisions: 'later_id', land_order_requests: 'request_id',
   issue_resources: 'issue_id', resource_revisions: 'issue_id', resource_requests: 'request_id', stars: 'comment_id', issue_items: 'request_id', issue_discoveries: 'issue_id',
   project_moves: 'project', issue_keys: 'key',
+  roles: 'project', role_requests: 'request_id', role_holds: 'hold_id',
 };
 // An edge table has no single-column key, so its rows are keyed and ordered by both endpoints.
 const edgeColumns: Partial<Record<Table, readonly [string, string]>> = { dependencies: ['dependent_id', 'blocker_id'], land_order: ['later_id', 'earlier_id'] };
 // A star is keyed by its comment and its starrer, both text, so it is ordered by the pair as stored.
-const pairColumns: Partial<Record<Table, readonly [string, string]>> = { stars: ['comment_id', 'starrer'] };
+// A role is keyed by its project and its slug, both text, so it is ordered by the pair as stored.
+const pairColumns: Partial<Record<Table, readonly [string, string]>> = { stars: ['comment_id', 'starrer'], roles: ['project', 'slug'] };
 // A resource entry is keyed by its issue and a number, so it is ordered by the issue, then the number.
 const entryTable = 'issue_resources';
 function entryKey(row: Row): [string, number] {
@@ -71,6 +74,7 @@ function canonicalColumns(): Record<Table, string[]> {
       issue_resources: columnsFor(database, 'issue_resources'), resource_revisions: columnsFor(database, 'resource_revisions'), resource_requests: columnsFor(database, 'resource_requests'),
       stars: columnsFor(database, 'stars'), issue_items: columnsFor(database, 'issue_items'), issue_discoveries: columnsFor(database, 'issue_discoveries'),
       project_moves: columnsFor(database, 'project_moves'), issue_keys: columnsFor(database, 'issue_keys'),
+      roles: columnsFor(database, 'roles'), role_requests: columnsFor(database, 'role_requests'), role_holds: columnsFor(database, 'role_holds'),
       memory_store_identity: columnsFor(database, 'memory_store_identity'), project_memory_revisions: columnsFor(database, 'project_memory_revisions'),
     };
   } finally { database.close(); }
@@ -125,6 +129,7 @@ function parseRows(value: unknown): Rows {
     issue_resources: parseCollection(input.issue_resources, 'issue_resources'), resource_revisions: parseCollection(input.resource_revisions, 'resource_revisions'), resource_requests: parseCollection(input.resource_requests, 'resource_requests'),
     stars: parseCollection(input.stars, 'stars'), issue_items: parseCollection(input.issue_items, 'issue_items'), issue_discoveries: parseCollection(input.issue_discoveries, 'issue_discoveries'),
     project_moves: parseCollection(input.project_moves, 'project_moves'), issue_keys: parseCollection(input.issue_keys, 'issue_keys'),
+    roles: parseCollection(input.roles, 'roles'), role_requests: parseCollection(input.role_requests, 'role_requests'), role_holds: parseCollection(input.role_holds, 'role_holds'),
     memory_store_identity: parseCollection(input.memory_store_identity, 'memory_store_identity'), project_memory_revisions: parseCollection(input.project_memory_revisions, 'project_memory_revisions'),
   };
 }
@@ -179,7 +184,8 @@ function rowsFromSnapshot(snapshot: Snapshot, metadata: Pick<Rows, 'memory_store
     issue_resources: snapshot.issue_resources.map(row => ({ ...row })), resource_revisions: snapshot.resource_revisions.map(row => ({ ...row })), resource_requests: snapshot.resource_requests.map(row => ({ ...row })),
     stars: snapshot.stars.map(row => ({ ...row })), issue_items: snapshot.issue_items.map(storedItemColumns),
     issue_discoveries: snapshot.issue_discoveries.map(row => ({ ...row })),
-    project_moves: snapshot.project_moves.map(row => ({ ...row })), issue_keys: snapshot.issue_keys.map(row => ({ ...row, current: row.current ? 1 : 0 })), ...metadata,
+    project_moves: snapshot.project_moves.map(row => ({ ...row })), issue_keys: snapshot.issue_keys.map(row => ({ ...row, current: row.current ? 1 : 0 })),
+    roles: snapshot.roles.map(row => ({ ...row })), role_requests: snapshot.role_requests.map(row => ({ ...row })), role_holds: snapshot.role_holds.map(storedHoldColumns), ...metadata,
   };
 }
 
@@ -223,7 +229,7 @@ function snapshotFromRows(rows: Rows): Snapshot {
   for (const row of rows.memories) if (!projects.has(textField(row, 'project'))) fail('Memory project has no captured revision');
   const snapshot = parseSnapshot({
     format: 'polylinedb.snapshot',
-    version: 12,
+    version: 13,
     issues: rows.issues.map(issueRow),
     comments: rows.comments.map(storedCommentRow),
     counters: rows.counters,
@@ -239,6 +245,8 @@ function snapshotFromRows(rows: Rows): Snapshot {
     issue_items: rows.issue_items.map(row => ({ ...itemRow(row), request_id: textField(row, 'request_id') })),
     issue_discoveries: rows.issue_discoveries.map(discoveryRow),
     project_moves: rows.project_moves.map(projectMoveRow), issue_keys: rows.issue_keys.map(issueKeyRow),
+    roles: rows.roles.map(roleRow), role_requests: rows.role_requests.map(roleRequestRow),
+    role_holds: rows.role_holds.map(row => ({ ...holdRow(row), payload: textField(row, 'payload') })),
   });
   assertCanonicalRows(rows, rowsFromSnapshot(snapshot, { memory_store_identity: rows.memory_store_identity, project_memory_revisions: rows.project_memory_revisions }));
   return snapshot;
@@ -424,6 +432,7 @@ function counts(rows: Rows): Record<Table, number> {
     issue_resources: rows.issue_resources.length, resource_revisions: rows.resource_revisions.length, resource_requests: rows.resource_requests.length,
     stars: rows.stars.length, issue_items: rows.issue_items.length, issue_discoveries: rows.issue_discoveries.length,
     project_moves: rows.project_moves.length, issue_keys: rows.issue_keys.length,
+    roles: rows.roles.length, role_requests: rows.role_requests.length, role_holds: rows.role_holds.length,
     memory_store_identity: rows.memory_store_identity.length, project_memory_revisions: rows.project_memory_revisions.length,
   };
 }
@@ -454,6 +463,7 @@ export function additiveMerge(input: { source: unknown; destination: unknown }):
     issue_resources: [...source.issue_resources, ...destination.issue_resources], resource_revisions: [...source.resource_revisions, ...destination.resource_revisions], resource_requests: [...source.resource_requests, ...destination.resource_requests],
     stars: [...source.stars, ...destination.stars], issue_items: [...source.issue_items, ...destination.issue_items], issue_discoveries: [...source.issue_discoveries, ...destination.issue_discoveries],
     project_moves: [...source.project_moves, ...destination.project_moves], issue_keys: [...source.issue_keys, ...destination.issue_keys],
+    roles: [...source.roles, ...destination.roles], role_requests: [...source.role_requests, ...destination.role_requests], role_holds: [...source.role_holds, ...destination.role_holds],
     memory_store_identity: destination.memory_store_identity,
     project_memory_revisions: [...memoryRevisions].map(([project, revision]) => ({ project, revision })),
   };

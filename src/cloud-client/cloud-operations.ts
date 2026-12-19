@@ -16,6 +16,9 @@ import { parseIssueId, parseRequestId } from '../records/index.ts';
 import { statuses } from '../records/persistence/persistence.ts';
 import { claimRow, resourceRow } from '../records/persistence/persistence.ts';
 import { activityKinds, itemKinds, itemStates, parseIncarnation, ownerWaitDependentLimit, runStates, waitPageLimit } from '../records/index.ts';
+import { parseRoleSlug, teamStates } from '../records/index.ts';
+import { holdRow, roleRow } from '../records/persistence/persistence.ts';
+import type { Hold, OwnedIssue, Role, RunState, TeamRow } from '../records/index.ts';
 import type { Item, OpenAsk } from '../records/index.ts';
 import type { Claim, ClaimInspection, ReportedActivity, Run, ChangeEvent, ChangeReport, LandOrder, LandOrderNeighbor, LandOrderWarning, Resource, ResourceList } from '../records/index.ts';
 
@@ -211,6 +214,44 @@ function openBlockers(value: unknown, dependent: string): string[] | undefined {
   return ids;
 }
 // A Worker that followed a moved project name or an old issue key says so; an older Worker never does.
+// A role's own values, as its project's board shows them. A hold is checked against the request that opened it.
+function roleRecord(value: unknown, operation: { project: string; slug: string }): Role {
+  const row = known(value, ['project', 'slug', 'title', 'charter', 'reports_to', 'version', 'created_at', 'created_by', 'updated_at', 'updated_by']);
+  if (row.project !== operation.project || row.slug !== operation.slug) return invalid();
+  return roleRow(row);
+}
+function holdRecord(value: unknown): Hold {
+  return holdRow(known(value, ['hold_id', 'project', 'slug', 'actor', 'agent_label', 'session_id', 'started_at', 'ended_at', 'end_reason', 'report']));
+}
+function holds(value: unknown): Hold[] {
+  if (!Array.isArray(value)) return invalid();
+  return value.map(holdRecord);
+}
+function ownedIssues(value: unknown): OwnedIssue[] {
+  if (!Array.isArray(value)) return invalid();
+  return value.map(entry => {
+    const row = known(entry, ['id', 'title', 'status', 'priority', 'run']);
+    const status = statuses.find(status => status === row.status);
+    if (status === undefined || status === 'closed' || typeof row.title !== 'string') return invalid();
+    return { id: parseIssueId(row.id), title: row.title, status, priority: count(row.priority, 0), run: row.run === null ? null : claimRun(row.run) };
+  });
+}
+function teamRows(value: unknown): TeamRow[] {
+  if (!Array.isArray(value)) return invalid();
+  return value.map(entry => {
+    const row = known(entry, ['slug', 'title', 'reports_to', 'state', 'holder', 'owned', 'runs', 'last_activity']);
+    const state = teamStates.find(state => state === row.state);
+    const counts = known(row.owned, ['open', 'in_progress', 'claimed']);
+    const runs = known(row.runs, [...runStates]);
+    if (state === undefined || typeof row.title !== 'string') return invalid();
+    const holder = row.holder === null ? null : holdRecord(row.holder);
+    if (state === 'unheld' ? holder !== null : holder === null || holder.ended_at !== null) return invalid();
+    return { slug: parseRoleSlug(row.slug), title: row.title, reports_to: row.reports_to === null ? null : parseRoleSlug(row.reports_to), state, holder,
+      owned: { open: count(counts.open, 0), in_progress: count(counts.in_progress, 0), claimed: count(counts.claimed, 0) },
+      runs: Object.fromEntries(runStates.map(name => [name, count(runs[name], 0)])) as Record<RunState, number>,
+      last_activity: row.last_activity === null ? null : count(row.last_activity, 0) };
+  });
+}
 function result(operation: Operation, value: unknown): OperationResult {
   const row = object(value);
   const { project_moved, key_moved, ...rest } = row;
@@ -594,6 +635,38 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       if ((operation.prefix === undefined) !== (keys === undefined)) return invalid();
       return { renamed: { from: renamed.from, to: operation.to, issues: count(renamed.issues, 0), memories: count(renamed.memories, 0), ...(keys === undefined ? {} : { keys }) } };
     }
+    case 'role_put': return { role: roleRecord(known(value, ['role']).role, operation) };
+    case 'role_show': {
+      const row = known(value, ['role', 'holder', 'history', 'next_cursor', 'owned', 'owned_more']);
+      const role = roleRecord(row.role, operation);
+      const holder = row.holder === null ? null : holdRecord(row.holder);
+      const history = holds(row.history);
+      if (holder !== null && (holder.ended_at !== null || history[0]?.hold_id !== holder.hold_id)) return invalid();
+      if (history.some(hold => hold.project !== role.project || hold.slug !== role.slug)) return invalid();
+      if (history.some((hold, index) => index > 0 && (history[index - 1]?.started_at ?? '') < hold.started_at)) return invalid();
+      // The cursor is the oldest hold of the page, so a further page follows it.
+      const next_cursor = row.next_cursor === null ? null : parseRequestId(row.next_cursor);
+      if (next_cursor !== null && next_cursor !== history.at(-1)?.hold_id) return invalid();
+      return { role, holder, history, next_cursor, owned: ownedIssues(row.owned), owned_more: count(row.owned_more, 0) };
+    }
+    case 'role_list': {
+      const summary = known(known(value, ['team']).team, ['project', 'observed_at', 'attention', 'roles', 'more']);
+      const attention = known(summary.attention, ['unheld', 'stopped', 'errored', 'quiet', 'waiting']);
+      if (summary.project !== operation.project || typeof summary.more !== 'boolean') return invalid();
+      const roles = teamRows(summary.roles);
+      if (roles.some((row, index) => index > 0 && teamStates.indexOf((roles[index - 1] ?? row).state) > teamStates.indexOf(row.state))) return invalid();
+      return { team: { project: summary.project, observed_at: count(summary.observed_at, 0),
+        attention: { unheld: count(attention.unheld, 0), stopped: count(attention.stopped, 0), errored: count(attention.errored, 0), quiet: count(attention.quiet, 0), waiting: count(attention.waiting, 0) },
+        roles, more: summary.more } };
+    }
+    case 'role_hold': case 'role_report': case 'role_leave': {
+      const hold = holdRecord(known(value, ['hold']).hold);
+      const asked = operation.op === 'role_hold' ? { project: operation.project, slug: operation.slug, session: operation.session_id } : { project: operation.hold_proof.project, slug: operation.hold_proof.slug, session: operation.hold_proof.session_id };
+      if (hold.project !== asked.project || hold.slug !== asked.slug || hold.session_id !== asked.session) return invalid();
+      if ((operation.op === 'role_leave') !== (hold.ended_at !== null)) return invalid();
+      if (operation.op === 'role_report' && (hold.report === null || hold.report.kind !== operation.kind || hold.report.text !== operation.text)) return invalid();
+      return { hold };
+    }
     case 'create': case 'update': case 'close': case 'reopen': return { issue: issue(known(value, ['issue']).issue) };
     default: { const exhaustive: never = operation; return exhaustive; }
   }
@@ -905,6 +978,9 @@ export async function executeCloudOperation(input: {
       }
       if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'projects' || input.operation.op === 'project_rename') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support listing or renaming projects. Deploy a newer Worker to use them.', 400);
+      }
+      if (response.status === 400 && error.code === 'invalid_input' && input.operation.op.startsWith('role_') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
+        throw new PolylinedbError('invalid_input', 'The cloud Worker does not support roles. Deploy a newer Worker to use them.', 400);
       }
       if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'item_add' || input.operation.op === 'item_resolve') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support asks and checks. Deploy a newer Worker to use them.', 400);

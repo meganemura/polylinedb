@@ -75,6 +75,12 @@ async function makeSource(directory: string, prefix = 'src', includeLiveMemory =
     // A renamed project and a renamed key, so the merge carries the links a rename leaves.
     await executeOperation(fixture.store.db, parseOperation({ op: 'create', prefix, request_id: randomUUID(), tool: 'merge-fixture', project: `${prefix}-old`, body: `${prefix} moved` }), `${prefix}-author`);
     await executeOperation(fixture.store.db, parseOperation({ op: 'project_rename', from: `${prefix}-old`, to: `${prefix}-new`, prefix: `${prefix}k` }), `${prefix}-owner`);
+    // One role with an open hold that reported, so the merge carries a role, its receipt, and its holder history.
+    await executeOperation(fixture.store.db, parseOperation({ op: 'role_put', project: 'synthetic', slug: `${prefix}-lead`, title: `${prefix} lead`, charter: `${prefix} keeps the plan`, request_id: randomUUID() }), `${prefix}-author`);
+    const session = randomUUID();
+    const hold = await executeOperation(fixture.store.db, parseOperation({ op: 'role_hold', project: 'synthetic', slug: `${prefix}-lead`, session_id: session, agent_label: 'Codex', request_id: randomUUID() }), `${prefix}-lead`);
+    assert.ok('hold' in hold);
+    await executeOperation(fixture.store.db, parseOperation({ op: 'role_report', hold_proof: { project: 'synthetic', slug: `${prefix}-lead`, hold_id: hold.hold.hold_id, session_id: session }, kind: 'working', text: `${prefix} on the plan`, request_id: randomUUID() }), `${prefix}-lead`);
     const claim = await executeOperation(fixture.store.db, parseOperation({ op: 'claim_show', issue_id: epic.id }), `${prefix}-author`);
     assert.ok('claim' in claim);
     await executeOperation(fixture.store.db, parseOperation({ op: 'claim_acquire', issue_id: epic.id, incarnation: claim.claim.store_incarnation, session_id: randomUUID(), request_id: randomUUID(), agent_label: 'Codex' }), `${prefix}-author`);
@@ -312,7 +318,7 @@ test('retirement blocks every DML operation on an already open SQLite connection
     for (const table of tables) {
       const key = table === 'issues' || table === 'comments' || table === 'memories' ? 'id'
         : table === 'counters' ? 'scope'
-          : table === 'memory_counters' ? 'prefix' : table === 'dependencies' || table === 'dependency_revisions' ? 'dependent_id' : table === 'land_order' || table === 'land_order_revisions' ? 'later_id' : table === 'issue_claims' || table === 'issue_discoveries' || table === 'issue_resources' || table === 'resource_revisions' ? 'issue_id' : table === 'memory_store_identity' ? 'singleton' : table === 'project_moves' ? 'project' : table === 'issue_keys' ? 'key' : table === 'project_memory_revisions' ? 'project' : table === 'stars' ? 'starrer' : 'request_id';
+          : table === 'memory_counters' ? 'prefix' : table === 'dependencies' || table === 'dependency_revisions' ? 'dependent_id' : table === 'land_order' || table === 'land_order_revisions' ? 'later_id' : table === 'issue_claims' || table === 'issue_discoveries' || table === 'issue_resources' || table === 'resource_revisions' ? 'issue_id' : table === 'memory_store_identity' ? 'singleton' : table === 'project_moves' ? 'project' : table === 'issue_keys' ? 'key' : table === 'roles' ? 'slug' : table === 'role_holds' ? 'hold_id' : table === 'project_memory_revisions' ? 'project' : table === 'stars' ? 'starrer' : 'request_id';
       const quotedTable = `"${table}"`;
       const quotedKey = `"${key}"`;
       assert.throws(() => database.prepare(`INSERT INTO ${quotedTable} SELECT * FROM ${quotedTable} LIMIT 1`).all(), /Use cloud connection archive/, `${table} insert`);

@@ -56,7 +56,7 @@ test('upgrading a schema 6 store adds the canonical change feed DDL, and writes 
   const store = openStore(place);
   try { await executeOperation(store.db, created(), 'alice'); } finally { store.close(); }
   const legacy = new DatabaseSync(database_path); downgradeToSchema6(legacy); legacy.close();
-  assert.deepEqual(upgradeStore(place), { result: 'upgraded', version: 15, database_path });
+  assert.deepEqual(upgradeStore(place), { result: 'upgraded', version: 16, database_path });
   const schema = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   const upgraded = new DatabaseSync(database_path, { readOnly: true }); const fresh = new DatabaseSync(':memory:'); fresh.exec(SCHEMA_SQL);
   try { assert.deepEqual(upgraded.prepare(schema).all(), fresh.prepare(schema).all()); } finally { upgraded.close(); fresh.close(); }
@@ -73,7 +73,7 @@ test('upgrading a schema 6 store adds the canonical change feed DDL, and writes 
   } finally { reopened.close(); }
 });
 
-test('a populated schema 12 store upgrades to schema 15: every event keeps its seq, and stopped reports follow', async t => {
+test('a populated schema 12 store upgrades to schema 16: every event keeps its seq, and stopped reports follow', async t => {
   const { place, database_path } = location(t);
   rmSync(database_path);
   const legacy = new DatabaseSync(database_path); legacy.exec(SCHEMA_V12_SQL);
@@ -89,7 +89,7 @@ test('a populated schema 12 store upgrades to schema 15: every event keeps its s
   } finally { legacy.close(); }
   chmodSync(database_path, 0o600);
   assert.throws(() => openStore(place), { code: 'unsupported_schema' }, 'a schema 12 store waits for an explicit upgrade');
-  assert.deepEqual(upgradeStore(place), { result: 'upgraded', version: 15, database_path });
+  assert.deepEqual(upgradeStore(place), { result: 'upgraded', version: 16, database_path });
   const schema = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   const upgraded = new DatabaseSync(database_path, { readOnly: true }); const fresh = new DatabaseSync(':memory:'); fresh.exec(SCHEMA_SQL);
   try { assert.deepEqual(upgraded.prepare(schema).all(), fresh.prepare(schema).all()); } finally { upgraded.close(); fresh.close(); }

@@ -122,7 +122,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
     const listed = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
-    assert.deepEqual(names, ['actor', 'changes', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'search', 'server_info', 'show', 'star', 'unstar', 'update', 'wait']);
+    assert.deepEqual(names, ['actor', 'changes', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'server_info', 'show', 'star', 'unstar', 'update', 'wait']);
     const annotationRows = tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint, tool.annotations.openWorldHint]);
     annotationRows.sort((left: (string | boolean)[], right: (string | boolean)[]) => String(left[0]).localeCompare(String(right[0])));
@@ -166,6 +166,12 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['resource_list', true, false, true, false],
       ['resource_live', true, false, true, false],
       ['resource_update', false, false, true, false],
+      ['role_hold', false, false, true, false],
+      ['role_leave', false, true, true, false],
+      ['role_list', true, false, true, false],
+      ['role_put', false, false, true, false],
+      ['role_report', false, false, true, false],
+      ['role_show', true, false, true, false],
       ['search', true, false, true, false],
       ['server_info', true, false, true, false],
       ['show', true, false, true, false],
@@ -487,6 +493,13 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
     const reclaimed = (await call('claim_acquire', { issue_id: issue.id, incarnation: observed.store_incarnation, session_id: crypto.randomUUID(), request_id: crypto.randomUUID() })).claim_receipt;
     await repeat('claim_handoff', { claim_proof: { issue_id: issue.id, incarnation: reclaimed.incarnation, session_id: reclaimed.session_id, generation: reclaimed.generation },
       expected_revision: reclaimed.revision, request_id: crypto.randomUUID(), tip: 'abcdef0', summary: 'Enqueued.' });
+    const session_id = crypto.randomUUID();
+    await repeat('role_put', { project: 'parser', slug: 'lead', title: 'Lead', charter: 'Keeps the plan', request_id: crypto.randomUUID() });
+    const held = await repeat('role_hold', { project: 'parser', slug: 'lead', session_id, agent_label: 'Codex', request_id: crypto.randomUUID() });
+    const hold_proof = { project: 'parser', slug: 'lead', hold_id: held.hold.hold_id, session_id };
+    await repeat('role_report', { hold_proof, kind: 'working', text: 'reading the parser', request_id: crypto.randomUUID() });
+    await read('role_show', { project: 'parser', slug: 'lead' }); await read('role_list', { project: 'parser' });
+    await repeat('role_leave', { hold_proof, reason: 'shift over', request_id: crypto.randomUUID() });
     await read('projects', {});
     await repeat('project_rename', { from: 'parser', to: 'owner/parser' });
     await read('changes', { since: 0 });

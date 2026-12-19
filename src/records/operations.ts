@@ -28,11 +28,13 @@ import type { Item } from './store/issue-items.ts';
 import { executeProjectOperation, parseProjectOperation, projectSchemas } from './projects/projects.ts';
 import { idsMoved, namesIssues, presentError, presentKeys, readCurrentKeys, routeKeys, routeProject } from './projects/projects.ts';
 import type { ProjectOperation, ProjectResult } from './projects/projects.ts';
-export type Operation = (Exclude<IssueOperation, { op: 'actor' }> & { observed_memory_revision?: MemoryRevision }) | Extract<IssueOperation, { op: 'actor' }> | MemoryOperation | DependencyOperation | ClaimOperation | ChangesOperation | WaitOperation | LandOrderOperation | ResourceOperation | PostOperation | ItemOperation | ProjectOperation;
+import { executeRoleOperation, parseRoleOperation, roleSchemas } from './roles/roles.ts';
+import type { RoleOperation, RoleResult } from './roles/roles.ts';
+export type Operation = (Exclude<IssueOperation, { op: 'actor' }> & { observed_memory_revision?: MemoryRevision }) | Extract<IssueOperation, { op: 'actor' }> | MemoryOperation | DependencyOperation | ClaimOperation | ChangesOperation | WaitOperation | LandOrderOperation | ResourceOperation | PostOperation | ItemOperation | ProjectOperation | RoleOperation;
 /** show and list add land_order only on request; list aligns it with issues. show always adds the issue's items. */
-export type OperationResult = (IssueResult & { memory_freshness?: MemoryFreshness; land_order?: LandOrder | LandOrder[]; items?: Item[] }) | MemoryResult | DependencyResult | ClaimResult | (Extract<ClaimResult, { handoff: unknown }> & { land_order_warnings?: LandOrderWarning[] }) | ChangesResult | LandOrderResult | ResourceResult | PostResult | ItemResult | ProjectResult;
+export type OperationResult = (IssueResult & { memory_freshness?: MemoryFreshness; land_order?: LandOrder | LandOrder[]; items?: Item[] }) | MemoryResult | DependencyResult | ClaimResult | (Extract<ClaimResult, { handoff: unknown }> & { land_order_warnings?: LandOrderWarning[] }) | ChangesResult | LandOrderResult | ResourceResult | PostResult | ItemResult | ProjectResult | RoleResult;
 const observedSchema = { type: 'string', maxLength: 4100, description: 'Opaque token from memory_context with with_revision. The advisory covers that project, including on unfiltered list/search.' };
-export const operationSchemas = { ...issueSchemas, ...memorySchemas, ...dependencySchemas, ...claimSchemas, ...changesSchemas, ...landOrderSchemas, ...resourceSchemas, ...postSchemas, ...itemSchemas, ...projectSchemas,
+export const operationSchemas = { ...issueSchemas, ...memorySchemas, ...dependencySchemas, ...claimSchemas, ...changesSchemas, ...landOrderSchemas, ...resourceSchemas, ...postSchemas, ...itemSchemas, ...projectSchemas, ...roleSchemas,
   ...Object.fromEntries(Object.entries(issueSchemas).filter(([key]) => key !== 'actor').map(([key, value]) => [key, { ...value, properties: { ...value.properties, observed_memory_revision: observedSchema } }])) };
 export function parseOperation(value: unknown): Operation {
   if (value && typeof value === 'object' && 'op' in value && (value.op === 'changes' || value.op === 'wait')) return value.op === 'wait' ? parseWaitOperation(value) : parseChangesOperation(value);
@@ -42,6 +44,7 @@ export function parseOperation(value: unknown): Operation {
   if (value && typeof value === 'object' && 'op' in value && typeof value.op === 'string' && value.op.startsWith('resource_')) return parseResourceOperation(value);
   if (value && typeof value === 'object' && 'op' in value && typeof value.op === 'string' && value.op.startsWith('memory_')) return parseMemoryOperation(value);
   if (value && typeof value === 'object' && 'op' in value && (value.op === 'projects' || value.op === 'project_rename')) return parseProjectOperation(value);
+  if (value && typeof value === 'object' && 'op' in value && typeof value.op === 'string' && value.op.startsWith('role_')) return parseRoleOperation(value);
   if (value && typeof value === 'object' && 'op' in value && (value.op === 'item_add' || value.op === 'item_resolve')) return parseItemOperation(value);
   if (value && typeof value === 'object' && 'op' in value && (value.op === 'star' || value.op === 'unstar' || value.op === 'post' || value.op === 'posts')) return parsePostOperation(value);
   if (value && typeof value === 'object' && !Array.isArray(value) && 'observed_memory_revision' in value) {
@@ -112,6 +115,8 @@ async function dispatch(db: SqlExecutor, operation: Operation, actor: Actor, sto
       return executeItemOperation(db, operation, actor);
     case 'projects': case 'project_rename':
       return executeProjectOperation(db, operation, actor);
+    case 'role_put': case 'role_show': case 'role_list': case 'role_hold': case 'role_report': case 'role_leave':
+      return executeRoleOperation(db, operation, actor);
     case 'memory_create': case 'memory_show': case 'memory_list': case 'memory_search': case 'memory_update': case 'memory_delete': case 'memory_context':
       return executeMemoryOperation(db, operation, actor.id, store);
     default: {

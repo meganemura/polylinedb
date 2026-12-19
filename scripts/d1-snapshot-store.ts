@@ -8,23 +8,29 @@ import { fields, SCHEMA_SQL, SCHEMA_VERSION } from '../src/records/persistence/p
 import { memoryRow, memorySortKey } from '../src/records/persistence/persistence.ts';
 import { claimRow, claimRequestRow, discoveryRow, itemRow, storedItemColumns } from '../src/records/persistence/persistence.ts';
 import { issueKeyRow, projectMoveRow } from '../src/records/persistence/persistence.ts';
+import { holdRow, roleRequestRow, roleRow, storedHoldColumns } from '../src/records/persistence/persistence.ts';
 
 export type Statement = { sql: string; params: (string | number | null)[] };
 export type Query = (statement: Statement) => Promise<Record<string, unknown>[]>;
 const claimTable = 'polylinedb_snapshot_claim';
 const claimSql = `CREATE TABLE ${claimTable} (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), sha256 TEXT NOT NULL, original_incarnation TEXT NOT NULL, incarnation TEXT NOT NULL CHECK(length(incarnation)=32 AND incarnation NOT GLOB '*[^a-f0-9]*' AND incarnation<>original_incarnation))`;
-const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys'] as const;
+const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds'] as const;
 type Table = typeof tables[number];
 type Rows = Record<Table, Record<string, unknown>[]>;
 const key = { issues: 'id', comments: 'id', counters: 'scope', requests: 'request_id', memories: 'id', memory_counters: 'prefix', memory_requests: 'request_id', dependencies: 'dependent_id,blocker_id', dependency_revisions: 'dependent_id', dependency_requests: 'request_id', issue_claims: 'issue_id', claim_requests: 'request_id',
   land_order: 'later_id,earlier_id', land_order_revisions: 'later_id', land_order_requests: 'request_id',
-  issue_resources: 'issue_id,seq', resource_revisions: 'issue_id', resource_requests: 'request_id', stars: 'comment_id,starrer', issue_items: 'request_id', issue_discoveries: 'issue_id', project_moves: 'project', issue_keys: 'key' };
+  issue_resources: 'issue_id,seq', resource_revisions: 'issue_id', resource_requests: 'request_id', stars: 'comment_id,starrer', issue_items: 'request_id', issue_discoveries: 'issue_id', project_moves: 'project', issue_keys: 'key', roles: 'project,slug', role_requests: 'request_id', role_holds: 'hold_id' };
 // An edge table has no single-column key, so it is keyed and paged by both endpoints.
 const edgeColumns: Partial<Record<Table, readonly [string, string]>> = { dependencies: ['dependent_id', 'blocker_id'], land_order: ['later_id', 'earlier_id'] };
 const edgeNames: Partial<Record<Table, string>> = { dependencies: 'dependency', land_order: 'land-order' };
+// A table with no single-column key whose both key columns are text of its own, so it pages by the pair as stored.
+const pairColumns: Partial<Record<Table, readonly [string, string]>> = { stars: ['comment_id', 'starrer'], roles: ['project', 'slug'] };
+// A role's charter is as large as a memory's body, so a role pages one row at a time.
+const pairPage: Partial<Record<Table, number>> = { roles: 1 };
 function rowKey(row: Record<string, unknown>, table: Table) {
   if (table === 'issue_resources') return JSON.stringify([row.issue_id, row.seq]);
-  if (table === 'stars') return JSON.stringify([row.comment_id, row.starrer]);
+  const pair = pairColumns[table];
+  if (pair) return JSON.stringify([row[pair[0]], row[pair[1]]]);
   const edge = edgeColumns[table]; return edge ? JSON.stringify([row[edge[0]], row[edge[1]]]) : row[key[table]];
 }
 const fail = (message: string): never => { throw new Error(message); };
@@ -56,6 +62,7 @@ function expectedRows(input: unknown): { canonical: string; rows: Rows } {
     issue_items: snapshot.issue_items.map(storedItemColumns),
     issue_discoveries: snapshot.issue_discoveries.map(row => ({ ...row })),
     project_moves: snapshot.project_moves.map(row => ({ ...row })), issue_keys: snapshot.issue_keys.map(row => ({ ...row, current: row.current ? 1 : 0 })),
+    roles: snapshot.roles.map(row => ({ ...row })), role_requests: snapshot.role_requests.map(row => ({ ...row })), role_holds: snapshot.role_holds.map(storedHoldColumns),
   } };
 }
 
@@ -80,7 +87,7 @@ async function checkSchema(query: Query): Promise<boolean> {
 }
 
 async function readRows(query: Query): Promise<Rows> {
-  const rows: Rows = { issues: [], comments: [], counters: [], requests: [], memories: [], memory_counters: [], memory_requests: [], dependencies: [], dependency_revisions: [], dependency_requests: [], issue_claims: [], claim_requests: [], land_order: [], land_order_revisions: [], land_order_requests: [], issue_resources: [], resource_revisions: [], resource_requests: [], stars: [], issue_items: [], issue_discoveries: [], project_moves: [], issue_keys: [] };
+  const rows: Rows = { issues: [], comments: [], counters: [], requests: [], memories: [], memory_counters: [], memory_requests: [], dependencies: [], dependency_revisions: [], dependency_requests: [], issue_claims: [], claim_requests: [], land_order: [], land_order_revisions: [], land_order_requests: [], issue_resources: [], resource_revisions: [], resource_requests: [], stars: [], issue_items: [], issue_discoveries: [], project_moves: [], issue_keys: [], roles: [], role_requests: [], role_holds: [] };
   // Large text records use one-row pages because a valid body can approach the response limit.
   for (const table of tables) {
     if (table === 'issue_resources') {
@@ -97,17 +104,20 @@ async function readRows(query: Query): Promise<Rows> {
       }
       continue;
     }
-    if (table === 'stars') {
-      // A star is keyed by its comment and its starrer, so it pages by that pair.
+    const pair = pairColumns[table];
+    if (pair) {
+      // A star is keyed by its comment and its starrer, and a role by its project and its slug, so each pages by that pair.
+      const [first, second] = pair;
+      const page_limit = pairPage[table] ?? 100;
       let after: [string, string] | undefined;
       for (;;) {
-        const page = await querySql(query, `SELECT * FROM stars${after === undefined ? '' : ' WHERE (comment_id,starrer) > (?,?)'} ORDER BY comment_id,starrer LIMIT 100`, after ?? []);
+        const page = await querySql(query, `SELECT * FROM ${table}${after === undefined ? '' : ` WHERE (${first},${second}) > (?,?)`} ORDER BY ${first},${second} LIMIT ${page_limit}`, after ?? []);
         if (page.length === 0) break;
-        if (page.length > 100) fail('Invalid star page');
+        if (page.length > page_limit) fail(`Invalid ${table} page`);
         for (const row of page) {
-          if (typeof row.comment_id !== 'string' || typeof row.starrer !== 'string') return fail('Invalid star page');
-          const next: [string, string] = [row.comment_id, row.starrer];
-          if (after && (next[0] < after[0] || (next[0] === after[0] && next[1] <= after[1]))) fail('The star cursor did not advance');
+          if (typeof row[first] !== 'string' || typeof row[second] !== 'string') return fail(`Invalid ${table} page`);
+          const next: [string, string] = [row[first], row[second]];
+          if (after && (next[0] < after[0] || (next[0] === after[0] && next[1] <= after[1]))) fail(`The ${table} cursor did not advance`);
           after = next; rows[table].push(row);
         }
       }
@@ -130,7 +140,7 @@ async function readRows(query: Query): Promise<Rows> {
     }
     let after: string | undefined;
     for (;;) {
-      const limit = table === 'issue_claims' || table === 'claim_requests' || table === 'land_order_revisions' || table === 'resource_revisions' || table === 'issue_discoveries' || table === 'project_moves' || table === 'issue_keys' ? 100 : 1;
+      const limit = table === 'issue_claims' || table === 'claim_requests' || table === 'land_order_revisions' || table === 'resource_revisions' || table === 'issue_discoveries' || table === 'project_moves' || table === 'issue_keys' || table === 'role_holds' ? 100 : 1;
       const page = await querySql(query, `SELECT * FROM ${table}${after === undefined ? '' : ` WHERE ${key[table]} > ?`} ORDER BY ${key[table]} LIMIT ${limit}`, after === undefined ? [] : [after]);
       if (page.length === 0) break;
       if (page.length > limit) fail('Invalid destination page');
@@ -193,7 +203,7 @@ export function snapshotMigration(query: Query, input: unknown, expectedDigest: 
     await inspect();
     const actual = await readRows(query);
     if (!compareRows(rows, actual)) fail('Destination snapshot is incomplete');
-    const snapshot = parseSnapshot({ format: 'polylinedb.snapshot', version: 12,
+    const snapshot = parseSnapshot({ format: 'polylinedb.snapshot', version: 13,
       issues: actual.issues.map(issueRow), comments: actual.comments.map(storedCommentRow), counters: actual.counters, requests: actual.requests,
       memories: actual.memories.map(memoryRow), memory_counters: actual.memory_counters, memory_requests: actual.memory_requests,
       dependencies: actual.dependencies, dependency_revisions: actual.dependency_revisions, dependency_requests: actual.dependency_requests,
@@ -201,7 +211,9 @@ export function snapshotMigration(query: Query, input: unknown, expectedDigest: 
       land_order: actual.land_order, land_order_revisions: actual.land_order_revisions, land_order_requests: actual.land_order_requests,
       issue_resources: actual.issue_resources, resource_revisions: actual.resource_revisions, resource_requests: actual.resource_requests, stars: actual.stars,
       issue_items: actual.issue_items.map(row => ({ ...itemRow(row), request_id: row.request_id })), issue_discoveries: actual.issue_discoveries.map(discoveryRow),
-      project_moves: actual.project_moves.map(projectMoveRow), issue_keys: actual.issue_keys.map(issueKeyRow) });
+      project_moves: actual.project_moves.map(projectMoveRow), issue_keys: actual.issue_keys.map(issueKeyRow),
+      roles: actual.roles.map(roleRow), role_requests: actual.role_requests.map(roleRequestRow),
+      role_holds: actual.role_holds.map(row => ({ ...holdRow(row), payload: String(row.payload) })) });
     if (canonicalSnapshot(snapshot) !== canonical) fail('Destination canonical snapshot differs');
     const hasClaim = await checkSchema(query);
     if (hasClaim) {

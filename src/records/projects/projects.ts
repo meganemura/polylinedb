@@ -120,6 +120,13 @@ async function rename(db: SqlExecutor, operation: Extract<ProjectOperation, { op
       ON CONFLICT(project) DO UPDATE SET revision = revision + 1`, params: [from, from] },
     { sql: `INSERT OR REPLACE INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by)
       SELECT id,sort_key,?,title,body,version,created_at,created_by,?,? FROM memories WHERE project = ? ORDER BY sort_key RETURNING id`, params: [to, now, actor.id, from] },
+    // The roles trigger refuses an UPDATE of project, so the rename writes each role under the new name and drops the
+    // old row. A plain INSERT refuses a slug the destination already holds, which rolls the whole rename back.
+    // A hold keeps its hold_id, so REPLACE moves it in place and fires no update trigger, which keeps an ended hold as it was.
+    { sql: 'INSERT INTO roles(project,slug,title,charter,reports_to,version,created_at,created_by,updated_at,updated_by) SELECT ?,slug,title,charter,reports_to,version,created_at,created_by,?,? FROM roles WHERE project = ? ORDER BY slug', params: [to, now, actor.id, from] },
+    { sql: `INSERT OR REPLACE INTO role_holds(hold_id,project,slug,actor,agent_label,session_id,started_at,ended_at,end_reason,payload,report_kind,report_text,waiting_on,next_wake_at,reported_at)
+      SELECT hold_id,?,slug,actor,agent_label,session_id,started_at,ended_at,end_reason,payload,report_kind,report_text,waiting_on,next_wake_at,reported_at FROM role_holds WHERE project = ? ORDER BY hold_id`, params: [to, from] },
+    { sql: 'DELETE FROM roles WHERE project = ?', params: [from] },
     // to is a project again, every name that led to from now leads to to, and so does from: each old name is one hop.
     { sql: 'DELETE FROM project_moves WHERE project = ?', params: [to] },
     { sql: 'UPDATE project_moves SET moved_to = ? WHERE moved_to = ?', params: [to, from] },
@@ -129,6 +136,8 @@ async function rename(db: SqlExecutor, operation: Extract<ProjectOperation, { op
     if (error instanceof Error && error.message.includes('memory_revision_not_exhausted')) throw new PolylinedbError('memory_revision_exhausted', 'Project memory revision reached its limit', 409);
     if (error instanceof Error && error.message.includes('counter_not_exhausted')) throw new PolylinedbError('rename_conflict', 'The project or the prefix counter changed during the rename. Run it again.', 409);
     if (error instanceof Error && error.message.includes('issue_key_taken')) throw new PolylinedbError('rename_conflict', 'A new key is already taken. Run the rename again.', 409);
+    // Two projects that each hold a role of one slug cannot merge: the rename would have to drop one charter.
+    if (error instanceof Error && /UNIQUE constraint failed: roles\./.test(error.message)) throw new PolylinedbError('rename_conflict', 'Both projects hold a role with the same slug. Rename or retire one role first.', 409, { from, to });
     throw error;
   });
   const issues = moving ? result[keyStatements.length]?.rows.length : 0;

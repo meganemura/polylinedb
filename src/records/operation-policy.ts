@@ -58,6 +58,13 @@ const operationPolicy = {
   item_resolve: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   projects: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   project_rename: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
+  // A role grants nothing, so a write here is an ordinary agent write: no row is owner-only.
+  role_put: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  role_show: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
+  role_list: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
+  role_hold: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  role_report: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  role_leave: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
   changes: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   wait: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
 } satisfies Record<Operation['op'], OperationPolicy>;

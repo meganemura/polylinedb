@@ -45,6 +45,17 @@ export async function populate(store: Store, prefix: string, posts = true): Prom
     // A renamed project and a renamed key, so a restore and an addition carry the links a rename leaves.
     await run({ op: 'create', prefix, request_id: randomUUID(), tool: 'fixture', project: `${prefix}-old`, body: `${prefix} moved` });
     await run({ op: 'project_rename', from: `${prefix}-old`, to: `${prefix}-new`, prefix: `${prefix}k` }, `${prefix}-owner`);
+    // One role with an ended hold and one with an open hold that reported, so a restore carries both shapes of a hold.
+    await run({ op: 'role_put', project: 'synthetic', slug: `${prefix}-lead`, title: `${prefix} lead`, charter: `${prefix} keeps the plan`, request_id: randomUUID() });
+    await run({ op: 'role_put', project: 'synthetic', slug: `${prefix}-research-1`, title: `${prefix} research`, charter: `${prefix} runs one experiment`, reports_to: `${prefix}-lead`, request_id: randomUUID() });
+    const left = randomUUID();
+    const ended = await run({ op: 'role_hold', project: 'synthetic', slug: `${prefix}-lead`, session_id: left, agent_label: 'Codex', request_id: randomUUID() }, `${prefix}-lead`);
+    assert.ok('hold' in ended);
+    await run({ op: 'role_leave', hold_proof: { project: 'synthetic', slug: `${prefix}-lead`, hold_id: ended.hold.hold_id, session_id: left }, reason: 'shift over', request_id: randomUUID() }, `${prefix}-lead`);
+    const open = randomUUID();
+    const held = await run({ op: 'role_hold', project: 'synthetic', slug: `${prefix}-research-1`, session_id: open, request_id: randomUUID() }, `${prefix}-researcher`);
+    assert.ok('hold' in held);
+    await run({ op: 'role_report', hold_proof: { project: 'synthetic', slug: `${prefix}-research-1`, hold_id: held.hold.hold_id, session_id: open }, kind: 'waiting', text: 'waiting on the integrator', waiting_on: `${prefix}-lead`, request_id: randomUUID() }, `${prefix}-researcher`);
   }
   const scope = await run({ op: 'claim_show', issue_id: epic });
   assert.ok('claim' in scope);

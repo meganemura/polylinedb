@@ -17,7 +17,7 @@ export { parseIssueId, parsePrefix, parseRequestId } from './store/issue-id.ts';
 export { parseMemoryId, parseMemoryRevision, observedMemoryProject } from './memories/memories.ts';
 export type { Memory, MemoryStore, MemoryOperation, MemoryContext, MemoryRevision, MemoryFreshness, MemoryResult } from './memories/memories.ts';
 export { ownerWaitDependentLimit } from './dependencies/dependencies.ts';
-export { ownerWaitLabels, readyLabel, activityKinds, runStates, itemKinds, itemStates } from '../transition/index.ts';
+export { ownerWaitLabels, readyLabel, activityKinds, quietAfterSeconds, runStates, itemKinds, itemStates } from '../transition/index.ts';
 export type { ItemKind, ItemState, ResolvedState } from '../transition/index.ts';
 export type { Item, OpenAsk } from './store/issue-items.ts';
 export { openAsksByIssue } from './store/issue-items.ts';
@@ -28,6 +28,8 @@ export type { LandOrder, LandOrderNeighbor, LandOrderOperation, LandOrderMutatio
 export type { Resource, ResourceEntry, ResourceOperation, ResourceAdd, ResourceUpdate, ResourceReceipt, ResourceOutcome, ResourceList, LiveResources, ResourceResult, ResourceRevision, ResourceRequest } from './resources/resources.ts';
 export type { ResourceMark, ResourceState } from '../transition/index.ts';
 export type { ProjectOperation, ProjectCount, ProjectRename, ProjectResult } from './projects/projects.ts';
+export { attentionStates, parseHoldProof, parseRoleSlug, roleLabel, roleProjects, teamStateOf, teamStates, teamSummary, roleDetail, holdReportKinds } from './roles/roles.ts';
+export type { Hold, HoldProof, HoldReport, HoldReportKind, OwnedCounts, OwnedIssue, Role, RoleDetail, RoleHold, RoleLeave, RoleList, RoleOperation, RolePut, RoleReport, RoleRequest, RoleResult, RoleShow, TeamAttention, TeamRow, TeamState, TeamSummary } from './roles/roles.ts';
 export { issueIdForKey } from './projects/projects.ts';
 export type { Star, PostOperation, StarReceipt, PostPage, PostResult, PostHandle } from './posts/posts.ts';
 export { postHandles, postProjects } from './posts/posts.ts';

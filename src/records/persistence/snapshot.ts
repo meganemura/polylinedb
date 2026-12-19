@@ -23,6 +23,8 @@ import { discoveryRow } from '../store/issue-discoveries.ts';
 import type { IssueDiscovery } from '../store/issue-discoveries.ts';
 import { compareKeys, issueKeyRow, projectMoveRow } from '../store/issue-keys.ts';
 import type { IssueKey, ProjectMove } from '../store/issue-keys.ts';
+import { holdRow, parseRoleOperation, roleRequestRow, roleRow } from '../roles/roles.ts';
+import type { Hold, Role, RoleRequest } from '../roles/roles.ts';
 
 export type Counter = { scope: string; last_number: number };
 export type CreateRequest = { request_id: string; actor: string; payload: string; issue_id: string };
@@ -41,9 +43,13 @@ type SnapshotV9 = Omit<SnapshotV8, 'version' | 'comments'> & { version: 9; comme
 export type SnapshotItem = Item & { issue_id: string; request_id: string };
 type SnapshotV10 = Omit<SnapshotV9, 'version'> & { version: 10; issue_items: readonly SnapshotItem[] };
 type SnapshotV11 = Omit<SnapshotV10, 'version'> & { version: 11; issue_discoveries: readonly IssueDiscovery[] };
-export type Snapshot = Omit<SnapshotV11, 'version'> & { version: 12; project_moves: readonly ProjectMove[]; issue_keys: readonly IssueKey[] };
+type SnapshotV12 = Omit<SnapshotV11, 'version'> & { version: 12; project_moves: readonly ProjectMove[]; issue_keys: readonly IssueKey[] };
+/** A hold row as stored: the hold with the request payload that opened it and its newest report flattened. */
+export type SnapshotHold = Hold & { payload: string };
+export type Snapshot = Omit<SnapshotV12, 'version'> & { version: 13; roles: readonly Role[]; role_requests: readonly RoleRequest[]; role_holds: readonly SnapshotHold[] };
 export type SnapshotImport = { result: 'imported' | 'already_present'; issues: number; comments: number; memories: number; dependencies: number; dependency_revisions: number; dependency_requests: number; issue_claims: number; claim_requests: number;
-  land_order: number; land_order_requests: number; issue_resources: number; resource_requests: number; stars: number; issue_items: number; issue_discoveries: number; project_moves: number; issue_keys: number; sha256: string };
+  land_order: number; land_order_requests: number; issue_resources: number; resource_requests: number; stars: number; issue_items: number; issue_discoveries: number; project_moves: number; issue_keys: number;
+  roles: number; role_requests: number; role_holds: number; sha256: string };
 const fail = (message: string): never => { throw new PolylinedbError('invalid_snapshot', message, 400); };
 function record(value: unknown, expected: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('Expected an object');
@@ -561,7 +567,7 @@ function parseSnapshotV11(input: unknown): SnapshotV11 {
 }
 // Snapshot 11 predates moved projects and renamed keys, so every issue's key is its id.
 export function convertSnapshotV11(input: unknown): Snapshot {
-  return parseSnapshot({ ...parseSnapshotV11(input), version: 12, project_moves: [], issue_keys: [] });
+  return convertSnapshotV12({ ...parseSnapshotV11(input), version: 12, project_moves: [], issue_keys: [] });
 }
 // A memory request keeps the project its memory was created in, and a rename moves the memory. The older forms check
 // that both name one project, so a memory that a recorded move carried is checked against the project it was created in.
@@ -582,7 +588,7 @@ function parseMovedMemories(rest: Record<string, unknown>, moveRows: readonly un
   const old = parseSnapshotV11({ ...rest, memories, version: 11 });
   return { ...old, memories: old.memories.map(memory => { const project = carried.get(memory.id); return project === undefined ? memory : { ...memory, project }; }) };
 }
-export function parseSnapshot(input: unknown): Snapshot {
+function parseSnapshotV12(input: unknown): SnapshotV12 {
   const source = record(input, [...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys']);
   if (source.version !== 12) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 explicitly');
   const { project_moves: moveRows, issue_keys: keyRows, ...rest } = source;
@@ -622,7 +628,68 @@ export function parseSnapshot(input: unknown): Snapshot {
   }
   return { ...old, version: 12, project_moves, issue_keys };
 }
+// Snapshot 12 predates roles, so no project holds one and no hold exists.
+export function convertSnapshotV12(input: unknown): Snapshot {
+  return parseSnapshot({ ...parseSnapshotV12(input), version: 13, roles: [], role_requests: [], role_holds: [] });
+}
+const roleKeys = ['project', 'slug', 'title', 'charter', 'reports_to', 'version', 'created_at', 'created_by', 'updated_at', 'updated_by'];
+const holdKeys = ['hold_id', 'project', 'slug', 'actor', 'agent_label', 'session_id', 'started_at', 'ended_at', 'end_reason', 'payload', 'report'];
+const reportKeys = ['kind', 'text', 'waiting_on', 'next_wake_at', 'at'];
+const roleOf = (role: { project: string; slug: string }) => JSON.stringify([role.project, role.slug]);
+/** The roles of a project, their creation receipts, and every hold ever opened on them. */
+export function parseSnapshot(input: unknown): Snapshot {
+  const source = record(input, [...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds']);
+  if (source.version !== 13) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 explicitly');
+  const { roles: roleRows, role_requests: requestRows, role_holds: holdRows, ...rest } = source;
+  if (!Array.isArray(roleRows) || !Array.isArray(requestRows) || !Array.isArray(holdRows)) return fail('Snapshot collections must be arrays');
+  const old = parseSnapshotV12({ ...rest, version: 12 });
+  const moved = new Set(old.project_moves.map(move => move.project));
+  const roles = roleRows.map((value): Role => {
+    const row = record(value, roleKeys);
+    timestamp(row.created_at); timestamp(row.updated_at);
+    let role: Role;
+    try { role = roleRow(row); } catch { return fail('Invalid role'); }
+    // A moved project holds no record of any kind: the rename carried its roles to the current name.
+    if (moved.has(role.project)) fail('A moved project still holds records');
+    if (role.reports_to === role.slug) fail('A role reports to itself');
+    return role;
+  }).sort((a, b) => compareText(a.project, b.project) || compareText(a.slug, b.slug));
+  if (new Set(roles.map(roleOf)).size !== roles.length) fail('Duplicate role');
+  const role_requests = requestRows.map((value): RoleRequest => {
+    const row = record(value, ['request_id', 'actor', 'payload', 'project', 'slug']);
+    let request: RoleRequest;
+    try { request = roleRequestRow(row); } catch { return fail('Invalid role request'); }
+    // The payload is the create call, so a replay after an import compares the original request.
+    let named: unknown;
+    try { named = parseRoleOperation(JSON.parse(request.payload)); } catch { return fail('Invalid role request payload'); }
+    if (!named || typeof named !== 'object' || (named as { op?: unknown }).op !== 'role_put' || (named as { expected?: unknown }).expected !== undefined
+      || (named as { request_id?: unknown }).request_id !== request.request_id || (named as { slug?: unknown }).slug !== request.slug) fail('Role request payload names another role');
+    return request;
+  }).sort((a, b) => compareText(a.request_id, b.request_id));
+  if (new Set(role_requests.map(request => request.request_id)).size !== role_requests.length) fail('Duplicate role request');
+  const named = new Set(roles.map(roleOf));
+  const role_holds = holdRows.map((value): SnapshotHold => {
+    const row = record(value, holdKeys);
+    timestamp(row.started_at); if (row.ended_at !== null) timestamp(row.ended_at);
+    const report = row.report === null ? null : record(row.report, reportKeys);
+    let hold: SnapshotHold;
+    try {
+      hold = { ...holdRow({ ...row, report_kind: report?.kind ?? null, report_text: report?.text ?? null, waiting_on: report?.waiting_on ?? null,
+        next_wake_at: report?.next_wake_at ?? null, reported_at: report?.at ?? null }), payload: String(row.payload) };
+    } catch { return fail('Invalid role hold'); }
+    try { JSON.parse(hold.payload); } catch { return fail('Invalid role hold payload'); }
+    if (!named.has(roleOf(hold))) fail('Hold role does not exist');
+    if ((hold.ended_at === null) !== (hold.end_reason === null)) fail('An ended hold needs a reason');
+    return hold;
+  }).sort((a, b) => compareText(a.project, b.project) || compareText(a.slug, b.slug) || compareText(a.started_at, b.started_at) || compareText(a.hold_id, b.hold_id));
+  if (new Set(role_holds.map(hold => hold.hold_id)).size !== role_holds.length) fail('Duplicate role hold');
+  // One open hold per role, as the store's partial index requires.
+  const open = role_holds.filter(hold => hold.ended_at === null).map(roleOf);
+  if (new Set(open).size !== open.length) fail('A role has more than one open hold');
+  return { ...old, version: 13, roles, role_requests, role_holds };
+}
 export function canonicalSnapshot(snapshot: Snapshot): string { return JSON.stringify(parseSnapshot(snapshot)); }
+export function canonicalSnapshotV12(input: unknown): string { return JSON.stringify(parseSnapshotV12(input)); }
 export function canonicalSnapshotV11(input: unknown): string { return JSON.stringify(parseSnapshotV11(input)); }
 export function canonicalSnapshotV10(input: unknown): string { return JSON.stringify(parseSnapshotV10(input)); }
 export function canonicalSnapshotV9(input: unknown): string { return JSON.stringify(parseSnapshotV9(input)); }

@@ -1572,6 +1572,279 @@
       }
     }
   },
+  "role_hold": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "At most 256 UTF-8 bytes, without control characters."
+      },
+      "slug": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$",
+        "description": "The role within the project, such as lead or research-3. It never changes."
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "The caller session that will hold the role. Keep one UUID per session."
+      },
+      "agent_label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "What the holder calls itself, such as codex-3. Attribution only."
+      },
+      "request_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "A new lowercase UUID for this hold; it becomes the hold id. A retry with the same UUID and arguments returns the same hold."
+      },
+      "replace": {
+        "const": true,
+        "description": "Take the role from the current holder. It needs reason, and the old hold ends with it."
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "description": "Why the current holder is replaced. Required with replace."
+      }
+    },
+    "required": [
+      "project",
+      "slug",
+      "session_id",
+      "request_id"
+    ],
+    "additionalProperties": false
+  },
+  "role_leave": {
+    "type": "object",
+    "properties": {
+      "hold_proof": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project",
+          "slug",
+          "hold_id",
+          "session_id"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "At most 256 UTF-8 bytes, without control characters."
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The role within the project, such as lead or research-3. It never changes."
+          },
+          "hold_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "description": "The proof role_hold returned. Only the session that opened the hold may report or leave."
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "description": "Why the hold ends. It stays in the holder history."
+      },
+      "request_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "A new lowercase UUID for this call. A retry with the same UUID and arguments returns the same result."
+      }
+    },
+    "required": [
+      "hold_proof",
+      "reason",
+      "request_id"
+    ],
+    "additionalProperties": false
+  },
+  "role_list": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "At most 256 UTF-8 bytes, without control characters."
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "role_put": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "At most 256 UTF-8 bytes, without control characters."
+      },
+      "slug": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$",
+        "description": "The role within the project, such as lead or research-3. It never changes."
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "One line naming the role."
+      },
+      "charter": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384,
+        "description": "The standing goal, the scope, and the conditions for success and for stopping. Markdown."
+      },
+      "reports_to": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$",
+        "description": "The role this one reports to. It need not exist yet, and it is never this role."
+      },
+      "expected": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991,
+        "description": "The version role_show returned. With it the call edits the role; without it the call creates it."
+      },
+      "request_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "A new lowercase UUID for this call. A retry with the same UUID and arguments returns the same result."
+      }
+    },
+    "required": [
+      "project",
+      "slug",
+      "title",
+      "charter",
+      "request_id"
+    ],
+    "additionalProperties": false
+  },
+  "role_report": {
+    "type": "object",
+    "properties": {
+      "hold_proof": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project",
+          "slug",
+          "hold_id",
+          "session_id"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "At most 256 UTF-8 bytes, without control characters."
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The role within the project, such as lead or research-3. It never changes."
+          },
+          "hold_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "description": "The proof role_hold returned. Only the session that opened the hold may report or leave."
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "working",
+          "waiting",
+          "idle",
+          "stopped"
+        ],
+        "description": "working: doing the work. waiting: blocked on someone. idle: nothing to do. stopped: the hold is not working."
+      },
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "One line on what the holder is doing. The newest line replaces the one before it."
+      },
+      "waiting_on": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "One line naming who or what the holder waits on."
+      },
+      "next_wake_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991,
+        "description": "Unix seconds when the holder expects to look again. A future time, at most 30 days ahead."
+      },
+      "request_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "A new lowercase UUID for this call. A retry with the same UUID and arguments returns the same result."
+      }
+    },
+    "required": [
+      "hold_proof",
+      "kind",
+      "text",
+      "request_id"
+    ],
+    "additionalProperties": false
+  },
+  "role_show": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "At most 256 UTF-8 bytes, without control characters."
+      },
+      "slug": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$",
+        "description": "The role within the project, such as lead or research-3. It never changes."
+      },
+      "after": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "A next_cursor from an earlier role_show: the history continues before that hold."
+      }
+    },
+    "required": [
+      "project",
+      "slug"
+    ],
+    "additionalProperties": false
+  },
   "search": {
     "type": "object",
     "properties": {
