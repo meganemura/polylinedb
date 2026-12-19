@@ -148,6 +148,22 @@ If the timeout elapses first, the result has no events and the current cursor. C
 `wait` is a read. It does not claim an issue and it does not change one.
 Do not sleep in a loop and poll `show`, `list`, or the ready worklist.
 
+## Hold a role
+
+A role is a standing post in a project, such as `lead`, `research-3`, or `integrator`. It keeps a goal while its holder changes.
+Take one only when the brief names a role for you, or when the user asks you to continue a role's work. Ordinary claimed work needs no role.
+
+Holding a role grants nothing. You still claim each issue you write to, and you still may claim only an issue labeled `ready`.
+
+1. Read the role before you take it: `role_show` with the project and the slug gives the charter, the current holder, the earlier turns, and the issues the `role:<slug>` label owns.
+2. Take it with `role_hold`, passing your session UUID, your agent label, and a new request UUID. Keep `{ project, slug, hold_id, session_id }` from the result: that is the hold proof, and only your session may report or leave with it.
+3. If someone holds it, the call is refused `role_held` with the current holder. Do not pass `replace` to take it from a live holder on your own judgment; ask the user, and pass the reason they give.
+4. Report with `role_report` whenever your state changes: `working` with one line on what you are doing, `waiting` with `waiting_on` naming who you wait on, `idle` when you have nothing to do, `stopped` when you are not working the role. The newest line replaces the one before it, so keep it current rather than adding to it.
+5. End the turn with `role_leave` and a reason, so the next holder reads why it ended. A turn you never leave reads as a live holder that went quiet.
+
+Work the issues of your role by its label: `list` with `label: "role:<slug>"`, then claim one as usual. Put the same label on an issue you file for that role.
+`role_list` for the project is the board: one row per role with its state, its holder, and what it waits on. Read it when you need to know who to wait for.
+
 ## File what you find
 
 When you find a problem outside the issue you hold, file it with `create` and pass that issue as `discovered_from` rather than naming it only in the body.

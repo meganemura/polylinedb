@@ -241,3 +241,31 @@ The numbers are from one client location and one time of day. They do not show D
 ## Limitation
 
 finderscope `run` turns on Node's CPU profiler through `NODE_OPTIONS`. `finderscope run -- /bin/true` writes no profile and reports that the command may not have run Node. The M4 profiles above use `node --cpu-prof` directly.
+
+## Team board read cost
+
+`role_list` answers the team board. It must stay one bounded read: a project's roles and the issues their labels own, never the claims of the store.
+
+`scripts/role-board-cost.ts` seeds a temporary store and measures it. The run takes the issue count and the number of those issues that carry a `role:` label:
+
+```sh
+node scripts/role-board-cost.ts 2000 40
+```
+
+Each issue is created, claimed by an agent, and reported on, so every issue in the store has a live claim run. Eight roles are created, held, and reported on. The script counts the SQL reads `role_list` runs and the rows they return, the bytes of the JSON answer, and the wall-clock time of five rounds.
+
+This run used Node 24.24.0 in a Linux container, on local SQLite.
+
+| issues | claims | role-labeled | roles | SQL reads | rows read | answer bytes | median ms | min | max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 | 40 | 40 | 8 | 6 | 64 | 4,951 | 2.87 | 1.99 | 5.11 |
+| 2,000 | 2,000 | 40 | 8 | 6 | 64 | 4,951 | 3.12 | 2.76 | 6.20 |
+| 2,000 | 2,000 | 800 | 8 | 6 | 824 | 4,999 | 10.30 | 9.28 | 18.04 |
+
+The first two rows are the point: fifty times the issues and claims cost the same six reads, the same 64 rows, and the same answer. The answer names the roles, never the store, so its size follows the number of roles.
+
+The third row says where the cost does grow. The board reads one row per live claim on a role-labeled issue to count the run states, so 800 role-labeled claimed issues read 824 rows and take about three times as long. That read is bounded at 2,000 rows. A project that passes it needs an index on the label, not a wider read; `test/read-budget-d1.integration.ts` meters the same operation on workerd D1 and holds it under the 60-row budget for a project of three issues inside a store of 400.
+
+`test/roles.test.ts` runs the same measurement at two sizes and fails if the read count, the rows, or the answer size differ between them.
+
+The median of five rounds on one host is not a latency budget. The read count and the answer size are the evidence; the times say only that nothing in this shape is slow enough to notice.

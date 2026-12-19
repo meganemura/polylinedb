@@ -607,6 +607,64 @@ Every result names an issue by its current key, and lists sort by it. Text, such
 An operation that names an issue by an earlier key works on the issue, and its result adds `"key_moved": [{ "from", "to" }]`.
 A key that another issue holds, as an id or as a key, is never given out again. A child filed under a renamed parent gets a key under the parent's current key.
 
+## Roles
+
+A role is a standing post in a project: `lead`, `research-3`, `integrator`. It keeps a goal while its holder changes.
+Holding a role and claiming an issue are separate, and a role grants nothing: an agent that holds `lead` still needs its own active claim to write to an issue.
+
+A role is keyed by its project and its slug. The slug is 1 to 32 characters, a lowercase letter then lowercase letters, digits and hyphens, and it never changes.
+`reports_to` names another slug of the same project. It is never the role itself, and it need not exist yet.
+
+`role_put` creates or edits one role. Without `expected` it creates, and refuses `role_exists` with the current role when the slug is taken. With `expected` it edits the title, the charter, and `reports_to` under the version check, and refuses `role_conflict` with the current role on a mismatch.
+
+```json
+{ "op": "role_put", "project": "owner/parser", "slug": "research-3", "title": "Researcher 3",
+  "charter": "Try one idea at a time. Stop when two runs in a row add nothing.", "reports_to": "lead",
+  "request_id": "6a8e…" }
+```
+
+`role_hold` takes the role for one session. Its `request_id` becomes the hold id, so a retry opens no second turn.
+A role has at most one open hold. A second holder is refused `role_held` with the current holder, unless the call passes `replace: true` with a `reason` of 1 to 1024 bytes; the old hold then ends with `replaced: <reason>` in the same batch.
+The result is `{ "hold" }`. Keep `{ "project", "slug", "hold_id", "session_id" }` from it: that is the hold proof, and only the session that opened the hold may report or leave.
+
+`role_report` replaces the newest line of an open hold. `kind` is `working`, `waiting`, `idle`, or `stopped`, `text` is one line of at most 200 bytes, `waiting_on` names who or what it waits on, and `next_wake_at` is a future Unix second at most 30 days ahead.
+A report on a hold that is not open for that session is refused `hold_conflict` with the current holder. A repeat of the same line writes nothing and returns the stored hold, so a retry does not move the report time.
+
+`role_leave` ends the hold with a reason. The hold stays as history; nothing deletes a hold, and nothing rewrites one once it has ended.
+Every role and hold timestamp comes from the store's clock, so a caller cannot backdate a turn or a report.
+
+`role_show` returns `{ "role", "holder", "history", "next_cursor", "owned", "owned_more" }`: the role, the open hold or null, the turns newest first (at most 20, with `after` continuing from `next_cursor`), and the unfinished issues of the project whose labels contain `role:<slug>`, each with its title line, status, priority, and its claim run while a claim is live.
+
+`role_list` returns the team board for one project in one read: `{ "team": { "project", "observed_at", "attention", "roles", "more" } }`.
+Each row carries the slug, the title, `reports_to`, the holder with its newest report, the counts of the issues the role's label owns, the run states of their live claims, the newest activity, and a derived `state`.
+
+A state is derived on every read and never stored. The order below is the order the rules are read in and the order the rows come back, worst first:
+
+| state | what it means |
+| --- | --- |
+| `unheld` | nobody holds the role |
+| `stopped` | the holder reported `stopped` |
+| `errored` | a live claim on one of its issues reported an error |
+| `quiet` | no report and no claim change for the claim quiet window of 600 seconds |
+| `waiting` | the holder reported `waiting`, or one of its runs waits |
+| `idle` | the holder reported `idle` |
+| `working` | the holder is working |
+
+`attention` counts the five states a person acts on, so a lead reads one number before any row.
+
+A project rename moves the roles and the holds of the project with its issues and memories, in the same batch. A rename into a project that already holds the same slug is refused `rename_conflict`.
+
+```sh
+pd role put research-3 --project owner/parser --title 'Researcher 3' --charter-file charter.md --reports-to lead
+pd role hold research-3 --project owner/parser --session-id "$POLYLINEDB_SESSION_ID" --agent-label codex-3
+pd role report --hold-proof "$PROOF" --kind waiting --text 'Waiting on the integrator' --waiting-on integrator
+pd role list --project owner/parser --human
+pd role leave --hold-proof "$PROOF" --reason 'The turn ended'
+```
+
+`pd role list --human` prints one row per role: the state, the slug, the holder, when the turn started, how long since the last activity, the newest report, and the counts.
+The web board is `/ui/team`, and a row links to `/ui/role/<project>/<slug>`, which shows the charter, the holder, the holder history, and the issues under the role.
+
 ## Transport errors
 
 HTTP errors use `{ "error": { "code": ..., "message": ..., "details": ... } }`.

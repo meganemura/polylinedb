@@ -13,6 +13,7 @@ import type { Hold, Role } from '../src/records/index.ts';
 import { SCHEMA_SQL, SCHEMA_V15_SQL, canonicalSnapshot, convertSnapshotV12, parseSnapshot } from '../src/records/persistence/persistence.ts';
 import type { SqlExecutor } from '../src/records/persistence/persistence.ts';
 import { runRolesFlow } from './fixtures/roles-flow.ts';
+import { measureBoard } from '../scripts/role-board-cost.ts';
 
 function root(t: test.TestContext): string {
   const directory = mkdtempSync(join(tmpdir(), 'pd-roles-'));
@@ -124,4 +125,15 @@ test('a populated schema 15 store upgrades to schema 16 with no roles and the ca
   const after = await run({ op: 'role_list', project: 'roles' });
   assert.ok('team' in after);
   assert.deepEqual(after.team.roles.map(row => [row.slug, row.state]), [['lead', 'unheld']]);
+});
+
+// The board is one bounded read: a store with ten times the issues and claims must cost it the same.
+// scripts/role-board-cost.ts runs the same measurement at the sizes docs/performance.md records.
+test('the team board costs the same reads on a small store and on a store ten times its size', async t => {
+  const shape = { roles: 4, roleOwned: 4, rounds: 1 };
+  const small = await measureBoard({ ...shape, issues: 12, directory: root(t) });
+  const large = await measureBoard({ ...shape, issues: 120, directory: root(t) });
+  assert.deepEqual([small.reads, small.rows], [large.reads, large.rows], 'the board reads the same statements and rows at both sizes');
+  assert.equal(small.bytes, large.bytes, 'the answer names the roles, never the store');
+  assert.ok(large.reads <= 8, `the board ran ${large.reads} reads`);
 });
