@@ -165,8 +165,18 @@ export async function runGate(serverDelayMs = 0): Promise<GateReport> {
     const createdText = await created.text();
     assert.equal(created.status, 200, createdText);
     const issueId = (JSON.parse(createdText) as { issue: { id: string } }).issue.id;
+    // The team board reads one summary per project, so the gate measures it with a role that someone holds.
+    const roleCalls = [
+      { op: 'role_put', project: 'parser', slug: 'lead', title: 'Project lead', charter: 'Keep the plan current.', request_id: crypto.randomUUID() },
+      { op: 'role_hold', project: 'parser', slug: 'lead', session_id: crypto.randomUUID(), agent_label: 'budget', request_id: crypto.randomUUID() },
+    ];
+    for (const call of roleCalls) {
+      const answer = await request('/v1/operations', 'POST', JSON.stringify(call));
+      const text = await answer.text();
+      assert.equal(answer.status, 200, text);
+    }
     const project = '/ui/p/compiler/parser';
-    const paths = ['/ui', '/ui/agents', '/ui/activity', '/ui/landing', '/ui/stuck', '/ui/projects', project, `${project}?status=open`, `/ui/i/${issueId}`, '/ui/search?q=lease', '/ui/new'];
+    const paths = ['/ui', '/ui/agents', '/ui/team', '/ui/activity', '/ui/landing', '/ui/stuck', '/ui/projects', project, `${project}?status=open`, `/ui/i/${issueId}`, '/ui/search?q=lease', '/ui/new'];
     const pages: LoadedPage[] = [];
     for (const path of paths) {
       const response = await request(path, 'GET');

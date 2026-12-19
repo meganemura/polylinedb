@@ -66,7 +66,7 @@ test('pd ui serves the /ui pages and writes as the local actor', async t => {
   const ui = await startUi(t, cwd, directory);
   const origin = ui.url.origin;
 
-  for (const path of ['/ui', '/ui/agents', '/ui/stuck', '/ui/landing', '/ui/activity', '/ui/projects', '/ui/new', '/ui/posts', '/ui/p/demo/web', '/ui/search?q=local']) {
+  for (const path of ['/ui', '/ui/agents', '/ui/team', '/ui/stuck', '/ui/landing', '/ui/activity', '/ui/projects', '/ui/new', '/ui/posts', '/ui/p/demo/web', '/ui/search?q=local']) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'/, path);

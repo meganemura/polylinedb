@@ -6,9 +6,9 @@ import { executeOperation, parseOperation, PolylinedbError, postHandles, postPro
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
-import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, searchPage, stuckPage, tabCounts, todayPage,
+import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type ActivityCursor, type PostsView } from './pages.ts';
-import { readActivity, readIssueView, searchHits } from './reads.ts';
+import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
 import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
@@ -121,6 +121,14 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
     case 'posts': {
       const [reads, posts] = await Promise.all([lanesRead, readPosts(db, route, actor)]);
       return postsPage(posts.view, posts.projectOf, viewer, tabCounts(composeLanes(reads)), postsBack(route));
+    }
+    case 'team': {
+      const [reads, view] = await Promise.all([lanesRead, readTeam(db, route.project, actor)]);
+      return teamPage(view, viewer, tabCounts(composeLanes(reads)));
+    }
+    case 'role': {
+      const [reads, view] = await Promise.all([lanesRead, readRole(db, route.project, route.slug, actor)]);
+      return view === null ? null : rolePage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'issue': {
       const [reads, view, issue] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead]);

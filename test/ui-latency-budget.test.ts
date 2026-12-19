@@ -21,6 +21,7 @@ test('the current /ui pages meet the latency budget', async () => {
   assert.deepEqual(report.pages.map(page => [page.path, page.cacheControl, page.facts]), [
     ['/ui', 'private, no-cache', facts],
     ['/ui/agents', 'private, no-cache', facts],
+    ['/ui/team', 'private, no-cache', facts],
     ['/ui/activity', 'private, no-cache', facts],
     ['/ui/landing', 'private, no-cache', facts],
     ['/ui/stuck', 'private, no-cache', facts],

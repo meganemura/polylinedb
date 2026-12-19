@@ -1,6 +1,6 @@
 /** The store reads behind /ui pages other than the lanes: one issue with everything its page shows, search hits, and the activity feed. Nothing here writes. */
-import { activityAfter, activityNewest, claimDisplay, executeOperation, issueChildren, issueIdForKey, issueParent, parseIssueId, PolylinedbError,
-  type ActivityPage, type Actor, type Issue } from '../../records/index.ts';
+import { activityAfter, activityNewest, claimDisplay, executeOperation, issueChildren, issueIdForKey, issueParent, parseIssueId, PolylinedbError, roleProjects,
+  type ActivityPage, type Actor, type Issue, type RoleDetail, type TeamSummary } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import type { ActivityCursor, IssueView } from './pages.ts';
 import { pageLimit } from './today.ts';
@@ -84,6 +84,37 @@ export async function searchHits(db: SqlExecutor, query: string, actor: Actor): 
   if (!('issues' in result) || !('next_cursor' in result)) throw new PolylinedbError('storage_error', 'Search is unavailable', 500);
   const rest = result.issues.filter(issue => issue.id !== direct?.id);
   return { hits: direct === null ? rest : [direct, ...rest], more: result.next_cursor !== null, rejected: false };
+}
+
+/** The team board: one project, or every project that holds roles, with the projects a reader can pick from. */
+export type TeamView = { project: string | null; projects: readonly string[]; teams: readonly { project: string; summary: TeamSummary }[]; moreProjects: boolean };
+/** A board over every project reads one summary per project, so the page bounds how many projects it groups. */
+const teamProjectLimit = 9;
+
+export async function readTeam(db: SqlExecutor, project: string | null, actor: Actor): Promise<TeamView> {
+  const known = await roleProjects(db);
+  const projects = known.map(entry => entry.project);
+  const chosen = project === null ? projects.slice(0, teamProjectLimit) : [project];
+  const summaries = await Promise.all(chosen.map(async name => {
+    const result = await executeOperation(db, { op: 'role_list', project: name }, actor);
+    if (!('team' in result)) throw new PolylinedbError('storage_error', 'The team summary is unavailable', 500);
+    return { project: result.team.project, summary: result.team };
+  }));
+  // A chosen project that holds no role still gets its own empty panel, so the page says so rather than showing nothing.
+  const teams = project === null ? summaries.filter(entry => entry.summary.roles.length > 0) : summaries;
+  return { project, projects: project === null || projects.includes(project) ? projects : [project, ...projects], teams, moreProjects: project === null && projects.length > teamProjectLimit };
+}
+
+/** One role's page, or null when the project holds no role by that slug. */
+export async function readRole(db: SqlExecutor, project: string, slug: string, actor: Actor): Promise<RoleDetail | null> {
+  try {
+    const result = await executeOperation(db, { op: 'role_show', project, slug }, actor);
+    if (!('history' in result)) throw new PolylinedbError('storage_error', 'The role is unavailable', 500);
+    return result;
+  } catch (error) {
+    if (error instanceof PolylinedbError && error.code === 'role_not_found') return null;
+    throw error;
+  }
 }
 
 /** The feed page, or the sentence that says why a kept link no longer works. */

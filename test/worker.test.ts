@@ -787,7 +787,7 @@ function assertPageScripts(html: string): void {
   assert.equal(/\son[a-z]+="/.test(html), false, 'no inline event handler');
 }
 
-const uiPages = ['/ui', '/ui/agents', '/ui/activity', '/ui/landing', '/ui/stuck', '/ui/projects', '/ui/p/compiler/parser', '/ui/search?q=Lane', '/ui/new', '/ui/posts'];
+const uiPages = ['/ui', '/ui/agents', '/ui/team', '/ui/activity', '/ui/landing', '/ui/stuck', '/ui/projects', '/ui/p/compiler/parser', '/ui/search?q=Lane', '/ui/new', '/ui/posts'];
 
 test('ui: every page answers under the hashed policy with one fixed script, Server-Timing, and an ETag', async () => {
   const { sqlite, env } = fixture();

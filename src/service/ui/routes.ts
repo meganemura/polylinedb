@@ -2,13 +2,14 @@
  * Turns a /ui address and method into the page or write it names. Every host that serves /ui (the Worker and the local
  * `pd ui` server) reads the same table, so a link means the same page on both. Access and storage stay with the host.
  */
-import { parseIssueId, type Status } from '../../records/index.ts';
+import { parseRoleSlug, parseIssueId, type Status } from '../../records/index.ts';
 import type { ActivityCursor } from './pages.ts';
 import { issueActions, type IssueAction, type WriteRoute } from './writes.ts';
 
 export type UiRoute = { page: 'today' } | { page: 'agents' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
   | { page: 'projects' } | { page: 'project'; tool: string; project: string; status?: Status; label?: string } | { page: 'search'; query: string }
-  | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery);
+  | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery)
+  | { page: 'team'; project: string | null } | { page: 'role'; project: string; slug: string };
 /** The posts filters as the address bar carries them; the read validates them, so a bad value becomes a sentence on the page. */
 export type PostsQuery = { project: string | null; handle: string; minStars: string; after: string | null };
 
@@ -52,6 +53,23 @@ function projectRoute(pathname: string): UiRoute | null {
   return { page: 'project', tool, project: decoded.slice(1).join('/') };
 }
 
+// A role address is the project's segments and then the slug, as /ui/p/ spells a project. A slug never holds a slash,
+// so the last segment is the role and the rest is the project, however many segments the project's name has.
+function roleRoute(pathname: string): UiRoute | null {
+  const segments = pathname.slice('/ui/role/'.length).split('/');
+  if (segments.length < 2) return null;
+  const decoded: string[] = [];
+  for (const segment of segments) {
+    if (segment.length === 0) return null;
+    let value: string;
+    try { value = decodeURIComponent(segment); } catch { return null; }
+    if (!scopeName(value)) return null;
+    decoded.push(value);
+  }
+  try { return { page: 'role', project: decoded.slice(0, -1).join('/'), slug: parseRoleSlug(decoded.at(-1)) }; }
+  catch { return null; }
+}
+
 function issueTarget(pathname: string): UiTarget {
   const rest = pathname.slice('/ui/i/'.length);
   const slash = rest.indexOf('/');
@@ -72,6 +90,7 @@ const pages: Readonly<Record<string, UiRoute>> = {
   '/ui': { page: 'today' }, '/ui/agents': { page: 'agents' }, '/ui/activity': { page: 'activity' }, '/ui/landing': { page: 'landing' }, '/ui/stuck': { page: 'stuck' },
   '/ui/projects': { page: 'projects' }, '/ui/search': { page: 'search', query: '' }, '/ui/new': { page: 'new' },
   '/ui/posts': { page: 'posts', project: null, handle: '', minStars: '0', after: null },
+  '/ui/team': { page: 'team', project: null },
 };
 
 // An after link carries the feed cursor and its store incarnation. Without `after` the page shows the newest events.
@@ -89,6 +108,11 @@ function withQuery(route: UiRoute, url: URL): UiTarget {
   if (route.page === 'project') {
     const filters = projectFilters(url);
     return filters === 'invalid' ? { kind: 'not_found_page' } : { kind: 'ui', route: { ...route, ...filters } };
+  }
+  if (route.page === 'team') {
+    const project = url.searchParams.get('project');
+    if (project === null || project.trim() === '') return { kind: 'ui', route: { page: 'team', project: null } };
+    return scopeName(project) ? { kind: 'ui', route: { page: 'team', project } } : { kind: 'not_found_page' };
   }
   if (route.page === 'activity') return { kind: 'ui', route: { page: 'activity', ...activityCursor(url) } };
   if (route.page === 'search') return { kind: 'ui', route: { page: 'search', query: url.searchParams.get('q') ?? '' } };
@@ -112,6 +136,10 @@ export function uiTarget(url: URL, method: string): UiTarget | null {
   if (pathname.startsWith('/ui/p/')) {
     const route = projectRoute(pathname);
     return route === null ? { kind: 'missing' } : withQuery(route, url);
+  }
+  if (pathname.startsWith('/ui/role/')) {
+    const route = roleRoute(pathname);
+    return route === null ? { kind: 'missing' } : { kind: 'ui', route };
   }
   if (pathname.startsWith('/ui/i/')) return issueTarget(pathname);
   return { kind: 'missing' };

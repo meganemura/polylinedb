@@ -1,9 +1,11 @@
 /** Composes each /ui page from data the entry module already read. Nothing here reads the store or writes. */
-import { blockerIsActive, type ActivityEvent, type ActivityPage, type Attention, type ClaimDisplay, type Comment, type Issue, type IssueLink, type Item, type PostPage,
-  type ProjectIssue, type ProjectSummary, type Status, type WatchedLease } from '../../records/index.ts';
+import { attentionStates, blockerIsActive, runStates, type ActivityEvent, type ActivityPage, type Attention, type ClaimDisplay, type Comment, type Hold, type Issue,
+  type IssueLink, type Item, type PostPage, type ProjectIssue, type ProjectSummary, type RoleDetail, type Status, type TeamRow, type TeamState,
+  type WatchedLease } from '../../records/index.ts';
 import { avatar, bodyAfterTitle, canDispatch, canWrite, clockTime, disclose, document, duration, escape, fullTime, hidden, icon, idLink, issueHref, japanTime,
   joined, labelChip, lang, lanePanel, liveForm, mono, pageHead, person, plural, priorityChip, projectHref, secondsOf, shortProject, shortTitle, statusChip,
-  statusWord, timeTag, title, whose, workflowLabels, type TabCounts, type Viewer } from './html.ts';
+  statusWord, timeTag, title, whose, workflowLabels, type Lane, type TabCounts, type Viewer } from './html.ts';
+import type { TeamView } from './reads.ts';
 import { flash, hero, sinceYesterday, type DoneKind } from './brief.ts';
 import { answerForm, blockedRow, claimRow, commentForm, decideForm, dispatchForm, dispatchLine, doneForm, expiredRow, holderName, leaseBar, plainRow,
   queueRow, readyRow, unblockForm, waiveForm, youRow } from './rows.ts';
@@ -163,6 +165,100 @@ export function postsPage(view: PostsView, projectOf: ReadonlyMap<string, string
   }
   return document({ title: 'Posts', viewer, counts, tab: 'posts',
     body: pageHead('Posts', 'One-line lessons agents post, newest first. Star the ones worth keeping.') + filters + panel });
+}
+
+const roleHref = (project: string, slug: string): string =>
+  `/ui/role/${project.split('/').filter(Boolean).map(segment => encodeURIComponent(segment)).join('/')}/${encodeURIComponent(slug)}`;
+const teamHref = (project: string): string => `/ui/team?project=${encodeURIComponent(project)}`;
+
+// The lane a state borrows its color from: a role nobody holds or that stopped reads like stuck work, a waiting one like
+// the owner's lane, and a working one like the agents lane. The word is always on the chip, so color is never the only cue.
+const stateLane: Record<TeamState, Lane | null> = { unheld: 'stuck', stopped: 'stuck', errored: 'stuck', quiet: null, waiting: 'you', idle: null, working: 'agents' };
+const stateWords: Record<TeamState, string> = { unheld: 'Unheld', stopped: 'Stopped', errored: 'Errored', quiet: 'Quiet', waiting: 'Waiting', idle: 'Idle', working: 'Working' };
+function stateChip(state: TeamState): string {
+  const lane = stateLane[state];
+  return lane === null ? `<span class="chip o">${escape(stateWords[state])}</span>` : `<span class="chip c l-${lane}">${escape(stateWords[state])}</span>`;
+}
+
+const holderOf = (viewer: Viewer, hold: Hold): string => hold.agent_label ?? person(viewer, hold.actor);
+function reportLine(hold: Hold | null): string {
+  if (hold === null || hold.report === null) return '';
+  const report = hold.report;
+  const waiting = report.waiting_on === null ? '' : ` <span class="chip o">waits on ${escape(report.waiting_on)}</span>`;
+  const wake = report.next_wake_at === null ? '' : ` <span class="hint">Looks again ${timeTag(report.next_wake_at, fullTime(report.next_wake_at))}.</span>`;
+  return `<p class="sub-line"${lang(report.text)}>${escape(report.text)}${waiting}${wake}</p>`;
+}
+
+function teamRow(project: string, row: TeamRow, viewer: Viewer): string {
+  const runs = runStates.filter(state => (row.runs[state] ?? 0) > 0).map(state => `<span><b>${row.runs[state]}</b>${state}</span>`).join('');
+  const activity = row.last_activity === null ? '<span>No activity yet</span>'
+    : `<span>Active ${timeTag(row.last_activity, fullTime(row.last_activity))}</span>`;
+  const holder = row.holder === null ? '<span>Nobody holds it</span>'
+    : `<span>${avatar(holderOf(viewer, row.holder))}${escape(holderOf(viewer, row.holder))}</span><span>Since ${timeTag(secondsOf(row.holder.started_at), fullTime(secondsOf(row.holder.started_at)))}</span>`;
+  return `<li class="row${stateLane[row.state] === null ? '' : ` l-${stateLane[row.state]}`}" data-row>`
+    + `<div class="meta">${stateChip(row.state)}<span class="mono">${escape(row.slug)}</span>${row.reports_to === null ? '' : `<span>reports to ${escape(row.reports_to)}</span>`}</div>`
+    + `<a class="title"${lang(row.title)} href="${escape(roleHref(project, row.slug))}">${escape(row.title)}</a>`
+    + reportLine(row.holder)
+    + `<div class="stat"><span><b>${row.owned.open}</b>open</span><span><b>${row.owned.in_progress}</b>in progress</span><span><b>${row.owned.claimed}</b>claimed</span>${runs}</div>`
+    + `<div class="meta">${holder}${activity}</div></li>`;
+}
+
+/** The attention line: what a lead reads before any row, and nothing when no role asks for anything. */
+function attentionLine(teams: TeamView['teams']): string {
+  const totals = attentionStates.map(state => [state, teams.reduce((sum, entry) => sum + entry.summary.attention[state], 0)] as const).filter(([, count]) => count > 0);
+  if (totals.length === 0) return 'Every role is held and nothing waits.';
+  return `${joined(totals.map(([state, count]) => `${count} ${stateWords[state].toLowerCase()}`))}.`;
+}
+
+export function teamPage(view: TeamView, viewer: Viewer, counts: TabCounts): string {
+  const option = (value: string, label: string, chosen: boolean) => `<option value="${escape(value)}"${chosen ? ' selected' : ''}>${escape(label)}</option>`;
+  const filters = `<form class="filters" action="/ui/team" method="get"><div class="field"><label for="tf-project">Project</label>`
+    + `<select id="tf-project" name="project">${option('', 'All projects', view.project === null)}${view.projects.map(project => option(project, project, project === view.project)).join('')}</select></div>`
+    + '<button class="btn sm">Show</button></form>';
+  const panels = view.teams.map(entry => lanePanel({ lane: null, icon: 'team', heading: shortProject(entry.project), count: entry.summary.roles.length,
+    ...(view.project === null ? { more: { href: teamHref(entry.project), label: 'This project' } } : {}),
+    rows: entry.summary.roles.map(row => teamRow(entry.project, row, viewer)).join(''),
+    empty: 'This project holds no role yet. A role is created with role_put.',
+    foot: entry.summary.more ? rest('More roles exist in this project than this page reads.') : '' })).join('');
+  const body = view.teams.length === 0
+    ? `<p class="role-note">${icon('team', true)} No project holds a role yet. A role keeps a standing goal while its holder changes; create one with role_put.</p>`
+    : panels + (view.moreProjects ? rest(`The ${view.teams.length} projects with the most roles are shown. Pick a project to see the rest.`) : '');
+  return document({ title: 'Team', viewer, counts, tab: 'team',
+    body: pageHead('Team', `One row per role. Worst state first. ${escape(attentionLine(view.teams))}`) + filters + body });
+}
+
+function holdRow(hold: Hold, viewer: Viewer): string {
+  const started = secondsOf(hold.started_at);
+  const ended = hold.ended_at === null ? null : secondsOf(hold.ended_at);
+  return `<li class="row" data-row><div class="meta">${ended === null ? '<span class="chip c l-agents">Open</span>' : '<span class="chip o">Ended</span>'}`
+    + `<span>${avatar(holderOf(viewer, hold))}${escape(holderOf(viewer, hold))}</span>`
+    + `<span>Started ${timeTag(started, fullTime(started))}</span>`
+    + `${ended === null ? '' : `<span>Ended ${timeTag(ended, fullTime(ended))} · ${duration(ended - started)}</span>`}</div>`
+    + `${hold.end_reason === null ? '' : `<p class="sub-line"${lang(hold.end_reason)}>${escape(hold.end_reason)}</p>`}`
+    + reportLine(hold) + '</li>';
+}
+
+export function rolePage(view: RoleDetail, viewer: Viewer, counts: TabCounts): string {
+  const role = view.role;
+  const owned = view.owned.map(issue => `<li class="row" data-row><div class="meta">${statusChip(issue.status)}${priorityChip(issue.priority)}`
+    + `${issue.run === null ? '' : `<span class="chip o">${escape(issue.run.state)}</span>`}${idLink(issue.id)}</div>`
+    + `<a class="title"${lang(issue.title)} href="${escape(issueHref(issue.id))}">${escape(issue.title)}</a>`
+    + `${issue.run?.last == null ? '' : `<p class="sub-line"${lang(issue.run.last.text)}>${escape(issue.run.last.kind)}: ${escape(issue.run.last.text)}</p>`}</li>`).join('');
+  const holder = lanePanel({ lane: null, icon: 'you', heading: 'Holder', rows: view.holder === null ? '' : holdRow(view.holder, viewer),
+    empty: 'Nobody holds this role. Its goal stands until someone takes it with role_hold.' });
+  const charter = `<section class="card" id="charter"><h2>Charter <span class="count">v${role.version}</span></h2>`
+    + `<div class="prose"${lang(role.charter)}>${escape(role.charter)}</div></section>`;
+  const back = `<p class="rest"><a href="${escape(teamHref(role.project))}">${icon('back', true)}Team board for ${escape(shortProject(role.project))}</a></p>`;
+  return document({ title: `${role.slug} · Team`, viewer, counts, tab: 'team',
+    body: pageHead(role.title, `<span class="mono">${escape(role.slug)}</span> in ${escape(role.project)}`
+      + `${role.reports_to === null ? '' : ` · reports to <a href="${escape(roleHref(role.project, role.reports_to))}">${escape(role.reports_to)}</a>`}`)
+      + back + charter + holder
+      + lanePanel({ lane: null, icon: 'agents', heading: 'Issues under this role', count: view.owned.length, rows: owned,
+        empty: `No open issue carries the label role:${role.slug}.`,
+        foot: view.owned_more > 0 ? rest(`${view.owned_more} more ${plural(view.owned_more, 'issue carries', 'issues carry')} this label.`) : '' })
+      + lanePanel({ lane: null, icon: 'clock', heading: 'Holder history', count: view.history.length, rows: view.history.map(hold => holdRow(hold, viewer)).join(''),
+        empty: 'Nobody has held this role yet.',
+        foot: view.next_cursor === null ? '' : rest('Older turns are not shown on this page.') }) });
 }
 
 function orderForm(item: QueueItem, queue: readonly QueueItem[]): string {
