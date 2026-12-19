@@ -230,7 +230,7 @@ test('CLI rejects unsupported human commands and explicit JSON before opening a 
   for (const args of unsupported) {
     const result = run(args, { status: 2 });
     assert.deepEqual(result.error, {
-      code: 'invalid_input', message: '--human supports only show, list, and search',
+      code: 'invalid_input', message: '--human supports only show, list, search, role show, and role list',
     });
   }
   for (const args of [
@@ -504,7 +504,7 @@ test('help documents version expectations without initializing storage', t => {
   assert.equal(result.status, 0);
   assert.match(result.stdout, /--expected VERSION/);
   assert.match(result.stdout, /--expect FIELD=VERSION/);
-  assert.match(result.stdout, /--human for successful show, list and search reads/);
+  assert.match(result.stdout, /--human for successful show, list, search, role show and role list reads/);
   assert.match(result.stdout, /plain on pipes/);
   for (const args of [['search', '--help'], ['claim', 'acquire', '--help'], ['-h'], []]) {
     const helpResult = spawnSync(process.execPath, [executable, ...args], { cwd, env: isolatedEnvironment(cwd), encoding: 'utf8' });
@@ -1162,4 +1162,50 @@ test('CLI create --discovered-from records where an issue was found, and show --
   assert.match(run(['show', 'pd-1', '--human'], { raw: true }), /\nFound here pd-2\n/);
   assert.doesNotMatch(run(['show', 'pd-2', '--human'], { raw: true }), /Found here/, 'an issue that found nothing prints no line for it');
   assert.equal(run(['create', '--tool', 'test', '--project', 'test', '--body', 'x', '--discovered-from', 'pd-99'], { status: 3 }).error.code, 'not_found');
+});
+
+test('CLI role commands create, hold, report, leave, and print the team board and one role for a reader', t => {
+  const { run } = fixture(t);
+  run(['init'], { actor: false });
+  const session = '11111111-2222-4333-8444-555555555555';
+  const created = run(['role', 'put', 'lead', '--project', 'kettle', '--title', 'Project lead', '--charter', 'Keep the plan current.']).role;
+  assert.deepEqual([created.project, created.slug, created.version, created.reports_to], ['kettle', 'lead', 1, null]);
+  run(['role', 'put', 'research-1', '--project', 'kettle', '--title', 'Research one', '--charter', 'Try one idea at a time.', '--reports-to', 'lead']);
+  // Without --expected the call creates, so a second create refuses rather than overwriting the charter.
+  assert.equal(run(['role', 'put', 'lead', '--project', 'kettle', '--title', 'Other', '--charter', 'Other', ], { status: 4 }).error.code, 'role_exists');
+  const edited = run(['role', 'put', 'lead', '--project', 'kettle', '--title', 'Lead', '--charter', 'Keep the plan current and say why.', '--expected', '1']).role;
+  assert.deepEqual([edited.version, edited.title], [2, 'Lead']);
+  assert.equal(run(['role', 'put', 'lead', '--project', 'kettle', '--title', 'Lead', '--charter', 'x', '--expected', '1'], { status: 4 }).error.code, 'role_conflict');
+  assert.equal(run(['role', 'hold', 'lead', '--project', 'kettle'], { status: 2 }).error.message, 'Holding a role requires --session-id or POLYLINEDB_SESSION_ID');
+
+  const hold = run(['role', 'hold', 'lead', '--project', 'kettle', '--session-id', session, '--agent-label', 'planner']).hold;
+  assert.deepEqual([hold.slug, hold.actor, hold.agent_label, hold.ended_at], ['lead', 'local:test', 'planner', null]);
+  const proof = JSON.stringify({ project: 'kettle', slug: 'lead', hold_id: hold.hold_id, session_id: session });
+  const reported = run(['role', 'report', '--hold-proof', proof, '--kind', 'waiting', '--text', 'Waiting on the integrator', '--waiting-on', 'integrator']).hold;
+  assert.deepEqual([reported.report.kind, reported.report.text, reported.report.waiting_on], ['waiting', 'Waiting on the integrator', 'integrator']);
+
+  const board = run(['role', 'list', '--project', 'kettle']).team;
+  assert.deepEqual(board.roles.map((row: { slug: string; state: string }) => [row.slug, row.state]), [['research-1', 'unheld'], ['lead', 'waiting']]);
+  assert.deepEqual([board.attention.unheld, board.attention.waiting], [1, 1]);
+  const printed = run(['role', 'list', '--project', 'kettle', '--human'], { raw: true });
+  assert.match(printed, /^Team\n/);
+  assert.match(printed, /\nAttention unheld 1 · stopped 0 · errored 0 · quiet 0 · waiting 1\n/);
+  assert.match(printed, /\nunheld\s+research-1\s+\(nobody\)/);
+  assert.match(printed, /\nwaiting\s+lead\s+local:test \(planner\).*waiting: Waiting on the integrator · waiting on integrator/);
+  assert.ok(printed.indexOf('research-1') < printed.indexOf('local:test'), 'the worst state prints first');
+
+  const detail = run(['role', 'show', 'lead', '--project', 'kettle', '--human'], { raw: true });
+  assert.match(detail, /^Role details\n/);
+  assert.match(detail, /\nTitle Lead\n/);
+  assert.match(detail, /\n  Keep the plan current and say why\.\n/);
+  assert.match(detail, /\nHistory \(1\)\n/);
+  assert.match(detail, /\nOwned issues \(0\)/);
+
+  const left = run(['role', 'leave', '--hold-proof', proof, '--reason', 'The turn ended']).hold;
+  assert.deepEqual([left.end_reason, left.report.kind], ['The turn ended', 'waiting']);
+  assert.ok(left.ended_at);
+  assert.equal(run(['role', 'report', '--hold-proof', proof, '--kind', 'idle', '--text', 'late'], { status: 4 }).error.code, 'hold_conflict');
+  assert.equal(run(['role', 'list', '--project', 'kettle']).team.attention.unheld, 2);
+  assert.equal(run(['role', 'leave', '--reason', 'x'], { status: 2 }).error.message, 'role leave requires --hold-proof');
+  assert.equal(run(['role', 'show', 'absent', '--project', 'kettle'], { status: 3 }).error.code, 'role_not_found');
 });

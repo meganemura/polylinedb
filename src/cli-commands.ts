@@ -10,7 +10,7 @@ import { executeOperation, parseOperation, requiresExplicitLocalActor } from './
 import { actorKinds } from './transition/index.ts';
 import type { Operation, OperationResult } from './records/index.ts';
 import { parseMemoryId } from './records/index.ts';
-import { renderHumanIssueRead } from './cli-human.ts';
+import { renderHumanIssueRead, renderHumanRoleRead } from './cli-human.ts';
 import { describeUnexpectedError } from './cli-diagnostics.ts';
 import { initializeStore, openStore, upgradeStore, exportHistoricalSnapshot } from "./local-store/index.ts";
 import { readRepositoryDefaults, writeRepositoryDefaults, repositoryConfigPath, validateRepositoryDefaults, useRepositoryConnection } from "./workspace/index.ts";
@@ -55,6 +55,11 @@ const commandFlags: Record<string, readonly string[]> = {
   memory_show: ['project'], memory_list: ['project', 'after', 'limit'], memory_search: ['project', 'after', 'limit'],
   memory_update: ['project', 'title', 'body', 'body-file', 'expected'], memory_delete: ['project', 'expected'],
   memory_context: ['project', 'after', 'limit', 'max-bytes', 'with-revision'],
+  role_put: ['project', 'title', 'charter', 'charter-file', 'reports-to', 'expected', 'request-id'],
+  role_show: ['project', 'after'], role_list: ['project'],
+  role_hold: ['project', 'session-id', 'agent-label', 'replace', 'reason', 'request-id'],
+  role_report: ['hold-proof', 'kind', 'text', 'waiting-on', 'next-wake-at', 'request-id'],
+  role_leave: ['hold-proof', 'reason', 'request-id'],
   agent_install: [], agent_remove: [], agent_context: [],
   projects: [], project_rename: ['prefix'],
   connection: ['url'],
@@ -126,6 +131,14 @@ function writeOperationResult(operation: Operation, result: OperationResult, hum
     process.stdout.write(renderHumanIssueRead({ command: operation.op, result }, terminal) + '\n');
     return;
   }
+  if (operation.op === 'role_show' && 'role' in result && 'history' in result) {
+    process.stdout.write(renderHumanRoleRead({ command: 'role_show', result }, terminal) + '\n');
+    return;
+  }
+  if (operation.op === 'role_list' && 'team' in result) {
+    process.stdout.write(renderHumanRoleRead({ command: 'role_list', result }, terminal) + '\n');
+    return;
+  }
   throw new Error('Issue read returned an unexpected result shape');
 }
 function parseArgument<T>(parser: (value: unknown) => T, value: unknown): T {
@@ -177,7 +190,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order'].includes(name) ? 'true' : args[++index];
+    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
     if (previous.length && name !== 'label' && name !== 'expect' && name !== 'issue' && name !== 'kind' && name !== 'option') invalid(`Duplicate flag ${arg}`);
@@ -185,17 +198,17 @@ async function main(argv: readonly string[]): Promise<void> {
   }
   const [first, ...rest] = positionals;
   // An issue ID never reads "edit", so `comment edit` cannot shadow `comment ID`.
-  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project'
+  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project' || first === 'role'
     || (first === 'comment' && rest[0] === 'edit');
   const command = nested ? `${first === 'land-order' ? 'land_order' : first}_${rest[0] ?? ''}` : first;
   const operands = nested ? rest.slice(1) : rest;
   if (!command || !Object.hasOwn(commandFlags, command)) invalid('Unknown command');
   if (human && jsonRequested) invalid('--human conflicts with --json');
-  if (human && !['show', 'list', 'search'].includes(command)) invalid('--human supports only show, list, and search');
+  if (human && !['show', 'list', 'search', 'role_show', 'role_list'].includes(command)) invalid('--human supports only show, list, search, role show, and role list');
   for (const name of flags.keys()) {
     if (!globals.includes(name) && !commandFlags[command].includes(name)) invalid(`Flag --${name} is not valid for ${command}`);
   }
-  const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire'].includes(command);
+  const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire', 'role_put', 'role_show', 'role_hold'].includes(command);
   const commentOperands = command === 'comment_edit' || command === 'star' || command === 'unstar';
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
   if (!['connection', 'auth', 'claim_keepalive'].includes(command) && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
@@ -411,6 +424,62 @@ async function main(argv: readonly string[]): Promise<void> {
       const store = openStore({ directory: selected.directory });
       try { writeOperationResult(operation,
         await executeWithPrefixOrigin(shorthandOrigins, () => executeOperation(store.db, operation, { id: actor, kind: actorKind }, { kind: 'local', database_path: join(selected.directory, 'polylinedb.sqlite') })), human); }
+      finally { store.close(); }
+    }
+    return;
+  }
+  if (command.startsWith('role_')) {
+    // A report and a leave name the role through the hold proof, so they take no slug and no project.
+    if (command === 'role_report' || command === 'role_leave') {
+      const proofText = one('hold-proof');
+      if (proofText === undefined) invalid(`${command.replace('_', ' ')} requires --hold-proof`);
+      if (new TextEncoder().encode(proofText ?? '').length > 1024) invalid('Hold proof exceeds 1024 UTF-8 bytes');
+      let proof: unknown;
+      try { proof = JSON.parse(proofText ?? ''); } catch { invalid('Hold proof must contain valid JSON'); }
+      if (typeof proof === 'object' && proof !== null && !Array.isArray(proof)) {
+        const record = proof as Record<string, unknown>;
+        proof = Object.fromEntries((['project', 'slug', 'hold_id', 'session_id'] as const).filter(key => Object.hasOwn(record, key)).map(key => [key, record[key]]));
+      }
+      raw.hold_proof = proof;
+    }
+    else {
+      raw.project = project;
+      if (needsOperand) raw.slug = operands[0];
+    }
+    if (command === 'role_put') {
+      if (one('charter') !== undefined && one('charter-file') !== undefined) invalid('Use either --charter or --charter-file');
+      const charterFile = one('charter-file');
+      raw.title = one('title');
+      raw.charter = charterFile === undefined ? one('charter') : await readInput(charterFile, 16384);
+      if (one('reports-to') !== undefined) raw.reports_to = one('reports-to');
+      if (one('expected') !== undefined) raw.expected = integer(one('expected') ?? '');
+    }
+    if (command === 'role_hold') {
+      raw.session_id = one('session-id') ?? process.env.POLYLINEDB_SESSION_ID;
+      if (raw.session_id === undefined) invalid('Holding a role requires --session-id or POLYLINEDB_SESSION_ID');
+      if (one('agent-label') !== undefined) raw.agent_label = one('agent-label');
+      if (flags.has('replace')) raw.replace = true;
+    }
+    if (command === 'role_report') {
+      if ((flags.get('kind') ?? []).length > 1) invalid('Duplicate flag --kind');
+      raw.kind = one('kind');
+      raw.text = one('text');
+      if (one('waiting-on') !== undefined) raw.waiting_on = one('waiting-on');
+      if (one('next-wake-at') !== undefined) raw.next_wake_at = integer(one('next-wake-at') ?? '');
+    }
+    if (one('reason') !== undefined) raw.reason = one('reason');
+    if (command === 'role_show' && one('after') !== undefined) raw.after = one('after');
+    if (command !== 'role_show' && command !== 'role_list') raw.request_id = one('request-id') ?? randomUUID();
+    const operation = parseOperation(raw);
+    if (selected.kind === 'cloud') {
+      const cloud = await loadCloudClient();
+      writeOperationResult(operation, await cloud.createCloudClient(selected).execute(operation), human);
+    }
+    else {
+      if (actor === undefined) invalid('Local connection requires an actor');
+      const store = openStore({ directory: selected.directory });
+      try { writeOperationResult(operation,
+        await executeOperation(store.db, operation, { id: actor, kind: actorKind }, { kind: 'local', database_path: join(selected.directory, 'polylinedb.sqlite') }), human); }
       finally { store.close(); }
     }
     return;

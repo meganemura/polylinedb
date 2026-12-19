@@ -150,6 +150,39 @@ test('cloud transport runs every operation against signed Worker requests throug
     await assert.rejects(run({ ...claimCommand, session_id: crypto.randomUUID() }), { code: 'claim_request_conflict' });
     await run({ op: 'claim_release', claim_proof, expected_revision: 2, request_id: crypto.randomUUID() });
     const history = await run({ op: 'claim_list', project: 'cloud' }); assert.ok('claims' in history); assert.equal(history.claims[0]?.state, 'released');
+
+    const put = { op: 'role_put', project: 'cloud', slug: 'lead', title: 'Project lead', charter: 'Keep the plan current.', request_id: crypto.randomUUID() };
+    const role = await run(put); assert.ok('role' in role); assert.equal(role.role.version, 1);
+    assert.deepEqual(await run(put), role);
+    const session = crypto.randomUUID();
+    const held = await run({ op: 'role_hold', project: 'cloud', slug: 'lead', session_id: session, agent_label: 'Codex', request_id: crypto.randomUUID() });
+    assert.ok('hold' in held);
+    const hold_proof = { project: 'cloud', slug: 'lead', hold_id: held.hold.hold_id, session_id: session };
+    const said = await run({ op: 'role_report', hold_proof, kind: 'waiting', text: 'Waiting on the integrator', waiting_on: 'integrator', request_id: crypto.randomUUID() });
+    assert.ok('hold' in said); assert.equal(said.hold.report?.waiting_on, 'integrator');
+    const detail = await run({ op: 'role_show', project: 'cloud', slug: 'lead' });
+    assert.ok('history' in detail);
+    assert.deepEqual([detail.holder?.agent_label, detail.history.length, detail.next_cursor, detail.owned, detail.owned_more], ['Codex', 1, null, [], 0]);
+    const team = await run({ op: 'role_list', project: 'cloud' });
+    assert.ok('team' in team);
+    assert.deepEqual(team.team.roles.map(row => [row.slug, row.state]), [['lead', 'waiting']]);
+    assert.equal(team.team.attention.waiting, 1);
+    const ended = await run({ op: 'role_leave', hold_proof, reason: 'The turn ended', request_id: crypto.randomUUID() });
+    assert.ok('hold' in ended); assert.equal(ended.hold.end_reason, 'The turn ended');
+    for (const damaged of [
+      { role: { ...role.role, version: '1' } },
+      { role: { ...role.role, slug: 'Lead' } },
+      { hold: { ...held.hold, report: { kind: 'sleeping', text: 'x', waiting_on: null, next_wake_at: null, at: 1 } } },
+      { team: { ...team.team, roles: [{ ...team.team.roles[0], state: 'busy' }] } },
+    ]) {
+      await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation: parseOperation('role' in damaged ? put : 'team' in damaged ? { op: 'role_list', project: 'cloud' } : { op: 'role_leave', hold_proof, reason: 'x', request_id: crypto.randomUUID() }),
+        authorize: async () => 'secret', fetch: async () => Response.json(damaged) }), { code: 'cloud_invalid_response' });
+    }
+    // A Worker that predates roles refuses the op by name; the client says what to do rather than passing that on.
+    await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation: parseOperation({ op: 'role_list', project: 'cloud' }),
+      authorize: async () => 'secret',
+      fetch: async () => Response.json({ error: { code: 'invalid_input', message: 'op must be one of actor, create, show' } }, { status: 400 }) }),
+    { code: 'invalid_input', message: 'The cloud Worker does not support roles. Deploy a newer Worker to use them.' });
   } finally { server.close(); await once(server, 'close'); sqlite.close(); }
 });
 

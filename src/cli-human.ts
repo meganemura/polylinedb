@@ -1,11 +1,15 @@
-// Formats issue reads for display; it does not select modes or access storage.
-import type { Comment, Field, Issue, Item, LandOrder, MemoryFreshness, OperationResult } from './records/index.ts';
+// Formats issue and role reads for display; it does not select modes or access storage.
+import type { Comment, Field, Hold, Issue, Item, LandOrder, MemoryFreshness, OperationResult, RoleDetail, RunState, TeamSummary } from './records/index.ts';
+import { attentionStates, runStates } from './records/index.ts';
 
 type IssueDetails = Extract<OperationResult, { issue: Issue; comments: Comment[] }>;
 type IssuePage = Extract<OperationResult, { issues: Issue[]; next_cursor: string | null }>;
 type HumanIssueRead =
   | { command: 'show'; result: IssueDetails }
   | { command: 'list' | 'search'; result: IssuePage };
+type HumanRoleRead =
+  | { command: 'role_show'; result: RoleDetail }
+  | { command: 'role_list'; result: { team: TeamSummary } };
 type TerminalContext = {
   stdoutIsTTY: boolean;
   env: Readonly<Record<string, string | undefined>>;
@@ -197,6 +201,134 @@ function renderIssueDetails(result: IssueDetails, color: boolean): string {
     lines.push(indentedLines(comment.body, 4));
   }
   return lines.join('\n');
+}
+
+// A board column reads straight down, so each cell is padded to the widest value in its own column.
+function column(values: readonly string[]): (value: string) => string {
+  const width = values.reduce((widest, value) => Math.max(widest, [...value].length), 0);
+  return value => value + ' '.repeat(Math.max(0, width - [...value].length));
+}
+
+function holderLabel(holder: Hold | null): string {
+  if (holder === null) return '(nobody)';
+  return visibleText(holder.actor, false) + (holder.agent_label === null ? '' : ' (' + visibleText(holder.agent_label, false) + ')');
+}
+
+// The summary carries the store's own clock, so an age never reads the host clock.
+function ageSince(observed: number, at: number | null): string {
+  if (at === null) return '(never)';
+  const seconds = Math.max(0, observed - at);
+  if (seconds < 60) return seconds + 's ago';
+  if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+  if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
+  return Math.floor(seconds / 86400) + 'd ago';
+}
+
+function reportNote(holder: Hold | null): string {
+  if (holder === null) return '-';
+  if (holder.report === null) return '(no report)';
+  const report = holder.report;
+  return report.kind + ': ' + visibleText(report.text, false)
+    + (report.waiting_on === null ? '' : ' · waiting on ' + visibleText(report.waiting_on, false));
+}
+
+function runNote(runs: Record<RunState, number>): string {
+  const named = runStates.filter(state => runs[state] > 0).map(state => runs[state] + ' ' + state);
+  return named.length === 0 ? '' : ' · runs ' + named.join(', ');
+}
+
+function renderTeamSummary(team: TeamSummary, color: boolean): string {
+  const lines = [
+    heading('Team', color),
+    'Project ' + visibleText(team.project, false) + ' · ' + team.roles.length + (team.roles.length === 1 ? ' role' : ' roles')
+      + (team.more ? ' (more roles than this read returns)' : ''),
+    'Attention ' + attentionStates.map(state => state + ' ' + team.attention[state]).join(' · '),
+  ];
+  if (team.roles.length === 0) lines.push('No roles in this project.');
+  const cells = team.roles.map(row => [
+    row.state,
+    visibleText(row.slug, false),
+    holderLabel(row.holder),
+    row.holder === null ? '-' : 'since ' + visibleText(row.holder.started_at, false),
+    ageSince(team.observed_at, row.last_activity),
+  ]);
+  const columns = [0, 1, 2, 3, 4].map(index => column(cells.map(row => row[index] ?? '')));
+  team.roles.forEach((row, index) => {
+    lines.push((cells[index] ?? []).map((cell, position) => (columns[position] ?? ((value: string) => value))(cell)).join('  ')
+      + '  ' + reportNote(row.holder)
+      + ' · open ' + row.owned.open + ' · in progress ' + row.owned.in_progress + ' · claimed ' + row.owned.claimed + runNote(row.runs)
+      + (row.reports_to === null ? '' : ' · reports to ' + visibleText(row.reports_to, false)));
+  });
+  return lines.join('\n');
+}
+
+function holdLine(hold: Hold): string {
+  return '  ' + visibleText(hold.hold_id, false)
+    + ' · ' + holderLabel(hold)
+    + ' · session ' + visibleText(hold.session_id, false)
+    + ' · started ' + visibleText(hold.started_at, false)
+    + (hold.ended_at === null ? ' · open' : ' · ended ' + visibleText(hold.ended_at, false))
+    + (hold.end_reason === null ? '' : ' · ' + visibleText(hold.end_reason, false));
+}
+
+function renderRoleDetail(result: RoleDetail, color: boolean): string {
+  const role = result.role;
+  const lines = [
+    heading('Role details', color),
+    'Project ' + visibleText(role.project, false),
+    'Slug ' + visibleText(role.slug, false),
+    'Title ' + visibleText(role.title, false),
+    'Reports to ' + (role.reports_to === null ? '(none)' : visibleText(role.reports_to, false)),
+    'Version ' + role.version,
+    'Created ' + visibleText(role.created_at, false) + ' by ' + visibleText(role.created_by, false),
+    'Updated ' + visibleText(role.updated_at, false) + ' by ' + visibleText(role.updated_by, false),
+    heading('Charter', color),
+    indentedLines(role.charter, 2),
+    heading('Holder', color),
+  ];
+  if (result.holder === null) lines.push('  Nobody holds this role.');
+  else {
+    lines.push(holdLine(result.holder));
+    const report = result.holder.report;
+    if (report === null) lines.push('    No report yet.');
+    else {
+      lines.push('    ' + report.kind + ' · reported at ' + report.at
+        + (report.next_wake_at === null ? '' : ' · next wake at ' + report.next_wake_at)
+        + (report.waiting_on === null ? '' : ' · waiting on ' + visibleText(report.waiting_on, false)));
+      lines.push(indentedLines(report.text, 4));
+    }
+  }
+  lines.push(heading('History', color) + ' (' + result.history.length + ')');
+  for (const hold of result.history) lines.push(holdLine(hold));
+  if (result.next_cursor !== null) lines.push('  More turns. Use this value with --after.', '    ' + visibleText(result.next_cursor, false));
+  lines.push(heading('Owned issues', color) + ' (' + result.owned.length
+    + (result.owned_more > 0 ? ' shown, ' + result.owned_more + ' more' : '') + ')');
+  for (const issue of result.owned) {
+    lines.push('  ' + visibleText(issue.id, false)
+      + '  ' + visibleText(issue.status, false)
+      + '  P' + issue.priority
+      + '  ' + bodyPreview(issue.title));
+    if (issue.run !== null) {
+      lines.push('    run ' + issue.run.state
+        + (issue.run.last === null ? '' : ' · ' + issue.run.last.kind + ': ' + bodyPreview(issue.run.last.text)));
+    }
+  }
+  return lines.join('\n');
+}
+
+// The CLI adds the line terminator so this formatter stays independent of output streams.
+export function renderHumanRoleRead(input: HumanRoleRead, terminal: TerminalContext): string {
+  const color = colorAllowed(terminal);
+  switch (input.command) {
+    case 'role_show':
+      return renderRoleDetail(input.result, color);
+    case 'role_list':
+      return renderTeamSummary(input.result.team, color);
+    default: {
+      const unreachable: never = input;
+      return unreachable;
+    }
+  }
 }
 
 // The CLI adds the line terminator so this formatter stays independent of output streams.

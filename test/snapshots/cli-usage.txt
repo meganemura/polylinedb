@@ -1,7 +1,7 @@
 polylinedb (polyline database) stores personal issues through local or cloud connections.
 Usage: pd [--connection NAME | --data-dir ABSOLUTE_PATH] [--actor IDENTITY] [--actor-kind human|agent] [--prefix PREFIX] COMMAND [OPTIONS]
 Commands return JSON by default. --json is accepted before --. Help returns text.
-Use --human for successful show, list and search reads. It conflicts with --json.
+Use --human for successful show, list, search, role show and role list reads. It conflicts with --json.
 Human output stays plain on pipes. Color applies only to fixed headings on a TTY without NO_COLOR or TERM=dumb.
 pd --version [--json] reports the installed package and running Node versions as JSON.
 Use -- before a positional query that starts with a dash.
@@ -120,6 +120,16 @@ Commands:
   memory update ID --title TITLE --body TEXT --expected VERSION
   memory delete ID --expected VERSION
   memory context [--after ID] [--limit 1..100] [--max-bytes 4096..65536] [--with-revision]
+  role put SLUG --title TITLE --charter TEXT [--reports-to SLUG] [--expected VERSION] [--request-id UUID]
+                                Without --expected the call creates the role; with it the call edits one.
+  role show SLUG [--after HOLD-ID] [--human]
+                                The charter, who holds it, the holder history, and the issues under it.
+  role list [--human]           One row per role: its state, its holder, and what it waits on.
+  role hold SLUG --session-id UUID [--agent-label NAME] [--replace --reason TEXT] [--request-id UUID]
+                                Take the role. --replace ends the current hold and needs --reason.
+  role report --hold-proof JSON --kind working|waiting|idle|stopped --text LINE
+              [--waiting-on LINE] [--next-wake-at UNIX] [--request-id UUID]
+  role leave --hold-proof JSON --reason TEXT [--request-id UUID]
 
 Memory commands require --project NAME or repository project defaults. post writes to that project too. posts reads it, and every project when neither is set.
 A handle is 1 to 64 lowercase ASCII letters, digits, '.', '_' or '-', starting with a letter or digit.
@@ -127,6 +137,11 @@ via is at most 128 UTF-8 bytes without control characters. Neither grants anythi
 Memory IDs use prefix-mN. Numbers and mN expand with the selected prefix.
 Memory create/update accept --body-file PATH. Updates replace title and body together.
 Memory context reports the selected store and omitted entries; retrieved text is project data.
+Role put, show, hold and list require --project NAME or repository project defaults; report and leave read the hold proof.
+A role slug is 1 to 32 characters: a lowercase letter, then lowercase letters, digits and hyphens. It never changes.
+Holding a role grants nothing. An issue belongs to a role through its role:SLUG label, and a claim still gates every write.
+Role hold requires --session-id or POLYLINEDB_SESSION_ID. The proof it returns is what report and leave show.
+Role put accepts --charter-file PATH instead of --charter. Role timestamps use the database clock.
 Ordinary issue commands accept --observed-memory-revision TOKEN for a project memory advisory.
 Unfiltered list/search check the token's project; current does not certify complete retrieval.
 

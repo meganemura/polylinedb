@@ -220,8 +220,14 @@ function roleRecord(value: unknown, operation: { project: string; slug: string }
   if (row.project !== operation.project || row.slug !== operation.slug) return invalid();
   return roleRow(row);
 }
+// The wire carries the newest report as one object, so it is read back into the columns holdRow validates.
 function holdRecord(value: unknown): Hold {
-  return holdRow(known(value, ['hold_id', 'project', 'slug', 'actor', 'agent_label', 'session_id', 'started_at', 'ended_at', 'end_reason', 'report']));
+  const row = known(value, ['hold_id', 'project', 'slug', 'actor', 'agent_label', 'session_id', 'started_at', 'ended_at', 'end_reason', 'report']);
+  const report = row.report === null ? {} : known(row.report, ['kind', 'text', 'waiting_on', 'next_wake_at', 'at']);
+  const hold = holdRow({ ...row, report_kind: row.report === null ? null : report.kind, report_text: report.text ?? null,
+    waiting_on: report.waiting_on ?? null, next_wake_at: report.next_wake_at ?? null, reported_at: report.at ?? null });
+  if ((hold.ended_at === null) !== (hold.end_reason === null)) return invalid();
+  return hold;
 }
 function holds(value: unknown): Hold[] {
   if (!Array.isArray(value)) return invalid();
