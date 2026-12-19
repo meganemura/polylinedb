@@ -46,7 +46,7 @@ A label was chosen over a relation because the label already filters every read 
 
 The board derives one state per role, read in this order and shown worst first:
 
-`unheld` (no open hold) → `stopped` (the holder said it stopped) → `errored` (a live claim on one of its issues reported an error) → `quiet` (no report and no claim change for the claim module's quiet window) → `waiting` (the holder waits, or one of its runs waits) → `idle` → `working`.
+`unheld` (no open hold) → `stopped` (the holder said it stopped) → `errored` (a live claim on one of its issues reported an error) → `quiet` (no report, or a last report of `working`, and no claim change for the claim module's quiet window; or a named wake time missed by that window) → `waiting` (the holder waits, or one of its runs waits) → `idle` → `working`.
 
 Nothing writes a state, so no state can be stale, and the rules read the claim run states the claim module already decides.
 `role_list` returns the rows in that order with the counts of the states a person acts on, so a lead reads one number before any row.

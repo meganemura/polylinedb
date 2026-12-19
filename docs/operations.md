@@ -645,7 +645,7 @@ A state is derived on every read and never stored. The order below is the order 
 | `unheld` | nobody holds the role |
 | `stopped` | the holder reported `stopped` |
 | `errored` | a live claim on one of its issues reported an error |
-| `quiet` | no report and no claim change for the claim quiet window of 600 seconds |
+| `quiet` | no report, or a last report of `working`, and no report or claim change for the claim quiet window of 600 seconds; or a `next_wake_at` missed by that window |
 | `waiting` | the holder reported `waiting`, or one of its runs waits |
 | `idle` | the holder reported `idle` |
 | `working` | the holder is working |

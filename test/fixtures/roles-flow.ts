@@ -217,7 +217,11 @@ export async function runRolesFlow(db: SqlExecutor): Promise<void> {
     teamStateOf({ held: true, report: report('working'), runs: runs({ waiting: 1 }), idleFor: 0 } as never),
     teamStateOf({ held: true, report: report('idle'), runs: runs(), idleFor: 0 } as never),
     teamStateOf({ held: true, report: report('working'), runs: runs(), idleFor: 0 } as never),
-  ], ['unheld', 'stopped', 'errored', 'quiet', 'working', 'waiting', 'waiting', 'idle', 'working']);
+    teamStateOf({ held: true, report: report('working'), runs: runs(), idleFor: quietAfterSeconds } as never),
+    teamStateOf({ held: true, report: report('waiting'), runs: runs(), idleFor: quietAfterSeconds } as never),
+    teamStateOf({ held: true, report: { ...report('waiting'), next_wake_at: 1000 }, runs: runs(), idleFor: 0, observedAt: 1000 + quietAfterSeconds } as never),
+    teamStateOf({ held: true, report: { ...report('idle'), next_wake_at: 1000 }, runs: runs(), idleFor: 0, observedAt: 1000 + quietAfterSeconds - 1 } as never),
+  ], ['unheld', 'stopped', 'errored', 'quiet', 'working', 'waiting', 'waiting', 'idle', 'working', 'quiet', 'waiting', 'quiet', 'idle']);
 
   // A holder that has said nothing and whose issues have not moved for the claim quiet window is quiet on the board.
   // The store sets every hold time, and no update may move one, so an old hold is written as a row.

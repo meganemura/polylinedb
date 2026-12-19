@@ -375,13 +375,16 @@ function ownedRun(row: Record<string, unknown>): Run | null {
 const emptyRuns = (): Record<RunState, number> => Object.fromEntries(runStates.map(state => [state, 0])) as Record<RunState, number>;
 
 /** The rules, worst first. The first one that holds names the state, so the table is both the decision and the order. */
-type StateFacts = { held: boolean; report: HoldReport | null; runs: Record<RunState, number>; idleFor: number | null };
+type StateFacts = { held: boolean; report: HoldReport | null; runs: Record<RunState, number>; idleFor: number | null; observedAt?: number };
 const stateRules: readonly { state: TeamState; holds: (facts: StateFacts) => boolean }[] = [
   { state: 'unheld', holds: facts => !facts.held },
   { state: 'stopped', holds: facts => facts.report?.kind === 'stopped' },
   { state: 'errored', holds: facts => facts.runs.errored > 0 },
-  // A holder that has said nothing and whose issues have not moved for the claim quiet window is quiet, not working.
-  { state: 'quiet', holds: facts => facts.report === null && facts.idleFor !== null && facts.idleFor >= quietAfterSeconds },
+  // As with a claim run, only working turns quiet with time: a holder that said nothing, or last said working, and whose
+  // issues have not moved for the quiet window has most likely stopped, and the board exists to show that before a person
+  // finds it out. A holder that named a wake time and missed it by the same window is quiet whatever it last said.
+  { state: 'quiet', holds: facts => ((facts.report === null || facts.report.kind === 'working') && facts.idleFor !== null && facts.idleFor >= quietAfterSeconds)
+    || (facts.report?.next_wake_at != null && facts.observedAt !== undefined && facts.observedAt - facts.report.next_wake_at >= quietAfterSeconds) },
   { state: 'waiting', holds: facts => facts.report?.kind === 'waiting' || facts.runs.waiting > 0 },
   { state: 'idle', holds: facts => facts.report?.kind === 'idle' },
   { state: 'working', holds: () => true },
@@ -426,7 +429,7 @@ export async function teamSummary(db: SqlExecutor, project: string): Promise<Tea
     const activity = Math.max(claimChanged, Number.isFinite(startedAt) ? startedAt : 0, holder?.report?.at ?? 0);
     const tally = runsBySlug.get(role.slug) ?? emptyRuns();
     const facts: StateFacts = { held: holder !== null, report: holder?.report ?? null, runs: tally,
-      idleFor: activity === 0 ? null : observed_at - activity };
+      idleFor: activity === 0 ? null : observed_at - activity, observedAt: observed_at };
     return { slug: role.slug, title: role.title, reports_to: role.reports_to, state: teamStateOf(facts), holder,
       owned: { open: owned === undefined ? 0 : seconds(owned.open_count, 'open_count'), in_progress: owned === undefined ? 0 : seconds(owned.in_progress_count, 'in_progress_count'),
         claimed: owned === undefined ? 0 : seconds(owned.claimed_count, 'claimed_count') },
