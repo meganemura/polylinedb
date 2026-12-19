@@ -1,6 +1,6 @@
 # Restore a local snapshot into D1
 
-These instructions describe schema 15 and snapshot 12.
+These instructions describe schema 16 and snapshot 13.
 Version 0.6.0 uses schema 10 and snapshot 8. No release used schema 9 and snapshot 7, but a Worker built from main before comment edits did. Versions 0.5.0 through 0.5.2 use schema 8 and snapshot 6, versions 0.3.0 and 0.4.0 use schema 6 and snapshot 5, and version 0.2.0 uses schema 5.
 
 To add a local store to an existing cloud store and change repository defaults, use the [shared-store cutover procedure](local-cloud-cutover.md).
@@ -30,7 +30,7 @@ Create a target file with mode 0600 outside Git checkouts. Environment-specific 
   "accountId": "ACCOUNT_ID",
   "databaseId": "DATABASE_UUID",
   "snapshotSha256": "CANONICAL_SNAPSHOT_SHA256",
-  "schemaVersion": 15
+  "schemaVersion": 16
 }
 ```
 
@@ -67,9 +67,12 @@ The excerpt replaces each run of 20 or more identifier characters with `[redacte
 <a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-11-or-12-deployment"></a>
 <a id="upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-11-12-or-13-deployment"></a>
 
-## Upgrade an existing schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 deployment
+## Upgrade an existing schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15 deployment
 
-The new Worker needs schema 15. The CLI's `upgrade` command applies only to local SQLite.
+The new Worker needs schema 16.
+Schema 16 adds the tables `roles`, `role_requests`, and `role_holds`, with their indexes and triggers, and writes no row. See [the roles decision](adr/0028-roles.md).
+Apply the schema 16 upgrade before the Worker deploy. A schema 16 Worker on a schema 15 database fails every role operation and the `/ui/team` and `/ui/role` pages, because they read the role tables, and fails every `project_rename`, because a rename moves the roles of the project.
+A schema 15 Worker keeps working against a schema 16 database. It has no role operations, and its `project_rename` leaves the roles of the old project under the old name. The CLI's `upgrade` command applies only to local SQLite.
 Schema 15 adds the tables `project_moves` and `issue_keys`, which keep the old names that a `project_rename` leaves. See [the moved names decision](adr/0027-moved-projects-and-keys.md).
 Apply the schema 15 upgrade before the Worker deploy. A schema 15 Worker on a schema 14 database reads no moved names and answers as before, but it fails every `project_rename` and every `create` with `parent`, because they write `issue_keys`.
 A schema 14 Worker keeps working against a schema 15 database. It does not follow a moved project name or an old key, and a child that it files under a renamed parent shows its id, not a key under the parent's current key.
@@ -100,7 +103,7 @@ For a v3, v4, v5, v6, v7, v8, v9, or v10 snapshot, use `--from 3`, `--from 4`, `
 Then use the new v11 digest and the normal restore procedure.
 Verify the restored data before an approved Worker binding change. Keep the old database available for recovery.
 
-For an in-place upgrade, emit the matching migration with `node scripts/schema.ts --upgrade-from 2`, `--upgrade-from 3`, `--upgrade-from 4`, `--upgrade-from 5`, `--upgrade-from 6`, `--upgrade-from 7`, `--upgrade-from 8`, `--upgrade-from 9`, `--upgrade-from 10`, `--upgrade-from 11`, `--upgrade-from 12`, or `--upgrade-from 13`.
+For an in-place upgrade, emit the matching migration with `node scripts/schema.ts --upgrade-from 2`, `--upgrade-from 3`, `--upgrade-from 4`, `--upgrade-from 5`, `--upgrade-from 6`, `--upgrade-from 7`, `--upgrade-from 8`, `--upgrade-from 9`, `--upgrade-from 10`, `--upgrade-from 11`, `--upgrade-from 12`, `--upgrade-from 13`, `--upgrade-from 14`, or `--upgrade-from 15`.
 Apply every statement in one approved D1 batch or transaction; do not send these statements through the public Worker API.
 The `schemaUpgradeStatements` export provides complete statements, including trigger bodies, for a D1 batch adapter.
 Do not split migration SQL at semicolons because trigger bodies contain semicolons.
@@ -120,7 +123,8 @@ They rebuild `change_events` again, in the same steps, so that its kind check ac
 Upgrades from versions 2 through 11 add the empty `issue_items` table for asks and checks.
 They rebuild `change_events` a third time, in the same steps, so that its kind check accepts `asked` and `answered`. They drop and recreate the fifteen triggers that name `change_events` with their schema 11 text and add the two item triggers.
 Upgrades from versions 2 through 12 rebuild `change_events` a fourth time, in the same steps, so that its kind check accepts `claim_reported` and the table gains the nullable `report_kind` and `report_text` columns, which only a `claim_reported` event fills. They drop and recreate the seventeen triggers that name `change_events` with their schema 12 text and add the `claim_requests_change_report` trigger and the empty `issue_discoveries` table.
-Every supported upgrade adds the `claim_requests_issue` and `issues_project` indexes and sets schema version 14. The indexes change no row.
+Every supported upgrade adds the `claim_requests_issue` and `issues_project` indexes, the empty `project_moves` and `issue_keys` tables of schema 15, and the empty `roles`, `role_requests`, and `role_holds` tables of schema 16, and sets schema version 16. None of them changes a row.
+Verify that `roles`, `role_requests`, and `role_holds` are empty after the upgrade.
 D1 runs the whole upgrade in one batch, so a failure leaves the earlier database unchanged.
 Check the resulting DDL against the canonical schema emitted by `node scripts/schema.ts`.
 Read back all original records, versions, attribution, counters, and creation requests and compare them with the backup.
@@ -212,6 +216,21 @@ Rolling back the Worker has these costs:
 - The report trigger still records `claim_reported` for each `blocked` or `error` report that a schema 12 Worker writes, so those pages keep failing while holders report. Roll back only when no holder reports, or restore.
 - A schema 12 Worker does not read `issue_discoveries`, so the links written before the rollback stay in the table but leave `show` and the issue page until a schema 13 Worker returns. It writes none.
 - Restoring a schema 12 backup after schema 13 writes loses every write made since the backup. Follow the raw database rollback below.
+
+### Rollback of the schema 16 upgrade
+
+A schema 15 Worker runs on a schema 16 database, so a Worker rollback needs no database change.
+To return the database itself to schema 15, run these statements in one batch. They drop every role and every hold, so export a snapshot first when roles hold anything worth keeping:
+
+```sql
+DROP TRIGGER role_holds_ended_final;
+DROP TRIGGER role_holds_fixed_identity;
+DROP TRIGGER roles_fixed_identity;
+DROP TABLE role_holds;
+DROP TABLE role_requests;
+DROP TABLE roles;
+UPDATE schema_version SET version = 15 WHERE version = 16;
+```
 
 ### Rollback of the schema 15 upgrade
 
