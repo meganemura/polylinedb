@@ -9,6 +9,10 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+## 0.7.0 (2026-12-20)
+
+Version 0.7.0 is the next `pd` release on npm. It brings everything below, including roles and the Team page, and `pd watch`, which lets an agent hear about another agent's work between turns. Moving from 0.6.0 means running `pd upgrade` on a local store, and upgrading the shared database to schema 16 before its Worker is deployed.
+
 Some development tools were updated so the security audit in the release workflow passes again. Nothing changes for pd users.
 
 An agent can now wait for another agent without you telling it to look again. It names the issues it is waiting on with `pd watch mark .pd-watch/review ISSUE`, and starts `pd watch follow .pd-watch/review` beside its session. When someone comments on one of those issues, answers a question, reports on a claim, hands it back, or the issue becomes ready, the watcher prints one line per change, and a host that streams a running command's output to the agent, as Claude Code does, hands it straight to the session. The agent reads the issues again and carries on, in the same session. The waiting costs no model usage, because it happens in the command rather than in the model. The agent runs `mark` again after each of its own writes, so it is never told about what it just wrote itself. Everything lives in one small file in a folder in the working directory, which you can delete at any time; add `.pd-watch/` to `.gitignore`. A host without such a tool can run `pd watch stop HOST DIR` from a Stop hook instead, which waits at the end of a turn and keeps the agent going when something changed. `pd` does not install that hook, and nothing is written into your global host settings: you put it in the project or plugin that wants it. There are limits: the session has to stay open, nothing wakes a host that is not running, and each running watcher reads the change feed about once a second. [Watch issues](docs/watch.md) has the setup for each host.
