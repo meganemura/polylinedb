@@ -18,22 +18,30 @@ export const maximumWatchedIssues = maximumIssueFilters;
 export const watchCallSeconds = 50;
 /** Lines of one report, before it says how many more events there are. */
 export const reportLineLimit = 20;
-export const failureRetryCapMs = 60_000;
+export const defaultStopWaitMinutes = 30;
+export const maximumStopWaitMinutes = 120;
+/** Continuations in a row that one watch folder may ask a host for before it lets the agent stop. */
+export const continuationCap = 20;
 
 const watchFile = 'watch.json';
 const maximumBytes = 65536;
 const reportBytes = 2000;
 const reportTextBytes = 120;
 const firstRetryMs = 1000;
+const failureRetryCapMs = 60_000;
+const testWindowVariable = 'PD_TEST_WATCH_WAIT_MS';
 
 export type WatchStore = { kind: 'local'; data_dir: string } | { kind: 'cloud'; url: string };
 export type WatchCursor = { incarnation: string; since: number };
 /** What one watch folder holds. It names the store, never a credential, and keeps no issue text. */
-export type Watch = { version: 1; store: WatchStore; connection: string | null; issue_ids: string[]; cursor: WatchCursor };
+export type Watch = { version: 1; store: WatchStore; connection: string | null; issue_ids: string[]; cursor: WatchCursor; continuations: number };
 /** What a report says about one event. Nothing else of a feed event is reported. */
 export type WatchedChange = { issue_id: string; kind: string; actor: string; report?: string };
 /** Runs one operation against the selected store. The CLI owns the connection; this module owns neither. */
 export type FeedReader = (operation: Operation) => Promise<OperationResult>;
+
+export type StopHost = 'claude' | 'codex' | 'cursor' | 'antigravity';
+const stopHosts: readonly StopHost[] = ['claude', 'codex', 'cursor', 'antigravity'];
 
 function invalid(code: string, message: string, status = 400): never {
   throw new PolylinedbError(code, message, status);
@@ -45,6 +53,10 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function missing(error: unknown): boolean {
   return record(error) && error.code === 'ENOENT';
+}
+
+export function parseStopHost(value: string): StopHost {
+  return stopHosts.find(host => host === value) ?? invalid('invalid_input', `A stop hook host is ${stopHosts.join(', ')}`);
 }
 
 /** The folder a watch lives in, as an absolute path, so a host hook and a watcher that start elsewhere name the same one. */
@@ -74,7 +86,8 @@ function parseStore(value: unknown): WatchStore {
 
 function parseWatch(value: unknown): Watch {
   if (!record(value) || value.version !== 1 || !Array.isArray(value.issue_ids)
-    || !(value.connection === null || typeof value.connection === 'string')) {
+    || !(value.connection === null || typeof value.connection === 'string')
+    || typeof value.continuations !== 'number' || !Number.isSafeInteger(value.continuations) || value.continuations < 0) {
     return invalid('invalid_watch', 'The watch has an unsupported shape', 500);
   }
   const issue_ids = value.issue_ids.map(id => {
@@ -83,7 +96,8 @@ function parseWatch(value: unknown): Watch {
   if (issue_ids.length === 0 || issue_ids.length > maximumWatchedIssues) {
     return invalid('invalid_watch', `A watch holds 1 through ${maximumWatchedIssues} issues`, 500);
   }
-  return { version: 1, store: parseStore(value.store), connection: value.connection, issue_ids, cursor: parseCursor(value.cursor) };
+  return { version: 1, store: parseStore(value.store), connection: value.connection, issue_ids,
+    cursor: parseCursor(value.cursor), continuations: value.continuations };
 }
 
 function readText(directory: string): string | undefined {
@@ -245,7 +259,8 @@ export async function markWatch(input: MarkInput): Promise<ShownWatch> {
   }
   // The cursor is the feed as it is now, so everything this agent has written is already seen.
   const cursor = await feedHead(input.execute);
-  const watch = writeWatch(input.directory, { version: 1, store: input.store, connection: input.connection, issue_ids, cursor });
+  const watch = writeWatch(input.directory, { version: 1, store: input.store, connection: input.connection, issue_ids, cursor,
+    continuations: current?.watch.continuations ?? 0 });
   return { directory: input.directory, connection: watch.connection, store: watch.store, issue_ids: watch.issue_ids, cursor: watch.cursor };
 }
 
@@ -289,4 +304,97 @@ export async function followWatch(input: FollowInput): Promise<void> {
     writeWatch(input.directory, { ...now.watch, cursor: answer.cursor });
     input.out(`${watchReport(answer.events)}\n`);
   }
+}
+
+/** How long one stop answer may wait. The tests shorten the window; nothing else reads the variable. */
+export function stopWaitWindowMs(environment: NodeJS.ProcessEnv, waitMinutes = defaultStopWaitMinutes): number {
+  const value = environment[testWindowVariable];
+  if (value !== undefined && /^[0-9]{1,9}$/.test(value)) return Number(value);
+  return waitMinutes * 60 * 1000;
+}
+
+/** The answer each host reads as "keep going". Every host reads an empty object as "let the agent stop". */
+export function continuationAnswer(host: StopHost, reason: string): Record<string, unknown> {
+  switch (host) {
+    // Claude Code and Codex read a blocked stop decision, and Codex turns the reason into the next prompt.
+    case 'claude': case 'codex': return { decision: 'block', reason };
+    // Cursor submits the follow-up message as the next user message.
+    case 'cursor': return { followup_message: reason };
+    // Antigravity re-enters the execution loop and injects the reason as a system message.
+    case 'antigravity': return { decision: 'continue', reason };
+    default: {
+      const exhaustive: never = host;
+      return exhaustive;
+    }
+  }
+}
+
+/** True when the host says this stop is already the result of an earlier stop hook. */
+export function alreadyContinuing(host: StopHost, event: Record<string, unknown>): boolean {
+  if (host === 'antigravity') return event.continuationActive === true;
+  if (host === 'cursor') return typeof event.loop_count === 'number' && event.loop_count > 0;
+  return event.stop_hook_active === true;
+}
+
+export type StopInput = {
+  host: StopHost;
+  event: string;
+  directory: string;
+  waitMinutes: number;
+  execute: FeedReader;
+  environment?: NodeJS.ProcessEnv;
+};
+
+function interrupted(stopping: AbortSignal): Promise<undefined> {
+  return new Promise(answer => {
+    if (stopping.aborted) { answer(undefined); return; }
+    stopping.addEventListener('abort', () => { answer(undefined); }, { once: true });
+  });
+}
+
+async function waitForEvents(input: StopInput, watch: Watch, stopping: AbortSignal): Promise<{ cursor: WatchCursor; events: WatchedChange[] } | undefined> {
+  const deadline = Date.now() + stopWaitWindowMs(input.environment ?? process.env, input.waitMinutes);
+  let cursor = watch.cursor;
+  while (!stopping.aborted) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return undefined;
+    const seconds = Math.min(watchCallSeconds, Math.ceil(remaining / 1000));
+    const answer = await feedWait(input.execute, { ...watch, cursor }, seconds);
+    if (answer.events.length > 0) return answer;
+    cursor = answer.cursor;
+  }
+  return undefined;
+}
+
+/**
+ * Answers a host's Stop event for a host that cannot run a watcher beside the session.
+ * It allows the stop when the folder holds no watch, when the continuation cap is reached, on any failure, and on an interrupt,
+ * and asks the host to keep going only for events another writer committed after the last `mark`.
+ */
+export async function stopWatch(input: StopInput): Promise<Record<string, unknown>> {
+  const allow: Record<string, unknown> = {};
+  let event: unknown;
+  try { event = JSON.parse(input.event); } catch { return allow; }
+  if (!record(event)) return allow;
+  const read = readWatch(input.directory);
+  if (read === undefined) return allow;
+  if (alreadyContinuing(input.host, event) && read.watch.continuations >= continuationCap) {
+    replaceWatch(input.directory, read, { ...read.watch, continuations: 0 });
+    return allow;
+  }
+  const stopping = new AbortController();
+  const interrupt = () => { stopping.abort(); };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, interrupt);
+  // The wait keeps its own failure, so an interrupt that wins the race leaves no rejection behind.
+  const waiting = waitForEvents(input, read.watch, stopping.signal).catch(() => undefined);
+  let answer: { cursor: WatchCursor; events: WatchedChange[] } | undefined;
+  try { answer = await Promise.race([waiting, interrupted(stopping.signal)]); }
+  finally { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.removeListener(signal, interrupt); }
+  if (answer === undefined || answer.events.length === 0 || stopping.signal.aborted) {
+    replaceWatch(input.directory, read, { ...read.watch, continuations: 0 });
+    return allow;
+  }
+  // The cursor moves with the report, so the same events do not hold the next turn open as well.
+  replaceWatch(input.directory, read, { ...read.watch, cursor: answer.cursor, continuations: read.watch.continuations + 1 });
+  return continuationAnswer(input.host, watchReport(answer.events));
 }

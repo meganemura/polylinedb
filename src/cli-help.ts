@@ -36,6 +36,10 @@ Commands:
                                 the ones it holds; --add and --remove edit them.
   watch follow DIR              Print one report each time a watched issue changes, until stopped.
                                 Start it once per session under a host's watcher tool.
+  watch stop HOST DIR [--wait-minutes 0..120]
+                                Read a host stop event and answer "keep going" when a watched
+                                issue changed, otherwise allow the stop. For a host with no
+                                watcher tool. It never fails the host.
   upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15 store to schema 16.
   snapshot convert --from 2|3|4|5|6|7|8|9|10|11|12 --file PATH|- [--output PATH|-]
                                 Convert an older snapshot to v13 without touching a store.
@@ -161,7 +165,8 @@ Commands:
 
 A watch folder belongs to the working directory, such as .pd-watch/review; add .pd-watch/ to .gitignore.
 It holds at most 50 issues, the limit of one wait, and the connection and store it was marked against.
-watch follow waits from the cursor the last mark wrote, so an agent's own writes are not reported.
+watch follow and watch stop wait from the cursor the last mark wrote, so an agent's own writes are not reported.
+A host stop hook takes the stop HOST DIR command at project or plugin scope, never in user-global settings.
 
 Memory commands require --project NAME or repository project defaults. post writes to that project too. posts reads it, and every project when neither is set.
 A handle is 1 to 64 lowercase ASCII letters, digits, '.', '_' or '-', starting with a letter or digit.

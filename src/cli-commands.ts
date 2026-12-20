@@ -22,7 +22,7 @@ import { parsePrefix, parseIssueId, parseRequestId } from './records/index.ts';
 import { agentContext, installAgentHost, parseAgentHost, removeAgentHost } from "./host-hooks/index.ts";
 import { help } from './cli-help.ts';
 import { defaultMaxDurationSeconds, maximumMaxDurationSeconds, keepaliveExitCodes, runKeepalive } from './cli-keepalive.ts';
-import { followWatch, markWatch, watchDirectory } from './cli-watch.ts';
+import { defaultStopWaitMinutes, followWatch, markWatch, maximumStopWaitMinutes, parseStopHost, stopWatch, watchDirectory } from './cli-watch.ts';
 import type { FeedReader, WatchStore } from './cli-watch.ts';
 
 type CloudClientModule = typeof import('./cloud-client/index.ts');
@@ -64,7 +64,7 @@ const commandFlags: Record<string, readonly string[]> = {
   role_report: ['hold-proof', 'kind', 'text', 'waiting-on', 'next-wake-at', 'request-id'],
   role_leave: ['hold-proof', 'reason', 'request-id'],
   agent_install: [], agent_remove: [], agent_context: [],
-  watch_mark: ['add', 'remove'], watch_follow: [],
+  watch_mark: ['add', 'remove'], watch_follow: [], watch_stop: ['wait-minutes'],
   projects: [], project_rename: ['prefix'],
   connection: ['url'],
   ui: ['port'],
@@ -235,7 +235,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const commentOperands = command === 'comment_edit' || command === 'star' || command === 'unstar';
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
   // `watch mark` names a folder and any number of issues, so the watch commands count their own operands.
-  if (!['connection', 'auth', 'claim_keepalive', 'watch_mark', 'watch_follow'].includes(command)
+  if (!['connection', 'auth', 'claim_keepalive', 'watch_mark', 'watch_follow', 'watch_stop'].includes(command)
     && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
   const one = (name: string) => flags.get(name)?.[0];
   if (command === 'snapshot_convert') {
@@ -270,16 +270,36 @@ async function main(argv: readonly string[]): Promise<void> {
     }
     return;
   }
-  // The watch commands read the feed outside the ordinary one-operation flow, so they select their store here and keep it open.
+  // The watch commands read the feed outside the ordinary one-operation flow, so they select their store here.
+  // `watch stop` selects it inside its own guarantee: it is the body of a host Stop hook and must answer even when the selection fails.
   if (command.startsWith('watch_')) {
-    const repository = readRepositoryDefaults();
-    const selected = selectConnection({ connection: one('connection'), directory: one('data-dir'), environment: process.env,
-      repository, ...readConnections(), fallbackDirectory: storageRoot() });
-    const named = one('actor') ?? process.env.POLYLINEDB_ACTOR ?? repository?.actor ?? 'local:reader';
-    const requested = one('actor-kind') ?? process.env.POLYLINEDB_ACTOR_KIND;
-    const kind = requested === undefined ? 'human' : actorKinds.find(kind => kind === requested) ?? invalid('The actor kind must be human or agent');
-    const watched = parseArgument(parsePrefix, one('prefix') ?? repository?.prefix ?? 'pd');
-    const execute = feedReader(selected, selected.kind === 'cloud' ? undefined : { id: named, kind });
+    const open = () => {
+      const repository = readRepositoryDefaults();
+      const selected = selectConnection({ connection: one('connection'), directory: one('data-dir'), environment: process.env,
+        repository, ...readConnections(), fallbackDirectory: storageRoot() });
+      const named = one('actor') ?? process.env.POLYLINEDB_ACTOR ?? repository?.actor ?? 'local:reader';
+      const requested = one('actor-kind') ?? process.env.POLYLINEDB_ACTOR_KIND;
+      const kind = requested === undefined ? 'human' : actorKinds.find(kind => kind === requested) ?? invalid('The actor kind must be human or agent');
+      return { selected, prefix: parseArgument(parsePrefix, one('prefix') ?? repository?.prefix ?? 'pd'),
+        execute: feedReader(selected, selected.kind === 'cloud' ? undefined : { id: named, kind }) };
+    };
+    if (command === 'watch_stop') {
+      if (operands.length !== 2) invalid('Stopping takes a host and a watch folder');
+      const host = parseStopHost(operands[0]);
+      const folder = watchDirectory(operands[1]);
+      const minutes = one('wait-minutes') === undefined ? defaultStopWaitMinutes : integer(one('wait-minutes') ?? '');
+      if (minutes > maximumStopWaitMinutes) invalid(`--wait-minutes must be from 0 through ${maximumStopWaitMinutes}`);
+      let event = '';
+      try { event = await readInput('-', 1024 * 1024); } catch { }
+      let answer: Record<string, unknown> = {};
+      // Every runtime failure allows the stop: a connection that no longer resolves, a store that cannot answer, a damaged watch.
+      try { answer = await stopWatch({ host, event, directory: folder, waitMinutes: minutes, execute: open().execute, environment: process.env }); }
+      catch { answer = {}; }
+      await new Promise<void>(written => { process.stdout.write(JSON.stringify(answer) + '\n', () => { written(); }); });
+      // A wait an interrupt left running would keep the hook alive after the host has its answer.
+      process.exit(0);
+    }
+    const { selected, prefix: watched, execute } = open();
     const store: WatchStore = selected.kind === 'local' ? { kind: 'local', data_dir: selected.directory } : { kind: 'cloud', url: selected.url };
     const directory = watchDirectory(operands[0] ?? '');
     if (command === 'watch_follow') {
