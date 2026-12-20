@@ -147,7 +147,8 @@ The skill starts with `pd context` and retrieves project memory with `pd memory 
 It repeats memory retrieval after context recovery and uses explicit project filters for shared stores.
 Skill discovery does not install lifecycle hooks. Use `pd agent install HOST` for a user-scope adapter.
 Lifecycle adapters and revision observations are available from version 0.2.0.
-See [project memory](docs/memory.md) and [host lifecycle hooks](docs/host-hooks.md) for retrieval and host support.
+`pd watch mark DIR ISSUE` and `pd watch follow DIR` report a watched issue's changes to an agent that is between turns.
+See [project memory](docs/memory.md) and [host lifecycle hooks](docs/host-hooks.md) for retrieval and host support, and [watch issues](docs/watch.md) for the watcher.
 See [issue prerequisites](docs/prerequisites.md) for dependency revisions, safe retries, and ready/blocked worklists.
 It does not initialize a database during ordinary issue work.
 

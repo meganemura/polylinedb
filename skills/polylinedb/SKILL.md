@@ -148,6 +148,46 @@ If the timeout elapses first, the result has no events and the current cursor. C
 `wait` is a read. It does not claim an issue and it does not change one.
 Do not sleep in a loop and poll `show`, `list`, or the ready worklist.
 
+### Watch issues between turns
+
+When `pd` is a command you can run and your host has a tool that streams a running command's output to you, watch the issues you wait on instead of waiting inside the turn.
+The watch lives in a folder in the working directory, such as `.pd-watch/review`: add `.pd-watch/` to `.gitignore`.
+
+**Start**
+
+1. Accept the feed as it stands: `pd watch mark .pd-watch/review ISSUE_ID ...`
+2. Start the watcher with that tool, once per session: `pd watch follow .pd-watch/review`. It prints one report each time a watched issue changes.
+
+**Each round**
+
+1. Right after each of your own writes to a watched issue, a comment, an `update`, a `claim_report`, or a `close`, run `pd watch mark .pd-watch/review` again. It keeps the same issues and takes everything up to now as seen. If you skip it, the report shows your own write as someone else's.
+2. When you delegate work, ask a person, or hand work back, add that issue: `pd watch mark .pd-watch/review --add ISSUE_ID`. Take one off with `--remove ISSUE_ID`.
+3. When a report arrives, `show` each issue it names, act on what changed, and run `mark` again. A report's first line counts the changes; each later line names the issue, the kind, the actor, and the newest report line.
+4. `pd failed: <reason>` means a read failed. It prints once and the watcher keeps trying. `pd works again.` means the store answered again, and events in between may be missing: `show` the issues you watch.
+
+**Limits**
+
+- A change someone else makes between your write and your `mark` is taken as seen. Run `mark` right after the write.
+- A change arrives about a second after it is written, plus the rest of the current wait, which is at most 50 seconds.
+- Each running watcher reads the feed about once a second. Watch the issues you wait on, not every issue you touched. A watch holds at most 50.
+- The watcher must run where `pd` reaches the same store, with the same connection, that `mark` was run against. It refuses a watch marked against another store.
+
+If your host has no such tool, it may still run a Stop hook, which `pd watch stop HOST DIR` answers: it waits when a watched issue changed and lets the turn end otherwise.
+Write it at project or plugin scope, never in the user's global settings, and only with the user's agreement.
+
+```jsonc
+// Claude Code, .claude/settings.json in the project
+{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "pd watch stop claude .pd-watch/review", "timeout": 1920 }] }] } }
+// Codex, .codex/hooks.json in the project: the same shape under "Stop"
+// Cursor, .cursor/hooks.json in the project
+{ "version": 1, "hooks": { "stop": [{ "command": "pd watch stop cursor .pd-watch/review" }] } }
+// Antigravity, .gemini/config/hooks.json: one named hook at the document root
+{ "polylinedb-stop": { "Stop": [{ "type": "command", "command": "pd watch stop antigravity .pd-watch/review", "timeout": 1920 }] } }
+```
+
+Each host cancels a hook at its own timeout, so the entry's `timeout` is the wait window plus two minutes: 1,920 seconds for the default half hour, which `--wait-minutes N` changes.
+Keep using `wait` inside the turn where neither a watcher tool nor a Stop hook is available.
+
 ## Hold a role
 
 A role is a standing post in a project, such as `lead`, `research-3`, or `integrator`. It keeps a goal while its holder changes.

@@ -1,5 +1,8 @@
 # Host lifecycle hooks
 
+The CLI installs one hook: the session-start memory hook described here.
+The Stop hook that keeps an agent going when a watched issue changes is written by the user at project or plugin scope, and [watch issues](watch.md) describes it and the watcher that needs no hook at all.
+
 The CLI can install a local user-scope memory hook for Claude Code, Codex, or Cursor.
 Lifecycle adapters are available from version 0.2.0.
 Use a store upgraded to the schema required by the installed CLI.

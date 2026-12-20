@@ -11,4 +11,5 @@ dist/
 .env.*
 *.sqlite*
 .nukadoko/
+.pd-watch/
 !.env.example
