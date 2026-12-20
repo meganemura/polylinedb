@@ -210,6 +210,12 @@ export async function runChangeFeedFlow(db: SqlExecutor): Promise<LoggedChange[]
   assert.deepEqual(page.changes.map(({ seq, issue_id, kind, fields, actor }) => ({ seq, issue_id, kind, fields, actor })), log);
   assert.deepEqual(await read({ since: end, incarnation }), { incarnation, changes: [], next_since: end });
 
+  // A head read answers with the cursor a reader would reach by paging to the end, and reads no event whatever the filters and limit ask for.
+  assert.deepEqual(await read({ since: 0, head: true }), { incarnation, changes: [], next_since: end });
+  assert.deepEqual(await read({ since: end, incarnation, head: true, limit: 100, kinds: ['created'], issue_ids: ['cf-1'] }), { incarnation, changes: [], next_since: end });
+  await assert.rejects(read({ since: end + 1, incarnation, head: true }), { code: 'invalid_input', status: 400, details: undefined });
+  await assert.rejects(read({ since: 3, incarnation: otherIncarnation, head: true }), { code: 'incarnation_mismatch', status: 409, details: { incarnation, next_since: end } });
+
   await assert.rejects(read({ since: 1 }), { code: 'invalid_input', message: /incarnation is required/ });
   await assert.rejects(read({ since: end + 1, incarnation }), { code: 'invalid_input', status: 400, details: undefined });
   await assert.rejects(read({ since: 3, incarnation: otherIncarnation }), { code: 'incarnation_mismatch', status: 409, details: { incarnation, next_since: end } });

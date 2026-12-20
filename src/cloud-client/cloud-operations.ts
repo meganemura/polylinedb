@@ -364,7 +364,7 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
     case 'changes': case 'wait': {
       const row = known(value, ['incarnation', 'changes', 'next_since']);
       const incarnation = parseIncarnation(row.incarnation);
-      const limit = operation.op === 'changes' ? operation.limit : waitPageLimit;
+      const limit = operation.op === 'changes' ? (operation.head === true ? 0 : operation.limit) : waitPageLimit;
       if ((operation.incarnation !== undefined && incarnation !== operation.incarnation) || !Array.isArray(row.changes) || row.changes.length > limit) return invalid();
       const changes = row.changes.map(entry => changeEvent(entry, incarnation));
       let previous = operation.since;
@@ -1011,6 +1011,10 @@ export async function executeCloudOperation(input: {
       if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'changes' || input.operation.op === 'wait') && input.operation.kinds?.some(kind => kind === 'starred' || kind === 'unstarred')
         && /^kinds/.test(error.message) && !error.message.includes('starred')) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not record starred or unstarred events. Deploy a newer Worker to filter by them.', 400);
+      }
+      if (response.status === 400 && error.code === 'invalid_input' && input.operation.op === 'changes' && input.operation.head === true
+        && /^Unexpected fields?: /.test(error.message) && /\bhead\b/.test(error.message)) {
+        throw new PolylinedbError('invalid_input', 'The cloud Worker does not return the feed head on its own. Deploy a newer Worker to read it.', 400);
       }
       throw new PolylinedbError(error.code, 'The cloud rejected the operation.', response.status, details);
     }

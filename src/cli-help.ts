@@ -116,8 +116,10 @@ Commands:
         [--claim-proof JSON] [--request-id UUID]
                                 verified_deleted needs --evidence and --claim-proof.
   changes --since SEQ [--incarnation HEX] [--project NAME] [--issue ID ...]
-          [--kind KIND ...] [--limit 1..100]
+          [--kind KIND ...] [--limit 1..100] [--head]
                                 Issue change events after SEQ; continue from next_since.
+                                --head returns the current cursor and no events, so a watcher
+                                starts from now without reading the stored events.
   wait --since SEQ --timeout SECONDS [--incarnation HEX] [--project NAME]
        [--issue ID ...] [--kind KIND ...]
                                 Return when a matching event exists after SEQ.

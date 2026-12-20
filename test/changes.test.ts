@@ -119,7 +119,33 @@ test('changes input requires a cursor, a valid incarnation, and known filters', 
     [{ since: 0, issue_ids: Array.from({ length: 51 }, (_, index) => `cf-${index + 1}`) }, /issue_ids/],
     [{ since: 0, project: ' ' }, /project/i],
     [{ since: 0, cursor: 'x' }, /cursor/],
+    [{ since: 0, head: 'true' }, /head/],
   ] satisfies [Record<string, unknown>, RegExp][]) assert.throws(() => parseOperation({ op: 'changes', ...input }), { code: 'invalid_input', message }, JSON.stringify(input));
+  assert.deepEqual(parseOperation({ op: 'changes', since: 0, head: true }), { op: 'changes', since: 0, limit: 50, head: true });
+  assert.throws(() => parseOperation({ op: 'wait', since: 0, timeout: 1, head: true }), { code: 'invalid_input', message: /head/ });
+});
+
+test('a head read returns the current cursor and no events, and still checks the cursor', async t => {
+  const store = openStore(location(t).place);
+  try {
+    await executeOperation(store.db, created(), 'alice');
+    await executeOperation(store.db, parseOperation({ op: 'comment', id: 'cf-1', body: 'first' }), 'alice');
+    const page = await changes(store.db);
+    assert.equal(page.changes.length, 2);
+    const head = await executeOperation(store.db, parseOperation({ op: 'changes', since: 0, head: true }), 'reader');
+    assert.ok('next_since' in head);
+    assert.deepEqual(head, { incarnation: page.incarnation, changes: [], next_since: page.next_since });
+    // A filter that matches nothing still reports the whole feed's head, so a watcher never starts behind.
+    const filtered = await executeOperation(store.db, parseOperation({ op: 'changes', since: 0, head: true, issue_ids: ['cf-9'], kinds: ['commented'], limit: 1 }), 'reader');
+    assert.deepEqual(filtered, head);
+    await executeOperation(store.db, parseOperation({ op: 'comment', id: 'cf-1', body: 'after the head read' }), 'bob');
+    const after = await executeOperation(store.db, parseOperation({ op: 'changes', since: head.next_since, incarnation: head.incarnation, issue_ids: ['cf-1'], kinds: ['commented'] }), 'reader');
+    assert.ok('changes' in after);
+    assert.deepEqual(after.changes.map(change => [change.seq, change.kind]), [[head.next_since + 1, 'commented']]);
+    assert.throws(() => parseOperation({ op: 'changes', since: 1, head: true }), { code: 'invalid_input', message: /incarnation is required/ });
+    await assert.rejects(executeOperation(store.db, parseOperation({ op: 'changes', since: 1, head: true, incarnation: 'b'.repeat(32) }), 'reader'), { code: 'incarnation_mismatch' });
+    await assert.rejects(executeOperation(store.db, parseOperation({ op: 'changes', since: head.next_since + 99, head: true, incarnation: head.incarnation }), 'reader'), { code: 'invalid_input' });
+  } finally { store.close(); }
 });
 
 function storeDigest(path: string): string {

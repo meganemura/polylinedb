@@ -47,7 +47,7 @@ const commandFlags: Record<string, readonly string[]> = {
   claim_handoff: ['claim-proof', 'expected-revision', 'tip', 'summary', 'summary-file', 'request-id'],
   item_ask: ['option', 'recommended', 'request-id'], item_check: ['request-id'],
   item_answer: ['note'], item_meet: [], item_waive: [], item_withdraw: [],
-  changes: ['since', 'incarnation', 'project', 'issue', 'kind', 'limit'],
+  changes: ['since', 'incarnation', 'project', 'issue', 'kind', 'limit', 'head'],
   'owner-waits': ['tool', 'project', 'after', 'limit'],
   wait: ['since', 'incarnation', 'project', 'issue', 'kind', 'timeout'],
   ready: ['tool', 'project', 'type', 'priority', 'label', 'after', 'limit'], blocked: ['tool', 'project', 'type', 'priority', 'label', 'after', 'limit'],
@@ -190,7 +190,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace'].includes(name) ? 'true' : args[++index];
+    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'stop', 'list', 'all'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
     if (previous.length && name !== 'label' && name !== 'expect' && name !== 'issue' && name !== 'kind' && name !== 'option') invalid(`Duplicate flag ${arg}`);
@@ -562,6 +562,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (one('incarnation') !== undefined) raw.incarnation = one('incarnation');
     if (flags.has('issue')) raw.issue_ids = flags.get('issue')?.map(value => expandedId(value, false));
     if (flags.has('kind')) raw.kinds = flags.get('kind');
+    if (flags.has('head')) raw.head = true;
   }
   if (command === 'ready' || command === 'blocked') { raw.op = 'dependency_worklist'; raw.state = command; }
   const added = itemAdds[command];

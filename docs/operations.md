@@ -292,6 +292,12 @@ Filters narrow a page, and every supplied filter must match:
 - `issue_ids` lists 1 through 50 complete issue IDs without repeats.
 - `kinds` lists 1 through 15 kinds without repeats.
 
+`head: true` returns the current cursor and no events, whatever `since` and `limit` say.
+A watcher that only wants what happens from now on reads the head once and continues from its `next_since`, instead of paging to the end of the feed first.
+The read still validates `since` and `incarnation`, so a stale cursor still fails with `cursor_expired` or `incarnation_mismatch`.
+The head and the page come from the same query on SQLite and on D1, so a head read costs one feed read and reads no stored event.
+`wait` has no `head` argument: it already returns the current cursor when its timeout elapses.
+
 The store keeps the newest 10,000 events.
 Each new event beyond that removes the oldest one.
 
@@ -317,6 +323,7 @@ The 409 errors exit with code 4.
 ```sh
 pd changes --since 0 --limit 20
 pd changes --since 42 --incarnation HEX --project parser --kind became_ready --kind status_changed
+pd changes --since 0 --head
 ```
 
 ### Waiting

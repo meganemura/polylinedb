@@ -11,7 +11,7 @@ import type { SqlExecutor } from '../store/sql.ts';
 
 export type { ChangeKind };
 type FeedFilter = { since: number; incarnation?: string; project?: string; issue_ids?: string[]; kinds?: ChangeKind[] };
-export type ChangesOperation = FeedFilter & { op: 'changes'; limit: number };
+export type ChangesOperation = FeedFilter & { op: 'changes'; limit: number; head?: boolean };
 export type WaitOperation = FeedFilter & { op: 'wait'; timeout: number };
 /** relation names a non-prerequisite edge on dependency_added and dependency_removed; a prerequisite edge carries none. report carries the kind and line of a claim_reported event. */
 export type ChangeEvent = { seq: number; incarnation: string; issue_id: string; kind: string; fields: string[]; relation?: string; report?: ChangeReport; occurred_at: number; actor: string };
@@ -35,6 +35,7 @@ export const changesSchemas = {
     properties: {
       ...feedProperties,
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+      head: { type: 'boolean', description: 'Return the current cursor and no events, whatever since and limit say. Start watching from now without reading the stored events.' },
     },
   },
   wait: {
@@ -78,7 +79,9 @@ function parseFeed(value: unknown, op: 'changes' | 'wait'): ChangesOperation | W
     ...(input.kinds === undefined ? {} : { kinds: list(input.kinds, 'kinds', changeKinds.length, item => changeKinds.find(kind => kind === item) ?? invalid(`kinds entries must be one of ${changeKinds.join(', ')}`)) }),
   };
   if (op === 'wait') return { op, ...filter, timeout: integer(input.timeout, 'timeout', 0) };
-  return { op, ...filter, limit: input.limit === undefined ? 50 : integer(input.limit, 'limit', 1, 100) };
+  if (input.head !== undefined && typeof input.head !== 'boolean') return invalid('head must be a boolean');
+  return { op, ...filter, limit: input.limit === undefined ? 50 : integer(input.limit, 'limit', 1, 100),
+    ...(input.head === undefined ? {} : { head: input.head }) };
 }
 export function parseChangesOperation(value: unknown): ChangesOperation {
   const operation = parseFeed(value, 'changes');
@@ -133,9 +136,10 @@ function feedHead(rows: Record<string, unknown>[], since: number | null, observe
   return { incarnation, latest };
 }
 
+// A head read asks the page for no rows at all, so the one query still returns the store incarnation and the newest and oldest seq without reading an event.
 export async function executeChangesOperation(db: SqlExecutor, operation: ChangesOperation): Promise<ChangesResult> {
   const rows = await db.reads.all(issueQueries.changes, { since: operation.since, project: operation.project ?? null,
-    issue_ids: operation.issue_ids ?? [], kinds: operation.kinds ?? [], limit: operation.limit + 1 });
+    issue_ids: operation.issue_ids ?? [], kinds: operation.kinds ?? [], limit: operation.head === true ? 0 : operation.limit + 1 });
   const { incarnation, latest } = feedHead(rows, operation.since, operation.incarnation);
   const events = rows.filter(row => row.seq !== null).map(row => storedEvent(row, incarnation));
   const changes = events.slice(0, operation.limit);
