@@ -8,19 +8,22 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { PolylinedbError } from './records/index.ts';
 import { executeOperation, parseOperation, requiresExplicitLocalActor } from './records/index.ts';
 import { actorKinds } from './transition/index.ts';
+import type { Actor } from './transition/index.ts';
 import type { Operation, OperationResult } from './records/index.ts';
 import { parseMemoryId } from './records/index.ts';
 import { renderHumanIssueRead, renderHumanRoleRead } from './cli-human.ts';
 import { describeUnexpectedError } from './cli-diagnostics.ts';
 import { initializeStore, openStore, upgradeStore, exportHistoricalSnapshot } from "./local-store/index.ts";
 import { readRepositoryDefaults, writeRepositoryDefaults, repositoryConfigPath, validateRepositoryDefaults, useRepositoryConnection } from "./workspace/index.ts";
-import type { RepositoryConfiguration } from "./workspace/index.ts";
+import type { RepositoryConfiguration, SelectedConnection } from "./workspace/index.ts";
 import { addConnection, defaultConnection, readConnections, requireConnection, selectConnection } from "./workspace/index.ts";
 import { canonicalSnapshot, parseSnapshot, convertSnapshotV2, convertSnapshotV3, convertSnapshotV4, convertSnapshotV5, convertSnapshotV6, convertSnapshotV7, convertSnapshotV8, convertSnapshotV9, convertSnapshotV10, convertSnapshotV11, convertSnapshotV12 } from './records/persistence/persistence.ts';
 import { parsePrefix, parseIssueId, parseRequestId } from './records/index.ts';
 import { agentContext, installAgentHost, parseAgentHost, removeAgentHost } from "./host-hooks/index.ts";
 import { help } from './cli-help.ts';
 import { defaultMaxDurationSeconds, maximumMaxDurationSeconds, keepaliveExitCodes, runKeepalive } from './cli-keepalive.ts';
+import { followWatch, markWatch, watchDirectory } from './cli-watch.ts';
+import type { FeedReader, WatchStore } from './cli-watch.ts';
 
 type CloudClientModule = typeof import('./cloud-client/index.ts');
 let cloudClientModule: CloudClientModule | undefined;
@@ -61,6 +64,7 @@ const commandFlags: Record<string, readonly string[]> = {
   role_report: ['hold-proof', 'kind', 'text', 'waiting-on', 'next-wake-at', 'request-id'],
   role_leave: ['hold-proof', 'reason', 'request-id'],
   agent_install: [], agent_remove: [], agent_context: [],
+  watch_mark: ['add', 'remove'], watch_follow: [],
   projects: [], project_rename: ['prefix'],
   connection: ['url'],
   ui: ['port'],
@@ -151,6 +155,25 @@ function integer(value: string): number {
   if (!Number.isSafeInteger(number)) invalid('Integer exceeds the safe range');
   return number;
 }
+// Where a connection with no directory of its own stores data.
+function storageRoot(): string {
+  return join(process.env.XDG_DATA_HOME && isAbsolute(process.env.XDG_DATA_HOME)
+    ? process.env.XDG_DATA_HOME : join(homedir(), '.local', 'share'), 'polylinedb');
+}
+// Runs one operation at a time against the selected store, for a command that reads the store outside the ordinary one-operation flow.
+function feedReader(selected: SelectedConnection, actor: Actor | undefined): FeedReader {
+  let cloud: ReturnType<CloudClientModule['createCloudClient']> | undefined;
+  return async operation => {
+    if (selected.kind === 'cloud') {
+      cloud ??= (await loadCloudClient()).createCloudClient(selected);
+      return cloud.execute(operation);
+    }
+    if (actor === undefined) invalid('Local connection requires an actor');
+    const store = openStore({ directory: selected.directory });
+    try { return await executeOperation(store.db, operation, actor, { kind: 'local', database_path: join(selected.directory, 'polylinedb.sqlite') }); }
+    finally { store.close(); }
+  };
+}
 async function readInput(path: string, maximum: number): Promise<string> {
   const input = path === '-' ? process.stdin : createReadStream(path);
   const chunks: Buffer[] = [];
@@ -190,15 +213,15 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'stop', 'list', 'all'].includes(name) ? 'true' : args[++index];
+    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
-    if (previous.length && name !== 'label' && name !== 'expect' && name !== 'issue' && name !== 'kind' && name !== 'option') invalid(`Duplicate flag ${arg}`);
+    if (previous.length && !['label', 'expect', 'issue', 'kind', 'option', 'add', 'remove'].includes(name)) invalid(`Duplicate flag ${arg}`);
     flags.set(name, [...previous, value]);
   }
   const [first, ...rest] = positionals;
   // An issue ID never reads "edit", so `comment edit` cannot shadow `comment ID`.
-  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project' || first === 'role'
+  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'watch' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project' || first === 'role'
     || (first === 'comment' && rest[0] === 'edit');
   const command = nested ? `${first === 'land-order' ? 'land_order' : first}_${rest[0] ?? ''}` : first;
   const operands = nested ? rest.slice(1) : rest;
@@ -211,7 +234,9 @@ async function main(argv: readonly string[]): Promise<void> {
   const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire', 'role_put', 'role_show', 'role_hold'].includes(command);
   const commentOperands = command === 'comment_edit' || command === 'star' || command === 'unstar';
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
-  if (!['connection', 'auth', 'claim_keepalive'].includes(command) && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
+  // `watch mark` names a folder and any number of issues, so the watch commands count their own operands.
+  if (!['connection', 'auth', 'claim_keepalive', 'watch_mark', 'watch_follow'].includes(command)
+    && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
   const one = (name: string) => flags.get(name)?.[0];
   if (command === 'snapshot_convert') {
     if ([...flags.keys()].some(key => !['file', 'output', 'from'].includes(key))) invalid('Snapshot conversion accepts only --file, --output and --from');
@@ -243,6 +268,31 @@ async function main(argv: readonly string[]): Promise<void> {
       try { input = await readInput('-', 1024 * 1024); } catch { }
       process.stdout.write(JSON.stringify(agentContext(host, input)) + '\n');
     }
+    return;
+  }
+  // The watch commands read the feed outside the ordinary one-operation flow, so they select their store here and keep it open.
+  if (command.startsWith('watch_')) {
+    const repository = readRepositoryDefaults();
+    const selected = selectConnection({ connection: one('connection'), directory: one('data-dir'), environment: process.env,
+      repository, ...readConnections(), fallbackDirectory: storageRoot() });
+    const named = one('actor') ?? process.env.POLYLINEDB_ACTOR ?? repository?.actor ?? 'local:reader';
+    const requested = one('actor-kind') ?? process.env.POLYLINEDB_ACTOR_KIND;
+    const kind = requested === undefined ? 'human' : actorKinds.find(kind => kind === requested) ?? invalid('The actor kind must be human or agent');
+    const watched = parseArgument(parsePrefix, one('prefix') ?? repository?.prefix ?? 'pd');
+    const execute = feedReader(selected, selected.kind === 'cloud' ? undefined : { id: named, kind });
+    const store: WatchStore = selected.kind === 'local' ? { kind: 'local', data_dir: selected.directory } : { kind: 'cloud', url: selected.url };
+    const directory = watchDirectory(operands[0] ?? '');
+    if (command === 'watch_follow') {
+      if (operands.length !== 1) invalid('Following takes one watch folder');
+      // A watcher is ended by the host that started it, so a signal is a success rather than a failure.
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { process.exit(0); });
+      await followWatch({ directory, store, execute, out: text => { process.stdout.write(text); } });
+      return;
+    }
+    const expand = (value: string) => parseArgument(parseIssueId, /^[0-9]+(?:\.[0-9]+)*$/.test(value) ? `${watched}-${value}` : value);
+    process.stdout.write(JSON.stringify(await markWatch({ directory, issue_ids: operands.slice(1).map(expand),
+      add: (flags.get('add') ?? []).map(expand), remove: (flags.get('remove') ?? []).map(expand),
+      connection: selected.name, store, execute })) + '\n');
     return;
   }
   if (command === 'auth') {
@@ -279,8 +329,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const prefix = parseArgument(parsePrefix, explicitPrefix ?? defaults?.prefix ?? 'pd');
   const prefixOrigin: PrefixOrigin = { prefix, prefix_source: prefixSource };
   const shorthandOrigins = new Map<string, PrefixOrigin>();
-  const dataRoot = join(process.env.XDG_DATA_HOME && isAbsolute(process.env.XDG_DATA_HOME)
-    ? process.env.XDG_DATA_HOME : join(homedir(), '.local', 'share'), 'polylinedb');
+  const dataRoot = storageRoot();
   const configPath = repositoryConfigPath();
   const stealth = command === 'init' && configPath !== undefined;
   if (command === 'init' && flags.has('stealth') && !stealth) invalid('Stealth initialization requires a Git working tree');

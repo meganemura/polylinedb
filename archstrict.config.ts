@@ -17,7 +17,7 @@ export default {
     "nukadoko.config.ts",
   ],
   declaredModules: [
-    { name: "cli", glob: ["src/cli.ts", "src/cli-commands.ts", "src/cli-human.ts", "src/cli-diagnostics.ts", "src/cli-help.ts", "src/cli-keepalive.ts", "src/cli-ui.ts"], surface: "cli.ts" },
+    { name: "cli", glob: ["src/cli.ts", "src/cli-commands.ts", "src/cli-human.ts", "src/cli-diagnostics.ts", "src/cli-help.ts", "src/cli-keepalive.ts", "src/cli-ui.ts", "src/cli-watch.ts"], surface: "cli.ts" },
     { name: "cloud-client", glob: "src/cloud-client/**", surface: "index.ts" },
     { name: "cloudflare.config.ts", glob: "cloudflare.config.ts", surface: "cloudflare.config.ts" },
     { name: "scripts", glob: "scripts/**" },
@@ -50,6 +50,7 @@ export default {
     { glob: "src/cli-help.ts", tags: ["layer:entrypoint", "env:node"] },
     { glob: "src/cli-keepalive.ts", tags: ["layer:entrypoint", "env:node"] },
     { glob: "src/cli-ui.ts", tags: ["layer:entrypoint", "env:node"] },
+    { glob: "src/cli-watch.ts", tags: ["layer:entrypoint", "env:node"] },
     { glob: "src/cli-human.ts", tags: ["capability:cli-human", "layer:adapter", "env:portable"] },
     { glob: "src/cloud-client/**", tags: ["capability:cloud-client", "layer:adapter", "env:node"] },
     { glob: "cloudflare.config.ts", tags: ["layer:entrypoint"] },
