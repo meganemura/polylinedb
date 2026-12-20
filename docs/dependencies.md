@@ -9,10 +9,10 @@ Direct dependencies use exact versions, and `package-lock.json` fixes the resolv
 | --- | --- | --- | --- |
 | `solarsql` | `0.8.0` | Analyze existing SQL and execute generated reads on SQLite and D1 | 2026-10-16 |
 | `@cloudflare/vite-plugin` | `1.60.2` | Build the Worker with `cf`; provide the local workerd and D1 runtime | 2026-09-25 |
-| `vite` | `8.3.4` | Run the Cloudflare build plugin | 2026-10-08 |
+| `vite` | `8.4.2` | Run the Cloudflare build plugin | 2026-12-08 |
 | `typescript` | `7.0.2` | Check source and test types; emit JavaScript for the npm CLI | 2026-07-08 |
 | `@types/node` | `24.19.0` | Describe Node APIs used by the CLI and tests | 2026-09-25 |
-| `undici` override | `7.30.0` | Replace the vulnerable HTTP dependency selected by the development runtime | 2026-09-25 |
+| `undici` override | `7.30.5` | Replace the vulnerable HTTP dependency selected by the development runtime | 2026-12-04 |
 
 The version dates were checked through the npm registry on October 3, 2026, the solarsql 0.8.0 date on October 16, 2026, and the vite 8.3.4 date on October 22, 2026.
 The development dependency versions other than vite had been available for at least seven days on October 3, 2026.
@@ -43,14 +43,24 @@ The subsequent audit reported zero known vulnerabilities on October 9, 2026.
 
 A later audit found three high advisories and one moderate advisory in development dependencies.
 npm audit named vite 8.3.1, @modelcontextprotocol/sdk 1.31.0 selected by archstrict, and hono 4.13.9 selected by the SDK.
-The direct pin is now vite 8.3.4.
+The direct pin became vite 8.3.4.
 The override selects @modelcontextprotocol/sdk 1.32.1.
-The override selects hono 4.13.13.
+The override selected hono 4.13.13.
 npm view on October 22, 2026 reported vite 8.3.4 published on October 8, 2026, @modelcontextprotocol/sdk 1.32.1 published on October 5, 2026, and hono 4.13.13 published on October 4, 2026.
 Each had been available for at least seven days.
 The CLI runtime dependency list remains unchanged.
 npm ci on October 22, 2026 reported zero known vulnerabilities.
 The Publish workflow runs npm audit, so a vulnerable development dependency stops publication.
+
+The December 20, 2026 audit found 25 advisories in development dependencies, 2 critical and 7 high, before the 0.7.0 release.
+The direct pins are now vite 8.4.2, nukadoko 0.31.0, @stryker-mutator/core and @stryker-mutator/tap-runner 10.1.1, and stryker-agent-reporter 0.3.0.
+@cloudflare/vite-plugin stays at 1.60.2, because 1.72.2 drops the `experimental.newConfig.cfBuildOutput` option that the Worker build uses; overrides fix its HTTP dependencies instead.
+The override selects hono 4.13.26.
+The other new or moved overrides select undici 7.30.5, ws 8.23.2, qs 6.16.3, @hono/node-server 2.1.11, cross-spawn 7.1.1, body-parser 2.4.0, fast-uri 3.1.9, glob 14.0.9, minimatch 11.0.13, and ip-address 10.7.7.
+glob 14 and minimatch 11 are a major version above what Stryker asks for; Stryker runs only in the mutation command, which no workflow runs.
+npm view on December 20, 2026 reported each of these versions published on or before December 12, 2026, so each had been available for at least seven days.
+The CLI runtime dependency list remains unchanged.
+npm audit on December 20, 2026 reported zero known vulnerabilities.
 
 Install with `npm ci --ignore-scripts`, then run the checks in the README.
 Review registry release dates and current advisories before changing versions.
@@ -65,10 +75,10 @@ Their publication dates were checked through the npm registry on October 4, 2026
 | --- | --- | --- | --- |
 | `archstrict` | `0.2.1` | Check the declared module boundaries | 2026-10-04 |
 | `@hegeldev/hegel` | `0.4.10` | Generate test cases and shrink failures | 2026-10-14 |
-| `@stryker-mutator/core` | `10.0.0` | Measure whether tests reject changed behavior | 2026-08-14 |
-| `@stryker-mutator/tap-runner` | `10.0.0` | Run mutations with the existing Node test runner | 2026-08-14 |
-| `stryker-agent-reporter` | `0.2.0` | Report mutant scope and survivors for agent review | 2026-10-03 |
-| `qs` override | `6.16.0` | Replace the vulnerable parser selected by Stryker's REST client | 2026-08-29 |
+| `@stryker-mutator/core` | `10.1.1` | Measure whether tests reject changed behavior | 2026-10-23 |
+| `@stryker-mutator/tap-runner` | `10.1.1` | Run mutations with the existing Node test runner | 2026-10-23 |
+| `stryker-agent-reporter` | `0.3.0` | Report mutant scope and survivors for agent review | 2026-10-16 |
+| `qs` override | `6.16.3` | Replace the vulnerable parser selected by Stryker's REST client | 2026-12-10 |
 
 The owner approved release-age exceptions for archstrict 0.2.1 and stryker-agent-reporter 0.2.0.
 The other test packages had been available for at least seven days.

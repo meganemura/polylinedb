@@ -32,22 +32,30 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.60.2",
     "@hegeldev/hegel": "0.4.10",
-    "@stryker-mutator/core": "10.0.0",
-    "@stryker-mutator/tap-runner": "10.0.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/tap-runner": "10.1.1",
     "@types/node": "24.19.0",
     "archstrict": "0.7.0",
-    "nukadoko": "0.22.0",
-    "stryker-agent-reporter": "0.2.0",
+    "nukadoko": "0.31.0",
+    "stryker-agent-reporter": "0.3.0",
     "typescript": "7.0.2",
-    "vite": "8.3.4"
+    "vite": "8.4.2"
   },
   "overrides": {
-    "undici": "7.30.0",
-    "qs": "6.16.0",
+    "undici": "7.30.5",
+    "qs": "6.16.3",
     "source-map-js": "1.2.2",
     "sharp": "0.35.5",
     "@modelcontextprotocol/sdk": "1.32.1",
-    "hono": "4.13.13"
+    "hono": "4.13.26",
+    "@hono/node-server": "2.1.11",
+    "cross-spawn": "7.1.1",
+    "body-parser": "2.4.0",
+    "fast-uri": "3.1.9",
+    "glob": "14.0.9",
+    "minimatch": "11.0.13",
+    "ip-address": "10.7.7",
+    "ws": "8.23.2"
   },
   "license": "MIT",
   "files": [
