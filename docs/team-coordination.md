@@ -10,10 +10,10 @@ Existing low-level commands (`create`, `show`, `list`, `update --expect`, `close
 | **Team** | Standing roles and holder history | Existing `roles`, `role_holds`, `role_requests` |
 | **Goal** | Standing objectives, success and stop conditions | Existing epic issues (`type = 'epic'`) and `roles.charter` |
 | **Work** | Active tasks, ownership leases, progress, evidence, next step | Existing `issues`, `issue_claims`, `comments` plus `team_work_state` |
-| **Request** | Addressed questions (`ask`) and ownership transfers (`handoff`) | `team_requests`, `team_request_counters`, `team_request_ops` |
+| **Request** | Addressed questions (`ask`) and ownership transfers (`handoff`) | `team_requests`, `team_request_counters` |
 | **Knowledge** | Cited decisions, counterexamples, repro steps, and retractions | `team_knowledge` referencing existing `memories`, `resources`, and `issues` |
 
-Notifications are persisted atomically with every team write in `team_notifications`, with per-role read cursors in `team_read_cursors`.
+Notifications are persisted atomically with every team write in `team_notifications`, with per-role read cursors in `team_read_cursors`. Each write also stores a receipt in `team_op_receipts`.
 
 ## Six daily operations
 
@@ -30,7 +30,28 @@ Notifications are persisted atomically with every team write in `team_notificati
 
 - `pd context`: keeps every existing top-level store/repository field (`connection`, `store`, `project`, `tool`, `prefix`, `actor`, `actor_kind`). When a project is selected, adds `team_context` fields (`goals`, `team`, `role`, `work`, `requests`, `knowledge`, `notifications`, `next`, `cursor`, `omitted`).
 - `pd update`: calls with `--expect` or only legacy field flags (`--tool`, `--project`, `--body`, `--status`, `--type`, `--priority`, `--label`, `--clear-labels`, `--resources-reason`) continue to run legacy field updates. Calls with team-update flags (`--note`, `--next`, `--evidence`, `--blocker`, `--decision`, `--counterexample`, `--repro`, `--source-ref`, `--retract`, `--supersedes`, `--role`, `--ack-seq`) run `team_update` without manual versions or proofs.
-- Daily flows require no manual `incarnation`, `revision`, `version`, `claim_proof`, or `request_id`. The CLI maintains a stable session ID per agent (`POLYLINEDB_SESSION_ID` or `--session-id`) and generates per-call `request_id` values unless supplied for explicit retries.
+- Daily flows require no manual `incarnation`, `revision`, `version`, `claim_proof`, or `request_id`. The CLI derives a stable session ID and generates per-call `request_id` values unless supplied for explicit retries.
+
+## Which session holds the work
+
+A lease belongs to one actor and one session ID, and the session ID is what tells two agents of one actor apart.
+Without `--session-id` or `POLYLINEDB_SESSION_ID`, the CLI derives it from the actor, the host name, and the checkout: the nearest parent folder that holds `.git`.
+Two worktrees are therefore two sessions, and a new process in the same checkout continues the lease of the last one.
+Agents that share a checkout must each set `POLYLINEDB_SESSION_ID` to a UUID of their own. Without it they are one session, and nothing stops them from writing over each other's work.
+On a cloud connection every agent signs in as the same person, so the sender of a request is told apart by role and session, not by actor.
+An MCP client passes its own `session_id` and keeps it for the whole session.
+
+## Retries and competing writes
+
+Each write commits its checks, its changes, its notifications, and its receipt in one transaction, so a write either happens whole or leaves nothing.
+When another write changes the work, the lease, or the request in between, the operation reads the state again and answers for the new state, for example with `claim_conflict`.
+After a lost response, send the same call with the same `request_id`: it returns the first result and writes nothing. The notifications in a replayed result are the current ones.
+The same `request_id` with other input fails with `request_id_conflict`.
+
+## Reading a large project
+
+`pd context` fits its answer into `--max-bytes` (2048 to 65536 bytes) and says in `omitted` how much it left out.
+`cursor.next_after` names the last work item shown. Pass it as `--after ID` for the next page, until it is `null`.
 
 ## Target ID resolution
 
@@ -109,10 +130,17 @@ pd done pd-1.1 --role reviewer --evidence "Edge-case suite green"
 | Code | Meaning | Recommended next action |
 | --- | --- | --- |
 | `claim_conflict` | Another active session holds the work | Inspect `details.current_holder` and pick a candidate from `details.next_candidates` |
+| `role_held` | Another session holds the role | Pick another role, or take it over with `--replace --reason TEXT` |
+| `not_ready` | An agent tried to start work without the `ready` label | Ask the owner to label it, or pick another item |
+| `dependency_blocked` | An open prerequisite holds the work | Finish the prerequisite first |
+| `conflict` | The work is closed, or it kept changing during the write | Read the state with `pd context` and decide again |
+| `items_open` | `done` on work with an open ask or an unmet check | Resolve the named items first |
+| `resources_remaining` | `done` on work with an external resource not verified deleted | Delete it and record that with `pd resource update` |
+| `request_id_conflict` | The `request_id` was used for another input | Use a new UUID for a new call |
 | `claim_required` | Caller session does not hold an active lease on the work | Run `pd start WORK` (or `pd context` to inspect current holder) |
 | `request_already_accepted` | Request was already accepted by another session | Inspect `details.accepted_by` and choose another item |
 | `request_closed` | Request is already in a terminal state | Read current state via `pd context` |
 | `request_expired` | Request passed its `expires_at` deadline | Sender must file a new request or reclaim the work |
 | `request_forbidden` | Caller is not permitted for this transition (e.g. non-sender cancelling) | Verify role/actor and target state |
-| `handoff_stale` | Work state changed or sender lost ownership before acceptance | Sender must confirm state and issue a fresh handoff |
-| `not_found` | Target work, role, request, or knowledge does not exist in this project | Check ID and project with `pd context` |
+| `handoff_stale` | Another session took the work after the offer | Sender must confirm state and issue a fresh handoff |
+| `not_found` | Target work, role, request, or knowledge does not exist in this project. A request to a role that does not exist fails too, except to `owner` | Check ID and project with `pd context` |

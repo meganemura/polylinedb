@@ -25,6 +25,7 @@ Commands:
   auth status                   Show locally stored cloud authentication status.
   auth logout                   Remove cloud credentials and report revocation.
   context [--project NAME] [--role SLUG] [--max-bytes 2048..65536] [--since-seq N]
+                                [--after ID]
                                 Show the selected store and defaults, plus bounded team context
                                 (goals, role, team, active work, requests, knowledge, notifications, next).
   start TARGET [--project NAME] [--role SLUG] [--ttl 30..3600] [--replace --reason TEXT] [--ack-seq N]

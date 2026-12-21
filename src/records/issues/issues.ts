@@ -15,7 +15,7 @@ import { activeBlockerExists } from '../store/active-blocker.ts';
 import { openItemExists, refuseOpenItems } from '../store/issue-items.ts';
 import { readDiscovery } from '../store/issue-discoveries.ts';
 import type { Discovery } from '../store/issue-discoveries.ts';
-import { liveResourceSummary, shownLiveResources } from '../resources/resources-sql.ts';
+import { liveResourceExists, liveResourceNames, liveResourceSummary } from '../resources/resources-sql.ts';
 import type { ClaimProof } from '../claims/claims-sql.ts';
 import { enumeration, handleSchema, id, integer, invalid, issueRow, labels, name, object, parseHandle, parseVia, shownCommentRow, starrerNames, storedCommentRow, text, validated } from '../store/issue-record.ts';
 import type { Comment, Field, Issue, IssueType, Status, StoredComment, Values } from '../store/issue-record.ts';
@@ -196,10 +196,6 @@ const observation = (issueId: string): SqlStatement => ({ sql: `SELECT issues.*,
   ${liveResourceExists('issues.id')} AS has_live_resources,
   ${openItemExists('issues.id', 'close')} AS has_open_items
   FROM issues WHERE id = ?`, params: [issueId] });
-// An epic answers only for its own entries; a child keeps its own close guard.
-const liveResourceExists = (issue: string) => `EXISTS(SELECT 1 FROM issue_resources WHERE issue_resources.issue_id = ${issue} AND issue_resources.verified_deleted_at IS NULL)`;
-const liveResourceNames = (issueId: string): SqlStatement => ({ sql: `SELECT kind, name, (SELECT COUNT(*) FROM issue_resources WHERE issue_id = ? AND verified_deleted_at IS NULL) AS total
-  FROM issue_resources WHERE issue_id = ? AND verified_deleted_at IS NULL ORDER BY seq LIMIT ${shownLiveResources}`, params: [issueId, issueId] });
 
 // SET reads the row before the write, so status still holds the previous status and a closed issue keeps its first closure.
 function closureAssignments(next: Status | undefined, at: string, by: string): { assignments: string[]; params: string[] } {

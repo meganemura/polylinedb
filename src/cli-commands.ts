@@ -1,9 +1,9 @@
 // Runs operational commands after the executable admits the Node runtime.
 // Storage imports stay here so the bootstrap can reject an unsupported runtime before this graph loads.
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { PolylinedbError } from './records/index.ts';
 import { executeOperation, parseOperation, requiresExplicitLocalActor } from './records/index.ts';
@@ -32,6 +32,15 @@ const loadLocalUi = () => import('./cli-ui.ts');
 async function loadCloudClient(): Promise<CloudClientModule> {
   if (cloudClientModule === undefined) cloudClientModule = await import('./cloud-client/index.ts');
   return cloudClientModule;
+}
+
+/** The nearest directory that holds .git, which a worktree has too, or the directory itself outside a repository. */
+function checkoutRoot(directory: string): string {
+  const start = realpathSync(directory);
+  for (let current = start; ; current = dirname(current)) {
+    if (existsSync(join(current, '.git'))) return current;
+    if (dirname(current) === current) return start;
+  }
 }
 
 const fields = ['tool', 'project', 'body', 'status', 'type', 'priority', 'labels'];
@@ -383,7 +392,8 @@ async function main(argv: readonly string[]): Promise<void> {
   const deriveSessionId = (identity: string): string => {
     const explicit = one('session-id') ?? process.env.POLYLINEDB_SESSION_ID;
     if (explicit !== undefined) return explicit;
-    const hex = createHash('sha256').update(`polylinedb-session:${identity}`).digest('hex');
+    // Every agent on a cloud connection shares one actor, so the machine and the checkout keep two agents from holding one lease together.
+    const hex = createHash('sha256').update(JSON.stringify(['polylinedb-session', identity, hostname(), checkoutRoot(process.cwd())])).digest('hex');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
   };
   const runTeamOperation = async (operation: Operation) => {

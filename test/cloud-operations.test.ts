@@ -178,6 +178,25 @@ test('cloud transport runs every operation against signed Worker requests throug
       await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation: parseOperation('role' in damaged ? put : 'team' in damaged ? { op: 'role_list', project: 'cloud' } : { op: 'role_leave', hold_proof, reason: 'x', request_id: crypto.randomUUID() }),
         authorize: async () => 'secret', fetch: async () => Response.json(damaged) }), { code: 'cloud_invalid_response' });
     }
+    // A team refusal keeps its code and what it names, so an agent on the cloud can act on it.
+    const work = await run({ op: 'create', prefix: 'pd', tool: 'cloud', project: 'cloud', body: 'Shared work', labels: ['ready'], request_id: crypto.randomUUID() });
+    assert.ok('issue' in work);
+    const begin = { op: 'team_start', project: 'cloud', target: work.issue.id };
+    await run({ ...begin, session_id: session, request_id: crypto.randomUUID() });
+    const teamRefused = async (command: Record<string, unknown>, code: string) => {
+      let refusal: unknown;
+      await assert.rejects(run({ project: 'cloud', session_id: crypto.randomUUID(), request_id: crypto.randomUUID(), ...command }), error => { refusal = error; return (error as PolylinedbError).code === code; }, code);
+      return (refusal as PolylinedbError).details as Record<string, any>;
+    };
+    assert.equal((await teamRefused(begin, 'claim_conflict')).current_holder.session_id, session);
+    await teamRefused({ op: 'team_update', work_id: work.issue.id, note: 'x' }, 'claim_required');
+    const sent: any = await run({ op: 'team_ask', project: 'cloud', to_role: 'lead', work_id: work.issue.id, body: 'q', session_id: session, request_id: crypto.randomUUID() });
+    await run({ op: 'team_done', project: 'cloud', target: sent.request.id, role: 'lead', result: 'a', session_id: crypto.randomUUID(), request_id: crypto.randomUUID() });
+    assert.ok(await teamRefused({ op: 'team_done', target: sent.request.id, role: 'lead', result: 'b' }, 'request_closed'));
+    // An unknown outcome names the request, so the caller can send the same one again.
+    const uncertain = crypto.randomUUID();
+    await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation: parseOperation({ op: 'team_update', project: 'cloud', work_id: work.issue.id, note: 'x', session_id: session, request_id: uncertain }),
+      authorize: async () => 'secret', fetch: async () => { throw new Error('connection reset'); } }), { code: 'cloud_unavailable', details: { request_id: uncertain } });
     // A Worker that predates roles refuses the op by name; the client says what to do rather than passing that on.
     await assert.rejects(executeCloudOperation({ origin: 'https://issues.example', operation: parseOperation({ op: 'role_list', project: 'cloud' }),
       authorize: async () => 'secret',

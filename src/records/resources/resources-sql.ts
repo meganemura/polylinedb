@@ -1,5 +1,6 @@
 // Owns the external-resource DDL; operations live in resources.ts.
 import { changeEvent } from '../store/changes-sql.ts';
+import type { SqlStatement } from '../store/sql.ts';
 
 const counter = (column: string, minimum: number) => `INTEGER NOT NULL CHECK(typeof(${column}) = 'integer' AND ${column} BETWEEN ${minimum} AND 9007199254740991)`;
 const bytes = (column: string, maximum: number) => `length(CAST(${column} AS BLOB)) BETWEEN 1 AND ${maximum}`;
@@ -59,6 +60,10 @@ export const RESOURCE_STATEMENTS = [
 ];
 
 export const shownLiveResources = 5;
+// An epic answers only for its own entries; a child keeps its own close guard.
+export const liveResourceExists = (issue: string) => `EXISTS(SELECT 1 FROM issue_resources WHERE issue_resources.issue_id = ${issue} AND issue_resources.verified_deleted_at IS NULL)`;
+export const liveResourceNames = (issueId: string): SqlStatement => ({ sql: `SELECT kind, name, (SELECT COUNT(*) FROM issue_resources WHERE issue_id = ? AND verified_deleted_at IS NULL) AS total
+  FROM issue_resources WHERE issue_id = ? AND verified_deleted_at IS NULL ORDER BY seq LIMIT ${shownLiveResources}`, params: [issueId, issueId] });
 /** Names up to `shownLiveResources` live entries as kind:name, for the close refusal. */
 export function liveResourceSummary(names: readonly string[], total: number): string {
   const hidden = total - names.length;

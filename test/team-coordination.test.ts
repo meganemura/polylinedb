@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -15,9 +15,9 @@ const execFileAsync = promisify(execFile);
 const cliPath = join(process.cwd(), 'src/cli.ts');
 
 function makeSandbox() {
-  const dataDir = mkdtempSync(join(tmpdir(), 'pd220-data-'));
-  const workDirA = mkdtempSync(join(tmpdir(), 'pd220-work-a-'));
-  const workDirB = mkdtempSync(join(tmpdir(), 'pd220-work-b-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'pd-team-data-'));
+  const workDirA = mkdtempSync(join(tmpdir(), 'pd-team-work-a-'));
+  const workDirB = mkdtempSync(join(tmpdir(), 'pd-team-work-b-'));
   chmodSync(dataDir, 0o700);
   const cleanup = () => {
     rmSync(dataDir, { recursive: true, force: true });
@@ -45,6 +45,24 @@ function runCliRaw(dataDir: string, cwd: string, actor: string, args: string[], 
 }
 
 describe('local team coordination (6-verb E2E, safety, and migration)', () => {
+  it('gives each checkout its own session, one session to a checkout and its subfolders, and takes POLYLINEDB_SESSION_ID over both', () => {
+    const { dataDir, workDirA, workDirB, cleanup } = makeSandbox();
+    try {
+      execFileSync(process.execPath, [cliPath, '--data-dir', dataDir, 'init'], { cwd: workDirA });
+      for (const directory of [workDirA, workDirB]) mkdirSync(join(directory, '.git'));
+      mkdirSync(join(workDirA, 'src'));
+      const target = runCli(dataDir, workDirA, 'local:agent', ['create', '--tool', 'demo', '--project', 'demo', '--label', 'ready', '--body', 'Work']).json.issue.id;
+      const note = (directory: string, env: Record<string, string> = {}) => runCli(dataDir, directory, 'local:agent', ['update', target, '--project', 'demo', '--note', 'Progress'], env);
+      runCli(dataDir, workDirA, 'local:agent', ['start', target, '--project', 'demo']);
+      note(workDirA);
+      note(join(workDirA, 'src'));
+      assert.throws(() => note(workDirB), /claim_required/, 'the same actor in another checkout does not hold the lease');
+      assert.throws(() => note(workDirA, { POLYLINEDB_SESSION_ID: randomUUID() }), /claim_required/, 'a named session is its own');
+    } finally {
+      cleanup();
+    }
+  });
+
   it('completes the full 2-role flow (join, start, update, ask, answer, handoff, replacement resume, done) with zero manual patrol, zero custom tags, and zero duplicate posts', () => {
     const { dataDir, workDirA, workDirB, cleanup } = makeSandbox();
     try {
@@ -204,6 +222,8 @@ describe('local team coordination (6-verb E2E, safety, and migration)', () => {
         const wUnready = (await exec({ op: 'create', prefix: 'pd', tool: 't', project: pA, body: 'Unready task', request_id: randomUUID() }, 'local:owner') as any).issue;
         const wB = (await exec({ op: 'create', prefix: 'pd', tool: 't', project: pB, body: 'Beta task', labels: ['ready'], request_id: randomUUID() }, 'local:owner') as any).issue;
 
+        for (const slug of ['builder', 'reviewer']) await exec({ op: 'role_put', project: pA, slug, title: slug, charter: slug, request_id: randomUUID() }, 'local:owner');
+
         const sess1 = randomUUID();
         const sess2 = randomUUID();
 
@@ -309,7 +329,7 @@ describe('local team coordination (6-verb E2E, safety, and migration)', () => {
 
   it('upgrades a canonical schema 16 store to schema 17 losslessly and round-trips snapshot v14', async () => {
     const { dataDir, workDirA, cleanup } = makeSandbox();
-    const restoredDir = mkdtempSync(join(tmpdir(), 'pd220-restored-'));
+    const restoredDir = mkdtempSync(join(tmpdir(), 'pd-team-restored-'));
     chmodSync(restoredDir, 0o700);
     try {
       const dbPath = join(dataDir, 'polylinedb.sqlite');
@@ -328,6 +348,9 @@ describe('local team coordination (6-verb E2E, safety, and migration)', () => {
       const store = openStore({ directory: dataDir, cwd: workDirA });
       try {
         const sess = randomUUID();
+        await executeOperation(store.db, parseOperation({
+          op: 'role_put', project: 'legacy/proj', slug: 'reviewer', title: 'Reviewer', charter: 'Review', request_id: randomUUID(),
+        }), 'local:owner');
         await executeOperation(store.db, parseOperation({
           op: 'team_start', project: 'legacy/proj', target: 'pd-1', role: 'builder', session_id: sess, request_id: randomUUID(),
         }), { id: 'local:builder', kind: 'agent' });

@@ -691,16 +691,16 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
 }
 function errorDetails(operation: Operation, code: string, value: unknown): unknown {
   if (value === undefined) return undefined;
+  // A team refusal names the holder, the state, or the next candidates, and its shape follows the refusal, so it passes through as an object.
+  if (operation.op.startsWith('team_')) return object(value);
   switch (code) {
     case 'claim_conflict': {
-      if (operation.op === 'team_start') return object(value);
       if (operation.op !== 'claim_acquire' && operation.op !== 'claim_renew' && operation.op !== 'claim_report' && operation.op !== 'claim_release') return invalid();
       const current = claimInspection(known(value, ['current']).current);
       if (current.issue_id !== (operation.op === 'claim_acquire' ? operation.issue_id : operation.claim_proof.issue_id)) return invalid();
       return { current };
     }
     case 'claim_required': {
-      if (operation.op === 'team_update' || operation.op === 'team_handoff' || operation.op === 'team_done') return object(value);
       // The agent gate names only the issue; a missing ownership proof returns the current issue.
       if (object(value).id !== undefined) {
         const target = operation.op === 'dependency_add' || operation.op === 'dependency_remove' ? operation.dependent_id
@@ -1051,10 +1051,10 @@ export async function executeCloudOperation(input: {
     // The retry is a whole request, so its errors reach the caller as a first request's would. An authorization failure keeps its code.
     if (retried) throw error;
     if (error instanceof PolylinedbError) {
-      if ((input.operation.op === 'create' || input.operation.op === 'memory_create' || input.operation.op === 'dependency_add' || input.operation.op === 'dependency_remove' || input.operation.op === 'land_order_add' || input.operation.op === 'land_order_remove' || input.operation.op === 'resource_add' || input.operation.op === 'resource_update' || input.operation.op === 'claim_acquire' || input.operation.op === 'claim_renew' || input.operation.op === 'claim_report' || input.operation.op === 'claim_release') && error.status >= 500) error.details = { request_id: input.operation.request_id };
+      if ((input.operation.op === 'create' || input.operation.op === 'memory_create' || input.operation.op === 'dependency_add' || input.operation.op === 'dependency_remove' || input.operation.op === 'land_order_add' || input.operation.op === 'land_order_remove' || input.operation.op === 'resource_add' || input.operation.op === 'resource_update' || input.operation.op === 'claim_acquire' || input.operation.op === 'claim_renew' || input.operation.op === 'claim_report' || input.operation.op === 'claim_release' || input.operation.op === 'team_start' || input.operation.op === 'team_update' || input.operation.op === 'team_ask' || input.operation.op === 'team_handoff' || input.operation.op === 'team_done') && error.status >= 500) error.details = { request_id: input.operation.request_id };
       throw error;
     }
-    const details = input.operation.op === 'create' || input.operation.op === 'memory_create' || input.operation.op === 'dependency_add' || input.operation.op === 'dependency_remove' || input.operation.op === 'land_order_add' || input.operation.op === 'land_order_remove' || input.operation.op === 'resource_add' || input.operation.op === 'resource_update' || input.operation.op === 'claim_acquire' || input.operation.op === 'claim_renew' || input.operation.op === 'claim_report' || input.operation.op === 'claim_release' ? { request_id: input.operation.request_id } : undefined;
+    const details = input.operation.op === 'create' || input.operation.op === 'memory_create' || input.operation.op === 'dependency_add' || input.operation.op === 'dependency_remove' || input.operation.op === 'land_order_add' || input.operation.op === 'land_order_remove' || input.operation.op === 'resource_add' || input.operation.op === 'resource_update' || input.operation.op === 'claim_acquire' || input.operation.op === 'claim_renew' || input.operation.op === 'claim_report' || input.operation.op === 'claim_release' || input.operation.op === 'team_start' || input.operation.op === 'team_update' || input.operation.op === 'team_ask' || input.operation.op === 'team_handoff' || input.operation.op === 'team_done' ? { request_id: input.operation.request_id } : undefined;
     throw new PolylinedbError('cloud_unavailable', 'The cloud operation did not return a valid result. Its outcome may be unknown.', 503, details);
   } finally {
     clearTimeout(timer);

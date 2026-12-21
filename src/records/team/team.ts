@@ -1,12 +1,17 @@
 // Owns the six daily team coordination operations (team_context, team_start, team_update, team_ask, team_handoff, team_done)
 // shared identically across local SQLite and cloud D1. Reuses existing roles, issues, claims, and memories.
-// Roles never grant privileges: agent write gates and session lease fencing stay enforced inside every write batch.
+// Roles never grant privileges. Every write batch starts with guards that repeat what the operation read, and ends with its receipt,
+// so a change between the read and the write, or a retry after a lost response, cannot apply half an operation or apply it twice.
 import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor, SqlStatement } from '../store/sql.ts';
 import { parseIssueId, parsePrefix, parseRequestId } from '../store/issue-id.ts';
 import { issueRow } from '../store/issue-record.ts';
 import { recordingChanges } from '../store/changes-sql.ts';
 import { claimRow, parseClaimOperation } from '../claims/claims.ts';
+import { activeBlockerExists } from '../store/active-blocker.ts';
+import { openItemExists, refuseOpenItems } from '../store/issue-items.ts';
+import { liveResourceExists, liveResourceNames, liveResourceSummary } from '../resources/resources-sql.ts';
+import { executeRoleOperation } from '../roles/roles.ts';
 import {
   claimState,
   classifyTeamTarget,
@@ -877,8 +882,46 @@ function prefixFromIssueId(issueId: string): string {
   return dash > 0 ? issueId.slice(0, dash) : 'pd';
 }
 
-async function checkReplay<T>(
+/** Aborts the whole batch unless the condition holds: schema_version refuses version 0. */
+const onlyWhile = (condition: SqlStatement): SqlStatement =>
+  ({ sql: `INSERT INTO schema_version(version) SELECT 0 WHERE NOT (${condition.sql})`, params: condition.params });
+
+type IssueRecord = ReturnType<typeof issueRow>;
+type ClaimRecord = ReturnType<typeof claimRow>;
+
+const issueUnchanged = (issue: IssueRecord, project: string): SqlStatement => ({
+  sql: 'EXISTS(SELECT 1 FROM issues WHERE id = ? AND project = ? AND status_v = ? AND labels_v = ?)',
+  params: [issue.id, project, issue.versions.status, issue.versions.labels],
+});
+
+// Every claim write raises the revision, so an equal revision means the same lease. An active lease must also still be running.
+const claimUnchanged = (issueId: string, claim: ClaimRecord | null, active: boolean): SqlStatement => claim === null
+  ? { sql: 'NOT EXISTS(SELECT 1 FROM issue_claims WHERE issue_id = ?)', params: [issueId] }
+  : {
+      sql: `EXISTS(SELECT 1 FROM issue_claims WHERE issue_id = ? AND incarnation = ? AND revision = ?${active ? ' AND released_at IS NULL AND expires_at > unixepoch()' : ''})`,
+      params: [issueId, claim.incarnation, claim.revision],
+    };
+
+const storeUnchanged = (incarnation: string): SqlStatement =>
+  ({ sql: 'EXISTS(SELECT 1 FROM memory_store_identity WHERE singleton = 1 AND incarnation = ?)', params: [incarnation] });
+
+const requestUnchanged = (request: TeamRequest): SqlStatement => ({
+  sql: "EXISTS(SELECT 1 FROM team_requests WHERE id = ? AND project = ? AND version = ? AND (state <> 'open' OR expires_at IS NULL OR expires_at > unixepoch() OR ?))",
+  params: [request.id, request.project, request.version, request.expires_at !== null ? 0 : 1],
+});
+
+const roleExists = (project: string, slug: string): SqlStatement =>
+  ({ sql: 'EXISTS(SELECT 1 FROM roles WHERE project = ? AND slug = ?)', params: [project, slug] });
+
+/** True when a guard, or a uniqueness rule that a competing write won, rolled the batch back. */
+const lostRace = (error: unknown): boolean => error instanceof Error && !(error instanceof PolylinedbError)
+  && /CHECK constraint failed: version > 0|UNIQUE constraint failed: (?:team_op_receipts|issue_claims)\./.test(error.message);
+
+type Digested = { notifications: NotificationDigest };
+
+async function checkReplay<T extends Digested>(
   db: SqlExecutor,
+  project: string,
   requestId: string,
   actor: Actor,
   payload: string,
@@ -892,7 +935,34 @@ async function checkReplay<T>(
   if (decision === 'request_conflict') {
     throw new PolylinedbError('request_id_conflict', 'This request_id was already used with a different payload or actor', 409, { request_id: requestId });
   }
-  return JSON.parse(String(existing.result_json)) as T;
+  const receipt = JSON.parse(String(existing.result_json)) as { role: string | null; result: Omit<T, 'notifications'> };
+  return { ...receipt.result, notifications: await readNotifications(db, project, receipt.role) } as T;
+}
+
+/**
+ * Writes one operation and its receipt in one transaction, then reads the caller's notifications.
+ * The receipt leaves the notifications out: they are what is unread now, so a replay reads them again.
+ */
+async function commit<T extends Digested>(db: SqlExecutor, actor: Actor, write: {
+  op: TeamOperation['op'];
+  project: string;
+  request_id: string;
+  payload: string;
+  role: string | null;
+  at: string;
+  guards: readonly SqlStatement[];
+  statements: readonly SqlStatement[];
+  result: Omit<T, 'notifications'>;
+}): Promise<T> {
+  await recordingChanges(db, actor.id).batch([
+    ...write.guards.map(onlyWhile),
+    ...write.statements,
+    {
+      sql: 'INSERT INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      params: [write.request_id, actor.id, write.op, write.payload, JSON.stringify({ role: write.role, result: write.result }), write.at],
+    },
+  ]);
+  return { ...write.result, notifications: await readNotifications(db, write.project, write.role) } as T;
 }
 
 async function readNotifications(
@@ -971,6 +1041,19 @@ async function nextReadyCandidates(db: SqlExecutor, project: string, excludeId: 
 async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Actor): Promise<TeamContextResult> {
   const roleSlug = await resolveCallerRole(db, op.project, op.role, actor);
   const maxBytes = op.max_bytes ?? defaultContextMaxBytes;
+  const after = op.after === undefined ? undefined : parseIssueId(op.after);
+  const incomingFilter = roleSlug !== null
+    ? { sql: "project = ? AND to_role = ? AND state IN ('open', 'accepted')", params: [op.project, roleSlug] }
+    : { sql: "project = ? AND state IN ('open', 'accepted')", params: [op.project] };
+  const outgoingFilter = roleSlug !== null
+    ? { sql: 'project = ? AND (from_role = ? OR from_actor = ?)', params: [op.project, roleSlug, actor.id] }
+    : { sql: 'project = ? AND from_actor = ?', params: [op.project, actor.id] };
+  // One order for every page, so the last issue of a page names where the next one starts.
+  const workOrder = (alias: string) => `CASE WHEN ${alias}.status = 'in_progress' THEN 0 ELSE 1 END, ${alias}.priority, ${alias}.sort_key`;
+  const workFilter: SqlStatement = {
+    sql: `i.project = ? AND i.type <> 'epic' AND i.status <> 'closed'${after === undefined ? '' : ` AND (${workOrder('i')}) > (SELECT ${workOrder('page')} FROM issues AS page WHERE page.id = ? AND page.project = ?)`}`,
+    params: [op.project, ...(after === undefined ? [] : [after, op.project])],
+  };
 
   const [
     metaRes,
@@ -982,6 +1065,8 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
     outgoingRes,
     knowledgeRes,
     readyRes,
+    totalsRes,
+    afterRes,
   ] = await db.batch([
     { sql: 'SELECT incarnation, CAST(unixepoch() AS INTEGER) AS observed_at FROM memory_store_identity WHERE singleton = 1', params: [] },
     { sql: 'SELECT slug, title, charter, reports_to FROM roles WHERE project = ? ORDER BY slug ASC LIMIT 50', params: [op.project] },
@@ -995,28 +1080,20 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
             FROM issues AS i
             LEFT JOIN issue_claims AS c ON c.issue_id = i.id
             LEFT JOIN team_work_state AS w ON w.issue_id = i.id
-            WHERE i.project = ? AND i.type <> 'epic' AND i.status <> 'closed'
-            ORDER BY CASE WHEN i.status = 'in_progress' THEN 0 ELSE 1 END, i.priority ASC, i.sort_key ASC LIMIT 50`,
-      params: [op.project],
+            WHERE ${workFilter.sql}
+            ORDER BY ${workOrder('i')} LIMIT 50`,
+      params: workFilter.params,
     },
-    roleSlug !== null
-      ? {
-          sql: `SELECT * FROM team_requests WHERE project = ? AND to_role = ? AND state IN ('open', 'accepted') ORDER BY CASE WHEN kind = 'handoff' THEN 0 ELSE 1 END, sort_key ASC LIMIT 30`,
-          params: [op.project, roleSlug],
-        }
-      : {
-          sql: `SELECT * FROM team_requests WHERE project = ? AND state IN ('open', 'accepted') ORDER BY CASE WHEN kind = 'handoff' THEN 0 ELSE 1 END, sort_key ASC LIMIT 30`,
-          params: [op.project],
-        },
-    roleSlug !== null
-      ? {
-          sql: `SELECT * FROM team_requests WHERE project = ? AND (from_role = ? OR from_actor = ?) ORDER BY CASE WHEN state IN ('open', 'accepted') THEN 0 ELSE 1 END, updated_at DESC, sort_key DESC LIMIT 30`,
-          params: [op.project, roleSlug, actor.id],
-        }
-      : {
-          sql: `SELECT * FROM team_requests WHERE project = ? AND from_actor = ? ORDER BY CASE WHEN state IN ('open', 'accepted') THEN 0 ELSE 1 END, updated_at DESC, sort_key DESC LIMIT 30`,
-          params: [op.project, actor.id],
-        },
+    {
+      // An expired request can no longer be accepted, so it must not take a place from one that can.
+      sql: `SELECT * FROM team_requests WHERE ${incomingFilter.sql} AND (state <> 'open' OR expires_at IS NULL OR expires_at > unixepoch())
+            ORDER BY CASE WHEN state = 'open' THEN 0 ELSE 1 END, CASE WHEN kind = 'handoff' THEN 0 ELSE 1 END, sort_key ASC LIMIT 30`,
+      params: incomingFilter.params,
+    },
+    {
+      sql: `SELECT * FROM team_requests WHERE ${outgoingFilter.sql} ORDER BY CASE WHEN state IN ('open', 'accepted') THEN 0 ELSE 1 END, updated_at DESC, sort_key DESC LIMIT 30`,
+      params: outgoingFilter.params,
+    },
     {
       sql: `SELECT * FROM team_knowledge WHERE project = ? AND status = 'active' ORDER BY sort_key DESC LIMIT 30`,
       params: [op.project],
@@ -1035,7 +1112,16 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
             ORDER BY i.priority ASC, i.sort_key ASC LIMIT 10`,
       params: [op.project],
     },
+    {
+      sql: `SELECT (SELECT COUNT(*) FROM issues AS i WHERE ${workFilter.sql}) AS work,
+              (SELECT COUNT(*) FROM team_requests WHERE ${incomingFilter.sql} AND (state <> 'open' OR expires_at IS NULL OR expires_at > unixepoch())) AS incoming,
+              (SELECT COUNT(*) FROM team_requests WHERE ${outgoingFilter.sql}) AS outgoing,
+              (SELECT COUNT(*) FROM team_knowledge WHERE project = ? AND status = 'active') AS knowledge`,
+      params: [...workFilter.params, ...incomingFilter.params, ...outgoingFilter.params, op.project],
+    },
+    after === undefined ? { sql: 'SELECT 1 AS found', params: [] } : { sql: 'SELECT 1 AS found FROM issues WHERE id = ? AND project = ?', params: [after, op.project] },
   ]);
+  if (!afterRes?.rows[0]) throw new PolylinedbError('not_found', `Work ${op.after} was not found in project ${op.project}`, 404, { id: op.after, project: op.project });
 
   const meta = metaRes?.rows[0];
   const incarnation = meta ? String(meta.incarnation) : '';
@@ -1167,7 +1253,6 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
     }
   }
 
-  // Enforce strict byte budget while preserving urgent incoming requests & notifications first.
   const result: TeamContextBody = {
     project: op.project,
     observed_at,
@@ -1183,27 +1268,38 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
     cursor: { latest_seq: notifications.latest_seq, next_after: null },
     omitted: { work: 0, requests: 0, knowledge: 0, notifications: 0 },
   };
-
-  while (utf8Bytes(JSON.stringify({ team_context: result })) > maxBytes) {
-    if (result.knowledge.length > 0) {
-      result.knowledge.pop();
-      result.omitted.knowledge += 1;
-    } else if (result.work.length > 1) {
-      const removed = result.work.pop();
-      result.omitted.work += 1;
-      if (removed) result.cursor.next_after = removed.id;
-    } else if (result.requests.outgoing.length > 0) {
-      result.requests.outgoing.pop();
-      result.omitted.requests += 1;
-    } else if (result.notifications.items.length > 1) {
-      result.notifications.items.pop();
-      result.omitted.notifications += 1;
-    } else if (result.requests.incoming.length > 1) {
-      result.requests.incoming.pop();
-      result.omitted.requests += 1;
-    } else {
-      break;
-    }
+  const totals = totalsRes?.rows[0] ?? {};
+  // Counts what the store holds and this answer leaves out, whether a row limit or the byte limit left it out.
+  const accountOmitted = (): void => {
+    result.omitted = {
+      work: Number(totals.work) - result.work.length,
+      requests: Number(totals.incoming) + Number(totals.outgoing) - result.requests.incoming.length - result.requests.outgoing.length,
+      knowledge: Number(totals.knowledge) - result.knowledge.length,
+      notifications: notifications.unread_count - result.notifications.items.length,
+    };
+    result.cursor.next_after = result.omitted.work > 0 ? result.work.at(-1)?.id ?? null : null;
+  };
+  const over = (): boolean => { accountOmitted(); return utf8Bytes(JSON.stringify({ team_context: result })) > maxBytes; };
+  // Drops the least urgent rows first, so an incoming request outlives history, knowledge, and other people's work.
+  const shrink: [readonly unknown[], number][] = [
+    [result.knowledge, 0], [result.work, 1], [result.requests.outgoing, 0], [result.notifications.items, 1],
+    [result.requests.incoming, 1], [result.team, 0], [result.goals, 1], [result.next, 1],
+  ];
+  while (over()) {
+    const rows = shrink.find(([list, kept]) => list.length > kept)?.[0] as unknown[] | undefined;
+    if (rows === undefined) break;
+    rows.pop();
+  }
+  // One row can still exceed a small budget, because a request body alone may hold 16 KiB. Its text is cut, and its ID leads to the rest.
+  for (let limit = 1024; over() && limit >= 64; limit /= 2) {
+    const clip = <T extends object>(row: T): T => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+      [key, typeof value === 'string' ? truncateBytes(value, limit) : value])) as T;
+    result.work = result.work.map(clip);
+    result.requests.incoming = result.requests.incoming.map(clip);
+    result.notifications.items = result.notifications.items.map(clip);
+    result.goals = result.goals.map(clip);
+    result.next = result.next.map(clip);
+    if (result.role) result.role = clip(result.role);
   }
 
   return { team_context: result };
@@ -1220,7 +1316,7 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
     replace: op.replace ?? false,
     reason: op.reason ?? null,
   });
-  const replayed = await checkReplay<TeamStartResult>(db, op.request_id, actor, payload);
+  const replayed = await checkReplay<TeamStartResult>(db, op.project, op.request_id, actor, payload);
   if (replayed !== undefined) return replayed;
 
   const targetKind = classifyTeamTarget(op.target);
@@ -1242,8 +1338,7 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
     const callerRole = await resolveCallerRole(db, op.project, op.role, actor, op.session_id);
     const decision = decideRequestTransition(req, 'accept', { actor, role: callerRole, session_id: op.session_id }, now);
     if (!decision.accepted) {
-      const status = decision.reason === 'request_forbidden' ? 403 : 409;
-      throw new PolylinedbError(decision.reason, `Cannot accept request ${req.id}: ${decision.reason}`, status, {
+      throw new PolylinedbError(decision.reason, `Cannot accept request ${req.id}: ${decision.reason}`, 409, {
         id: req.id,
         state: effectiveRequestState(req, now),
         accepted_by: req.accepted_by,
@@ -1281,14 +1376,10 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
           },
         );
       }
-      if (statements.length > 0) await db.batch(statements);
-      const notifications = await readNotifications(db, op.project, callerRole);
-      const result: TeamStartResult = { started: 'request', target: req.id, request: updatedReq, notifications };
-      await db.batch([{
-        sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        params: [op.request_id, actor.id, 'team_start', payload, JSON.stringify(result), nowIso],
-      }]);
-      return result;
+      return commit<TeamStartResult>(db, actor, {
+        op: 'team_start', project: op.project, request_id: op.request_id, payload, role: callerRole, at: nowIso,
+        guards: [requestUnchanged(req)], statements, result: { started: 'request', target: req.id, request: updatedReq },
+      });
     }
 
     // Atomic handoff acceptance: verify work, swap claim ownership & role label, and mark request accepted in ONE transaction.
@@ -1303,6 +1394,12 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       throw new PolylinedbError('handoff_stale', `Work ${req.work_id} is already closed`, 409, { id: req.id, work_id: req.work_id });
     }
     const currentClaim = claimRes?.rows[0] ? claimRow(claimRes.rows[0]) : null;
+    const claimIsActive = claimState(currentClaim, incarnation, now) === 'active';
+    const senderHolds = currentClaim !== null && currentClaim.actor === req.from_actor && currentClaim.session_id === req.from_session;
+    // Another session's lease is not the sender's to give away, and a status that moved means the work is no longer what was offered.
+    if ((claimIsActive && !senderHolds) || (req.expected_work_version !== null && issue.versions.status !== req.expected_work_version)) {
+      throw new PolylinedbError('handoff_stale', `Work ${req.work_id} changed after handoff ${req.id} was offered; ask the sender for a new handoff`, 409, { id: req.id, work_id: req.work_id });
+    }
     if (actor.kind === 'agent' && !issue.labels.includes(readyLabel) && currentClaim === null) {
       throw new PolylinedbError('not_ready', `An agent can accept work only when it is ready or actively handed off`, 409, { id: req.work_id });
     }
@@ -1320,10 +1417,9 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
     const notifyRole = req.from_role ?? req.to_role;
 
     const batchStatements: SqlStatement[] = [
-      // Guard: request version must still match (prevents concurrent double-accept or cancel race).
       {
         sql: `UPDATE team_requests SET state = 'accepted', accepted_by = ?, accepted_session = ?, accepted_at = ?, version = version + 1, updated_at = ?
-              WHERE id = ? AND state = 'open' AND version = ? RETURNING id`,
+              WHERE id = ? AND version = ?`,
         params: [actor.id, op.session_id, nowIso, nowIso, req.id, req.version],
       },
       // Release old claim in claim_requests history if one existed, then atomically transfer issue_claims to acceptor.
@@ -1391,8 +1487,8 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       })(),
       {
         sql: `UPDATE issues SET status = ?, status_v = ?, labels_json = ?, labels_v = labels_v + 1, updated_at = ?, updated_by = ?
-              WHERE id = ? AND status_v = ?`,
-        params: [statusUpdate, nextStatusV, labelsJson, nowIso, actor.id, req.work_id, issue.versions.status],
+              WHERE id = ?`,
+        params: [statusUpdate, nextStatusV, labelsJson, nowIso, actor.id, req.work_id],
       },
       {
         sql: `INSERT INTO team_notifications(project, recipient_role, kind, ref_id, work_id, actor, summary, created_at)
@@ -1401,11 +1497,6 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       },
       ...ackStatement(op.project, callerRole ?? req.to_role, op.ack_seq, nowIso),
     ];
-
-    const batchOut = await recordingChanges(db, actor.id).batch(batchStatements);
-    if (!batchOut[0]?.rows.length) {
-      throw new PolylinedbError('request_already_accepted', `Handoff ${req.id} changed concurrently before acceptance`, 409, { id: req.id });
-    }
 
     const updatedReq: TeamRequest = {
       ...req,
@@ -1416,19 +1507,17 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       version: req.version + 1,
       updated_at: nowIso,
     };
-    const notifications = await readNotifications(db, op.project, callerRole ?? req.to_role);
-    const result: TeamStartResult = {
-      started: 'request',
-      target: req.id,
-      request: updatedReq,
-      work: { id: req.work_id, status: statusUpdate, labels: JSON.parse(labelsJson), claim_generation: nextGeneration, expires_at: expiresAt },
-      notifications,
-    };
-    await db.batch([{
-      sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      params: [op.request_id, actor.id, 'team_start', payload, JSON.stringify(result), nowIso],
-    }]);
-    return result;
+    return commit<TeamStartResult>(db, actor, {
+      op: 'team_start', project: op.project, request_id: op.request_id, payload, role: callerRole ?? req.to_role, at: nowIso,
+      guards: [storeUnchanged(incarnation), requestUnchanged(req), claimUnchanged(req.work_id, currentClaim, claimIsActive), issueUnchanged(issue, op.project)],
+      statements: batchStatements,
+      result: {
+        started: 'request',
+        target: req.id,
+        request: updatedReq,
+        work: { id: req.work_id, status: statusUpdate, labels: JSON.parse(labelsJson), claim_generation: nextGeneration, expires_at: expiresAt },
+      },
+    });
   }
 
   // 2. Resolve work vs role for work / role / work_or_role
@@ -1454,9 +1543,18 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
     if (actor.kind === 'agent' && !issue.labels.includes(readyLabel)) {
       throw new PolylinedbError('not_ready', `An agent can start only an issue labeled ${readyLabel}`, 409, { id: issue.id });
     }
-    const [claimRes] = await db.batch([
+    if (issue.status === 'closed') {
+      throw new PolylinedbError('conflict', `Work ${issue.id} is closed; reopen it before starting it`, 409, { id: issue.id });
+    }
+    const [claimRes, blockerRes] = await db.batch([
       { sql: 'SELECT * FROM issue_claims WHERE issue_id = ?', params: [issue.id] },
+      { sql: `SELECT ${activeBlockerExists('issues.id')} AS blocked FROM issues WHERE id = ?`, params: [issue.id] },
     ]);
+    // Starting moves the status to in_progress, which an active prerequisite refuses for every other status write too.
+    const startsNow = issue.type !== 'epic' && issue.status !== 'in_progress';
+    if (startsNow && Number(blockerRes?.rows[0]?.blocked) === 1) {
+      throw new PolylinedbError('dependency_blocked', `Work ${issue.id} has active prerequisites`, 409, { id: issue.id, next_candidates: await nextReadyCandidates(db, op.project, issue.id) });
+    }
     const current = claimRes?.rows[0] ? claimRow(claimRes.rows[0]) : null;
     const state = claimState(current, incarnation, now);
     if (state === 'active' && current !== null && (current.actor !== actor.id || current.session_id !== op.session_id)) {
@@ -1481,7 +1579,6 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       : issue.labels;
     const labelsChanged = JSON.stringify(updatedLabels) !== JSON.stringify(issue.labels);
 
-    // Conditional atomic claim write: SQLite/D1 rejects a competing concurrent start cleanly.
     const claimReqId = crypto.randomUUID();
     const claimReqPayload = sameActive && current !== null
       ? canonicalClaimPayload({
@@ -1504,12 +1601,12 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       current === null
         ? {
             sql: `INSERT INTO issue_claims(issue_id, incarnation, actor, session_id, agent_label, generation, revision, acquired_at, changed_at, expires_at, released_at)
-                  VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, NULL) RETURNING generation`,
+                  VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, NULL)`,
             params: [issue.id, incarnation, actor.id, op.session_id, op.agent_label ?? null, now, now, expiresAt],
           }
         : {
             sql: `UPDATE issue_claims SET incarnation = ?, actor = ?, session_id = ?, agent_label = ?, generation = ?, revision = ?, acquired_at = ?, changed_at = ?, expires_at = ?, released_at = NULL
-                  WHERE issue_id = ? AND revision = ? RETURNING generation`,
+                  WHERE issue_id = ? AND revision = ?`,
             params: [incarnation, actor.id, op.session_id, op.agent_label ?? null, generation, revision, acquiredAt, now, expiresAt, issue.id, current.revision],
           },
       {
@@ -1532,33 +1629,19 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       ...ackStatement(op.project, callerRole, op.ack_seq, nowIso),
     ];
 
-    try {
-      const batchOut = await recordingChanges(db, actor.id).batch(statements);
-      if (!batchOut[0]?.rows.length) {
-        const candidates = await nextReadyCandidates(db, op.project, issue.id);
-        throw new PolylinedbError('claim_conflict', `Work ${issue.id} was claimed concurrently by another session`, 409, { id: issue.id, next_candidates: candidates });
-      }
-    } catch (error) {
-      if (error instanceof PolylinedbError) throw error;
-      if (error instanceof Error && /UNIQUE constraint failed: issue_claims\./.test(error.message)) {
-        const candidates = await nextReadyCandidates(db, op.project, issue.id);
-        throw new PolylinedbError('claim_conflict', `Work ${issue.id} was claimed concurrently by another session`, 409, { id: issue.id, next_candidates: candidates });
-      }
-      throw error;
-    }
-
-    const notifications = await readNotifications(db, op.project, callerRole);
-    const result: TeamStartResult = {
-      started: 'work',
-      target: issue.id,
-      work: { id: issue.id, status: nextStatus, labels: updatedLabels, claim_generation: generation, expires_at: expiresAt },
-      notifications,
-    };
-    await db.batch([{
-      sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      params: [op.request_id, actor.id, 'team_start', payload, JSON.stringify(result), nowIso],
-    }]);
-    return result;
+    return commit<TeamStartResult>(db, actor, {
+      op: 'team_start', project: op.project, request_id: op.request_id, payload, role: callerRole, at: nowIso,
+      guards: [
+        storeUnchanged(incarnation), claimUnchanged(issue.id, current, state === 'active'), issueUnchanged(issue, op.project),
+        ...(startsNow ? [{ sql: `NOT ${activeBlockerExists('?')}`, params: [issue.id] }] : []),
+      ],
+      statements,
+      result: {
+        started: 'work',
+        target: issue.id,
+        work: { id: issue.id, status: nextStatus, labels: updatedLabels, claim_generation: generation, expires_at: expiresAt },
+      },
+    });
   }
 
   // 2b. Start (hold) a Role
@@ -1568,52 +1651,26 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
       { sql: 'SELECT hold_id, actor, session_id FROM role_holds WHERE project = ? AND slug = ? AND ended_at IS NULL', params: [op.project, slug] },
     ]);
     const existingHold = holdRes?.rows[0];
-    if (existingHold && (String(existingHold.actor) !== actor.id || String(existingHold.session_id) !== op.session_id)) {
-      if (!op.replace) {
-        throw new PolylinedbError('role_conflict', `Role ${slug} is currently held by ${String(existingHold.actor)}`, 409, {
-          slug,
-          current_holder: { actor: String(existingHold.actor), session_id: String(existingHold.session_id) },
-        });
-      }
-      if (!op.reason) {
-        throw new PolylinedbError('invalid_input', 'reason is required when replacing an active role holder', 400, { field: 'reason' });
-      }
-    }
-
-    let holdId: string;
-    if (existingHold && String(existingHold.actor) === actor.id && String(existingHold.session_id) === op.session_id) {
-      holdId = String(existingHold.hold_id);
-    } else {
-      holdId = crypto.randomUUID();
-      const statements: SqlStatement[] = [
-        ...(existingHold
-          ? [{
-              sql: 'UPDATE role_holds SET ended_at = ?, end_reason = ? WHERE hold_id = ? AND ended_at IS NULL',
-              params: [nowIso, op.reason ?? 'Replaced by successor', String(existingHold.hold_id)],
-            }]
-          : []),
-        {
-          sql: `INSERT INTO role_holds(hold_id, project, slug, actor, agent_label, session_id, started_at, ended_at, end_reason, payload)
-                VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
-          params: [holdId, op.project, slug, actor.id, op.agent_label ?? null, op.session_id, nowIso, payload],
-        },
-        ...ackStatement(op.project, slug, op.ack_seq, nowIso),
-      ];
-      await db.batch(statements);
-    }
-
-    const notifications = await readNotifications(db, op.project, slug);
-    const result: TeamStartResult = {
-      started: 'role',
-      target: slug,
-      role_hold: { slug, hold_id: holdId, session_id: op.session_id },
-      notifications,
-    };
-    await db.batch([{
-      sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      params: [op.request_id, actor.id, 'team_start', payload, JSON.stringify(result), nowIso],
-    }]);
-    return result;
+    // The roles domain owns turns. Its hold is keyed by the request ID, so a retry before the receipt lands finds the same turn.
+    const holdId = existingHold && String(existingHold.actor) === actor.id && String(existingHold.session_id) === op.session_id
+      ? String(existingHold.hold_id)
+      : await (async () => {
+          if (op.replace === true && op.reason === undefined) {
+            throw new PolylinedbError('invalid_input', 'reason is required when replacing an active role holder', 400, { field: 'reason' });
+          }
+          const opened = await executeRoleOperation(db, {
+            op: 'role_hold', project: op.project, slug, session_id: op.session_id, request_id: op.request_id,
+            ...(op.agent_label !== undefined ? { agent_label: op.agent_label } : {}),
+            ...(op.replace === true ? { replace: true as const, reason: op.reason! } : {}),
+          }, actor);
+          if (!('hold' in opened)) throw new PolylinedbError('storage_error', 'The role hold is unavailable', 503);
+          return opened.hold.hold_id;
+        })();
+    return commit<TeamStartResult>(db, actor, {
+      op: 'team_start', project: op.project, request_id: op.request_id, payload, role: slug, at: nowIso, guards: [],
+      statements: ackStatement(op.project, slug, op.ack_seq, nowIso),
+      result: { started: 'role', target: slug, role_hold: { slug, hold_id: holdId, session_id: op.session_id } },
+    });
   }
 
   throw new PolylinedbError('not_found', `Target ${op.target} was not found in project ${op.project}`, 404, { target: op.target, project: op.project });
@@ -1625,7 +1682,7 @@ async function assertWorkOwnership(
   workId: string,
   actor: Actor,
   sessionId: string,
-): Promise<{ issue: ReturnType<typeof issueRow>; claim: ReturnType<typeof claimRow> | null; incarnation: string; now: number }> {
+): Promise<{ issue: IssueRecord; claim: ClaimRecord | null; incarnation: string; now: number; guards: SqlStatement[] }> {
   const [metaRes, issueRes, claimRes] = await db.batch([
     { sql: 'SELECT incarnation, CAST(unixepoch() AS INTEGER) AS now FROM memory_store_identity WHERE singleton = 1', params: [] },
     { sql: 'SELECT * FROM issues WHERE id = ? AND project = ?', params: [workId, project] },
@@ -1647,7 +1704,7 @@ async function assertWorkOwnership(
         current_holder: { actor: claim.actor, session_id: claim.session_id, expires_at: claim.expires_at },
       });
     }
-    return { issue, claim, incarnation, now };
+    return { issue, claim, incarnation, now, guards: [storeUnchanged(incarnation), claimUnchanged(workId, claim, true)] };
   }
 
   // If no active claim exists, an agent (or any caller trying to mutate claimed work whose lease expired) must re-start first.
@@ -1658,7 +1715,21 @@ async function assertWorkOwnership(
     });
   }
 
-  return { issue, claim, incarnation, now };
+  return { issue, claim, incarnation, now, guards: [storeUnchanged(incarnation), claimUnchanged(workId, claim, false)] };
+}
+
+async function requireKnowledge(db: SqlExecutor, project: string, id: string): Promise<void> {
+  const [found] = await db.batch([{ sql: 'SELECT id FROM team_knowledge WHERE id = ? AND project = ?', params: [id, project] }]);
+  if (!found?.rows[0]) throw new PolylinedbError('not_found', `Knowledge ${id} was not found in project ${project}`, 404, { id });
+}
+
+/** A request to a role that nobody holds waits for its next holder. One to a role that does not exist would wait forever. */
+async function requireRole(db: SqlExecutor, project: string, slug: string): Promise<SqlStatement[]> {
+  // A person answers for owner without a role record.
+  if (slug === 'owner') return [];
+  const [found] = await db.batch([{ sql: 'SELECT slug FROM roles WHERE project = ? AND slug = ?', params: [project, slug] }]);
+  if (!found?.rows[0]) throw new PolylinedbError('not_found', `Role ${slug} was not found in project ${project}`, 404, { role: slug, project });
+  return [roleExists(project, slug)];
 }
 
 async function allocateKnowledgeId(db: SqlExecutor, prefix: string): Promise<{ id: string; sortKey: string }> {
@@ -1700,10 +1771,10 @@ async function executeTeamUpdate(db: SqlExecutor, op: TeamUpdateOp, actor: Actor
     retract_knowledge_id: op.retract_knowledge_id ?? null,
     retract_reason: op.retract_reason ?? null,
   });
-  const replayed = await checkReplay<TeamUpdateResult>(db, op.request_id, actor, payload);
+  const replayed = await checkReplay<TeamUpdateResult>(db, op.project, op.request_id, actor, payload);
   if (replayed !== undefined) return replayed;
 
-  const { issue, claim, now } = await assertWorkOwnership(db, op.project, op.work_id, actor, op.session_id);
+  const { issue, guards } = await assertWorkOwnership(db, op.project, op.work_id, actor, op.session_id);
   const callerRole = await resolveCallerRole(db, op.project, op.role, actor, op.session_id);
   const nowIso = new Date().toISOString();
 
@@ -1755,12 +1826,7 @@ async function executeTeamUpdate(db: SqlExecutor, op: TeamUpdateOp, actor: Actor
 
   if (op.knowledge !== undefined) {
     if (op.knowledge.supersedes_id !== undefined) {
-      const [supRes] = await db.batch([
-        { sql: 'SELECT id FROM team_knowledge WHERE id = ? AND project = ?', params: [op.knowledge.supersedes_id, op.project] },
-      ]);
-      if (!supRes?.rows[0]) {
-        throw new PolylinedbError('not_found', `Knowledge ${op.knowledge.supersedes_id} was not found in project ${op.project}`, 404, { id: op.knowledge.supersedes_id });
-      }
+      await requireKnowledge(db, op.project, op.knowledge.supersedes_id);
       statements.push({
         sql: `UPDATE team_knowledge SET status = 'superseded', updated_at = ?, updated_by = ? WHERE id = ? AND project = ?`,
         params: [nowIso, actor.id, op.knowledge.supersedes_id, op.project],
@@ -1814,29 +1880,29 @@ async function executeTeamUpdate(db: SqlExecutor, op: TeamUpdateOp, actor: Actor
       sql: `UPDATE team_knowledge SET status = 'retracted', reason = ?, updated_at = ?, updated_by = ? WHERE id = ? AND project = ?`,
       params: [retractedKnowledge.reason, nowIso, actor.id, op.retract_knowledge_id, op.project],
     });
-    if (callerRole !== null) {
+    // The roles that asked or answered on that work are the ones that may still act on the retracted entry.
+    if (currentK.work_id !== null) {
       statements.push({
         sql: `INSERT INTO team_notifications(project, recipient_role, kind, ref_id, work_id, actor, summary, created_at)
-              VALUES (?, ?, 'knowledge_retracted', ?, ?, ?, ?, ?)`,
-        params: [op.project, callerRole, retractedKnowledge.id, op.work_id, actor.id, truncateBytes(`Retracted ${retractedKnowledge.id}: ${retractedKnowledge.reason ?? retractedKnowledge.summary}`, teamNotificationSummaryLimit), nowIso],
+              SELECT ?, role, 'knowledge_retracted', ?, ?, ?, ?, ? FROM (
+                SELECT from_role AS role FROM team_requests WHERE project = ? AND work_id = ?
+                UNION SELECT to_role FROM team_requests WHERE project = ? AND work_id = ?
+              ) WHERE role IS NOT NULL AND role IS NOT ? ORDER BY role`,
+        params: [op.project, retractedKnowledge.id, currentK.work_id, actor.id, truncateBytes(`Retracted ${retractedKnowledge.id}: ${retractedKnowledge.reason ?? retractedKnowledge.summary}`, teamNotificationSummaryLimit), nowIso,
+          op.project, currentK.work_id, op.project, currentK.work_id, callerRole],
       });
     }
   }
 
-  await recordingChanges(db, actor.id).batch(statements);
-  const notifications = await readNotifications(db, op.project, callerRole);
-  const result: TeamUpdateResult = {
-    work_id: op.work_id,
-    work_state: nextState,
-    ...(createdKnowledge ? { knowledge: createdKnowledge } : {}),
-    ...(retractedKnowledge ? { retracted: retractedKnowledge } : {}),
-    notifications,
-  };
-  await db.batch([{
-    sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    params: [op.request_id, actor.id, 'team_update', payload, JSON.stringify(result), nowIso],
-  }]);
-  return result;
+  return commit<TeamUpdateResult>(db, actor, {
+    op: 'team_update', project: op.project, request_id: op.request_id, payload, role: callerRole, at: nowIso, guards, statements,
+    result: {
+      work_id: op.work_id,
+      work_state: nextState,
+      ...(createdKnowledge ? { knowledge: createdKnowledge } : {}),
+      ...(retractedKnowledge ? { retracted: retractedKnowledge } : {}),
+    },
+  });
 }
 
 async function executeTeamAsk(db: SqlExecutor, op: TeamAskOp, actor: Actor): Promise<TeamAskResult> {
@@ -1848,7 +1914,7 @@ async function executeTeamAsk(db: SqlExecutor, op: TeamAskOp, actor: Actor): Pro
     from_role: op.from_role ?? null,
     expires_in: op.expires_in ?? null,
   });
-  const replayed = await checkReplay<TeamAskResult>(db, op.request_id, actor, payload);
+  const replayed = await checkReplay<TeamAskResult>(db, op.project, op.request_id, actor, payload);
   if (replayed !== undefined) return replayed;
 
   const [metaRes, issueRes] = await db.batch([
@@ -1858,6 +1924,7 @@ async function executeTeamAsk(db: SqlExecutor, op: TeamAskOp, actor: Actor): Pro
   if (!issueRes?.rows[0]) {
     throw new PolylinedbError('not_found', `Work ${op.work_id} was not found in project ${op.project}`, 404, { id: op.work_id, project: op.project });
   }
+  const guards = await requireRole(db, op.project, op.to_role);
   const now = Number(metaRes?.rows[0]?.now ?? Math.floor(Date.now() / 1000));
   const nowIso = new Date().toISOString();
   const fromRole = await resolveCallerRole(db, op.project, op.from_role, actor, op.session_id);
@@ -1891,7 +1958,7 @@ async function executeTeamAsk(db: SqlExecutor, op: TeamAskOp, actor: Actor): Pro
     updated_at: nowIso,
   };
 
-  await db.batch([
+  const statements: SqlStatement[] = [
     {
       sql: `INSERT INTO team_requests(id, sort_key, project, kind, work_id, from_role, from_actor, from_session, to_role, state, body, next_step, evidence, expected_work_version, accepted_by, accepted_session, accepted_at, resolution, resolved_by, resolved_at, version, expires_at, created_at, updated_at)
             VALUES (?, ?, ?, 'ask', ?, ?, ?, ?, ?, 'open', ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?, ?)`,
@@ -1903,15 +1970,13 @@ async function executeTeamAsk(db: SqlExecutor, op: TeamAskOp, actor: Actor): Pro
       params: [op.project, op.to_role, id, op.work_id, actor.id, truncateBytes(`${fromRole ?? actor.id} asked (${id}) on ${op.work_id}: ${firstLine(op.body)}`, teamNotificationSummaryLimit), nowIso],
     },
     ...ackStatement(op.project, fromRole, op.ack_seq, nowIso),
-  ]);
+  ];
 
-  const notifications = await readNotifications(db, op.project, fromRole);
-  const result: TeamAskResult = { request: req, notifications };
-  await db.batch([{
-    sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    params: [op.request_id, actor.id, 'team_ask', payload, JSON.stringify(result), nowIso],
-  }]);
-  return result;
+  return commit<TeamAskResult>(db, actor, {
+    op: 'team_ask', project: op.project, request_id: op.request_id, payload, role: fromRole, at: nowIso,
+    guards: [{ sql: 'EXISTS(SELECT 1 FROM issues WHERE id = ? AND project = ?)', params: [op.work_id, op.project] }, ...guards],
+    statements, result: { request: req },
+  });
 }
 
 async function executeTeamHandoff(db: SqlExecutor, op: TeamHandoffOp, actor: Actor): Promise<TeamHandoffResult> {
@@ -1926,10 +1991,12 @@ async function executeTeamHandoff(db: SqlExecutor, op: TeamHandoffOp, actor: Act
     session_id: op.session_id,
     expires_in: op.expires_in ?? null,
   });
-  const replayed = await checkReplay<TeamHandoffResult>(db, op.request_id, actor, payload);
+  const replayed = await checkReplay<TeamHandoffResult>(db, op.project, op.request_id, actor, payload);
   if (replayed !== undefined) return replayed;
 
-  const { issue, now } = await assertWorkOwnership(db, op.project, op.work_id, actor, op.session_id);
+  const { issue, now, guards } = await assertWorkOwnership(db, op.project, op.work_id, actor, op.session_id);
+  if (issue.status === 'closed') throw new PolylinedbError('conflict', `Work ${issue.id} is closed and cannot be handed off`, 409, { id: issue.id });
+  const recipient = await requireRole(db, op.project, op.to_role);
   const fromRole = await resolveCallerRole(db, op.project, op.from_role, actor, op.session_id);
   const nowIso = new Date().toISOString();
   const prefix = op.prefix ?? prefixFromIssueId(op.work_id);
@@ -1973,7 +2040,7 @@ async function executeTeamHandoff(db: SqlExecutor, op: TeamHandoffOp, actor: Act
     updated_by: actor.id,
   };
 
-  await db.batch([
+  const statements: SqlStatement[] = [
     {
       sql: `INSERT INTO team_requests(id, sort_key, project, kind, work_id, from_role, from_actor, from_session, to_role, state, body, next_step, evidence, expected_work_version, accepted_by, accepted_session, accepted_at, resolution, resolved_by, resolved_at, version, expires_at, created_at, updated_at)
             VALUES (?, ?, ?, 'handoff', ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, 1, ?, ?, ?)`,
@@ -2000,15 +2067,28 @@ async function executeTeamHandoff(db: SqlExecutor, op: TeamHandoffOp, actor: Act
       params: [op.project, op.to_role, id, op.work_id, actor.id, truncateBytes(`${fromRole ?? actor.id} offered handoff (${id}) for ${op.work_id}: ${firstLine(op.next_step)}`, teamNotificationSummaryLimit), nowIso],
     },
     ...ackStatement(op.project, fromRole, op.ack_seq, nowIso),
-  ]);
+  ];
 
-  const notifications = await readNotifications(db, op.project, fromRole);
-  const result: TeamHandoffResult = { request: req, work_state: workState, notifications };
-  await db.batch([{
-    sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    params: [op.request_id, actor.id, 'team_handoff', payload, JSON.stringify(result), nowIso],
-  }]);
-  return result;
+  return commit<TeamHandoffResult>(db, actor, {
+    op: 'team_handoff', project: op.project, request_id: op.request_id, payload, role: fromRole, at: nowIso,
+    guards: [...guards, ...recipient, issueUnchanged(issue, op.project)], statements, result: { request: req, work_state: workState },
+  });
+}
+
+const closeHolds = [activeBlockerExists('issues.id'), openItemExists('issues.id', 'close'), liveResourceExists('issues.id')] as const;
+
+/** Names what close would refuse: active prerequisites, open asks or unmet checks, and external resources not verified deleted. */
+async function refuseHeldClose(db: SqlExecutor, issueId: string): Promise<void> {
+  const [held, live] = await db.batch([
+    { sql: `SELECT ${closeHolds[0]} AS blocked, ${closeHolds[2]} AS live FROM issues WHERE id = ?`, params: [issueId] },
+    liveResourceNames(issueId),
+  ]);
+  if (Number(held?.rows[0]?.blocked) === 1) throw new PolylinedbError('dependency_blocked', `Work ${issueId} has active prerequisites`, 409, { id: issueId });
+  await refuseOpenItems(db, issueId);
+  if (Number(held?.rows[0]?.live) === 1) {
+    const names = (live?.rows ?? []).map((row) => `${String(row.kind)}:${String(row.name)}`);
+    throw new PolylinedbError('resources_remaining', `Work ${issueId} still has external resources that are not verified deleted: ${liveResourceSummary(names, Number(live?.rows[0]?.total ?? names.length))}. Mark each one verified_deleted, or use close with resources_reason.`, 409);
+  }
 }
 
 async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): Promise<TeamDoneResult> {
@@ -2023,7 +2103,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
     reason: op.reason ?? null,
     knowledge: op.knowledge ?? null,
   });
-  const replayed = await checkReplay<TeamDoneResult>(db, op.request_id, actor, payload);
+  const replayed = await checkReplay<TeamDoneResult>(db, op.project, op.request_id, actor, payload);
   if (replayed !== undefined) return replayed;
 
   const nowIso = new Date().toISOString();
@@ -2051,8 +2131,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
 
     const decision = decideRequestTransition(req, action, { actor, role: callerRole, session_id: op.session_id }, now);
     if (!decision.accepted) {
-      const status = decision.reason === 'request_forbidden' ? 403 : 409;
-      throw new PolylinedbError(decision.reason, `Cannot ${action} request ${req.id}: ${decision.reason}`, status, {
+      throw new PolylinedbError(decision.reason, `Cannot ${action} request ${req.id}: ${decision.reason}`, 409, {
         id: req.id,
         state: effectiveRequestState(req, now),
         action,
@@ -2068,6 +2147,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
         : 'work_done';
     const notifyRole = action === 'cancel' ? req.to_role : (req.from_role ?? req.to_role);
 
+    const guards: SqlStatement[] = [requestUnchanged(req)];
     const statements: SqlStatement[] = [
       ...ackStatement(op.project, callerRole, op.ack_seq, nowIso),
     ];
@@ -2076,7 +2156,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
       statements.push(
         {
           sql: `UPDATE team_requests SET state = ?, resolution = ?, resolved_by = ?, resolved_at = ?, version = version + 1, updated_at = ?
-                WHERE id = ? AND version = ? RETURNING id`,
+                WHERE id = ? AND version = ?`,
           params: [decision.next_state, resolutionText, actor.id, nowIso, nowIso, req.id, req.version],
         },
         {
@@ -2090,7 +2170,8 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
       if (action === 'return' && req.kind === 'handoff') {
         const [claimRes] = await db.batch([{ sql: 'SELECT * FROM issue_claims WHERE issue_id = ?', params: [req.work_id] }]);
         const curClaim = claimRes?.rows[0] ? claimRow(claimRes.rows[0]) : null;
-        if (curClaim && claimState(curClaim, incarnation, now) === 'active' && curClaim.session_id === op.session_id) {
+        if (curClaim && claimState(curClaim, incarnation, now) === 'active' && curClaim.actor === actor.id && curClaim.session_id === op.session_id) {
+          guards.push(storeUnchanged(incarnation), claimUnchanged(req.work_id, curClaim, true));
           const relId = crypto.randomUUID();
           const relPayload = canonicalClaimPayload({
             op: 'claim_release',
@@ -2121,12 +2202,6 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
       }
     }
 
-    const batchOut = await recordingChanges(db, actor.id).batch(statements);
-    const updateIdx = ackStatement(op.project, callerRole, op.ack_seq, nowIso).length;
-    if (!decision.noop && !batchOut[updateIdx]?.rows.length) {
-      throw new PolylinedbError('request_closed', `Request ${req.id} changed concurrently`, 409, { id: req.id });
-    }
-
     const updatedReq: TeamRequest = decision.noop
       ? req
       : {
@@ -2138,17 +2213,19 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
           version: req.version + 1,
           updated_at: nowIso,
         };
-    const notifications = await readNotifications(db, op.project, callerRole);
-    const result: TeamDoneResult = { completed: 'request', target: req.id, request: updatedReq, notifications };
-    await db.batch([{
-      sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      params: [op.request_id, actor.id, 'team_done', payload, JSON.stringify(result), nowIso],
-    }]);
-    return result;
+    return commit<TeamDoneResult>(db, actor, {
+      op: 'team_done', project: op.project, request_id: op.request_id, payload, role: callerRole, at: nowIso,
+      guards, statements, result: { completed: 'request', target: req.id, request: updatedReq },
+    });
   }
 
   // 2. Complete a Work issue: record evidence/result, close issue (never closing parent epic/goal), release lease, notify handoff senders.
-  const { issue, claim, incarnation, now } = await assertWorkOwnership(db, op.project, op.target, actor, op.session_id);
+  if (op.outcome !== undefined && op.outcome !== 'done') {
+    throw new PolylinedbError('invalid_input', `${op.outcome} resolves a request, not a work issue; name the request ID`, 400, { field: 'outcome' });
+  }
+  const { issue, claim, incarnation, now, guards } = await assertWorkOwnership(db, op.project, op.target, actor, op.session_id);
+  if (issue.status === 'closed') throw new PolylinedbError('conflict', `Work ${issue.id} is already closed`, 409, { id: issue.id });
+  await refuseHeldClose(db, issue.id);
   const [acceptedHandoffsRes] = await db.batch([
     { sql: `SELECT * FROM team_requests WHERE project = ? AND work_id = ? AND kind = 'handoff' AND state = 'accepted'`, params: [op.project, issue.id] },
   ]);
@@ -2158,7 +2235,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
   const statements: SqlStatement[] = [
     {
       sql: `UPDATE issues SET status = 'closed', status_v = status_v + 1, closed_at = ?, closed_by = ?, updated_at = ?, updated_by = ?
-            WHERE id = ? AND status <> 'closed'`,
+            WHERE id = ?`,
       params: [nowIso, actor.id, nowIso, actor.id, issue.id],
     },
     {
@@ -2233,6 +2310,7 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
   let createdKnowledge: TeamKnowledge | undefined;
   if (op.knowledge !== undefined) {
     if (op.knowledge.supersedes_id !== undefined) {
+      await requireKnowledge(db, op.project, op.knowledge.supersedes_id);
       statements.push({
         sql: `UPDATE team_knowledge SET status = 'superseded', updated_at = ?, updated_by = ? WHERE id = ? AND project = ?`,
         params: [nowIso, actor.id, op.knowledge.supersedes_id, op.project],
@@ -2266,23 +2344,36 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
     });
   }
 
-  await recordingChanges(db, actor.id).batch(statements);
-  const notifications = await readNotifications(db, op.project, callerRole);
-  const result: TeamDoneResult = {
-    completed: 'work',
-    target: issue.id,
-    work: { id: issue.id, status: 'closed', released },
-    ...(createdKnowledge ? { knowledge: createdKnowledge } : {}),
-    notifications,
-  };
-  await db.batch([{
-    sql: 'INSERT OR IGNORE INTO team_op_receipts(request_id, actor, op, payload, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    params: [op.request_id, actor.id, 'team_done', payload, JSON.stringify(result), nowIso],
-  }]);
-  return result;
+  return commit<TeamDoneResult>(db, actor, {
+    op: 'team_done', project: op.project, request_id: op.request_id, payload, role: callerRole, at: nowIso,
+    guards: [
+      ...guards, issueUnchanged(issue, op.project),
+      ...closeHolds.map((hold) => ({ sql: `NOT EXISTS(SELECT 1 FROM issues WHERE id = ? AND ${hold})`, params: [issue.id] })),
+    ],
+    statements,
+    result: {
+      completed: 'work',
+      target: issue.id,
+      work: { id: issue.id, status: 'closed', released },
+      ...(createdKnowledge ? { knowledge: createdKnowledge } : {}),
+    },
+  });
 }
 
-export function executeTeamOperation(db: SqlExecutor, operation: TeamOperation, actor: Actor): Promise<TeamResult> {
+const maxAttempts = 5;
+
+/** A lost race rolled everything back, so the operation reads again and either succeeds or names what changed. */
+export async function executeTeamOperation(db: SqlExecutor, operation: TeamOperation, actor: Actor): Promise<TeamResult> {
+  for (let attempt = 1; ; attempt += 1) {
+    try { return await attemptTeamOperation(db, operation, actor); }
+    catch (error) {
+      if (!lostRace(error)) throw error;
+      if (attempt === maxAttempts) throw new PolylinedbError('conflict', 'The records kept changing during the operation; read pd context and try again', 409);
+    }
+  }
+}
+
+function attemptTeamOperation(db: SqlExecutor, operation: TeamOperation, actor: Actor): Promise<TeamResult> {
   switch (operation.op) {
     case 'team_context': return executeTeamContext(db, operation, actor);
     case 'team_start': return executeTeamStart(db, operation, actor);
