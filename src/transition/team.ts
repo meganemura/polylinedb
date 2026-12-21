@@ -108,6 +108,15 @@ function isCurrentAcceptor(request: ObservedTeamRequest, caller: RequestCaller):
   return true;
 }
 
+/**
+ * Who may resolve an accepted request. The session that accepted a question can stop for good, so any holder of the addressed role
+ * may resolve it, as it could before the acceptance. An accepted handoff moved a lease, so only its acceptor resolves it; a
+ * replacement starts the work itself once that lease ends.
+ */
+function mayResolveAccepted(request: ObservedTeamRequest, caller: RequestCaller): boolean {
+  return isCurrentAcceptor(request, caller) || (request.kind === 'ask' && isRecipient(request, caller)) || caller.actor.kind === 'human';
+}
+
 export function effectiveRequestState(request: ObservedTeamRequest, now: number): TeamRequestState {
   if (request.state === 'open' && request.expires_at !== null && request.expires_at <= now) return 'expired';
   return request.state;
@@ -147,7 +156,7 @@ export function decideRequestTransition(
     if (current === 'answered') return { accepted: false, reason: 'request_closed' };
     if (isTerminalRequestState(current)) return { accepted: false, reason: 'request_closed' };
     if (current === 'accepted') {
-      if (!isCurrentAcceptor(request, caller) && !human) return { accepted: false, reason: 'request_already_accepted' };
+      if (!mayResolveAccepted(request, caller)) return { accepted: false, reason: 'request_already_accepted' };
       return { accepted: true, next_state: 'answered', noop: false };
     }
     if (!isRecipient(request, caller) && !human) return { accepted: false, reason: 'request_forbidden' };
@@ -158,14 +167,14 @@ export function decideRequestTransition(
     if (request.kind !== 'handoff') return { accepted: false, reason: 'request_wrong_kind' };
     if (isTerminalRequestState(current)) return { accepted: false, reason: 'request_closed' };
     if (current !== 'accepted') return { accepted: false, reason: 'request_not_accepted' };
-    if (!isCurrentAcceptor(request, caller) && !human) return { accepted: false, reason: 'request_forbidden' };
+    if (!mayResolveAccepted(request, caller)) return { accepted: false, reason: 'request_forbidden' };
     return { accepted: true, next_state: 'completed', noop: false };
   }
 
   if (action === 'decline') {
     if (isTerminalRequestState(current)) return { accepted: false, reason: 'request_closed' };
     if (current === 'accepted') {
-      if (!isCurrentAcceptor(request, caller) && !human) return { accepted: false, reason: 'request_already_accepted' };
+      if (!mayResolveAccepted(request, caller)) return { accepted: false, reason: 'request_already_accepted' };
       return { accepted: true, next_state: 'declined', noop: false };
     }
     if (!isRecipient(request, caller) && !human) return { accepted: false, reason: 'request_forbidden' };
@@ -175,6 +184,6 @@ export function decideRequestTransition(
   // return
   if (isTerminalRequestState(current)) return { accepted: false, reason: 'request_closed' };
   if (current !== 'accepted') return { accepted: false, reason: 'request_not_accepted' };
-  if (!isCurrentAcceptor(request, caller) && !human) return { accepted: false, reason: 'request_forbidden' };
+  if (!mayResolveAccepted(request, caller)) return { accepted: false, reason: 'request_forbidden' };
   return { accepted: true, next_state: 'returned', noop: false };
 }

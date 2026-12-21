@@ -60,6 +60,9 @@ const networkFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   if (url.startsWith('http://127.0.0.1:')) return networkFetch(input, init);
+  // A test that runs a whole Worker answers for the cloud itself.
+  const forward = process.env.PD_CLOUD_FIXTURE_FORWARD;
+  if (forward && url.startsWith('https://issues.example.invalid/v1/')) return networkFetch(forward + new URL(url).pathname, init);
   if (url === 'https://issues.example.invalid/v1/operations') {
     const operation = parseOperation(JSON.parse(String(init?.body)));
     const log = process.env.PD_CLOUD_FIXTURE_LOG;

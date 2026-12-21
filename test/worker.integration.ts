@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare, Response as MiniflareResponse, type Request as MiniflareRequest } from 'miniflare';
 import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from "../src/records/persistence/schema.ts";
 import { pageScript } from "../src/service/ui/index.ts";
+import { runTeamTrial } from './fixtures/team-trial.ts';
 
 const bundleUrl = new URL('../.cloudflare/output/v0/workers/default/bundle/index.js', import.meta.url);
 const bundle = await readFile(bundleUrl, 'utf8');
@@ -412,7 +413,11 @@ try {
     { status: 'closed', type: 'chore', labels_json: '["timeline"]', project: 'gated' });
   assert.equal(record((await as(codex, { op: 'post', project: 'gated', body: 'Same timeline', handle: 'builder' })).comment).issue_id, lesson.issue_id);
   assert.equal(record((await as(viewer, { op: 'post', project: 'gated', body: 'Read only', handle: 'builder' }, 403)).error).code, 'read_only_actor');
-  process.stdout.write(JSON.stringify({ result: 'pass', runtime: 'local workerd', artifact: bundleUrl.pathname,
+  const trial = await runTeamTrial({
+    forward: async (path, body) => { const response = await post(path, JSON.parse(body)); return { status: response.status, text: await response.text() }; },
+    query: async (sql, ...params) => (await database.prepare(sql).bind(...params).all()).results,
+  });
+  process.stdout.write(JSON.stringify({ result: 'pass', team_trial: trial, runtime: 'local workerd', artifact: bundleUrl.pathname,
     sha256: createHash('sha256').update(bundle).digest('hex'), checks: [
       'real JWT verification', 'missing and invalid credentials rejected', 'HTTP create', 'MCP initialize and show',
       'MCP update', 'HTTP and MCP stale conflicts', 'change feed paging and incarnation_mismatch',
@@ -426,5 +431,6 @@ try {
       'Waiting on you lists an owner-action issue with a store-clock age',
       '/ui speculation rules prefetch behind a CSP hash', '/ui cross-document view transition',
       'dispatch without secrets makes no egress',
+      'a team of pd command and MCP clients hands work over, back, and to replacements that share no conversation',
     ], productionOAuth: 'not verified' }) + '\n');
 } finally { await runtime.dispose(); }

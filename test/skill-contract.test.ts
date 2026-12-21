@@ -10,6 +10,8 @@ const uses = {
   claim_show: ['issue_id'], claim_acquire: ['issue_id', 'incarnation', 'session_id', 'request_id', 'ttl'],
   claim_renew: ['claim_proof', 'expected_revision'], claim_report: ['claim_proof', 'kind', 'text'], claim_release: ['claim_proof', 'expected_revision'], claim_handoff: ['claim_proof', 'expected_revision', 'request_id', 'tip', 'summary'],
   update: ['claim_proof'], close: ['claim_proof'], comment: ['id', 'body', 'handle', 'via', 'reply_to'], comment_edit: ['id', 'comment_id', 'body', 'expected'], dependency_add: [], dependency_remove: [],
+  team_context: ['project', 'role'], team_start: ['target', 'session_id', 'request_id'], team_update: ['note', 'next_step', 'blocker', 'evidence', 'ack_seq'],
+  team_ask: ['to_role', 'work_id', 'body'], team_handoff: ['to_role', 'next_step'], team_done: ['target', 'outcome', 'reason', 'result'],
   star: ['id', 'comment_id', 'handle'], unstar: [], posts: ['project', 'handle', 'min_stars'],
   item_add: ['id', 'kind', 'text', 'options', 'recommended', 'request_id'], item_resolve: ['id', 'n', 'to', 'note'], wait: ['since', 'issue_ids', 'kinds'],
 } as const;

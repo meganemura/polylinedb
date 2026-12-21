@@ -68,8 +68,38 @@ export async function runTeamRaces(db: SqlExecutor, prefix: string): Promise<str
 
   for (const slug of ['builder', 'reviewer']) await run({ op: 'role_put', project, slug, title: slug, charter: slug });
 
+  // A replacement finds what it needs under its role: work handed back, a question its predecessor accepted, and nothing it cannot do.
+  const labelsOf = async (work: string) => JSON.parse(String((await rows('SELECT labels_json FROM issues WHERE id = ?', work))[0]!.labels_json));
+  const nextFor = async (role: string) => (await plain({ op: 'team_context', project, role }, { id: `local:new-${role}`, kind: 'agent' })).team_context.next as { id: string; reason: string }[];
+  let id = await create({ priority: 0 }); await start(builder, id);
+  assert.ok(!(await nextFor('reviewer')).some(row => row.id === id), 'the work of another role is not the next step');
+  const givenBack = await offer(id); await start(reviewer, givenBack);
+  assert.deepEqual(await labelsOf(id), ['ready', 'role:reviewer']);
+  await expire(id);
+  await as(reviewer, { op: 'team_done', target: givenBack, role: 'reviewer', outcome: 'return', reason: 'gap' });
+  assert.deepEqual([await labelsOf(id), (await rows('SELECT status FROM issues WHERE id = ?', id))[0]!.status], [['ready', 'role:builder'], 'open'], 'a return after the lease ended gives the work back too');
+  assert.equal((await nextFor('builder')).find(row => row.reason === 'Ready to start')!.id, id, 'the returned work is the first to start for its role');
+  await start(builder, id);
+  const taken = await offer(id); await start(reviewer, taken); await expire(id); await start(rival, id);
+  const held2 = await trace(id);
+  await as(reviewer, { op: 'team_done', target: taken, role: 'reviewer', outcome: 'return', reason: 'late' });
+  assert.equal(await holder(id), rival.actor.id, 'a late return leaves the work of a third session');
+  assert.notEqual(await trace(id), held2);
+  const unlabeled = await create({ labels: [], priority: 0 });
+  assert.ok(!(await nextFor('builder')).some(row => row.id === unlabeled), 'an agent is not offered work it may not start');
+  const orphan = (await as(rival, { op: 'team_ask', to_role: 'reviewer', work_id: id, body: 'Orphan?' })).request.id;
+  await start(reviewer, orphan);
+  assert.ok((await nextFor('reviewer')).some(row => row.id === orphan), 'an accepted question stays on the list of its role');
+  const replacement = { actor: { id: 'local:new-reviewer', kind: 'agent' as const }, session: crypto.randomUUID(), role: 'reviewer' };
+  await assert.rejects(as(replacement, { op: 'team_done', target: orphan, role: 'builder', result: 'No' }), { code: 'request_already_accepted' });
+  assert.equal((await as(replacement, { op: 'team_done', target: orphan, role: 'reviewer', result: 'Yes' })).request.state, 'answered');
+  covered.push('replacement');
+
+  id = await create(); await start(builder, id);
+  assert.equal((await rows('SELECT expires_at - changed_at AS ttl FROM issue_claims WHERE issue_id = ?', id))[0]!.ttl, 1800, 'ordinary work fits in one lease');
+
   // Taking work.
-  let id = await create();
+  id = await create();
   await start(builder, id); await as(builder, { op: 'team_handoff', work_id: id, to_role: 'reviewer', next_step: 'x' });
   await expire(id);
   await refused('start of work whose expired lease a rival took', id, () => start(rival, id), through => start(reviewer, id, through), 'claim_conflict');

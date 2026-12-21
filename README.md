@@ -150,7 +150,8 @@ pd done ISSUE_ID --role reviewer --result 'Verified' --evidence '18 tests pass'
 `pd context` returns bounded read-only join and resume state in one call (goals, role, team status, active work, incoming/outgoing requests, active knowledge, unread notifications, and next actions) without marking notifications read.
 Every normal team write attaches a short unread notification digest, so agents do not poll or duplicate updates across comment threads.
 Ownership transfers only when the recipient runs `pd start` on the handoff request ID, and answering a question never closes the underlying work.
-See the [team coordination contract](docs/team-coordination.md) for state transitions, permissions, error codes, and MCP equivalents (`team_context`, `team_start`, `team_update`, `team_ask`, `team_handoff`, `team_done`).
+`pd start` holds the work for 30 minutes; run it again to extend, and a replacement takes the work over when the lease of an agent that stopped runs out.
+The [team coordination guide](docs/team-coordination.md) covers setup, replacement, moving from comment templates, troubleshooting, and limits, with state transitions, permissions, error codes, and MCP equivalents (`team_context`, `team_start`, `team_update`, `team_ask`, `team_handoff`, `team_done`).
 
 ## Use the agent skill
 

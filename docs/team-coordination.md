@@ -72,6 +72,113 @@ The write still succeeds. The writer sees the mark in the answer, and the recipi
 - `<prefix>-<N>` or `<prefix>-<N>.<M>`: a `Work` issue (shorthand numbers expand with the selected prefix).
 - `[a-z][a-z0-9-]{0,31}`: a `Role` slug.
 
+## Set up a team
+
+1. A person creates the goal as an epic, and the work as its children. An agent may start only work labeled `ready`.
+2. A person or a lead creates one role for each standing post, and names who each reports to:
+
+```sh
+pd role put lead --title Lead --charter 'Order the work and answer questions'
+pd role put builder --title Builder --charter 'Write the parser' --reports-to lead
+pd role put reviewer --title Reviewer --charter 'Check what the builder hands over' --reports-to lead
+```
+
+3. Label work with `role:SLUG` to put it first in `next` for that role. Work without a role label is offered to everyone, and `pd start --role SLUG` adds the label.
+4. Start each agent with one line: its role and `pd context --role SLUG`. Everything else it needs is in the answer.
+
+The role `owner` always exists for `ask` and `handoff`, and only a person acts as it.
+
+## Leases and agents that stop
+
+`pd start` holds the work for 1,800 seconds, or for `--ttl` 30 to 3,600 seconds.
+Progress notes do not extend the lease. Run `pd start` on the same work again to extend it, for example before a long test run.
+When it ran out and nobody took the work, `pd start` takes it again, and `pd update` continues.
+
+An agent that stops without a word leaves its work `in_progress` until the lease runs out.
+Then the work shows `claim_state: expired` with its last note, next step, and evidence, and a replacement runs `pd start` on it.
+Before that, `pd start` fails with `claim_conflict`, which names the holder and other work to take.
+A question that the stopped agent had accepted stays in `next` for its role, and any holder of the role answers it with `pd done`.
+A handoff that nobody accepted is still open, and the replacement accepts it.
+
+## Give work back
+
+`pd done REQUEST --return --reason TEXT` gives back a handoff you accepted.
+The work is `open` again under the sender's role with no lease, and the sender's role hears the reason.
+The sender, or whoever replaced it, starts the work and offers it again when the gap is closed. The new offer is a new request.
+
+## Use the MCP tools
+
+The tools take the same input as the commands, with `project`, `session_id`, and `request_id` in every write.
+Make one lowercase UUID for `session_id` when the session starts and keep it. Make a new `request_id` for each call, and reuse it only to retry that call.
+
+```jsonc
+// team_context
+{ "project": "owner/repo", "role": "reviewer" }
+// team_start: the request at the top of next
+{ "project": "owner/repo", "target": "pd-r1", "role": "reviewer", "session_id": "SESSION", "request_id": "NEW_UUID" }
+// team_update
+{ "project": "owner/repo", "work_id": "pd-1.1", "role": "reviewer", "note": "Edge cases pass", "next_step": "Check 1 MB input",
+  "evidence": "https://ci.example/run/7", "session_id": "SESSION", "request_id": "NEW_UUID" }
+// team_ask
+{ "project": "owner/repo", "to_role": "builder", "from_role": "reviewer", "work_id": "pd-1.1", "body": "Is a lone quote an error?",
+  "session_id": "SESSION", "request_id": "NEW_UUID" }
+// team_handoff
+{ "project": "owner/repo", "work_id": "pd-1.1", "from_role": "reviewer", "to_role": "builder", "next_step": "Cover the lone quote",
+  "session_id": "SESSION", "request_id": "NEW_UUID" }
+// team_done: work, or a request with outcome done, decline, cancel, or return
+{ "project": "owner/repo", "target": "pd-r1", "role": "reviewer", "outcome": "return", "reason": "A lone quote is not covered",
+  "session_id": "SESSION", "request_id": "NEW_UUID" }
+```
+
+## Move from a template of your own
+
+Many teams keep the same facts in issue comments and labels, under rules written into each agent's prompt. Move one project at a time:
+
+| What the template does | Now |
+| --- | --- |
+| A comment such as `[HANDOVER]` with state, next step, and links | `pd update --note --next --evidence`, then `pd handoff` |
+| A label or a tag that names who should answer | `pd ask ROLE --work ID --body TEXT` |
+| Reading every issue in turn to look for messages | `pd context` once, then the `notifications` in each answer |
+| A decision log in a comment or a file | `pd update --decision TEXT --reason TEXT --source-ref REF` |
+| A pinned comment with the goal and the rules of a post | An epic for the goal, and the charter of a role |
+
+1. Upgrade the store and create the roles.
+2. Let each agent finish or hand off what it holds. Copy only what is still true into `pd update`: the state, the next step, and the evidence. Old comments stay readable with `pd show`.
+3. Remove the old rules from the prompts in the same step. An agent that follows both writes everything twice.
+
+The commands `claim`, `role`, `comment`, and `update --expect` keep working beside these, so agents can move one by one.
+A comment notifies nobody. While some agents still write comments, address the others with `pd ask`.
+
+## Troubleshooting
+
+| What you see | Why, and what to do |
+| --- | --- |
+| `claim_required` on work you started | The lease ran out, or another process of yours uses another session. Run `pd start` on the work again. Outside a Git checkout, and in a shared one, set `POLYLINEDB_SESSION_ID`. |
+| Two agents hold one session | They share a checkout. Give each its own `POLYLINEDB_SESSION_ID`. |
+| A question gets no answer | Nobody holds or runs that role. `pd context` shows the holder of each role in `team`. pd wakes no agent, so start one, or ask another role. |
+| `next` is empty | No open work without a blocker is labeled `ready`, or it waits for a person. `pd list --status open` shows the rest. |
+| `omitted` is not zero | The answer reached `--max-bytes`. Raise it, or read the next page with `--after`. |
+| `not_found` for a role | Create it with `pd role put`. |
+| The same notices in every answer | They stay unread until you pass `--ack-seq` with the newest `seq` you handled. |
+| `invalid_input` for `--ack-seq` | The position is from another store or from before a restore. Use `latest_seq` from the answer. |
+
+## What is guaranteed, and what is not
+
+Guaranteed, on a local store and on D1:
+
+- One session holds a piece of work at a time, and a session whose lease ended cannot write to it with these commands.
+- Each write happens whole or not at all, and a repeated `request_id` takes effect once.
+- Work moves to another role only when that role accepts it, and a question never closes or moves work.
+- Displaying a request or a notice neither accepts nor acknowledges it.
+
+Not guaranteed:
+
+- pd starts and wakes no agent. A notice waits until the recipient's next call. [Watch issues](watch.md) wakes a running session on issue changes.
+- A lease does not stop a process. An agent whose lease ended can still edit files and push, so keep one worktree for each piece of work.
+- pd does not check whether a note or its evidence is true. The `unreadable` mark covers only machine paths and pd IDs with no record.
+- Roles are not permissions. Everyone who can write to the project can name any role.
+- Order of notices is the order of the writes in one store. A move to another store numbers them again.
+
 ## Conversations (specification examples)
 
 ### 1. First join, start, update, and ask while continuing other work
@@ -114,13 +221,14 @@ pd done pd-1.1 --role reviewer --evidence "Edge-case suite green"
 3. **Role assignment**: `role:<slug>` label on the issue plus `roles` / `role_holds` holder history.
 4. **Ask request (`kind = 'ask'`)**:
    - `open` -> `accepted` (`start`) -> `answered` (`done --result`) | `declined` (`done --decline`) | `returned` (`done --return`)
+   - An accepted question can be resolved by any holder of the addressed role, because the session that accepted it can stop
    - `open` -> `answered` (direct `done --result` by recipient) | `declined` | `cancelled` (by sender) | `expired` (when `expires_at <= now`)
 5. **Handoff request (`kind = 'handoff'`)**:
    - `open` -> `accepted` (`start` by recipient: atomically transfers lease and role label)
    - `open` -> `declined` (`done --decline` by recipient: ownership stays with sender)
    - `open` -> `cancelled` (`done --cancel` by sender before acceptance)
    - `open` -> `expired` (when `expires_at <= now`; ownership never transfers silently)
-   - `accepted` -> `returned` (`done --return` by recipient) | `completed` (`done`)
+   - `accepted` -> `returned` (`done --return` by recipient: the lease ends and the work is `open` under the sender's role) | `completed` (`done`)
 6. **Knowledge (`team_knowledge`)**: `active` -> `superseded` (by newer entry with `supersedes_id`) | `retracted` (explicit retraction with reason).
 7. **Notification delivery vs read vs acceptance**:
    - Delivery appends to `team_notifications` in the same transaction as the state write.
@@ -141,7 +249,7 @@ pd done pd-1.1 --role reviewer --evidence "Edge-case suite green"
 
 | Code | Meaning | Recommended next action |
 | --- | --- | --- |
-| `claim_conflict` | Another active session holds the work | Inspect `details.current_holder` and pick a candidate from `details.next_candidates` |
+| `claim_conflict` | Another active session holds the work | Inspect `details.current_holder` and pick a candidate from `details.next_candidates`. A holder that stopped loses the work at `expires_at` |
 | `role_held` | Another session holds the role | Pick another role, or take it over with `--replace --reason TEXT` |
 | `not_ready` | An agent tried to start work without the `ready` label | Ask the owner to label it, or pick another item |
 | `dependency_blocked` | An open prerequisite holds the work | Finish the prerequisite first |

@@ -2276,7 +2276,7 @@
         "type": "integer",
         "minimum": 30,
         "maximum": 3600,
-        "default": 300
+        "default": 1800
       },
       "replace": {
         "type": "boolean"

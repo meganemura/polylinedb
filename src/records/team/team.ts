@@ -50,7 +50,9 @@ export type { Marked, Unreadable } from './unreadable.ts';
 const slugPattern = /^[a-z][a-z0-9-]{0,31}$/;
 const requestIdPattern = /^[a-z][a-z0-9]{0,15}-r[1-9][0-9]*$/;
 const knowledgeIdPattern = /^[a-z][a-z0-9]{0,15}-k[1-9][0-9]*$/;
-const defaultTtlSeconds = 300;
+// Longer than the 300 seconds of claim_acquire, because these callers do not renew: a lease that ends in the middle of ordinary work
+// lets a second agent start the same work. A replacement for an agent that stopped waits at most this long.
+const defaultTtlSeconds = 1800;
 const maxTtlSeconds = 3600;
 const minTtlSeconds = 30;
 const defaultContextMaxBytes = 32768;
@@ -1021,7 +1023,13 @@ async function resolveCallerRole(db: SqlExecutor, project: string, explicitRole:
   return res?.rows[0] ? String(res.rows[0].slug) : null;
 }
 
-async function nextReadyCandidates(db: SqlExecutor, project: string, excludeId: string, limit = 3): Promise<{ id: string; title: string }[]> {
+/** Work a caller can start. An agent may start only what a person labeled ready, so an answer never offers it anything else. */
+const startableBy = (actor: Actor): SqlStatement => ({
+  sql: '(? = 0 OR EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE json_each.value = ?))',
+  params: [actor.kind === 'agent' ? 1 : 0, readyLabel],
+});
+
+async function nextReadyCandidates(db: SqlExecutor, project: string, excludeId: string, actor: Actor, limit = 3): Promise<{ id: string; title: string }[]> {
   const [res] = await db.batch([
     {
       sql: `SELECT i.id, i.body FROM issues AS i
@@ -1034,8 +1042,9 @@ async function nextReadyCandidates(db: SqlExecutor, project: string, excludeId: 
                 SELECT 1 FROM dependencies AS d JOIN issues AS b ON b.id = d.blocker_id
                 WHERE d.dependent_id = i.id AND b.status <> 'closed'
               )
+              AND ${startableBy(actor).sql}
             ORDER BY i.priority ASC, i.sort_key ASC LIMIT ?`,
-      params: [project, excludeId, limit],
+      params: [project, excludeId, ...startableBy(actor).params, limit],
     },
   ]);
   return (res?.rows ?? []).map((row) => ({ id: String(row.id), title: firstLine(String(row.body)) }));
@@ -1112,8 +1121,9 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
                 SELECT 1 FROM dependencies AS d JOIN issues AS b ON b.id = d.blocker_id
                 WHERE d.dependent_id = i.id AND b.status <> 'closed'
               )
-            ORDER BY i.priority ASC, i.sort_key ASC LIMIT 10`,
-      params: [op.project],
+              AND ${startableBy(actor).sql}
+            ORDER BY EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE json_each.value = ?) DESC, i.priority ASC, i.sort_key ASC LIMIT 10`,
+      params: [op.project, ...startableBy(actor).params, `role:${roleSlug ?? ''}`],
     },
     {
       sql: `SELECT (SELECT COUNT(*) FROM issues AS i WHERE ${workFilter.sql}) AS work,
@@ -1227,7 +1237,9 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
 
   const knowledge = await markUnreadable(db, op.project, (knowledgeRes?.rows ?? []).map(teamKnowledgeRow));
 
-  // Prioritize next actions: 1) incoming open handoffs/asks, 2) caller's own in_progress work, 3) ready open work.
+  // Prioritize next actions: 1) incoming open handoffs/asks, 2) questions somebody accepted and nobody answered, 3) caller's own
+  // in_progress work, 4) ready open work, the caller's role first. The session that accepted a question may be gone, and any holder
+  // of the role may answer it, so it stays in the list. An accepted handoff is in the list as work.
   const next: { kind: 'request' | 'work'; id: string; reason: string; title: string }[] = [];
   for (const req of incoming) {
     if (req.state === 'open') {
@@ -1239,8 +1251,14 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
       });
     }
   }
+  for (const req of incoming) {
+    if (req.state === 'accepted' && req.kind === 'ask') {
+      next.push({ kind: 'request', id: req.id, reason: `Answer question from ${req.from_role ?? req.from_actor}, accepted and not answered yet`, title: firstLine(req.body) });
+    }
+  }
   for (const w of allWork) {
-    if (w.status === 'in_progress' && (w.holder_actor === actor.id || (roleSlug !== null && w.labels.includes(`role:${roleSlug}`)))) {
+    // Agents can share one actor, as they do on the cloud, so a caller with a role is matched by the role alone.
+    if (w.status === 'in_progress' && (roleSlug === null ? w.holder_actor === actor.id : w.labels.includes(`role:${roleSlug}`))) {
       next.push({
         kind: 'work',
         id: w.id,
@@ -1556,12 +1574,12 @@ async function executeTeamStart(db: SqlExecutor, op: TeamStartOp, actor: Actor):
     // Starting moves the status to in_progress, which an active prerequisite refuses for every other status write too.
     const startsNow = issue.type !== 'epic' && issue.status !== 'in_progress';
     if (startsNow && Number(blockerRes?.rows[0]?.blocked) === 1) {
-      throw new PolylinedbError('dependency_blocked', `Work ${issue.id} has active prerequisites`, 409, { id: issue.id, next_candidates: await nextReadyCandidates(db, op.project, issue.id) });
+      throw new PolylinedbError('dependency_blocked', `Work ${issue.id} has active prerequisites`, 409, { id: issue.id, next_candidates: await nextReadyCandidates(db, op.project, issue.id, actor) });
     }
     const current = claimRes?.rows[0] ? claimRow(claimRes.rows[0]) : null;
     const state = claimState(current, incarnation, now);
     if (state === 'active' && current !== null && (current.actor !== actor.id || current.session_id !== op.session_id)) {
-      const candidates = await nextReadyCandidates(db, op.project, issue.id);
+      const candidates = await nextReadyCandidates(db, op.project, issue.id, actor);
       throw new PolylinedbError('claim_conflict', `Work ${issue.id} is already held by ${current.actor}`, 409, {
         id: issue.id,
         current_holder: { actor: current.actor, session_id: current.session_id, agent_label: current.agent_label, expires_at: current.expires_at },
@@ -2182,38 +2200,56 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
         },
       );
 
-      // Returning an accepted handoff releases the acceptor's claim and marks the issue open again so sender can reclaim.
+      // A returned handoff undoes its acceptance: the acceptor's lease ends, and the work is open under the sender's role again, so
+      // the sender or whoever replaces it finds the work by role. An acceptor whose lease ran out returns the work the same way.
+      // Work that a third session took since then stays as it is.
       if (action === 'return' && req.kind === 'handoff') {
-        const [claimRes] = await db.batch([{ sql: 'SELECT * FROM issue_claims WHERE issue_id = ?', params: [req.work_id] }]);
+        const [issueRes, claimRes] = await db.batch([
+          { sql: 'SELECT * FROM issues WHERE id = ? AND project = ?', params: [req.work_id, op.project] },
+          { sql: 'SELECT * FROM issue_claims WHERE issue_id = ?', params: [req.work_id] },
+        ]);
+        const issue = issueRes?.rows[0] ? issueRow(issueRes.rows[0]) : null;
         const curClaim = claimRes?.rows[0] ? claimRow(claimRes.rows[0]) : null;
-        if (curClaim && claimState(curClaim, incarnation, now) === 'active' && curClaim.actor === actor.id && curClaim.session_id === op.session_id) {
-          guards.push(storeUnchanged(incarnation), claimUnchanged(req.work_id, curClaim, true));
-          const relId = crypto.randomUUID();
-          const relPayload = canonicalClaimPayload({
-            op: 'claim_release',
-            claim_proof: { issue_id: req.work_id, incarnation, session_id: curClaim.session_id, generation: curClaim.generation },
-            expected_revision: curClaim.revision,
-            request_id: relId,
+        const active = claimState(curClaim, incarnation, now) === 'active';
+        const own = active && curClaim !== null && curClaim.actor === actor.id && curClaim.session_id === op.session_id;
+        if (issue !== null && issue.status !== 'closed' && (own || !active)) {
+          guards.push(storeUnchanged(incarnation), issueUnchanged(issue, op.project), claimUnchanged(req.work_id, curClaim, active));
+          const labels = req.from_role !== null && issue.labels.includes(`role:${req.to_role}`)
+            ? [...new Set([...issue.labels.filter((label) => label !== `role:${req.to_role}`), `role:${req.from_role}`])].sort()
+            : issue.labels;
+          if (own && curClaim !== null) {
+            const relId = crypto.randomUUID();
+            const relPayload = canonicalClaimPayload({
+              op: 'claim_release',
+              claim_proof: { issue_id: req.work_id, incarnation, session_id: curClaim.session_id, generation: curClaim.generation },
+              expected_revision: curClaim.revision,
+              request_id: relId,
+            });
+            statements.push(
+              {
+                sql: `UPDATE issue_claims SET released_at = ?, changed_at = ?, revision = revision + 1 WHERE issue_id = ? AND session_id = ? AND released_at IS NULL`,
+                params: [now, now, req.work_id, op.session_id],
+              },
+              {
+                sql: `INSERT INTO claim_requests(request_id, actor, payload, issue_id, incarnation, session_id, agent_label, generation, revision, acquired_at, changed_at, expires_at, released_at, created_at, outcome)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'released')`,
+                params: [
+                  relId, curClaim.actor, relPayload,
+                  req.work_id, incarnation, curClaim.session_id, curClaim.agent_label,
+                  curClaim.generation, curClaim.revision + 1, curClaim.acquired_at, now, curClaim.expires_at, now, now,
+                ],
+              },
+            );
+          }
+          const reopened = issue.status === 'in_progress';
+          const relabeled = labels !== issue.labels;
+          if (reopened || relabeled) statements.push({
+            sql: `UPDATE issues SET status = ?, status_v = ?, labels_json = ?, labels_v = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
+            params: [
+              reopened ? 'open' : issue.status, issue.versions.status + (reopened ? 1 : 0),
+              JSON.stringify(labels), issue.versions.labels + (relabeled ? 1 : 0), nowIso, actor.id, req.work_id,
+            ],
           });
-          statements.push(
-            {
-              sql: `UPDATE issue_claims SET released_at = ?, changed_at = ?, revision = revision + 1 WHERE issue_id = ? AND session_id = ? AND released_at IS NULL`,
-              params: [now, now, req.work_id, op.session_id],
-            },
-            {
-              sql: `INSERT INTO claim_requests(request_id, actor, payload, issue_id, incarnation, session_id, agent_label, generation, revision, acquired_at, changed_at, expires_at, released_at, created_at, outcome)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'released')`,
-              params: [
-                relId, curClaim.actor, relPayload,
-                req.work_id, incarnation, curClaim.session_id, curClaim.agent_label,
-                curClaim.generation, curClaim.revision + 1, curClaim.acquired_at, now, curClaim.expires_at, now, now,
-              ],
-            },
-            {
-              sql: `UPDATE issues SET status = 'open', status_v = status_v + 1, updated_at = ?, updated_by = ? WHERE id = ? AND status = 'in_progress'`,
-              params: [nowIso, actor.id, req.work_id],
-            },
-          );
         }
       }
     }
