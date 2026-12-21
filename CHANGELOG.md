@@ -333,6 +333,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: additive for existing CLI, HTTP, and MCP callers. Local stores upgrade explicitly from schemas 2..16 to schema 17 with `pd upgrade`; snapshot v14 adds the team coordination collections and converts from snapshots 2..13 (`pd snapshot convert --from 13`).
 - schema: 17 (`team_work_state`, `team_request_counters`, `team_requests`, `team_knowledge_counters`, `team_knowledge`, `team_notifications`, `team_read_cursors`, `team_op_receipts`).
 - deploy: upgrade shared D1 databases with `node scripts/schema.ts --upgrade-from 16` before deploying the updated Worker.
+- cutover: `scripts/d1-cutover.ts` takes `--dry-run`, which plans the transfer, prints its counts, and writes only receipts, and `--resume`, which finishes a stopped run when the cloud holds the whole transfer, lets the source take writes again when it holds none, and changes nothing otherwise. A lease that a transfer carried from another store no longer lets its session write: `claim_required`.
 
 ### Development only
 

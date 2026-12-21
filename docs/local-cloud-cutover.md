@@ -13,6 +13,8 @@ The operator requires disjoint IDs and counter namespaces across both stores.
 It stops on a conflict instead of choosing one version, renaming IDs, or replacing records.
 The transfer preserves issues, comments, memories, claims, counters, creation receipts, versions, timestamps, and attribution.
 It also preserves receipts for deleted memories.
+Roles, team requests, knowledge, unread notifications, and read positions move with the issues.
+A lease does not: work that someone held moves as `invalidated`, a late write under the old lease fails with `claim_required`, and `pd start` takes the work again. A handoff that waited in the source can be accepted in the cloud.
 Claim mutation receipts retain their original payload bytes and results.
 The source and destination must have different store incarnations, including when their issue namespaces are disjoint.
 The operator refuses the same incarnation before it prepares any database write.
@@ -92,6 +94,18 @@ Stop source writers and configuration writers before the final run.
 Pause cloud writers too, so the complete post-transfer comparison has a stable destination.
 An open local agent can remain running if it stops writes during the transfer.
 
+## Rehearse the transfer
+
+A dry run reads both stores, checks for conflicts, and prints the counts the transfer would add:
+
+```sh
+	node scripts/d1-cutover.ts --plan /srv/private-transfer/plan.json --dry-run
+```
+
+It writes only receipts, which include a backup of both stores and of the repository configuration.
+It changes neither store and no configuration.
+Use a new receipt directory for the real run, because the operator refuses one that holds receipts.
+
 ## Apply and verify the transfer
 
 Run the operator only after reviewing the fixed plan:
@@ -104,7 +118,7 @@ The operator performs these steps:
 
 1. Check the connection, authenticated actor, Worker binding, and repository selections.
 2. Back up repository configuration files and obtain a SQLite `BEGIN IMMEDIATE` write lock.
-3. Save the final source and cloud snapshots, including all ten collections.
+3. Save the final source and cloud snapshots, including every collection.
 4. Validate both snapshots and reject overlapping keys, receipts, or counter namespaces.
 5. Add source records through one guarded D1 batch with bound JSON chunks.
 6. Read every cloud collection and compare the complete result with the expected union.
@@ -126,7 +140,7 @@ The full `cf` diagnostic stays in a private `cf-failure-*.txt` receipt.
 The receipt directory contains the final snapshots, digest manifest, complete cloud verification, and routing verification.
 Keep these files for recovery.
 
-Source retirement installs write-rejection triggers on ten application tables and two metadata tables.
+Source retirement installs write-rejection triggers on every application table and the two metadata tables.
 The graph tables include edges, aggregate revisions, and immutable request receipts.
 Previously opened connections also reject inserts, updates, and deletes after retirement commits.
 The old store remains readable and exportable.
@@ -172,12 +186,21 @@ Check the receipts and resolve the reported conflict before preparing another ru
 If the cloud batch was attempted, an absent response can mean the write committed.
 The operator keeps the local source retired in that case.
 Do not resume local writes or repeat creation commands with new request IDs.
-Compare a fresh complete cloud read with the saved baseline and expected snapshots.
+Keep cloud writers paused, wait three minutes so that the sent batch cannot still commit, and resume with the same plan and receipt directory:
 
-If the cloud equals the expected union, finish the remaining configuration changes and application checks.
-If it equals the original baseline, investigate the failed request before applying the same fixed transfer again.
-If it equals neither, inspect concurrent writes and the saved records before recovery.
-The operator refuses a nonempty receipt directory instead of guessing a recovery state.
+```sh
+	node scripts/d1-cutover.ts --plan /srv/private-transfer/plan.json --resume
+```
+
+The operator reads the cloud again and compares it with the saved snapshots:
+
+- The cloud holds the whole transfer: the operator retires the source, switches the remaining repositories, and prints `result: "VERIFIED"`.
+- The cloud holds nothing of it: the operator lets the source take writes again and prints `result: "RESTORED"`. Resolve the cause, then start a new run with an empty receipt directory.
+- The cloud holds neither state: the operator changes nothing. Inspect concurrent writes and the saved records.
+
+It also stops when the source changed after the stopped run.
+This works after the operator itself was killed, and resuming a finished run again changes nothing.
+Nothing resumes by itself, and nothing copies cloud writes back to the local store.
 
 After cloud writers resume, the cloud snapshot naturally changes.
 Keep the migration records and audit fields, but do not expect its digest to stay constant.
@@ -191,7 +214,7 @@ Keeping the old file does not provide automatic rollback or synchronization.
 ```
 
 The merge tests exercise preservation, guarded conflicts, batch rollback, JSON chunking, and retirement of existing connections.
-The cutover tests exercise repository settings and failure recovery with isolated SQLite and Git fixtures.
+The cutover tests exercise repository settings and failure recovery with isolated SQLite and Git fixtures: a dry run, a refused batch that is restored and applied again, a lost answer and a killed operator that resume, and a team that continues in the cloud with its waiting handoff.
 Those fixtures do not authenticate to Cloudflare.
 An isolated live D1 transfer also verified the administrative transport with an approximately 10 MB batch.
 The live run checked complete readback and rollback after a forced mid-batch failure.

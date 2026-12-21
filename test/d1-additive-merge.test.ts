@@ -81,8 +81,8 @@ async function makeSource(directory: string, prefix = 'src', includeLiveMemory =
     const hold = await executeOperation(fixture.store.db, parseOperation({ op: 'role_hold', project: 'synthetic', slug: `${prefix}-lead`, session_id: session, agent_label: 'Codex', request_id: randomUUID() }), `${prefix}-lead`);
     assert.ok('hold' in hold);
     await executeOperation(fixture.store.db, parseOperation({ op: 'role_report', hold_proof: { project: 'synthetic', slug: `${prefix}-lead`, hold_id: hold.hold.hold_id, session_id: session }, kind: 'working', text: `${prefix} on the plan`, request_id: randomUUID() }), `${prefix}-lead`);
-    await executeOperation(fixture.store.db, parseOperation({ op: 'team_update', project: 'synthetic', work_id: `${epic.id}.1`, role: `${prefix}-lead`, session_id: session, knowledge: { kind: 'decision', summary: `${prefix} decision` }, prefix, ack_seq: 1, request_id: randomUUID() }), `${prefix}-lead`);
     await executeOperation(fixture.store.db, parseOperation({ op: 'team_ask', project: 'synthetic', to_role: `${prefix}-lead`, from_role: `${prefix}-lead`, work_id: `${epic.id}.1`, body: `${prefix} question`, session_id: session, prefix, request_id: randomUUID() }), `${prefix}-lead`);
+    await executeOperation(fixture.store.db, parseOperation({ op: 'team_update', project: 'synthetic', work_id: `${epic.id}.1`, role: `${prefix}-lead`, session_id: session, knowledge: { kind: 'decision', summary: `${prefix} decision` }, prefix, ack_seq: 1, request_id: randomUUID() }), `${prefix}-lead`);
     const claim = await executeOperation(fixture.store.db, parseOperation({ op: 'claim_show', issue_id: epic.id }), `${prefix}-author`);
     assert.ok('claim' in claim);
     await executeOperation(fixture.store.db, parseOperation({ op: 'claim_acquire', issue_id: epic.id, incarnation: claim.claim.store_incarnation, session_id: randomUUID(), request_id: randomUUID(), agent_label: 'Codex' }), `${prefix}-author`);

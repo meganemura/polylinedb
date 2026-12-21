@@ -550,3 +550,9 @@ export function retireSource(database: DatabaseSync, connectionName: string): vo
     database.exec(sql);
   }
 }
+
+/** Lets a source take writes again after its transfer is proven absent from the destination. The caller proves that. */
+export function reopenSource(database: DatabaseSync): void {
+  if (!database.isTransaction) fail('Reopening a source requires a caller-owned transaction');
+  for (const table of tables) for (const operation of ['insert', 'update', 'delete']) database.exec(`DROP TRIGGER IF EXISTS ${quoteIdentifier(`polylinedb_retired_${table}_${operation}`)}`);
+}

@@ -1709,8 +1709,8 @@ async function assertWorkOwnership(
     return { issue, claim, incarnation, now, guards: [storeUnchanged(incarnation), claimUnchanged(workId, claim, true)] };
   }
 
-  // If no active claim exists, an agent (or any caller trying to mutate claimed work whose lease expired) must re-start first.
-  if (actor.kind === 'agent' || cState === 'expired') {
+  // Without an active claim an agent must start first, and so must a person whose lease expired or came from another store with a transfer.
+  if (actor.kind === 'agent' || cState === 'expired' || cState === 'invalidated') {
     throw new PolylinedbError('claim_required', `No active lease held by this session for ${workId}. Run pd start ${workId} first.`, 409, {
       id: workId,
       claim_state: cState,
