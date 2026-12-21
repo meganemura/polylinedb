@@ -6,6 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { storageOf } from 'solarsql/node';
 import { createAccessVerifier } from '../src/service/access.ts';
 import { handleRequest } from '../src/service/index.ts';
+import { executeCloudOperation } from '../src/cloud-client/cloud-operations.ts';
+import { parseOperation } from '../src/records/index.ts';
 import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
 
 const pair = await crypto.subtle.generateKey(
@@ -197,6 +199,66 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       const jwtMallory = await makeJwt('mallory');
       const unauth = await callHttp(env, jwtMallory, { op: 'team_context', project });
       assert.equal(unauth.status, 403);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it('finishes work between the CLI cloud client and MCP in both directions, with the same refusals, and stops a caller whose access was revoked', async () => {
+    const { sqlite, env } = makeWorkerEnv();
+    try {
+      const project = 'cloud/mixed';
+      const jwtAlice = await makeJwt('alice');
+      const jwtBob = await makeJwt('bob');
+      const cli = async (value: Record<string, unknown>): Promise<any> => executeCloudOperation({
+        origin: 'https://pd.example', operation: parseOperation(value), authorize: async () => 'token',
+        fetch: async (url, options) => handleRequest(new Request(url, { ...options, headers: { ...options?.headers, 'cf-access-jwt-assertion': jwtAlice } } as RequestInit), env, authenticate),
+      });
+      const mcp = async (name: string, args: Record<string, unknown>, jwt = jwtBob): Promise<any> => {
+        const answer = await callMcp(env, jwt, 'tools/call', { name, arguments: args });
+        assert.equal(answer.status, 200);
+        return JSON.parse(answer.json.result.content[0].text);
+      };
+      const alice = randomUUID();
+      const bob = randomUUID();
+      const team = (session_id: string, value: Record<string, unknown>) => ({ project, session_id, request_id: randomUUID(), ...value });
+      for (const slug of ['builder', 'reviewer']) await cli({ op: 'role_put', project, slug, title: slug, charter: slug, request_id: randomUUID() });
+      const create = async () => (await cli({ op: 'create', prefix: 'pd', tool: 'demo', project, body: 'Mixed work', labels: ['ready'], request_id: randomUUID() })).issue.id;
+
+      // CLI to MCP.
+      const first = await create();
+      await cli({ op: 'team_start', ...team(alice, { target: first, role: 'builder' }) });
+      const offered = (await cli({ op: 'team_handoff', ...team(alice, { work_id: first, to_role: 'reviewer', from_role: 'builder', next_step: 'Review' }) })).request.id;
+      assert.equal((await mcp('team_context', { project, role: 'reviewer' })).team_context.requests.incoming[0].id, offered);
+      await mcp('team_start', team(bob, { target: offered, role: 'reviewer' }));
+      // Both adapters refuse the write of a session that no longer holds the work. The cloud client writes its own message.
+      const stale = team(alice, { work_id: first, note: 'late' });
+      const overMcp = (await mcp('team_update', stale)).error;
+      await assert.rejects(cli({ op: 'team_update', ...stale }), error => {
+        const { code, details } = error as { code: string; details: unknown };
+        assert.equal(code, 'claim_required');
+        assert.deepEqual({ code, details }, { code: overMcp.code, details: overMcp.details });
+        return true;
+      });
+      await mcp('team_done', team(bob, { target: first, role: 'reviewer', result: 'Reviewed' }));
+      const seen = (await cli({ op: 'team_context', project, role: 'builder' })).team_context;
+      assert.ok(seen.notifications.items.some((item: { kind: string; work_id: string }) => item.kind === 'work_done' && item.work_id === first));
+
+      // MCP to CLI, and one person reads the same state through both adapters.
+      const second = await create();
+      await mcp('team_start', team(bob, { target: second, role: 'reviewer' }));
+      const back = (await mcp('team_handoff', team(bob, { work_id: second, to_role: 'builder', from_role: 'reviewer', next_step: 'Finish' }))).request.id;
+      await cli({ op: 'team_start', ...team(alice, { target: back, role: 'builder' }) });
+      const read = { project, role: 'builder' };
+      const timeless = (context: Record<string, unknown>) => ({ ...context, observed_at: null });
+      assert.deepEqual(timeless((await cli({ op: 'team_context', ...read })).team_context), timeless((await mcp('team_context', read, jwtAlice)).team_context));
+
+      // Revoked access stops the holder, and the work is as it was.
+      const before = sqlite.prepare('SELECT * FROM issue_claims ORDER BY issue_id').all();
+      env.ACCESS_ACTORS = '["access:bob"]';
+      await assert.rejects(cli({ op: 'team_done', ...team(alice, { target: second, role: 'builder', result: 'Too late' }) }));
+      assert.deepEqual(sqlite.prepare('SELECT * FROM issue_claims ORDER BY issue_id').all(), before);
+      assert.equal(sqlite.prepare('SELECT status FROM issues WHERE id = ?').get(second)?.status, 'in_progress');
     } finally {
       sqlite.close();
     }

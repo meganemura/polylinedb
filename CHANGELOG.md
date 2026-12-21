@@ -332,6 +332,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - schema: 17 (`team_work_state`, `team_request_counters`, `team_requests`, `team_knowledge_counters`, `team_knowledge`, `team_notifications`, `team_read_cursors`, `team_op_receipts`).
 - deploy: upgrade shared D1 databases with `node scripts/schema.ts --upgrade-from 16` before deploying the updated Worker.
 
+### Development only
+
+- Tests and CI only: the package and D1 checks follow schema 17, the team writes run against competing changes and lost responses on SQLite and D1, and one test finishes work between the CLI cloud client and MCP in both directions. No CLI, Worker, or schema change.
+
 ## 0.7.0 (2026-12-20)
 
 Version 0.7.0 adds roles and the team board, posts and stars, asks and checks, `claim_report`, `discovered_from`, project listing and renaming with moved names, the change feed head, `pd watch`, and `pd ui` for a local store, with schema 16 and snapshot 13.
