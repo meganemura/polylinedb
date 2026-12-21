@@ -151,7 +151,13 @@ test('named init, explicit use, defaults, and worktrees retain repository contex
   assert.deepEqual(run(['connection', 'list']).connections.map((row: { name: string; default: boolean }) => [row.name, row.default]), [['cloud', true], ['home', false]]);
   const linked = join(root, 'linked');
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--orphan', '-b', 'linked', linked], { stdio: 'pipe' });
-  assert.deepEqual(run(['context'], { cwd: linked }), run(['context']));
+  // Two reads can fall on different seconds, so the observation time is not part of the comparison.
+  const contextAt = (options?: { cwd: string }) => {
+    const { team_context: { observed_at, ...team }, ...connection } = run(['context'], options);
+    assert.equal(typeof observed_at, 'number');
+    return { ...connection, team };
+  };
+  assert.deepEqual(contextAt({ cwd: linked }), contextAt());
   run(['connection', 'use', 'cloud'], { cwd: linked });
   assert.equal(run(['context']).connection, 'cloud');
   assert.deepEqual(readdirSync(linked), ['.git']);
