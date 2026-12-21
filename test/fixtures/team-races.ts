@@ -173,6 +173,45 @@ export async function runTeamRaces(db: SqlExecutor, prefix: string): Promise<str
   await as(builder, { op: 'team_update', work_id: id, role: 'builder', retract_knowledge_id: wrong, retract_reason: 'Counterexample' });
   assert.deepEqual((await rows("SELECT recipient_role FROM team_notifications WHERE kind = 'knowledge_retracted' AND ref_id = ?", wrong)).map(row => row.recipient_role), ['reviewer']);
 
+  // A blocker reaches the role that can clear it and the roles waiting on the work, once per text.
+  const blockedNotices = async () => (await rows("SELECT recipient_role FROM team_notifications WHERE kind = 'work_blocked' AND work_id = ? ORDER BY seq", id)).map(row => row.recipient_role);
+  id = await create(); await start(builder, id);
+  await as(builder, { op: 'team_update', work_id: id, role: 'builder', blocker: 'No credentials' });
+  assert.deepEqual(await blockedNotices(), ['owner'], 'a role that reports to nobody tells the owner');
+  await as(builder, { op: 'team_update', work_id: id, role: 'builder', blocker: 'No credentials', note: 'Still waiting' });
+  assert.deepEqual(await blockedNotices(), ['owner'], 'the same blocker is told once');
+  await run({ op: 'role_put', project, slug: 'lead', title: 'lead', charter: 'lead' });
+  await run({ op: 'role_put', project, slug: 'reviewer', title: 'reviewer', charter: 'reviewer', reports_to: 'lead', expected: 1 });
+  await start(reviewer, await offer(id));
+  await as(reviewer, { op: 'team_update', work_id: id, role: 'reviewer', blocker: 'Flaky suite' });
+  assert.deepEqual(await blockedNotices(), ['owner', 'builder', 'lead'], 'the sender of an accepted handoff waits on the work too');
+
+  // Acknowledging in two places moves the cursor to the newer one, and a cursor from another store does not hide what comes later.
+  const reads = { project, role: 'builder' };
+  const unread = async () => (await plain({ op: 'team_context', ...reads })).team_context.notifications;
+  const newest = (await unread()).latest_seq;
+  await Promise.all([newest, 1].map(ack_seq => as(builder, { op: 'team_ask', to_role: 'reviewer', from_role: 'builder', work_id: id, body: 'ack', ack_seq })));
+  assert.equal((await unread()).acked_seq, newest);
+  await assert.rejects(as(builder, { op: 'team_ask', to_role: 'reviewer', from_role: 'builder', work_id: id, body: 'ack', ack_seq: newest + 1000 }), { code: 'invalid_input' });
+  await assert.rejects(plain({ op: 'team_context', ...reads, since_seq: newest + 1000 }), { code: 'invalid_input' });
+  assert.equal((await unread()).acked_seq, newest);
+
+  // Evidence that only the writer can open, and a source that names no record here, are marked for the writer and for the reader.
+  const cited = await create(); await start(builder, cited);
+  const local = await as(builder, { op: 'team_handoff', work_id: cited, to_role: 'reviewer', from_role: 'builder', next_step: 'Check', evidence: 'log in /Users/me/run.log' });
+  assert.deepEqual([local.request.unreadable, local.work_state.unreadable], ['local_path', 'local_path']);
+  const inbox = (await plain({ op: 'team_context', project, role: 'reviewer' }, reviewer.actor)).team_context;
+  assert.equal(inbox.requests.incoming.find((request: { id: string }) => request.id === local.request.id).unreadable, 'local_path');
+  const elsewhere = (await run({ op: 'create', prefix, tool: 'race', project: 'race/other', body: 'Elsewhere' })).issue.id;
+  for (const [source_ref, mark] of [[cited, undefined], [`${prefix}-99999`, 'missing_record'], [`${prefix}-m99999`, 'missing_record'], [elsewhere, 'missing_record'],
+    ['adr-12', undefined], ['https://ci.example/run/1', undefined], ['~/notes.md', 'local_path'], ['docs/home/setup.md', undefined]] as const) {
+    const noted = await as(builder, { op: 'team_update', work_id: cited, knowledge: { kind: 'evidence', summary: 'Source', source_ref } });
+    assert.equal(noted.knowledge.unreadable, mark, source_ref);
+  }
+  assert.equal((await as(builder, { op: 'team_update', work_id: cited, evidence: 'https://ci.example/run/1, also /tmp/run.log' })).work_state.unreadable, undefined);
+  await as(builder, { op: 'team_done', target: cited, result: 'x' });
+  await as(reviewer, { op: 'team_done', target: id, role: 'reviewer', result: 'x' });
+
   // Pages cover every open issue once, a small budget holds, and urgent requests stay in it.
   for (let index = 0; index < 55; index += 1) await create({ body: `Filler ${index} ${'x'.repeat(100)}` });
   await as(builder, { op: 'team_ask', to_role: 'reviewer', from_role: 'builder', work_id: id, body: 'long '.repeat(3000) });

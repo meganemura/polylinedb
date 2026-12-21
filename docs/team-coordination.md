@@ -48,6 +48,18 @@ When another write changes the work, the lease, or the request in between, the o
 After a lost response, send the same call with the same `request_id`: it returns the first result and writes nothing. The notifications in a replayed result are the current ones.
 The same `request_id` with other input fails with `request_id_conflict`.
 
+## Blockers
+
+`pd update --blocker TEXT` notifies the role that the caller's role reports to, or `owner` when it reports to nobody, and every role with an open or accepted request on that work.
+The same text again notifies nobody. `--clear-blocker` removes the blocker without a notification.
+
+## Evidence others can follow
+
+Cite what another machine can open: a commit, a pull request, a CI run, or a pd ID. Never write credentials into a note, an evidence text, or a source reference, because every reader of the project sees them.
+pd stores these texts as data. It never opens or runs what they name.
+A row carries `unreadable` when a reader cannot follow it: `local_path` when the text names only files on the writer's machine, and `missing_record` when a source reference has the form of a pd ID and no record of this project has it.
+The write still succeeds. The writer sees the mark in the answer, and the recipient sees it in `pd context`, so ask the sender for another source before their machine is gone.
+
 ## Reading a large project
 
 `pd context` fits its answer into `--max-bytes` (2048 to 65536 bytes) and says in `omitted` how much it left out.
@@ -113,7 +125,7 @@ pd done pd-1.1 --role reviewer --evidence "Edge-case suite green"
 7. **Notification delivery vs read vs acceptance**:
    - Delivery appends to `team_notifications` in the same transaction as the state write.
    - Display in `context` or normal write responses never advances `team_read_cursors.acked_seq` and never accepts a request.
-   - Explicit acknowledgement (`--ack-seq N`) advances `acked_seq` monotonically.
+   - Explicit acknowledgement (`--ack-seq N`) advances `acked_seq` monotonically. A position past the newest notification of the project, such as one kept from before a restore, fails with `invalid_input` and names `latest_seq`.
 
 ## Permission and security matrix
 

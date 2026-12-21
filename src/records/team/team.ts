@@ -44,6 +44,7 @@ import {
   teamSourceRefLimit,
   teamSummaryLimit,
 } from './team-sql.ts';
+import { markUnreadable, type Marked, type Unreadable } from './unreadable.ts';
 
 const slugPattern = /^[a-z][a-z0-9-]{0,31}$/;
 const requestIdPattern = /^[a-z][a-z0-9]{0,15}-r[1-9][0-9]*$/;
@@ -289,12 +290,13 @@ export type TeamContextBody = {
     evidence: string | null;
     blocker: string | null;
     updated_at: string;
+    unreadable?: Unreadable;
   }[];
   requests: {
-    incoming: TeamRequest[];
-    outgoing: TeamRequest[];
+    incoming: Marked<TeamRequest>[];
+    outgoing: Marked<TeamRequest>[];
   };
-  knowledge: TeamKnowledge[];
+  knowledge: Marked<TeamKnowledge>[];
   notifications: NotificationDigest;
   next: { kind: 'request' | 'work'; id: string; reason: string; title: string }[];
   cursor: { latest_seq: number; next_after: string | null };
@@ -309,27 +311,27 @@ export type TeamStartResult = {
   started: 'work' | 'request' | 'role';
   target: string;
   work?: { id: string; status: string; labels: string[]; claim_generation: number; expires_at: number };
-  request?: TeamRequest;
+  request?: Marked<TeamRequest>;
   role_hold?: { slug: string; hold_id: string; session_id: string };
   notifications: NotificationDigest;
 };
 
 export type TeamUpdateResult = {
   work_id: string;
-  work_state: TeamWorkState;
-  knowledge?: TeamKnowledge;
+  work_state: Marked<TeamWorkState>;
+  knowledge?: Marked<TeamKnowledge>;
   retracted?: TeamKnowledge;
   notifications: NotificationDigest;
 };
 
 export type TeamAskResult = {
-  request: TeamRequest;
+  request: Marked<TeamRequest>;
   notifications: NotificationDigest;
 };
 
 export type TeamHandoffResult = {
-  request: TeamRequest;
-  work_state: TeamWorkState;
+  request: Marked<TeamRequest>;
+  work_state: Marked<TeamWorkState>;
   notifications: NotificationDigest;
 };
 
@@ -337,8 +339,8 @@ export type TeamDoneResult = {
   completed: 'work' | 'request';
   target: string;
   work?: { id: string; status: string; released: boolean };
-  request?: TeamRequest;
-  knowledge?: TeamKnowledge;
+  request?: Marked<TeamRequest>;
+  knowledge?: Marked<TeamKnowledge>;
   notifications: NotificationDigest;
 };
 
@@ -1131,7 +1133,7 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
   const holdBySlug = new Map<string, Record<string, unknown>>();
   for (const row of holdsRes?.rows ?? []) holdBySlug.set(String(row.slug), row);
 
-  const allWork = (workRes?.rows ?? []).map((row) => {
+  const allWork = await markUnreadable(db, op.project, (workRes?.rows ?? []).map((row) => {
     const labels = JSON.parse(String(row.labels_json)) as string[];
     const observedClaim = row.claim_generation === null || row.claim_generation === undefined
       ? null
@@ -1159,7 +1161,7 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
       blocker: row.blocker === null || row.blocker === undefined ? null : String(row.blocker),
       updated_at: String(row.updated_at),
     };
-  });
+  }));
 
   const activeWorkCountByRole = new Map<string, number>();
   for (const w of allWork) {
@@ -1212,17 +1214,17 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
     status: String(g.status),
   }));
 
-  const incoming = (incomingRes?.rows ?? []).map((r) => {
+  const incoming = await markUnreadable(db, op.project, (incomingRes?.rows ?? []).map((r) => {
     const req = teamRequestRow(r);
     return { ...req, state: effectiveRequestState(req, observed_at) };
-  }).filter((r) => r.state !== 'expired');
+  }).filter((r) => r.state !== 'expired'));
 
-  const outgoing = (outgoingRes?.rows ?? []).map((r) => {
+  const outgoing = await markUnreadable(db, op.project, (outgoingRes?.rows ?? []).map((r) => {
     const req = teamRequestRow(r);
     return { ...req, state: effectiveRequestState(req, observed_at) };
-  });
+  }));
 
-  const knowledge = (knowledgeRes?.rows ?? []).map(teamKnowledgeRow);
+  const knowledge = await markUnreadable(db, op.project, (knowledgeRes?.rows ?? []).map(teamKnowledgeRow));
 
   // Prioritize next actions: 1) incoming open handoffs/asks, 2) caller's own in_progress work, 3) ready open work.
   const next: { kind: 'request' | 'work'; id: string; reason: string; title: string }[] = [];
@@ -1822,6 +1824,19 @@ async function executeTeamUpdate(db: SqlExecutor, op: TeamUpdateOp, actor: Actor
     });
   }
 
+  // A new blocker reaches the role that can clear it and every role still waiting on this work, once per text.
+  if (nextState.blocker !== null && nextState.blocker !== prev?.blocker) {
+    statements.push({
+      sql: `INSERT INTO team_notifications(project, recipient_role, kind, ref_id, work_id, actor, summary, created_at)
+            SELECT ?, role, 'work_blocked', ?, ?, ?, ?, ? FROM (
+              SELECT COALESCE((SELECT reports_to FROM roles WHERE project = ? AND slug = ?), 'owner') AS role
+              UNION SELECT from_role FROM team_requests WHERE project = ? AND work_id = ? AND state IN ('open', 'accepted')
+            ) WHERE role IS NOT NULL AND role IS NOT ? ORDER BY role`,
+      params: [op.project, issue.id, issue.id, actor.id, truncateBytes(`${callerRole ?? actor.id} is blocked on ${issue.id}: ${firstLine(nextState.blocker)}`, teamNotificationSummaryLimit), nowIso,
+        op.project, callerRole, op.project, issue.id, callerRole],
+    });
+  }
+
   // Claim activity is persisted in team_work_state and comments; issue_claims stores lease state only.
 
   if (op.knowledge !== undefined) {
@@ -2362,10 +2377,31 @@ async function executeTeamDone(db: SqlExecutor, op: TeamDoneOp, actor: Actor): P
 
 const maxAttempts = 5;
 
+/** Tells the writer at once that others cannot follow what it cited. The receipt leaves the mark out, because a cited record can appear or go. */
+async function withUnreadable(db: SqlExecutor, project: string, result: TeamResult): Promise<TeamResult> {
+  if ('team_context' in result) return result;
+  const marked: Record<string, unknown> = { ...result };
+  for (const key of ['request', 'work_state', 'knowledge']) {
+    const row = marked[key];
+    if (typeof row === 'object' && row !== null) [marked[key]] = await markUnreadable(db, project, [row]);
+  }
+  return marked as TeamResult;
+}
+
+/** A cursor past the newest notification would hide every later one, as one kept from before a restore does. */
+async function requireKnownSeq(db: SqlExecutor, operation: TeamOperation): Promise<void> {
+  const [field, value] = operation.op === 'team_context' ? ['since_seq', operation.since_seq] as const : ['ack_seq', operation.ack_seq] as const;
+  if (value === undefined) return;
+  const [newest] = await db.batch([{ sql: 'SELECT COALESCE(MAX(seq), 0) AS seq FROM team_notifications WHERE project = ?', params: [operation.project] }]);
+  const latest_seq = Number(newest?.rows[0]?.seq ?? 0);
+  if (value > latest_seq) throw new PolylinedbError('invalid_input', `${field} is past the newest notification; read pd context again`, 400, { field, latest_seq });
+}
+
 /** A lost race rolled everything back, so the operation reads again and either succeeds or names what changed. */
 export async function executeTeamOperation(db: SqlExecutor, operation: TeamOperation, actor: Actor): Promise<TeamResult> {
+  await requireKnownSeq(db, operation);
   for (let attempt = 1; ; attempt += 1) {
-    try { return await attemptTeamOperation(db, operation, actor); }
+    try { return await withUnreadable(db, operation.project, await attemptTeamOperation(db, operation, actor)); }
     catch (error) {
       if (!lostRace(error)) throw error;
       if (attempt === maxAttempts) throw new PolylinedbError('conflict', 'The records kept changing during the operation; read pd context and try again', 409);
