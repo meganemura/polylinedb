@@ -176,7 +176,8 @@ describe('local team coordination (6-verb E2E, safety, and migration)', () => {
 
       // Verify dramatic reduction vs legacy baseline (35 calls -> 12 calls here including extra work2)
       assert.ok(totalCalls <= 13, `Expected <= 13 total calls across full flow, got ${totalCalls}`);
-      assert.ok(totalBytes > 0);
+      // Ten to twelve calls fit well inside one context window. A larger answer is a cost every agent pays on every turn.
+      assert.ok(totalBytes <= 40_000, `Expected at most 40000 bytes across the flow, got ${totalBytes}`);
     } finally {
       cleanup();
     }

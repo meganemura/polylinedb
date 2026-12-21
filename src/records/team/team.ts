@@ -45,6 +45,7 @@ import {
   teamSummaryLimit,
 } from './team-sql.ts';
 import { markUnreadable, type Marked, type Unreadable } from './unreadable.ts';
+export type { Marked, Unreadable } from './unreadable.ts';
 
 const slugPattern = /^[a-z][a-z0-9-]{0,31}$/;
 const requestIdPattern = /^[a-z][a-z0-9]{0,15}-r[1-9][0-9]*$/;

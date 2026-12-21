@@ -44,5 +44,5 @@ export type { ActivityCount, ActivityEvent, ActivityPage } from './changes/chang
 export type {
   TeamOperation, TeamResult, TeamContextOp, TeamStartOp, TeamUpdateOp, TeamAskOp, TeamHandoffOp, TeamDoneOp,
   TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
-  TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput,
+  TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';

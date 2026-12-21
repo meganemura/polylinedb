@@ -1,6 +1,6 @@
 // Says which evidence and source references another reader cannot follow, from their text and the records of the store.
 // It never refuses a write and never opens what a text names: the text is data.
-import type { SqlExecutor } from '../persistence/persistence.ts';
+import type { SqlExecutor } from '../store/sql.ts';
 
 /** local_path: the text names only files of the writer's machine. missing_record: the ID names no record of this project. */
 export type Unreadable = 'local_path' | 'missing_record';

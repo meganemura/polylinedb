@@ -107,6 +107,33 @@ export async function runTeamRaces(db: SqlExecutor, prefix: string): Promise<str
   await start(reviewer, offered);
   assert.equal(await holder(id), reviewer.actor.id, 'a sender that stopped does not hold the handoff back');
 
+  // The same races where nothing but the lease, the labels, or the clock moved.
+  id = await create(); await start(builder, id); await expire(id);
+  await refused('start of expired work a rival took without a role', id, () => as(rival, { op: 'team_start', target: id }), through => as(reviewer, { op: 'team_start', target: id }, through), 'claim_conflict');
+  id = await create(); await start(builder, id);
+  const outrun = await offer(id);
+  await refused('acceptance after a third session took the expired lease', id, async () => { await expire(id); await as(rival, { op: 'team_start', target: id }); },
+    through => start(reviewer, outrun, through), 'handoff_stale');
+  id = await create(); await start(builder, id);
+  const relabelled = await offer(id);
+  const labels = (await plain({ op: 'show', id })).issue;
+  await start(reviewer, relabelled, racing(db, () => plain({ op: 'update', id, changes: [{ field: 'labels', value: [...labels.labels, 'urgent'], expected: labels.versions.labels }] })));
+  assert.ok((await plain({ op: 'show', id })).issue.labels.includes('urgent'), 'acceptance keeps a label added in between');
+  id = await create();
+  const contested = (await as(builder, { op: 'team_ask', to_role: 'reviewer', work_id: id, body: 'q' })).request.id;
+  await refused('acceptance of a question a rival accepted', id, () => start(rival, contested), through => start(reviewer, contested, through), 'request_already_accepted');
+  const late = (await as(builder, { op: 'team_ask', to_role: 'reviewer', work_id: id, body: 'q', expires_in: 60 })).request.id;
+  await refused('answer after the deadline passed', id, () => rows('UPDATE team_requests SET expires_at = 1 WHERE id = ?', late),
+    through => as(reviewer, { op: 'team_done', target: late, role: 'reviewer', result: 'x' }, through), 'request_expired');
+  id = await create();
+  await refused('completion of unclaimed work that was closed', id, () => plain({ op: 'close', id, expected: 1 }),
+    through => run({ op: 'team_done', project, target: id, session_id: crypto.randomUUID(), result: 'x' }, owner, through), 'conflict');
+  id = await create(); await start(builder, id);
+  const [identity] = await rows('SELECT incarnation FROM memory_store_identity');
+  await refused('update after the store was replaced', id, () => rows('UPDATE memory_store_identity SET incarnation = ?', 'f'.repeat(32)),
+    through => as(builder, { op: 'team_update', work_id: id, note: 'late' }, through), 'claim_required');
+  await rows('UPDATE memory_store_identity SET incarnation = ?', String(identity!.incarnation));
+
   // Writing after ownership moved.
   for (const [name, write] of [
     ['update', { op: 'team_update', note: 'late' }], ['handoff', { op: 'team_handoff', to_role: 'reviewer', next_step: 'late' }],
@@ -148,6 +175,7 @@ export async function runTeamRaces(db: SqlExecutor, prefix: string): Promise<str
     const replayed = await as(member, request);
     assert.deepEqual(await as(member, request), replayed, name);
     assert.equal(await trace(id), written, `${name}: the replay wrote nothing`);
+    assert.equal(replayed.notifications.role, value.role ?? value.from_role ?? null, `${name}: the replay reads the caller's notifications`);
     covered.push(`lost response of ${name}`);
     return replayed;
   };
@@ -159,6 +187,16 @@ export async function runTeamRaces(db: SqlExecutor, prefix: string): Promise<str
   const transfer = await replays('handoff', builder, { op: 'team_handoff', work_id: id, to_role: 'reviewer', from_role: 'builder', next_step: 'n' });
   await replays('handoff acceptance', reviewer, { op: 'team_start', target: transfer.request.id, role: 'reviewer' });
   await replays('completion', reviewer, { op: 'team_done', target: id, role: 'reviewer', result: 'r' });
+
+  // Many sessions at once: one takes the work, and every request gets an ID of its own.
+  id = await create();
+  const crowd = await Promise.allSettled(Array.from({ length: 8 }, (_, index) =>
+    run({ op: 'team_start', project, target: id, session_id: crypto.randomUUID() }, { id: `local:crowd-${index}`, kind: 'agent' })));
+  assert.equal(crowd.filter(({ status }) => status === 'fulfilled').length, 1);
+  for (const lost of crowd) if (lost.status === 'rejected') assert.equal(lost.reason.code, 'claim_conflict');
+  const questions = await Promise.all(Array.from({ length: 8 }, (_, index) => as(builder, { op: 'team_ask', to_role: 'reviewer', work_id: id, body: `q${index}` })));
+  assert.equal(new Set(questions.map(({ request }) => request.id)).size, 8);
+  covered.push('eight sessions at once');
 
   // Holding a role through start leaves a turn the roles domain can read.
   const held = await as(builder, { op: 'team_start', target: 'builder' });
