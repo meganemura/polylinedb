@@ -41,3 +41,8 @@ export type { ClaimProof, ClaimMutation } from './claims/claims-sql.ts';
 export type { ChangesOperation, ChangesResult, ChangeEvent, ChangeKind, ChangeReport, WaitOperation } from './changes/changes.ts';
 export { activityAfter, activityNewest, activitySince, maximumIssueFilters, waitPageLimit } from './changes/changes.ts';
 export type { ActivityCount, ActivityEvent, ActivityPage } from './changes/changes.ts';
+export type {
+  TeamOperation, TeamResult, TeamContextOp, TeamStartOp, TeamUpdateOp, TeamAskOp, TeamHandoffOp, TeamDoneOp,
+  TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
+  TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput,
+} from './team/team.ts';

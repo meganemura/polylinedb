@@ -7,10 +7,11 @@ import { fields, SCHEMA_SQL, SCHEMA_VERSION } from '../src/records/persistence/p
 import { discoveryRow, itemRow, memoryRow, memorySortKey, storedItemColumns } from '../src/records/persistence/persistence.ts';
 import { issueKeyRow, projectMoveRow } from '../src/records/persistence/persistence.ts';
 import { holdRow, roleRequestRow, roleRow, storedHoldColumns } from '../src/records/persistence/persistence.ts';
+import { teamKnowledgeRow, teamKnowledgeSortKey, teamNotificationRow, teamOpReceiptRow, teamReadCursorRow, teamRequestRow, teamRequestSortKey, teamWorkStateRow } from '../src/records/persistence/persistence.ts';
 import { canonicalSnapshot, parseSnapshot } from '../src/records/persistence/persistence.ts';
 import type { Snapshot } from '../src/records/persistence/persistence.ts';
 
-export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds', 'memory_store_identity', 'project_memory_revisions'] as const;
+export const tables = ['issues', 'comments', 'counters', 'requests', 'memories', 'memory_counters', 'memory_requests', 'dependencies', 'dependency_revisions', 'dependency_requests', 'issue_claims', 'claim_requests', 'land_order', 'land_order_revisions', 'land_order_requests', 'issue_resources', 'resource_revisions', 'resource_requests', 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds', 'team_work_state', 'team_request_counters', 'team_requests', 'team_knowledge_counters', 'team_knowledge', 'team_notifications', 'team_read_cursors', 'team_op_receipts', 'memory_store_identity', 'project_memory_revisions'] as const;
 export type Table = typeof tables[number];
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -28,12 +29,14 @@ const primaryKey: Record<Table, string> = {
   issue_resources: 'issue_id', resource_revisions: 'issue_id', resource_requests: 'request_id', stars: 'comment_id', issue_items: 'request_id', issue_discoveries: 'issue_id',
   project_moves: 'project', issue_keys: 'key',
   roles: 'project', role_requests: 'request_id', role_holds: 'hold_id',
+  team_work_state: 'issue_id', team_request_counters: 'prefix', team_requests: 'id', team_knowledge_counters: 'prefix',
+  team_knowledge: 'id', team_notifications: 'seq', team_read_cursors: 'project', team_op_receipts: 'request_id',
 };
 // An edge table has no single-column key, so its rows are keyed and ordered by both endpoints.
 const edgeColumns: Partial<Record<Table, readonly [string, string]>> = { dependencies: ['dependent_id', 'blocker_id'], land_order: ['later_id', 'earlier_id'] };
 // A star is keyed by its comment and its starrer, both text, so it is ordered by the pair as stored.
 // A role is keyed by its project and its slug, both text, so it is ordered by the pair as stored.
-const pairColumns: Partial<Record<Table, readonly [string, string]>> = { stars: ['comment_id', 'starrer'], roles: ['project', 'slug'] };
+const pairColumns: Partial<Record<Table, readonly [string, string]>> = { stars: ['comment_id', 'starrer'], roles: ['project', 'slug'], team_read_cursors: ['project', 'recipient_role'] };
 // A resource entry is keyed by its issue and a number, so it is ordered by the issue, then the number.
 const entryTable = 'issue_resources';
 function entryKey(row: Row): [string, number] {
@@ -75,6 +78,9 @@ function canonicalColumns(): Record<Table, string[]> {
       stars: columnsFor(database, 'stars'), issue_items: columnsFor(database, 'issue_items'), issue_discoveries: columnsFor(database, 'issue_discoveries'),
       project_moves: columnsFor(database, 'project_moves'), issue_keys: columnsFor(database, 'issue_keys'),
       roles: columnsFor(database, 'roles'), role_requests: columnsFor(database, 'role_requests'), role_holds: columnsFor(database, 'role_holds'),
+      team_work_state: columnsFor(database, 'team_work_state'), team_request_counters: columnsFor(database, 'team_request_counters'), team_requests: columnsFor(database, 'team_requests'),
+      team_knowledge_counters: columnsFor(database, 'team_knowledge_counters'), team_knowledge: columnsFor(database, 'team_knowledge'), team_notifications: columnsFor(database, 'team_notifications'),
+      team_read_cursors: columnsFor(database, 'team_read_cursors'), team_op_receipts: columnsFor(database, 'team_op_receipts'),
       memory_store_identity: columnsFor(database, 'memory_store_identity'), project_memory_revisions: columnsFor(database, 'project_memory_revisions'),
     };
   } finally { database.close(); }
@@ -130,6 +136,9 @@ function parseRows(value: unknown): Rows {
     stars: parseCollection(input.stars, 'stars'), issue_items: parseCollection(input.issue_items, 'issue_items'), issue_discoveries: parseCollection(input.issue_discoveries, 'issue_discoveries'),
     project_moves: parseCollection(input.project_moves, 'project_moves'), issue_keys: parseCollection(input.issue_keys, 'issue_keys'),
     roles: parseCollection(input.roles, 'roles'), role_requests: parseCollection(input.role_requests, 'role_requests'), role_holds: parseCollection(input.role_holds, 'role_holds'),
+    team_work_state: parseCollection(input.team_work_state, 'team_work_state'), team_request_counters: parseCollection(input.team_request_counters, 'team_request_counters'), team_requests: parseCollection(input.team_requests, 'team_requests'),
+    team_knowledge_counters: parseCollection(input.team_knowledge_counters, 'team_knowledge_counters'), team_knowledge: parseCollection(input.team_knowledge, 'team_knowledge'), team_notifications: parseCollection(input.team_notifications, 'team_notifications'),
+    team_read_cursors: parseCollection(input.team_read_cursors, 'team_read_cursors'), team_op_receipts: parseCollection(input.team_op_receipts, 'team_op_receipts'),
     memory_store_identity: parseCollection(input.memory_store_identity, 'memory_store_identity'), project_memory_revisions: parseCollection(input.project_memory_revisions, 'project_memory_revisions'),
   };
 }
@@ -185,7 +194,16 @@ function rowsFromSnapshot(snapshot: Snapshot, metadata: Pick<Rows, 'memory_store
     stars: snapshot.stars.map(row => ({ ...row })), issue_items: snapshot.issue_items.map(storedItemColumns),
     issue_discoveries: snapshot.issue_discoveries.map(row => ({ ...row })),
     project_moves: snapshot.project_moves.map(row => ({ ...row })), issue_keys: snapshot.issue_keys.map(row => ({ ...row, current: row.current ? 1 : 0 })),
-    roles: snapshot.roles.map(row => ({ ...row })), role_requests: snapshot.role_requests.map(row => ({ ...row })), role_holds: snapshot.role_holds.map(storedHoldColumns), ...metadata,
+    roles: snapshot.roles.map(row => ({ ...row })), role_requests: snapshot.role_requests.map(row => ({ ...row })), role_holds: snapshot.role_holds.map(storedHoldColumns),
+    team_work_state: snapshot.team_work_state.map(row => ({ ...row })),
+    team_request_counters: snapshot.team_request_counters.map(row => ({ ...row })),
+    team_requests: snapshot.team_requests.map(row => ({ ...row, sort_key: teamRequestSortKey(row.id) })),
+    team_knowledge_counters: snapshot.team_knowledge_counters.map(row => ({ ...row })),
+    team_knowledge: snapshot.team_knowledge.map(row => ({ ...row, sort_key: teamKnowledgeSortKey(row.id) })),
+    team_notifications: snapshot.team_notifications.map(row => ({ ...row })),
+    team_read_cursors: snapshot.team_read_cursors.map(row => ({ ...row })),
+    team_op_receipts: snapshot.team_op_receipts.map(row => ({ ...row })),
+    ...metadata,
   };
 }
 
@@ -194,6 +212,11 @@ function rowKey(row: Row, table: Table): string {
   if (table === entryTable) return JSON.stringify(entryKey(row));
   const edge = edgeColumns[table] ?? pairColumns[table];
   if (edge) return JSON.stringify([textField(row, edge[0]), textField(row, edge[1])]);
+  if (table === 'team_notifications') {
+    const seq = row.seq;
+    if (typeof seq !== 'number' || !Number.isSafeInteger(seq)) fail('team_notifications seq must be an integer');
+    return String(seq);
+  }
   const value = row[primaryKey[table]];
   if (typeof value !== 'string') fail(`${table} primary key must be text`);
   return value;
@@ -229,7 +252,7 @@ function snapshotFromRows(rows: Rows): Snapshot {
   for (const row of rows.memories) if (!projects.has(textField(row, 'project'))) fail('Memory project has no captured revision');
   const snapshot = parseSnapshot({
     format: 'polylinedb.snapshot',
-    version: 13,
+    version: 14,
     issues: rows.issues.map(issueRow),
     comments: rows.comments.map(storedCommentRow),
     counters: rows.counters,
@@ -247,6 +270,14 @@ function snapshotFromRows(rows: Rows): Snapshot {
     project_moves: rows.project_moves.map(projectMoveRow), issue_keys: rows.issue_keys.map(issueKeyRow),
     roles: rows.roles.map(roleRow), role_requests: rows.role_requests.map(roleRequestRow),
     role_holds: rows.role_holds.map(row => ({ ...holdRow(row), payload: textField(row, 'payload') })),
+    team_work_state: rows.team_work_state.map(teamWorkStateRow),
+    team_request_counters: rows.team_request_counters,
+    team_requests: rows.team_requests.map(teamRequestRow),
+    team_knowledge_counters: rows.team_knowledge_counters,
+    team_knowledge: rows.team_knowledge.map(teamKnowledgeRow),
+    team_notifications: rows.team_notifications.map(teamNotificationRow),
+    team_read_cursors: rows.team_read_cursors.map(teamReadCursorRow),
+    team_op_receipts: rows.team_op_receipts.map(teamOpReceiptRow),
   });
   assertCanonicalRows(rows, rowsFromSnapshot(snapshot, { memory_store_identity: rows.memory_store_identity, project_memory_revisions: rows.project_memory_revisions }));
   return snapshot;
@@ -270,7 +301,7 @@ function assertDisjoint(source: Rows, destination: Rows): void {
     disjointValues(source[table].map(row => rowKey(row, table)), destination[table].map(row => rowKey(row, table)), 'Source and destination share a counter namespace');
   }
   for (const table of tables) {
-    if (table === 'memory_store_identity' || table === 'project_memory_revisions') continue;
+    if (table === 'memory_store_identity' || table === 'project_memory_revisions' || table === 'team_notifications') continue;
     disjointValues(source[table].map(row => rowKey(row, table)), destination[table].map(row => rowKey(row, table)), `Source and destination share a ${table} key`);
   }
 }
@@ -433,6 +464,9 @@ function counts(rows: Rows): Record<Table, number> {
     stars: rows.stars.length, issue_items: rows.issue_items.length, issue_discoveries: rows.issue_discoveries.length,
     project_moves: rows.project_moves.length, issue_keys: rows.issue_keys.length,
     roles: rows.roles.length, role_requests: rows.role_requests.length, role_holds: rows.role_holds.length,
+    team_work_state: rows.team_work_state.length, team_request_counters: rows.team_request_counters.length, team_requests: rows.team_requests.length,
+    team_knowledge_counters: rows.team_knowledge_counters.length, team_knowledge: rows.team_knowledge.length, team_notifications: rows.team_notifications.length,
+    team_read_cursors: rows.team_read_cursors.length, team_op_receipts: rows.team_op_receipts.length,
     memory_store_identity: rows.memory_store_identity.length, project_memory_revisions: rows.project_memory_revisions.length,
   };
 }
@@ -449,6 +483,14 @@ export function additiveMerge(input: { source: unknown; destination: unknown }):
     const project = textField(memory, 'project'); const revision = (memoryRevisions.get(project) ?? 0) + 1;
     if (!Number.isSafeInteger(revision)) fail('Destination memory revision cannot increase'); memoryRevisions.set(project, revision);
   }
+  const notifOffset = Math.max(0, ...destination.team_notifications.map(row => Number(row.seq)));
+  const shiftedSource: Rows = notifOffset === 0
+    ? source
+    : {
+        ...source,
+        team_notifications: source.team_notifications.map(row => ({ ...row, seq: Number(row.seq) + notifOffset })),
+        team_read_cursors: source.team_read_cursors.map(row => ({ ...row, acked_seq: Number(row.acked_seq) > 0 ? Number(row.acked_seq) + notifOffset : 0 })),
+      };
   const merged: Rows = {
     issues: [...source.issues, ...destination.issues],
     comments: [...source.comments, ...destination.comments],
@@ -464,12 +506,20 @@ export function additiveMerge(input: { source: unknown; destination: unknown }):
     stars: [...source.stars, ...destination.stars], issue_items: [...source.issue_items, ...destination.issue_items], issue_discoveries: [...source.issue_discoveries, ...destination.issue_discoveries],
     project_moves: [...source.project_moves, ...destination.project_moves], issue_keys: [...source.issue_keys, ...destination.issue_keys],
     roles: [...source.roles, ...destination.roles], role_requests: [...source.role_requests, ...destination.role_requests], role_holds: [...source.role_holds, ...destination.role_holds],
+    team_work_state: [...source.team_work_state, ...destination.team_work_state],
+    team_request_counters: [...source.team_request_counters, ...destination.team_request_counters],
+    team_requests: [...source.team_requests, ...destination.team_requests],
+    team_knowledge_counters: [...source.team_knowledge_counters, ...destination.team_knowledge_counters],
+    team_knowledge: [...source.team_knowledge, ...destination.team_knowledge],
+    team_notifications: [...destination.team_notifications, ...shiftedSource.team_notifications],
+    team_read_cursors: [...shiftedSource.team_read_cursors, ...destination.team_read_cursors],
+    team_op_receipts: [...source.team_op_receipts, ...destination.team_op_receipts],
     memory_store_identity: destination.memory_store_identity,
     project_memory_revisions: [...memoryRevisions].map(([project, revision]) => ({ project, revision })),
   };
   const expectedSnapshot = snapshotFromRows(merged);
   const canonical = canonicalSnapshot(expectedSnapshot);
-  const statements = [schemaGuard(), ...destinationGuards(destination), ...sourceInserts(source, sourceSnapshot)];
+  const statements = [schemaGuard(), ...destinationGuards(destination), ...sourceInserts(shiftedSource, sourceSnapshot)];
   return {
     statements,
     expectedSnapshot,

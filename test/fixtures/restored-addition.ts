@@ -56,6 +56,8 @@ export async function populate(store: Store, prefix: string, posts = true): Prom
     const held = await run({ op: 'role_hold', project: 'synthetic', slug: `${prefix}-research-1`, session_id: open, request_id: randomUUID() }, `${prefix}-researcher`);
     assert.ok('hold' in held);
     await run({ op: 'role_report', hold_proof: { project: 'synthetic', slug: `${prefix}-research-1`, hold_id: held.hold.hold_id, session_id: open }, kind: 'waiting', text: 'waiting on the integrator', waiting_on: `${prefix}-lead`, request_id: randomUUID() }, `${prefix}-researcher`);
+    await run({ op: 'team_update', project: 'synthetic', work_id: `${epic}.1`, role: `${prefix}-research-1`, session_id: open, knowledge: { kind: 'decision', summary: `${prefix} finding` }, prefix, ack_seq: 1, request_id: randomUUID() }, `${prefix}-researcher`);
+    await run({ op: 'team_ask', project: 'synthetic', to_role: `${prefix}-lead`, from_role: `${prefix}-research-1`, work_id: `${epic}.1`, body: `${prefix} question`, session_id: open, prefix, request_id: randomUUID() }, `${prefix}-researcher`);
   }
   const scope = await run({ op: 'claim_show', issue_id: epic });
   assert.ok('claim' in scope);

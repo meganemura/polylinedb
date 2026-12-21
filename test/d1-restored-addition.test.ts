@@ -256,7 +256,7 @@ test('refuses missing, mismatched, edited, unknown, and legacy restore evidence'
   await refused(run({ original: other.path }), /checkpoint digest differs/);
   const legacyInput = join(f.root, 'legacy.json');
   writeFileSync(legacyInput, JSON.stringify({ format: 'polylinedb.snapshot', version: 3, issues: [], comments: [], counters: [], requests: [], memories: [], memory_counters: [], memory_requests: [] }));
-  await refused(run({ original: legacyInput }), /requires snapshot format 5, 6, 7, 8, 9, 10, 11, 12 or 13/);
+  await refused(run({ original: legacyInput }), /requires snapshot format 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14/);
   await refused(run({ connection: 'Bad Name' }), /connection name/);
   const self = await localStore(f.root, 'collision', 'dst');
   self.store.close();
@@ -266,7 +266,7 @@ test('refuses missing, mismatched, edited, unknown, and legacy restore evidence'
   const checkpointDigest = String(f.destination.prepare('SELECT sha256 FROM polylinedb_snapshot_claim').get()?.sha256);
   const edits: [string, string, RegExp][] = [
     ["UPDATE comments SET body = 'edited' WHERE body = 'dst comment'", "UPDATE comments SET body = 'dst comment' WHERE body = 'edited'", /differ from the original/],
-    ['CREATE TABLE extra(x)', 'DROP TABLE extra', /not canonical schema 16/],
+    ['CREATE TABLE extra(x)', 'DROP TABLE extra', /not canonical schema 17/],
     ["UPDATE memory_store_identity SET incarnation = (SELECT original_incarnation FROM polylinedb_snapshot_claim)", "UPDATE memory_store_identity SET incarnation = (SELECT incarnation FROM polylinedb_snapshot_claim)", /identity differs/],
     [`UPDATE polylinedb_snapshot_claim SET sha256 = '${'0'.repeat(64)}'`, `UPDATE polylinedb_snapshot_claim SET sha256 = '${checkpointDigest}'`, /checkpoint digest differs/],
   ];
@@ -424,7 +424,7 @@ test('refuses missing, invalid, mismatched, edited, and unupgraded release 0.1.0
     ["UPDATE comments SET body = 'edited' WHERE body = 'first comment'", "UPDATE comments SET body = 'first comment' WHERE body = 'edited'", /differ from the original/],
     ["DELETE FROM dependency_revisions WHERE dependent_id = 'old-2'", "INSERT INTO dependency_revisions VALUES ('old-2', 1)", /differ from the original|not a canonical store/],
     [`UPDATE polylinedb_snapshot_claim SET sha256 = '${'0'.repeat(64)}'`, `UPDATE polylinedb_snapshot_claim SET sha256 = '${legacyRestore.sha256}'`, /checkpoint digest differs/],
-    ['ALTER TABLE polylinedb_snapshot_claim ADD COLUMN note TEXT', 'ALTER TABLE polylinedb_snapshot_claim DROP COLUMN note', /not canonical schema 16/],
+    ['ALTER TABLE polylinedb_snapshot_claim ADD COLUMN note TEXT', 'ALTER TABLE polylinedb_snapshot_claim DROP COLUMN note', /not canonical schema 17/],
   ];
   for (const [edit, undo, pattern] of edits) {
     f.destination.exec(edit);
@@ -435,7 +435,7 @@ test('refuses missing, invalid, mismatched, edited, and unupgraded release 0.1.0
 
   const unupgraded = await legacyFixture(legacyRestore.writes.length, { upgrade: false });
   context.after(unupgraded.close);
-  await refused(restoredAddition(unupgraded.batch, unupgraded.journal(), unupgraded.environment).run({ original: unupgraded.original, source: unupgraded.source, connection: 'cloud' }), /not canonical schema 16/);
+  await refused(restoredAddition(unupgraded.batch, unupgraded.journal(), unupgraded.environment).run({ original: unupgraded.original, source: unupgraded.source, connection: 'cloud' }), /not canonical schema 17/);
 });
 
 test('refuses an atomic packet above the statement limit before journaling it', async context => {
@@ -488,7 +488,7 @@ test('a destination change racing the commit rolls back the whole batch for ever
       const journal = f.journal();
       await assert.rejects(restoredAddition(racing, journal, f.environment).run({ original: f.original, source: f.source, connection: 'cloud' }), AdditionUnknown, race.name);
       assert.ok(changed, race.name);
-      await assert.rejects(restoredAddition(f.batch, journal, f.environment).resume(), (error: unknown) => error instanceof AdditionRefused && /changed after freezing|not canonical schema 16/.test(error.message), race.name);
+      await assert.rejects(restoredAddition(f.batch, journal, f.environment).resume(), (error: unknown) => error instanceof AdditionRefused && /changed after freezing|not canonical schema 17/.test(error.message), race.name);
       assert.equal(f.destination.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('polylinedb_addition_receipt', 'polylinedb_snapshot_claim_archive')").get()?.n, 0, race.name);
       assert.equal(f.destination.prepare("SELECT COUNT(*) AS n FROM issues WHERE id LIKE 'src-%'").get()?.n, 0, race.name);
       assert.equal((await restoredAddition(f.batch, journal, f.environment).releaseSource()).outcome, 'released', race.name);
@@ -504,7 +504,7 @@ test('an empty original input requires the same checks and atomic barrier', asyn
   const empty = await fixture({ emptyOriginal: true });
   context.after(empty.close);
   assert.deepEqual(empty.restoreWrites, [], 'the current restore treats an empty destination as already identical');
-  await refused(restoredAddition(empty.batch, empty.journal(), empty.environment).run({ original: empty.original, source: empty.source, connection: 'cloud' }), /not canonical schema 16 with a recognized restore checkpoint/);
+  await refused(restoredAddition(empty.batch, empty.journal(), empty.environment).run({ original: empty.original, source: empty.source, connection: 'cloud' }), /not canonical schema 17 with a recognized restore checkpoint/);
 
   const writes = (await fixture()).restoreWrites;
   const emptyDigest = digest(canonicalSnapshot(JSON.parse((await import('node:fs')).readFileSync(empty.original, 'utf8'))));
@@ -545,7 +545,7 @@ test('a schema change after a lost response still finds the committed receipt', 
   const journal = f.journal();
   await assert.rejects(restoredAddition(loseResponse(f.batch, isAddition), journal, f.environment).run({ original: f.original, source: f.source, connection: 'cloud' }), AdditionUnknown);
   f.destination.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY)');
-  await refused(restoredAddition(f.batch, journal, f.environment).resume(), /not canonical schema 16/);
+  await refused(restoredAddition(f.batch, journal, f.environment).resume(), /not canonical schema 17/);
   assert.deepEqual(readdirSync(journal).sort(), ['committed.json', 'dispatch-1.json', 'operation.json', 'retired.json']);
 });
 
@@ -671,7 +671,7 @@ test('a snapshot 7 restore upgraded to schema 16 accepts one addition from its s
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before comment edits wrote snapshot 7 and digested it in that form; the schema 10 upgrade then gave each comment version 1 and no editor.
-  const { stars: _stars, issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
+  const { stars: _stars, issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
   const v7 = { ...current, version: 7, comments: current.comments.map(({ version: _v, updated_at: _a, updated_by: _b, handle: _h, via: _via, reply_to: _r, ...comment }) => comment) };
   assert.ok(v7.comments.length > 0, 'the original holds a comment');
   const original = join(f.root, 'original-v7.json');
@@ -688,7 +688,7 @@ test('a snapshot 8 restore upgraded to schema 16 accepts one addition from its s
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before posts wrote snapshot 8 and digested it in that form; the schema 11 upgrade then gave each comment no handle, no via, no reply, and no star.
-  const { stars, issue_items: items, issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[]; stars: unknown[] };
+  const { stars, issue_items: items, issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[]; stars: unknown[] };
   assert.deepEqual([stars, items, discoveries, moves, keys, roles, roleRequests, roleHolds], [[], [], [], [], [], [], [], []]);
   const v8 = { ...current, version: 8, comments: current.comments.map(({ handle: _h, via: _via, reply_to: _r, ...comment }) => comment) };
   assert.ok(v8.comments.length > 0, 'the original holds a comment');
@@ -706,7 +706,7 @@ test('a snapshot 9 restore upgraded to schema 16 accepts one addition from its s
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before asks and checks wrote snapshot 9 and digested it in that form; the schema 12 upgrade then added no item.
-  const { issue_items: items, issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
+  const { issue_items: items, issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
   assert.deepEqual([items, discoveries, moves, keys, roles, roleRequests, roleHolds], [[], [], [], [], [], [], []]);
   const v9 = { ...current, version: 9 };
   const original = join(f.root, 'original-v9.json');
@@ -723,7 +723,7 @@ test('a snapshot 10 restore upgraded to schema 16 accepts one addition from its 
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before discovery links wrote snapshot 10 and digested it in that form; the schema 13 upgrade then added no link.
-  const { issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
+  const { issue_discoveries: discoveries, project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
   assert.deepEqual([discoveries, moves, keys, roles, roleRequests, roleHolds], [[], [], [], [], [], []]);
   const v10 = { ...current, version: 10 };
   const original = join(f.root, 'original-v10.json');
@@ -740,7 +740,7 @@ test('a snapshot 11 restore upgraded to schema 16 accepts one addition from its 
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before rename links wrote snapshot 11 and digested it in that form; the schema 15 upgrade then added no link.
-  const { project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
+  const { project_moves: moves, issue_keys: keys, roles, role_requests: roleRequests, role_holds: roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
   assert.deepEqual([moves, keys, roles, roleRequests, roleHolds], [[], [], [], [], []]);
   const v11 = { ...current, version: 11 };
   const original = join(f.root, 'original-v11.json');
@@ -757,7 +757,7 @@ test('a snapshot 12 restore upgraded to schema 16 accepts one addition from its 
   const f = await fixture({ originalBeforePosts: true });
   context.after(f.close);
   // The release before roles wrote snapshot 12 and digested it in that form; the schema 16 upgrade then added no role.
-  const { roles, role_requests: roleRequests, role_holds: roleHolds, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
+  const { roles, role_requests: roleRequests, role_holds: roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = JSON.parse(readFileSync(f.original, 'utf8')) as Record<string, unknown> & { comments: Record<string, unknown>[] };
   assert.deepEqual([roles, roleRequests, roleHolds], [[], [], []]);
   const v12 = { ...current, version: 12 };
   const original = join(f.root, 'original-v12.json');

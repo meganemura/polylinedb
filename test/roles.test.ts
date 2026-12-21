@@ -56,7 +56,7 @@ test('snapshot 13 keeps every role, receipt, and hold through export and import,
   const source = freshStore(t);
   await runRolesFlow(source.db);
   const exported = source.exportSnapshot();
-  assert.equal(exported.version, 13);
+  assert.equal(exported.version, 14);
   assert.deepEqual([exported.roles.length, exported.role_requests.length, exported.role_holds.length], [4, 4, 5]);
   assert.ok(exported.roles.every(role => role.project === 'owner/roles'));
   assert.ok(exported.role_holds.every(hold => typeof hold.payload === 'string' && JSON.parse(hold.payload).op === 'role_hold'));
@@ -96,11 +96,11 @@ test('snapshot 13 keeps every role, receipt, and hold through export and import,
     'one hold of a role is open at a time');
   assert.throws(() => parseSnapshot({ ...exported, role_requests: [{ ...request, slug: 'absent' }, ...exported.role_requests.slice(1)] }), { code: 'invalid_snapshot' });
 
-  const { roles: _roles, role_requests: _requests, role_holds: _holds, ...rest } = exported;
+  const { roles: _roles, role_requests: _requests, role_holds: _holds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...rest } = exported;
   const v12 = { ...rest, version: 12 };
   assert.throws(() => parseSnapshot(v12), { code: 'invalid_snapshot' });
   const converted = convertSnapshotV12(v12);
-  assert.deepEqual([converted.version, converted.roles, converted.role_requests, converted.role_holds], [13, [], [], []]);
+  assert.deepEqual([converted.version, converted.roles, converted.role_requests, converted.role_holds], [14, [], [], []]);
 });
 
 test('a populated schema 15 store upgrades to schema 16 with no roles and the canonical DDL, and roles follow', async t => {
@@ -113,7 +113,7 @@ test('a populated schema 15 store upgrades to schema 16 with no roles and the ca
   } finally { legacy.close(); }
   chmodSync(path, 0o600);
   assert.throws(() => openStore({ directory }), { code: 'unsupported_schema' }, 'a schema 15 store waits for an explicit upgrade');
-  assert.deepEqual([upgradeStore({ directory }).result, upgradeStore({ directory }).version], ['upgraded', 16]);
+  assert.deepEqual([upgradeStore({ directory }).result, upgradeStore({ directory }).version], ['upgraded', 17]);
   const upgraded = new DatabaseSync(path); const reference = new DatabaseSync(':memory:'); reference.exec(SCHEMA_SQL);
   const schema = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   try { assert.deepEqual(upgraded.prepare(schema).all(), reference.prepare(schema).all()); } finally { upgraded.close(); reference.close(); }

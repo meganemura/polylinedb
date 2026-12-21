@@ -57,7 +57,7 @@ test('a populated schema 11 store upgrades to schema 16: no items, events keep t
   } finally { legacy.close(); }
   chmodSync(path, 0o600);
   assert.throws(() => openStore({ directory }), { code: 'unsupported_schema' }, 'a schema 11 store waits for an explicit upgrade');
-  const outcome = upgradeStore({ directory }); assert.deepEqual([outcome.result, outcome.version], ['upgraded', 16]);
+  const outcome = upgradeStore({ directory }); assert.deepEqual([outcome.result, outcome.version], ['upgraded', 17]);
   const upgraded = new DatabaseSync(path); const reference = new DatabaseSync(':memory:'); reference.exec(SCHEMA_SQL);
   const schema = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   try { assert.deepEqual(upgraded.prepare(schema).all(), reference.prepare(schema).all()); } finally { upgraded.close(); reference.close(); }
@@ -136,7 +136,7 @@ test('snapshot 10 keeps every item through export and import, and a snapshot 9 c
   const source = freshStore(t);
   await runItemsFlow(source.db);
   const exported = source.exportSnapshot();
-  assert.equal(exported.version, 13);
+  assert.equal(exported.version, 14);
   assert.equal(exported.issue_items.length, 5);
   assert.ok(exported.issue_items.every(item => typeof item.request_id === 'string'));
   const destination = freshStore(t);
@@ -161,9 +161,9 @@ test('snapshot 10 keeps every item through export and import, and a snapshot 9 c
   assert.throws(() => parseSnapshot({ ...exported, issue_items: [item, item] }), { code: 'invalid_snapshot' });
   assert.throws(() => parseSnapshot({ ...exported, issue_items: [item, { ...item, n: 99 }] }), { code: 'invalid_snapshot' }, 'a request ID names one item');
 
-  const { issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, ...rest } = exported;
+  const { issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...rest } = exported;
   const v9 = { ...rest, version: 9 };
   assert.throws(() => parseSnapshot(v9), { code: 'invalid_snapshot' });
   const converted = convertSnapshotV9(v9);
-  assert.deepEqual([converted.version, converted.issue_items, converted.issue_discoveries], [13, [], []]);
+  assert.deepEqual([converted.version, converted.issue_items, converted.issue_discoveries], [14, [], []]);
 });

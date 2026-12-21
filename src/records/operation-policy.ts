@@ -65,6 +65,12 @@ const operationPolicy = {
   role_hold: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   role_report: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   role_leave: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
+  team_context: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
+  team_start: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  team_update: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  team_ask: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  team_handoff: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  team_done: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
   changes: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   wait: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
 } satisfies Record<Operation['op'], OperationPolicy>;

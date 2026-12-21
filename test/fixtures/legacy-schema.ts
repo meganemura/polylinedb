@@ -42,8 +42,14 @@ const feedTriggers = (statements: readonly string[]) => {
   return statements.filter((sql, index) => sql.startsWith('CREATE TRIGGER ') && /\bchange_events\b/.test(sql) && !statements.slice(index + 1).some(later => name(later) === name(sql)));
 };
 
+// Schema 17 added team coordination tables, so the downgrade drops them and returns to schema 16.
+export function downgradeToSchema16(database: DatabaseSync): void {
+  database.exec('BEGIN; DROP INDEX team_notifications_recipient; DROP INDEX team_knowledge_work; DROP INDEX team_knowledge_project; DROP INDEX team_requests_sender; DROP INDEX team_requests_work; DROP INDEX team_requests_recipient; DROP TABLE team_op_receipts; DROP TABLE team_read_cursors; DROP TABLE team_notifications; DROP TABLE team_knowledge; DROP TABLE team_knowledge_counters; DROP TABLE team_requests; DROP TABLE team_request_counters; DROP TABLE team_work_state; UPDATE schema_version SET version = 16; COMMIT');
+}
+
 // Schema 16 added the roles and their holder history, so the downgrade drops them with their index and triggers.
 export function downgradeToSchema15(database: DatabaseSync): void {
+  downgradeToSchema16(database);
   database.exec('BEGIN; DROP TRIGGER role_holds_ended_final; DROP TRIGGER role_holds_fixed_identity; DROP TRIGGER roles_fixed_identity; DROP INDEX role_holds_history; DROP INDEX role_holds_open; DROP TABLE role_holds; DROP TABLE role_requests; DROP TABLE roles; UPDATE schema_version SET version = 15; COMMIT');
 }
 

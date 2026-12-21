@@ -178,7 +178,7 @@ export async function checkSchema10Upgrade(db: SqlExecutor, populated: { comment
   const { run, sql, latest } = helpers(db);
   assert.equal(before.length, 3);
   assert.deepEqual(await readEvents(db), before, 'the rebuild keeps every event with its seq');
-  assert.deepEqual(await sql('SELECT version FROM schema_version'), [{ version: 16 }]);
+  assert.deepEqual(await sql('SELECT version FROM schema_version'), [{ version: 17 }]);
   assert.deepEqual(await sql('SELECT handle, via, reply_to FROM comments'), [{ handle: null, via: null, reply_to: null }]);
   assert.deepEqual(await sql('SELECT * FROM stars'), []);
   const shown = (await run({ op: 'show', id: populated.id })).comments as Row[];

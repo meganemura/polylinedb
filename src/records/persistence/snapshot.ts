@@ -25,6 +25,12 @@ import { compareKeys, issueKeyRow, projectMoveRow } from '../store/issue-keys.ts
 import type { IssueKey, ProjectMove } from '../store/issue-keys.ts';
 import { holdRow, parseRoleOperation, roleRequestRow, roleRow } from '../roles/roles.ts';
 import type { Hold, Role, RoleRequest } from '../roles/roles.ts';
+import {
+  teamKnowledgeRow, teamNotificationRow, teamOpReceiptRow, teamReadCursorRow, teamRequestRow, teamWorkStateRow,
+} from '../team/team.ts';
+import type {
+  TeamKnowledge, TeamKnowledgeCounter, TeamNotification, TeamOpReceipt, TeamReadCursor, TeamRequest, TeamRequestCounter, TeamWorkState,
+} from '../team/team.ts';
 
 export type Counter = { scope: string; last_number: number };
 export type CreateRequest = { request_id: string; actor: string; payload: string; issue_id: string };
@@ -46,10 +52,23 @@ type SnapshotV11 = Omit<SnapshotV10, 'version'> & { version: 11; issue_discoveri
 type SnapshotV12 = Omit<SnapshotV11, 'version'> & { version: 12; project_moves: readonly ProjectMove[]; issue_keys: readonly IssueKey[] };
 /** A hold row as stored: the hold with the request payload that opened it and its newest report flattened. */
 export type SnapshotHold = Hold & { payload: string };
-export type Snapshot = Omit<SnapshotV12, 'version'> & { version: 13; roles: readonly Role[]; role_requests: readonly RoleRequest[]; role_holds: readonly SnapshotHold[] };
+type SnapshotV13 = Omit<SnapshotV12, 'version'> & { version: 13; roles: readonly Role[]; role_requests: readonly RoleRequest[]; role_holds: readonly SnapshotHold[] };
+export type Snapshot = Omit<SnapshotV13, 'version'> & {
+  version: 14;
+  team_work_state: readonly TeamWorkState[];
+  team_request_counters: readonly TeamRequestCounter[];
+  team_requests: readonly TeamRequest[];
+  team_knowledge_counters: readonly TeamKnowledgeCounter[];
+  team_knowledge: readonly TeamKnowledge[];
+  team_notifications: readonly TeamNotification[];
+  team_read_cursors: readonly TeamReadCursor[];
+  team_op_receipts: readonly TeamOpReceipt[];
+};
 export type SnapshotImport = { result: 'imported' | 'already_present'; issues: number; comments: number; memories: number; dependencies: number; dependency_revisions: number; dependency_requests: number; issue_claims: number; claim_requests: number;
   land_order: number; land_order_requests: number; issue_resources: number; resource_requests: number; stars: number; issue_items: number; issue_discoveries: number; project_moves: number; issue_keys: number;
-  roles: number; role_requests: number; role_holds: number; sha256: string };
+  roles: number; role_requests: number; role_holds: number;
+  team_work_state: number; team_requests: number; team_knowledge: number; team_notifications: number; team_read_cursors: number; team_op_receipts: number;
+  sha256: string };
 const fail = (message: string): never => { throw new PolylinedbError('invalid_snapshot', message, 400); };
 function record(value: unknown, expected: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('Expected an object');
@@ -630,16 +649,31 @@ function parseSnapshotV12(input: unknown): SnapshotV12 {
 }
 // Snapshot 12 predates roles, so no project holds one and no hold exists.
 export function convertSnapshotV12(input: unknown): Snapshot {
-  return parseSnapshot({ ...parseSnapshotV12(input), version: 13, roles: [], role_requests: [], role_holds: [] });
+  return convertSnapshotV13({ ...parseSnapshotV12(input), version: 13, roles: [], role_requests: [], role_holds: [] });
+}
+// Snapshot 13 predates team coordination tables, so they convert empty.
+export function convertSnapshotV13(input: unknown): Snapshot {
+  return parseSnapshot({
+    ...parseSnapshotV13(input),
+    version: 14,
+    team_work_state: [],
+    team_request_counters: [],
+    team_requests: [],
+    team_knowledge_counters: [],
+    team_knowledge: [],
+    team_notifications: [],
+    team_read_cursors: [],
+    team_op_receipts: [],
+  });
 }
 const roleKeys = ['project', 'slug', 'title', 'charter', 'reports_to', 'version', 'created_at', 'created_by', 'updated_at', 'updated_by'];
 const holdKeys = ['hold_id', 'project', 'slug', 'actor', 'agent_label', 'session_id', 'started_at', 'ended_at', 'end_reason', 'payload', 'report'];
 const reportKeys = ['kind', 'text', 'waiting_on', 'next_wake_at', 'at'];
 const roleOf = (role: { project: string; slug: string }) => JSON.stringify([role.project, role.slug]);
 /** The roles of a project, their creation receipts, and every hold ever opened on them. */
-export function parseSnapshot(input: unknown): Snapshot {
+function parseSnapshotV13(input: unknown): SnapshotV13 {
   const source = record(input, [...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys', 'roles', 'role_requests', 'role_holds']);
-  if (source.version !== 13) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 explicitly');
+  if (source.version !== 13) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13 explicitly');
   const { roles: roleRows, role_requests: requestRows, role_holds: holdRows, ...rest } = source;
   if (!Array.isArray(roleRows) || !Array.isArray(requestRows) || !Array.isArray(holdRows)) return fail('Snapshot collections must be arrays');
   const old = parseSnapshotV12({ ...rest, version: 12 });
@@ -688,7 +722,129 @@ export function parseSnapshot(input: unknown): Snapshot {
   if (new Set(open).size !== open.length) fail('A role has more than one open hold');
   return { ...old, version: 13, roles, role_requests, role_holds };
 }
+
+const teamCounterRow = (value: unknown): { prefix: string; last_number: number } => {
+  const row = record(value, ['prefix', 'last_number']);
+  const prefix = parsePrefix(row.prefix);
+  if (typeof row.last_number !== 'number' || !Number.isSafeInteger(row.last_number) || row.last_number < 1) return fail('Invalid team counter');
+  return { prefix, last_number: row.last_number };
+};
+
+export function parseSnapshot(input: unknown): Snapshot {
+  const source = record(input, [
+    ...snapshotV7Keys, 'stars', 'issue_items', 'issue_discoveries', 'project_moves', 'issue_keys',
+    'roles', 'role_requests', 'role_holds',
+    'team_work_state', 'team_request_counters', 'team_requests', 'team_knowledge_counters',
+    'team_knowledge', 'team_notifications', 'team_read_cursors', 'team_op_receipts',
+  ]);
+  if (source.version !== 14) return fail('Unsupported snapshot version; convert versions 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13 explicitly');
+  const {
+    team_work_state: wsRows,
+    team_request_counters: rcRows,
+    team_requests: trRows,
+    team_knowledge_counters: kcRows,
+    team_knowledge: tkRows,
+    team_notifications: tnRows,
+    team_read_cursors: curRows,
+    team_op_receipts: opRows,
+    ...rest
+  } = source;
+  if (
+    !Array.isArray(wsRows) || !Array.isArray(rcRows) || !Array.isArray(trRows) || !Array.isArray(kcRows) ||
+    !Array.isArray(tkRows) || !Array.isArray(tnRows) || !Array.isArray(curRows) || !Array.isArray(opRows)
+  ) return fail('Snapshot collections must be arrays');
+
+  const old = parseSnapshotV13({ ...rest, version: 13 });
+  const issueIds = new Set(old.issues.map(issue => issue.id));
+
+  const team_work_state = wsRows.map((value): TeamWorkState => {
+    const row = record(value, ['issue_id', 'summary', 'next_step', 'evidence', 'blocker', 'updated_at', 'updated_by']);
+    timestamp(row.updated_at);
+    let parsed: TeamWorkState;
+    try { parsed = teamWorkStateRow(row); } catch { return fail('Invalid team work state'); }
+    if (!issueIds.has(parsed.issue_id)) fail('Team work state references missing issue');
+    return parsed;
+  }).sort((a, b) => compareText(a.issue_id, b.issue_id));
+  if (new Set(team_work_state.map(r => r.issue_id)).size !== team_work_state.length) fail('Duplicate team work state');
+
+  const team_request_counters = rcRows.map(teamCounterRow).sort((a, b) => compareText(a.prefix, b.prefix));
+  if (new Set(team_request_counters.map(c => c.prefix)).size !== team_request_counters.length) fail('Duplicate team request counter');
+
+  const team_requests = trRows.map((value): TeamRequest => {
+    const row = record(value, [
+      'id', 'project', 'kind', 'work_id', 'from_role', 'from_actor', 'from_session', 'to_role', 'state',
+      'body', 'next_step', 'evidence', 'expected_work_version', 'accepted_by', 'accepted_session', 'accepted_at',
+      'resolution', 'resolved_by', 'resolved_at', 'version', 'expires_at', 'created_at', 'updated_at',
+    ]);
+    timestamp(row.created_at); timestamp(row.updated_at);
+    if (row.accepted_at !== null) timestamp(row.accepted_at);
+    if (row.resolved_at !== null) timestamp(row.resolved_at);
+    let parsed: TeamRequest;
+    try { parsed = teamRequestRow(row); } catch { return fail('Invalid team request'); }
+    if (!issueIds.has(parsed.work_id)) fail('Team request references missing work issue');
+    return parsed;
+  }).sort((a, b) => compareText(a.id, b.id));
+  if (new Set(team_requests.map(r => r.id)).size !== team_requests.length) fail('Duplicate team request');
+
+  const team_knowledge_counters = kcRows.map(teamCounterRow).sort((a, b) => compareText(a.prefix, b.prefix));
+  if (new Set(team_knowledge_counters.map(c => c.prefix)).size !== team_knowledge_counters.length) fail('Duplicate team knowledge counter');
+
+  const team_knowledge = tkRows.map((value): TeamKnowledge => {
+    const row = record(value, [
+      'id', 'project', 'work_id', 'kind', 'status', 'supersedes_id', 'summary', 'reason', 'source_ref',
+      'created_at', 'created_by', 'updated_at', 'updated_by',
+    ]);
+    timestamp(row.created_at); timestamp(row.updated_at);
+    let parsed: TeamKnowledge;
+    try { parsed = teamKnowledgeRow(row); } catch { return fail('Invalid team knowledge'); }
+    if (parsed.work_id !== null && !issueIds.has(parsed.work_id)) fail('Team knowledge references missing work issue');
+    return parsed;
+  }).sort((a, b) => compareText(a.id, b.id));
+  if (new Set(team_knowledge.map(r => r.id)).size !== team_knowledge.length) fail('Duplicate team knowledge');
+
+  const team_notifications = tnRows.map((value): TeamNotification => {
+    const row = record(value, ['seq', 'project', 'recipient_role', 'kind', 'ref_id', 'work_id', 'actor', 'summary', 'created_at']);
+    timestamp(row.created_at);
+    let parsed: TeamNotification;
+    try { parsed = teamNotificationRow(row); } catch { return fail('Invalid team notification'); }
+    if (!issueIds.has(parsed.work_id)) fail('Team notification references missing work issue');
+    return parsed;
+  }).sort((a, b) => a.seq - b.seq);
+  if (new Set(team_notifications.map(n => n.seq)).size !== team_notifications.length) fail('Duplicate team notification seq');
+
+  const team_read_cursors = curRows.map((value): TeamReadCursor => {
+    const row = record(value, ['project', 'recipient_role', 'acked_seq', 'updated_at']);
+    timestamp(row.updated_at);
+    try { return teamReadCursorRow(row); } catch { return fail('Invalid team read cursor'); }
+  }).sort((a, b) => compareText(a.project, b.project) || compareText(a.recipient_role, b.recipient_role));
+
+  const team_op_receipts = opRows.map((value): TeamOpReceipt => {
+    const row = record(value, ['request_id', 'actor', 'op', 'payload', 'result_json', 'created_at']);
+    timestamp(row.created_at);
+    try {
+      const parsed = teamOpReceiptRow(row);
+      JSON.parse(parsed.payload);
+      JSON.parse(parsed.result_json);
+      return parsed;
+    } catch { return fail('Invalid team op receipt'); }
+  }).sort((a, b) => compareText(a.request_id, b.request_id));
+  if (new Set(team_op_receipts.map(r => r.request_id)).size !== team_op_receipts.length) fail('Duplicate team op receipt');
+
+  return {
+    ...old,
+    version: 14,
+    team_work_state,
+    team_request_counters,
+    team_requests,
+    team_knowledge_counters,
+    team_knowledge,
+    team_notifications,
+    team_read_cursors,
+    team_op_receipts,
+  };
+}
 export function canonicalSnapshot(snapshot: Snapshot): string { return JSON.stringify(parseSnapshot(snapshot)); }
+export function canonicalSnapshotV13(input: unknown): string { return JSON.stringify(parseSnapshotV13(input)); }
 export function canonicalSnapshotV12(input: unknown): string { return JSON.stringify(parseSnapshotV12(input)); }
 export function canonicalSnapshotV11(input: unknown): string { return JSON.stringify(parseSnapshotV11(input)); }
 export function canonicalSnapshotV10(input: unknown): string { return JSON.stringify(parseSnapshotV10(input)); }

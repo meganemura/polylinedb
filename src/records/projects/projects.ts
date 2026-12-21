@@ -127,6 +127,11 @@ async function rename(db: SqlExecutor, operation: Extract<ProjectOperation, { op
     { sql: `INSERT OR REPLACE INTO role_holds(hold_id,project,slug,actor,agent_label,session_id,started_at,ended_at,end_reason,payload,report_kind,report_text,waiting_on,next_wake_at,reported_at)
       SELECT hold_id,?,slug,actor,agent_label,session_id,started_at,ended_at,end_reason,payload,report_kind,report_text,waiting_on,next_wake_at,reported_at FROM role_holds WHERE project = ? ORDER BY hold_id`, params: [to, from] },
     { sql: 'DELETE FROM roles WHERE project = ?', params: [from] },
+    { sql: 'UPDATE team_requests SET project = ?, updated_at = ? WHERE project = ?', params: [to, now, from] },
+    { sql: 'UPDATE team_knowledge SET project = ?, updated_at = ?, updated_by = ? WHERE project = ?', params: [to, now, actor.id, from] },
+    { sql: 'UPDATE team_notifications SET project = ? WHERE project = ?', params: [to, from] },
+    { sql: 'INSERT OR REPLACE INTO team_read_cursors(project, recipient_role, acked_seq, updated_at) SELECT ?, recipient_role, acked_seq, updated_at FROM team_read_cursors WHERE project = ?', params: [to, from] },
+    { sql: 'DELETE FROM team_read_cursors WHERE project = ?', params: [from] },
     // to is a project again, every name that led to from now leads to to, and so does from: each old name is one hop.
     { sql: 'DELETE FROM project_moves WHERE project = ?', params: [to] },
     { sql: 'UPDATE project_moves SET moved_to = ? WHERE moved_to = ?', params: [to, from] },

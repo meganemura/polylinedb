@@ -58,7 +58,7 @@ test('a populated schema 12 store upgrades to schema 16 with no links and the ca
   let populated: { id: string };
   try { populated = await populateSchema12Discovery(executor(legacy)); } finally { legacy.close(); }
   chmodSync(path, 0o600);
-  assert.deepEqual(upgradeStore({ directory }), { result: 'upgraded', version: 16, database_path: path });
+  assert.deepEqual(upgradeStore({ directory }), { result: 'upgraded', version: 17, database_path: path });
   const schema = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   const upgraded = new DatabaseSync(path, { readOnly: true }); const fresh = new DatabaseSync(':memory:'); fresh.exec(SCHEMA_SQL);
   try { assert.deepEqual(upgraded.prepare(schema).all(), fresh.prepare(schema).all()); } finally { upgraded.close(); fresh.close(); }
@@ -107,7 +107,7 @@ test('snapshot 11 keeps every link through export and import, and a snapshot 10 
   const source = freshStore(t);
   await runDiscoveryFlow(source.db);
   const exported = source.exportSnapshot();
-  assert.equal(exported.version, 13);
+  assert.equal(exported.version, 14);
   assert.deepEqual(exported.issue_discoveries, [{ issue_id: 'df-2', discovered_from: 'df-1' }, { issue_id: 'df-3', discovered_from: 'df-1' }, { issue_id: 'df-4', discovered_from: 'df-2' }]);
   const target = freshStore(t);
   const imported = target.importSnapshot(exported);
@@ -130,12 +130,12 @@ test('snapshot 11 keeps every link through export and import, and a snapshot 10 
     exported.issue_discoveries.slice(1),
   ]) assert.throws(() => parseSnapshot({ ...exported, issue_discoveries: broken }), { code: 'invalid_snapshot' }, JSON.stringify(broken));
 
-  const { issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, ...rest } = exported;
+  const { issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...rest } = exported;
   const plain = freshStore(t);
   await executeOperation(plain.db, parseOperation({ op: 'create', prefix: 'df', request_id: crypto.randomUUID(), tool: 'test', project: 'discovery', body: 'No link' }), owner);
-  const { issue_discoveries: _none, project_moves: _noneMoves, issue_keys: _noneKeys, roles: _noneRoles, role_requests: _noneRoleRequests, role_holds: _noneRoleHolds, ...v10 } = { ...plain.exportSnapshot(), version: 10 };
+  const { issue_discoveries: _none, project_moves: _noneMoves, issue_keys: _noneKeys, roles: _noneRoles, role_requests: _noneRoleRequests, role_holds: _noneRoleHolds, team_work_state: _nws, team_request_counters: _nrc, team_requests: _nr, team_knowledge_counters: _nkc, team_knowledge: _nk, team_notifications: _nn, team_read_cursors: _ncur, team_op_receipts: _nop, ...v10 } = { ...plain.exportSnapshot(), version: 10 };
   assert.throws(() => parseSnapshot(v10), { code: 'invalid_snapshot' });
   const converted = convertSnapshotV10(v10);
-  assert.deepEqual([converted.version, converted.issue_discoveries], [13, []]);
+  assert.deepEqual([converted.version, converted.issue_discoveries], [14, []]);
   assert.throws(() => convertSnapshotV10({ ...rest, version: 10 }), { code: 'invalid_snapshot' }, 'a snapshot 10 cannot carry a create request that names a link');
 });

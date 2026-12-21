@@ -1,6 +1,7 @@
 // Owns the persistent schema for the shared issue vocabulary; runtime adapters own database access.
 import { CLAIM_STATEMENTS } from '../claims/claims-sql.ts';
 import { ROLE_STATEMENTS } from '../roles/roles-sql.ts';
+import { TEAM_STATEMENTS } from '../team/team-sql.ts';
 import { CHANGE_KIND_REBUILD_STATEMENTS, CHANGE_RELATION_STATEMENTS, CHANGE_STATEMENTS, CLAIM_REPORT_CHANGE_STATEMENTS, COMMENT_EDIT_CHANGE_STATEMENTS, ITEM_KIND_REBUILD_STATEMENTS, REPORT_KIND_REBUILD_STATEMENTS, STAR_KIND_REBUILD_STATEMENTS } from '../store/changes-sql.ts';
 import { ITEM_CHANGE_STATEMENTS, ITEM_STATEMENTS } from '../items/items-sql.ts';
 import { DISCOVERY_STATEMENTS } from '../store/issue-discoveries.ts';
@@ -18,12 +19,13 @@ export { SCHEMA_V12_SQL } from './schema-v12.ts';
 export { SCHEMA_V13_SQL } from './schema-v13.ts';
 export { SCHEMA_V14_SQL } from './schema-v14.ts';
 export { SCHEMA_V15_SQL } from './schema-v15.ts';
+export { SCHEMA_V16_SQL } from './schema-v16.ts';
 import { SCHEMA_V9_STATEMENTS } from './schema-v9.ts';
 import { SCHEMA_V10_STATEMENTS } from './schema-v10.ts';
 import { SCHEMA_V11_STATEMENTS } from './schema-v11.ts';
 import { SCHEMA_V12_STATEMENTS } from './schema-v12.ts';
 import { statuses, issueTypes, fields } from '../../transition/index.ts';
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export const MEMORY_SCHEMA_SQL = `
 CREATE TABLE memories (
@@ -254,7 +256,9 @@ export const SCHEMA_V15_ADDITIONS = [
 // A role keeps a standing goal while its holder changes, and a hold is never deleted, so role_holds is the history.
 // Nothing here writes the change feed: change_events keys on an issue, and a role is not one.
 export const SCHEMA_V16_ADDITIONS = [...ROLE_STATEMENTS];
-export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15): readonly string[] {
+// Schema 17 adds team coordination records (work state, requests, knowledge, notifications, read cursors, op receipts).
+export const SCHEMA_V17_ADDITIONS = [...TEAM_STATEMENTS];
+export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16): readonly string[] {
   return [
     `INSERT INTO schema_version(version) SELECT 0 WHERE (SELECT count(*) FROM schema_version) <> 1 OR NOT EXISTS (SELECT 1 FROM schema_version WHERE version = ${previous})`,
     ...(previous === 2 ? MEMORY_SCHEMA_SQL.split(';').map(sql => sql.trim()).filter(Boolean) : []),
@@ -270,7 +274,8 @@ export function schemaUpgradeStatements(previous: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 
     ...(previous < 13 ? SCHEMA_V13_ADDITIONS : []),
     ...(previous < 14 ? SCHEMA_V14_ADDITIONS : []),
     ...(previous < 15 ? SCHEMA_V15_ADDITIONS : []),
-    ...SCHEMA_V16_ADDITIONS,
+    ...(previous < 16 ? SCHEMA_V16_ADDITIONS : []),
+    ...SCHEMA_V17_ADDITIONS,
     `UPDATE schema_version SET version = ${SCHEMA_VERSION} WHERE version = ${previous}`,
   ];
 }
@@ -290,5 +295,6 @@ export const SCHEMA_STATEMENTS = [
   ...SCHEMA_V14_ADDITIONS,
   ...SCHEMA_V15_ADDITIONS,
   ...SCHEMA_V16_ADDITIONS,
+  ...SCHEMA_V17_ADDITIONS,
 ];
 export const SCHEMA_SQL = SCHEMA_STATEMENTS.join(';\n') + ';\n';

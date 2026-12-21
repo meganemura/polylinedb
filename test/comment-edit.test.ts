@@ -44,7 +44,7 @@ async function schema9Store(base: string, name: string, populate?: (db: SqlExecu
   const legacy = new DatabaseSync(path); legacy.exec(SCHEMA_V9_SQL);
   try { await populate?.(executor(legacy)); } finally { legacy.close(); }
   chmodSync(path, 0o600);
-  const outcome = upgradeStore({ directory }); assert.deepEqual([outcome.result, outcome.version], ['upgraded', 16]);
+  const outcome = upgradeStore({ directory }); assert.deepEqual([outcome.result, outcome.version], ['upgraded', 17]);
   const upgraded = new DatabaseSync(path); const reference = new DatabaseSync(':memory:'); reference.exec(SCHEMA_SQL);
   const schema = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name";
   try { assert.deepEqual(upgraded.prepare(schema).all(), reference.prepare(schema).all()); } finally { upgraded.close(); reference.close(); }
@@ -71,10 +71,10 @@ test('snapshot 7 converts to snapshot 9 with each comment at version 1 and no ed
   const created = await executeOperation(store.db, parseOperation({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'test', project: 'convert', body: 'Convert' }), 'alice');
   assert.ok('issue' in created);
   await executeOperation(store.db, parseOperation({ op: 'comment', id: created.issue.id, body: 'kept' }), 'alice');
-  const { stars: _stars, issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, ...current } = store.exportSnapshot();
+  const { stars: _stars, issue_items: _items, issue_discoveries: _discoveries, project_moves: _discoveriesMoves, issue_keys: _discoveriesKeys, roles: _roles, role_requests: _roleRequests, role_holds: _roleHolds, team_work_state: _tws, team_request_counters: _trc, team_requests: _tr, team_knowledge_counters: _tkc, team_knowledge: _tk, team_notifications: _tn, team_read_cursors: _tcur, team_op_receipts: _top, ...current } = store.exportSnapshot();
   const v7 = { ...current, version: 7, comments: current.comments.map(({ version: _v, updated_at: _a, updated_by: _b, handle: _h, via: _via, reply_to: _r, ...comment }) => comment) };
   const converted = convertSnapshotV7(v7);
-  assert.equal(converted.version, 13);
+  assert.equal(converted.version, 14);
   assert.equal(canonicalSnapshot(converted), canonicalSnapshot(store.exportSnapshot()));
   assert.throws(() => parseSnapshot(v7), { code: 'invalid_snapshot' });
   assert.throws(() => convertSnapshotV7({ ...v7, comments: current.comments }), { code: 'invalid_snapshot' });
