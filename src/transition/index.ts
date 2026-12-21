@@ -19,3 +19,11 @@ export { resourceMarks, resourceState, resourceIsLive, nextResourceMarks, decide
 export type { ResourceMark, ResourceState, ResourceTimes, ObservedResource, ResourceEdit, ResourceRejection, ResourceDecision } from './resources.ts';
 export { itemKinds, itemStates, itemRules, kindsHolding, resolvedStatesOf, decideItemMove, closeHoldingItems } from './items.ts';
 export type { ItemKind, ItemState, ResolvedState, ObservedItem, ItemMove, MoveSurface, ItemMoveRejection, ItemMoveDecision } from './items.ts';
+export {
+  teamRequestKinds, teamRequestStates, terminalRequestStates, teamKnowledgeKinds, teamKnowledgeStates, teamNotificationKinds,
+  classifyTeamTarget, isTerminalRequestState, effectiveRequestState, decideRequestTransition,
+} from './team.ts';
+export type {
+  TeamRequestKind, TeamRequestState, TerminalRequestState, TeamKnowledgeKind, TeamKnowledgeState, TeamNotificationKind,
+  TeamTargetKind, ObservedTeamRequest, RequestAction, RequestCaller, RequestRejection, RequestTransitionDecision,
+} from './team.ts';
