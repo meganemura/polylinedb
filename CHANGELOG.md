@@ -334,7 +334,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ### Development only
 
-- Tests and CI only: the package and D1 checks follow schema 17, the team writes run against competing changes and lost responses on SQLite and D1, and one test finishes work between the CLI cloud client and MCP in both directions. No CLI, Worker, or schema change.
+- Tests and CI only: the package and D1 checks follow schema 17, the team writes run against competing changes and lost responses on SQLite and D1, and one test finishes work between the CLI cloud client and MCP in both directions. The Dispatch browser test ends its browser with SIGKILL and bounds each connection, so a browser that hangs fails the test in seconds rather than holding the job for 20 minutes. No CLI, Worker, or schema change.
 
 ## 0.7.0 (2026-12-20)
 

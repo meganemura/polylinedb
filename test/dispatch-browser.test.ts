@@ -50,7 +50,10 @@ function store() {
 type Cdp = { send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>; close: () => void };
 async function connect(url: string): Promise<Cdp> {
   const socket = new WebSocket(url);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve; socket.onerror = reject;
+    setTimeout(() => reject(new Error('the DevTools socket did not open')), 10_000).unref();
+  });
   let next = 0;
   const pending = new Map<number, (message: Record<string, unknown>) => void>();
   socket.onmessage = event => {
@@ -119,7 +122,7 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
       void exited.then(how => reject(new Error(`browser ended with ${how}: ${text}`)));
       setTimeout(() => reject(new Error(`browser opened no DevTools port: ${text}`)), 20_000).unref();
     });
-    const targets = await (await fetch(`http://${new URL(endpoint).host}/json/list`)).json() as { type: string; webSocketDebuggerUrl: string }[];
+    const targets = await (await fetch(`http://${new URL(endpoint).host}/json/list`, { signal: AbortSignal.timeout(10_000) })).json() as { type: string; webSocketDebuggerUrl: string }[];
     cdp = await connect(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);
     const evaluate = async (expression: string) => ((await cdp!.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result as { value: unknown }).value;
     await cdp.send('Page.navigate', { url: page });
@@ -150,9 +153,12 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
   } finally {
     reply(503);
     cdp?.close();
-    browser.kill();
+    // A browser that hangs ignores SIGTERM, and an open connection or pipe of its would keep this file running until the CI job times out.
+    browser.kill('SIGKILL');
     await exited;
-    rmSync(profile, { recursive: true, force: true });
+    browser.stderr.destroy();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
     sqlite.close();
   }
