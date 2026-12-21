@@ -24,7 +24,18 @@ Commands:
   auth login                    Print the authorization URL to stderr and wait for approval.
   auth status                   Show locally stored cloud authentication status.
   auth logout                   Remove cloud credentials and report revocation.
-  context                       Show the selected store and local defaults.
+  context [--project NAME] [--role SLUG] [--max-bytes 2048..65536] [--since-seq N]
+                                Show the selected store and defaults, plus bounded team context
+                                (goals, role, team, active work, requests, knowledge, notifications, next).
+  start TARGET [--project NAME] [--role SLUG] [--ttl 30..3600] [--replace --reason TEXT] [--ack-seq N]
+                                Start a work issue (exclusive claim + in_progress), accept an ask or
+                                handoff request (atomic ownership transfer), or hold a role.
+  ask TO_ROLE --work ID --body TEXT [--project NAME] [--role SLUG] [--expires-in SEC] [--ack-seq N]
+                                Record an addressed question once and notify TO_ROLE without closing work.
+  handoff ID --to TO_ROLE --next TEXT [--summary TEXT] [--evidence TEXT] [--role SLUG] [--expires-in SEC]
+                                Propose transferring work to TO_ROLE; ownership moves only when TO_ROLE runs start.
+  done TARGET [--result TEXT] [--evidence TEXT] [--decline | --cancel | --return] [--reason TEXT] [--role SLUG]
+                                Complete work (records evidence, closes issue, releases claim) or resolve a request.
   ui [--port 0..65535]          Serve /ui for a local store on 127.0.0.1 (default port 7330) until stopped;
                                 print the Worker's /ui address for a cloud connection.
   agent install HOST            Install a user-scope lifecycle hook.
@@ -40,9 +51,9 @@ Commands:
                                 Read a host stop event and answer "keep going" when a watched
                                 issue changed, otherwise allow the stop. For a host with no
                                 watcher tool. It never fails the host.
-  upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15 store to schema 16.
-  snapshot convert --from 2|3|4|5|6|7|8|9|10|11|12 --file PATH|- [--output PATH|-]
-                                Convert an older snapshot to v13 without touching a store.
+  upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16 store to schema 17.
+  snapshot convert --from 2|3|4|5|6|7|8|9|10|11|12|13 --file PATH|- [--output PATH|-]
+                                Convert an older snapshot to v14 without touching a store.
   export [--file PATH|-] [--historical]
                                 Export a local snapshot. Historical export recovers old retired stores read-only.
   import --file PATH|-           Restore into an empty store; exact reruns do nothing.

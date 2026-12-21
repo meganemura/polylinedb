@@ -718,12 +718,13 @@ test('stealth init supplies external storage and defaults without changing Git s
   assert.ok(initialized.database_path.startsWith(join(realpathSync(root), 'data-home', 'polylinedb', 'stores') + '/'));
   assert.equal(initialized.config_path, join(realpathSync(cwd), '.git', 'polylinedb.json'));
   assert.equal(statSync(initialized.config_path).mode & 0o777, 0o600);
-  const context = plainCli(cwd, ['context'], { env });
+  const { team_context, ...context } = plainCli(cwd, ['context'], { env });
   assert.deepEqual(context, {
     mode: 'local', connection: null, source: 'repository',
     data_dir: initialized.database_path.slice(0, -'/polylinedb.sqlite'.length), database_path: initialized.database_path,
     actor: 'local:owner', tool: 'demo', project: 'demo', prefix: 'pd', config_path: initialized.config_path,
   });
+  assert.equal(team_context.project, 'demo');
   const { issue } = plainCli(cwd, ['create', '--body', 'Uses repository defaults'], { env });
   assert.equal(issue.tool, 'demo');
   assert.equal(issue.project, 'demo');
@@ -890,7 +891,7 @@ test('CLI reports retired stores for writes while reads and exports remain avail
     try {
       assert.deepEqual(destinationCli(['import', '--file', '-'], { input: JSON.stringify(snapshot), status: 4 }).error,
         { code: 'store_retired', message });
-      assert.deepEqual(destinationCli(['export']), { format: 'polylinedb.snapshot', version: 13, issue_items: [], issue_discoveries: [], project_moves: [], issue_keys: [], roles: [], role_requests: [], role_holds: [], stars: [], land_order: [], land_order_revisions: [], land_order_requests: [], issue_resources: [], resource_revisions: [], resource_requests: [], issue_claims: [], claim_requests: [],
+      assert.deepEqual(destinationCli(['export']), { format: 'polylinedb.snapshot', version: 14, issue_items: [], issue_discoveries: [], project_moves: [], issue_keys: [], roles: [], role_requests: [], role_holds: [], team_work_state: [], team_request_counters: [], team_requests: [], team_knowledge_counters: [], team_knowledge: [], team_notifications: [], team_read_cursors: [], team_op_receipts: [], stars: [], land_order: [], land_order_revisions: [], land_order_requests: [], issue_resources: [], resource_revisions: [], resource_requests: [], issue_claims: [], claim_requests: [],
         issues: [], comments: [], counters: [], requests: [], memories: [], memory_counters: [], memory_requests: [], dependencies: [], dependency_revisions: [], dependency_requests: [] });
     } finally { destinationRetirement.close(); }
   } finally {

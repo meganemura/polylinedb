@@ -122,7 +122,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
     const listed = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
-    assert.deepEqual(names, ['actor', 'changes', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'server_info', 'show', 'star', 'unstar', 'update', 'wait']);
+    assert.deepEqual(names, ['actor', 'changes', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'server_info', 'show', 'star', 'team_ask', 'team_context', 'team_done', 'team_handoff', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
     const annotationRows = tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint, tool.annotations.openWorldHint]);
     annotationRows.sort((left: (string | boolean)[], right: (string | boolean)[]) => String(left[0]).localeCompare(String(right[0])));
@@ -176,6 +176,12 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['server_info', true, false, true, false],
       ['show', true, false, true, false],
       ['star', false, false, true, false],
+      ['team_ask', false, false, true, false],
+      ['team_context', true, false, true, false],
+      ['team_done', false, true, true, false],
+      ['team_handoff', false, false, true, false],
+      ['team_start', false, false, true, false],
+      ['team_update', false, false, true, false],
       ['unstar', false, true, true, false],
       ['update', false, true, true, false],
       ['wait', true, false, true, false],
@@ -500,6 +506,13 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
     await repeat('role_report', { hold_proof, kind: 'working', text: 'reading the parser', request_id: crypto.randomUUID() });
     await read('role_show', { project: 'parser', slug: 'lead' }); await read('role_list', { project: 'parser' });
     await repeat('role_leave', { hold_proof, reason: 'shift over', request_id: crypto.randomUUID() });
+    await read('team_context', { project: 'parser' });
+    const teamSession = crypto.randomUUID();
+    await repeat('team_start', { project: 'parser', target: issue.id, role: 'lead', session_id: teamSession, request_id: crypto.randomUUID() });
+    await repeat('team_update', { project: 'parser', work_id: issue.id, role: 'lead', session_id: teamSession, note: 'checking', next_step: 'finish', request_id: crypto.randomUUID() });
+    await repeat('team_ask', { project: 'parser', to_role: 'lead', from_role: 'lead', work_id: issue.id, body: 'question?', session_id: teamSession, request_id: crypto.randomUUID() });
+    await repeat('team_handoff', { project: 'parser', work_id: issue.id, to_role: 'lead', from_role: 'lead', next_step: 'close', session_id: teamSession, request_id: crypto.randomUUID() });
+    await repeat('team_done', { project: 'parser', target: issue.id, role: 'lead', session_id: teamSession, result: 'done', request_id: crypto.randomUUID() });
     await read('projects', {});
     await repeat('project_rename', { from: 'parser', to: 'owner/parser' });
     await read('changes', { since: 0 });

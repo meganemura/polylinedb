@@ -134,6 +134,24 @@ Search matches literal, case-sensitive text in bodies and comments.
 `--body-file -` reads standard input.
 See the [operation contract](docs/operations.md) for fields, defaults, pagination, and errors.
 
+## Coordinate as a team
+
+Multiple AI agents and people can share a local-only SQLite store or a cloud Worker using six daily commands:
+
+```sh
+pd context --role builder
+pd start ISSUE_ID --role builder
+pd update ISSUE_ID --role builder --note 'Parser handles literals' --next 'Confirm empty input'
+pd ask reviewer --work ISSUE_ID --body 'Should empty input return [] or throw?'
+pd handoff ISSUE_ID --role builder --to reviewer --next 'Verify edge cases and close' --evidence '12 tests pass'
+pd done ISSUE_ID --role reviewer --result 'Verified' --evidence '18 tests pass'
+```
+
+`pd context` returns bounded read-only join and resume state in one call (goals, role, team status, active work, incoming/outgoing requests, active knowledge, unread notifications, and next actions) without marking notifications read.
+Every normal team write attaches a short unread notification digest, so agents do not poll or duplicate updates across comment threads.
+Ownership transfers only when the recipient runs `pd start` on the handoff request ID, and answering a question never closes the underlying work.
+See the [team coordination contract](docs/team-coordination.md) for state transitions, permissions, error codes, and MCP equivalents (`team_context`, `team_start`, `team_update`, `team_ask`, `team_handoff`, `team_done`).
+
 ## Use the agent skill
 
 The package includes [the polylinedb skill](skills/polylinedb/SKILL.md) for agents that select, claim, and complete work through MCP.
@@ -225,7 +243,7 @@ See [dependencies](docs/dependencies.md) for the selection record.
 Read queries use solarsql on SQLite and D1; see the [SQL adoption decision](docs/adr/0002-solarsql-reads.md).
 After a schema or query edit, run `npm run generate:sql` and commit the generated file.
 
-Read the [architecture](docs/architecture.md) and [field version decision](docs/adr/0001-field-versions.md).
+Read the [architecture](docs/architecture.md), [team coordination contract](docs/team-coordination.md), and [field version decision](docs/adr/0001-field-versions.md).
 See [verification](docs/verification.md) for seeded properties, bounded mutation tests, and their measured scope.
 
 ## License

@@ -17,7 +17,7 @@ import { initializeStore, openStore, upgradeStore, exportHistoricalSnapshot } fr
 import { readRepositoryDefaults, writeRepositoryDefaults, repositoryConfigPath, validateRepositoryDefaults, useRepositoryConnection } from "./workspace/index.ts";
 import type { RepositoryConfiguration, SelectedConnection } from "./workspace/index.ts";
 import { addConnection, defaultConnection, readConnections, requireConnection, selectConnection } from "./workspace/index.ts";
-import { canonicalSnapshot, parseSnapshot, convertSnapshotV2, convertSnapshotV3, convertSnapshotV4, convertSnapshotV5, convertSnapshotV6, convertSnapshotV7, convertSnapshotV8, convertSnapshotV9, convertSnapshotV10, convertSnapshotV11, convertSnapshotV12 } from './records/persistence/persistence.ts';
+import { canonicalSnapshot, parseSnapshot, convertSnapshotV2, convertSnapshotV3, convertSnapshotV4, convertSnapshotV5, convertSnapshotV6, convertSnapshotV7, convertSnapshotV8, convertSnapshotV9, convertSnapshotV10, convertSnapshotV11, convertSnapshotV12, convertSnapshotV13 } from './records/persistence/persistence.ts';
 import { parsePrefix, parseIssueId, parseRequestId } from './records/index.ts';
 import { agentContext, installAgentHost, parseAgentHost, removeAgentHost } from "./host-hooks/index.ts";
 import { help } from './cli-help.ts';
@@ -68,11 +68,18 @@ const commandFlags: Record<string, readonly string[]> = {
   projects: [], project_rename: ['prefix'],
   connection: ['url'],
   ui: ['port'],
-  init: ['stealth', 'tool', 'project'], context: [], export: ['file', 'historical'], import: ['file'], actor: [], show: ['with-land-order'],
+  init: ['stealth', 'tool', 'project'],
+  context: ['project', 'role', 'max-bytes', 'since-seq', 'after'],
+  start: ['project', 'role', 'session-id', 'agent-label', 'ttl', 'replace', 'reason', 'ack-seq', 'request-id'],
+  ask: ['project', 'work', 'body', 'body-file', 'role', 'from-role', 'session-id', 'expires-in', 'ack-seq', 'request-id'],
+  handoff: ['project', 'to', 'next', 'summary', 'summary-file', 'evidence', 'role', 'from-role', 'session-id', 'expires-in', 'ack-seq', 'request-id'],
+  done: ['project', 'role', 'session-id', 'result', 'evidence', 'decline', 'cancel', 'return', 'reason', 'decision', 'counterexample', 'repro', 'unresolved', 'source-ref', 'supersedes', 'ack-seq', 'request-id'],
+  export: ['file', 'historical'], import: ['file'], actor: [], show: ['with-land-order'],
   create: ['tool', 'project', 'body', 'body-file', 'type', 'status', 'priority', 'label', 'parent', 'discovered-from', 'request-id'],
   comment: ['body', 'body-file', 'handle', 'via', 'reply-to'], comment_edit: ['body', 'body-file', 'expected'],
   star: ['handle'], unstar: ['handle'], post: ['project', 'body', 'body-file', 'handle', 'via', 'reply-to'], posts: ['project', 'handle', 'min-stars', 'since', 'after', 'limit'],
-  update: ['tool', 'project', 'body', 'body-file', 'type', 'status', 'priority', 'label', 'clear-labels', 'expect', 'force', 'reason', 'resources-reason', 'claim-proof'],
+  update: ['tool', 'project', 'body', 'body-file', 'type', 'status', 'priority', 'label', 'clear-labels', 'expect', 'force', 'reason', 'resources-reason', 'claim-proof',
+    'role', 'session-id', 'note', 'next', 'evidence', 'blocker', 'clear-blocker', 'decision', 'counterexample', 'repro', 'unresolved', 'source-ref', 'supersedes', 'retract', 'retract-reason', 'ack-seq', 'request-id'],
   close: ['expected', 'force', 'reason', 'resources-reason', 'claim-proof'], reopen: ['expected', 'claim-proof'],
   list: ['tool', 'project', 'status', 'type', 'priority', 'label', 'after', 'limit', 'claimed', 'with-land-order'],
   search: ['tool', 'project', 'status', 'type', 'priority', 'label', 'after', 'limit'],
@@ -213,7 +220,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head'].includes(name) ? 'true' : args[++index];
+    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'clear-blocker', 'decline', 'cancel', 'return'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
     if (previous.length && !['label', 'expect', 'issue', 'kind', 'option', 'add', 'remove'].includes(name)) invalid(`Duplicate flag ${arg}`);
@@ -231,7 +238,7 @@ async function main(argv: readonly string[]): Promise<void> {
   for (const name of flags.keys()) {
     if (!globals.includes(name) && !commandFlags[command].includes(name)) invalid(`Flag --${name} is not valid for ${command}`);
   }
-  const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire', 'role_put', 'role_show', 'role_hold'].includes(command);
+  const needsOperand = ['show', 'search', 'comment', 'update', 'close', 'reopen', 'start', 'ask', 'handoff', 'done', 'memory_show', 'memory_search', 'memory_update', 'memory_delete', 'agent_install', 'agent_remove', 'agent_context', 'dependency_list', 'land_order_list', 'resource_list', 'resource_add', 'resource_update', 'claim_show', 'claim_acquire', 'role_put', 'role_show', 'role_hold'].includes(command);
   const commentOperands = command === 'comment_edit' || command === 'star' || command === 'unstar';
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
   // `watch mark` names a folder and any number of issues, so the watch commands count their own operands.
@@ -245,9 +252,9 @@ async function main(argv: readonly string[]): Promise<void> {
     let source: unknown;
     try { source = JSON.parse(await readInput(file, 16 * 1024 * 1024)); }
     catch (error) { if (error instanceof SyntaxError) invalid('Snapshot must contain valid JSON'); throw error; }
-    const converters = { '2': convertSnapshotV2, '3': convertSnapshotV3, '4': convertSnapshotV4, '5': convertSnapshotV5, '6': convertSnapshotV6, '7': convertSnapshotV7, '8': convertSnapshotV8, '9': convertSnapshotV9, '10': convertSnapshotV10, '11': convertSnapshotV11, '12': convertSnapshotV12 };
+    const converters = { '2': convertSnapshotV2, '3': convertSnapshotV3, '4': convertSnapshotV4, '5': convertSnapshotV5, '6': convertSnapshotV6, '7': convertSnapshotV7, '8': convertSnapshotV8, '9': convertSnapshotV9, '10': convertSnapshotV10, '11': convertSnapshotV11, '12': convertSnapshotV12, '13': convertSnapshotV13 };
     const from = one('from') ?? '2';
-    if (!Object.hasOwn(converters, from)) invalid('Snapshot --from must be 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12');
+    if (!Object.hasOwn(converters, from)) invalid('Snapshot --from must be 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13');
     const converted = converters[from as keyof typeof converters](source);
     const content = canonicalSnapshot(converted) + '\n';
     const output = one('output') ?? '-';
@@ -373,10 +380,169 @@ async function main(argv: readonly string[]): Promise<void> {
   const actorKind = requestedKind === undefined ? 'human' : actorKinds.find(kind => kind === requestedKind) ?? invalid('The actor kind must be human or agent');
   if (selected.kind === 'local' && actorKind === 'agent' && one('actor') === undefined && !process.env.POLYLINEDB_ACTOR) invalid('An agent needs its own --actor or POLYLINEDB_ACTOR; the repository actor is shared');
   if (actor !== undefined && (!actor.trim() || /\p{Cc}/u.test(actor) || Buffer.byteLength(actor) > 256)) invalid('Invalid actor identity');
+  const deriveSessionId = (identity: string): string => {
+    const explicit = one('session-id') ?? process.env.POLYLINEDB_SESSION_ID;
+    if (explicit !== undefined) return explicit;
+    const hex = createHash('sha256').update(`polylinedb-session:${identity}`).digest('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  };
+  const runTeamOperation = async (operation: Operation) => {
+    if (selected.kind === 'cloud') {
+      const cloud = await loadCloudClient();
+      return cloud.createCloudClient(selected).execute(operation);
+    }
+    const store = openStore({ directory: selected.directory });
+    try {
+      return await executeOperation(store.db, operation, { id: actor ?? 'local:reader', kind: actorKind }, { kind: 'local', database_path: join(selected.directory, 'polylinedb.sqlite') });
+    } finally { store.close(); }
+  };
   if (command === 'context') {
-    process.stdout.write(JSON.stringify({ mode: selected.kind, connection: selected.name, source: selected.source,
+    const base = {
+      mode: selected.kind, connection: selected.name, source: selected.source,
       ...(selected.kind === 'local' ? { data_dir: selected.directory, database_path: join(selected.directory, 'polylinedb.sqlite'), actor }
-        : { url: selected.url, actor_source: 'authenticated' }), tool, project, prefix, config_path: configPath ?? null }) + '\n');
+        : { url: selected.url, actor_source: 'authenticated' }), tool, project, prefix, config_path: configPath ?? null,
+    };
+    const requestedTeam = one('role') !== undefined || one('max-bytes') !== undefined || one('since-seq') !== undefined || one('after') !== undefined || one('project') !== undefined;
+    // Preserve zero-network legacy `pd context` on cloud connections unless team options were explicitly requested.
+    if (project !== undefined && (selected.kind === 'local' || requestedTeam)) {
+      const teamRaw: Record<string, unknown> = { op: 'team_context', project };
+      if (one('role') !== undefined) teamRaw.role = one('role');
+      if (one('max-bytes') !== undefined) teamRaw.max_bytes = integer(one('max-bytes') ?? '');
+      if (one('since-seq') !== undefined) teamRaw.since_seq = integer(one('since-seq') ?? '');
+      if (one('after') !== undefined) teamRaw.after = one('after');
+      try {
+        const teamOut = await runTeamOperation(parseOperation(teamRaw));
+        process.stdout.write(JSON.stringify({ ...base, ...teamOut }) + '\n');
+        return;
+      } catch (error) {
+        if (requestedTeam) throw error;
+      }
+    } else if (requestedTeam) {
+      invalid('context with team options requires --project or repository project defaults');
+    }
+    process.stdout.write(JSON.stringify(base) + '\n');
+    return;
+  }
+  const teamUpdateFlagNames = ['note', 'next', 'evidence', 'blocker', 'clear-blocker', 'decision', 'counterexample', 'repro', 'unresolved', 'retract', 'ack-seq'];
+  const isTeamUpdate = command === 'update' && !flags.has('expect') && teamUpdateFlagNames.some(flag => flags.has(flag));
+  if (command === 'start' || command === 'ask' || command === 'handoff' || command === 'done' || isTeamUpdate) {
+    if (selected.kind === 'local' && one('actor') === undefined && !process.env.POLYLINEDB_ACTOR && !defaults?.actor) {
+      invalid('An explicit --actor, POLYLINEDB_ACTOR, or repository actor is required');
+    }
+    if (project === undefined) invalid(`${command} requires --project or repository project defaults`);
+    const expandTarget = (value: string): string => /^[0-9]+(?:\.[0-9]+)*$/.test(value) ? `${prefix}-${value}` : value;
+    const knowledgeFromFlags = (): Record<string, unknown> | undefined => {
+      const kinds = (['decision', 'counterexample', 'repro', 'unresolved'] as const).filter(k => one(k) !== undefined);
+      if (kinds.length > 1) invalid('Provide at most one of --decision, --counterexample, --repro, or --unresolved');
+      if (kinds.length === 0) return undefined;
+      const kind = kinds[0]!;
+      return {
+        kind,
+        summary: one(kind),
+        ...(one('reason') !== undefined ? { reason: one('reason') } : {}),
+        ...(one('source-ref') !== undefined ? { source_ref: one('source-ref') } : {}),
+        ...(one('supersedes') !== undefined ? { supersedes_id: one('supersedes') } : {}),
+      };
+    };
+    const sessionId = deriveSessionId(actor ?? selected.name ?? 'cloud');
+    const requestId = one('request-id') ?? randomUUID();
+    const ackSeq = one('ack-seq') === undefined ? undefined : integer(one('ack-seq') ?? '');
+    let teamRaw: Record<string, unknown>;
+    if (command === 'start') {
+      teamRaw = {
+        op: 'team_start',
+        project,
+        target: expandTarget(operands[0] ?? ''),
+        session_id: sessionId,
+        request_id: requestId,
+        ...(one('role') !== undefined ? { role: one('role') } : {}),
+        ...(one('agent-label') !== undefined ? { agent_label: one('agent-label') } : {}),
+        ...(one('ttl') !== undefined ? { ttl: integer(one('ttl') ?? '') } : {}),
+        ...(flags.has('replace') ? { replace: true } : {}),
+        ...(one('reason') !== undefined ? { reason: one('reason') } : {}),
+        ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
+      };
+    } else if (isTeamUpdate) {
+      const knowledge = knowledgeFromFlags();
+      teamRaw = {
+        op: 'team_update',
+        project,
+        work_id: expandTarget(operands[0] ?? ''),
+        session_id: sessionId,
+        request_id: requestId,
+        prefix,
+        ...(one('role') !== undefined ? { role: one('role') } : {}),
+        ...(one('note') !== undefined ? { note: one('note') } : {}),
+        ...(one('next') !== undefined ? { next_step: one('next') } : {}),
+        ...(one('evidence') !== undefined ? { evidence: one('evidence') } : {}),
+        ...(one('blocker') !== undefined ? { blocker: one('blocker') } : {}),
+        ...(flags.has('clear-blocker') ? { clear_blocker: true } : {}),
+        ...(knowledge !== undefined ? { knowledge } : {}),
+        ...(one('retract') !== undefined ? { retract_knowledge_id: one('retract') } : {}),
+        ...(one('retract-reason') !== undefined ? { retract_reason: one('retract-reason') } : {}),
+        ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
+      };
+    } else if (command === 'ask') {
+      const bodyFile = one('body-file');
+      if (one('body') !== undefined && bodyFile !== undefined) invalid('Use either --body or --body-file');
+      const bodyText = bodyFile !== undefined ? await readInput(bodyFile, 65536) : one('body');
+      if (one('work') === undefined) invalid('ask requires --work ISSUE_ID');
+      teamRaw = {
+        op: 'team_ask',
+        project,
+        to_role: operands[0] ?? '',
+        work_id: expandTarget(one('work') ?? ''),
+        body: bodyText,
+        session_id: sessionId,
+        request_id: requestId,
+        prefix,
+        ...(one('from-role') !== undefined || one('role') !== undefined ? { from_role: one('from-role') ?? one('role') } : {}),
+        ...(one('expires-in') !== undefined ? { expires_in: integer(one('expires-in') ?? '') } : {}),
+        ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
+      };
+    } else if (command === 'handoff') {
+      const summaryFile = one('summary-file');
+      if (one('summary') !== undefined && summaryFile !== undefined) invalid('Use either --summary or --summary-file');
+      const summaryText = summaryFile !== undefined ? await readInput(summaryFile, 65536) : one('summary');
+      if (one('to') === undefined) invalid('handoff requires --to ROLE_SLUG');
+      if (one('next') === undefined) invalid('handoff requires --next TEXT');
+      teamRaw = {
+        op: 'team_handoff',
+        project,
+        work_id: expandTarget(operands[0] ?? ''),
+        to_role: one('to'),
+        next_step: one('next'),
+        session_id: sessionId,
+        request_id: requestId,
+        prefix,
+        ...(summaryText !== undefined ? { summary: summaryText } : {}),
+        ...(one('evidence') !== undefined ? { evidence: one('evidence') } : {}),
+        ...(one('from-role') !== undefined || one('role') !== undefined ? { from_role: one('from-role') ?? one('role') } : {}),
+        ...(one('expires-in') !== undefined ? { expires_in: integer(one('expires-in') ?? '') } : {}),
+        ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
+      };
+    } else {
+      const outcomes = (['decline', 'cancel', 'return'] as const).filter(flag => flags.has(flag));
+      if (outcomes.length > 1) invalid('Provide at most one of --decline, --cancel, or --return');
+      const knowledge = knowledgeFromFlags();
+      teamRaw = {
+        op: 'team_done',
+        project,
+        target: expandTarget(operands[0] ?? ''),
+        session_id: sessionId,
+        request_id: requestId,
+        prefix,
+        outcome: outcomes[0] ?? 'done',
+        ...(one('role') !== undefined ? { role: one('role') } : {}),
+        ...(one('result') !== undefined ? { result: one('result') } : {}),
+        ...(one('evidence') !== undefined ? { evidence: one('evidence') } : {}),
+        ...(one('reason') !== undefined ? { reason: one('reason') } : {}),
+        ...(knowledge !== undefined ? { knowledge } : {}),
+        ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
+      };
+    }
+    const operation = parseOperation(teamRaw);
+    process.stdout.write(JSON.stringify(await runTeamOperation(operation)) + '\n');
     return;
   }
   if (command === 'init') {

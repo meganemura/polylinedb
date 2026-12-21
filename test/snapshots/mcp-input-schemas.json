@@ -1972,6 +1972,444 @@
     ],
     "additionalProperties": false
   },
+  "team_ask": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project",
+      "to_role",
+      "work_id",
+      "body",
+      "request_id"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "to_role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "work_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "body": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "from_role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "session_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "prefix": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16
+      },
+      "expires_in": {
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 2592000
+      },
+      "ack_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "team_context": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "max_bytes": {
+        "type": "integer",
+        "minimum": 2048,
+        "maximum": 65536,
+        "default": 32768
+      },
+      "since_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "after": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  },
+  "team_done": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project",
+      "target",
+      "session_id",
+      "request_id"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "target": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "session_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "result": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "evidence": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "done",
+          "decline",
+          "cancel",
+          "return"
+        ],
+        "default": "done"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "knowledge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "summary"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "decision",
+              "counterexample",
+              "repro",
+              "evidence",
+              "unresolved"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "supersedes_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,15}-k[1-9][0-9]*$"
+          }
+        }
+      },
+      "prefix": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16
+      },
+      "ack_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "team_handoff": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project",
+      "work_id",
+      "to_role",
+      "next_step",
+      "session_id",
+      "request_id"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "work_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "to_role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "next_step": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "summary": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "evidence": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      },
+      "from_role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "session_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "prefix": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16
+      },
+      "expires_in": {
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 2592000
+      },
+      "ack_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "team_start": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project",
+      "target",
+      "session_id",
+      "request_id"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "target": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "session_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "agent_label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "ttl": {
+        "type": "integer",
+        "minimum": 30,
+        "maximum": 3600,
+        "default": 300
+      },
+      "replace": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "ack_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "team_update": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project",
+      "work_id",
+      "session_id",
+      "request_id"
+    ],
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "work_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "role": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "session_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "next_step": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "evidence": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8192
+      },
+      "blocker": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "clear_blocker": {
+        "type": "boolean"
+      },
+      "knowledge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "summary"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "decision",
+              "counterexample",
+              "repro",
+              "evidence",
+              "unresolved"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "supersedes_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,15}-k[1-9][0-9]*$"
+          }
+        }
+      },
+      "retract_knowledge_id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]{0,15}-k[1-9][0-9]*$"
+      },
+      "retract_reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "prefix": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16
+      },
+      "ack_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
   "unstar": {
     "type": "object",
     "properties": {

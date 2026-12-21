@@ -320,6 +320,16 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Six daily team coordination operations (CLI, HTTP, and MCP)
+
+- surface: CLI (`pd context`, `pd start`, `pd update`, `pd ask`, `pd handoff`, `pd done`), `/v1/operations`, `/mcp` (`team_context`, `team_start`, `team_update`, `team_ask`, `team_handoff`, `team_done`), `src/transition/team.ts`, `src/records/team/`, local-store, cloud-client, and D1 migration scripts.
+- change: adds a daily team coordination layer over existing roles, issues, claims, and memories. `team_context` returns bounded read-only join/resume state (goals, role, team, active work with next step and evidence, incoming/outgoing requests, active knowledge, unread notifications without advancing read cursors, and prioritized next actions). `team_start` acquires work exclusively (or accepts an ask/handoff request atomically, or holds a role). `team_update` records progress, next steps, blockers, evidence, cited knowledge (with superseding and retraction), and optional explicit read acknowledgements (`ack_seq`). `team_ask` records an addressed question once (including to currently unheld roles) and persists a notification atomically. `team_handoff` proposes ownership transfer; transfer completes atomically only on recipient `team_start`. `team_done` closes held work (releasing the claim without closing parent epics and notifying handoff senders) or resolves a request (`done`, `decline`, `cancel`, `return`). Every normal team write appends a bounded unread notification digest.
+- fields: `team_context` returns `{ team_context: { project, observed_at, incarnation, role, goals, team, work, requests, knowledge, notifications, next, cursor, omitted } }`. `pd context` preserves all existing top-level fields and merges `team_context` when a local project store is initialized or team flags are passed. Legacy `pd update --expect ...` remains unchanged.
+- errors: `claim_conflict` (with `current_holder` and `next_candidates`), `claim_required`, `request_already_accepted`, `request_closed`, `request_expired`, `request_forbidden`, `request_wrong_kind`, `request_not_accepted`, `request_id_conflict`, `handoff_stale`, `role_conflict`, `not_ready`, `not_found`.
+- compatibility: additive for existing CLI, HTTP, and MCP callers. Local stores upgrade explicitly from schemas 2..16 to schema 17 with `pd upgrade`; snapshot v14 adds the team coordination collections and converts from snapshots 2..13 (`pd snapshot convert --from 13`).
+- schema: 17 (`team_work_state`, `team_request_counters`, `team_requests`, `team_knowledge_counters`, `team_knowledge`, `team_notifications`, `team_read_cursors`, `team_op_receipts`).
+- deploy: upgrade shared D1 databases with `node scripts/schema.ts --upgrade-from 16` before deploying the updated Worker.
+
 ## 0.7.0 (2026-12-20)
 
 Version 0.7.0 adds roles and the team board, posts and stars, asks and checks, `claim_report`, `discovered_from`, project listing and renaming with moved names, the change feed head, `pd watch`, and `pd ui` for a local store, with schema 16 and snapshot 13.

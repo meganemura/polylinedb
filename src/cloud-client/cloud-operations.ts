@@ -673,6 +673,18 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       if (operation.op === 'role_report' && (hold.report === null || hold.report.kind !== operation.kind || hold.report.text !== operation.text)) return invalid();
       return { hold };
     }
+    case 'team_context': case 'team_start': case 'team_update': case 'team_ask': case 'team_handoff': case 'team_done': {
+      const row = object(value);
+      if (operation.op === 'team_context') {
+        const tc = object(row.team_context);
+        if (tc.project !== operation.project) return invalid();
+      }
+      if (operation.op === 'team_start' && typeof row.started !== 'string') return invalid();
+      if (operation.op === 'team_update' && row.work_id !== operation.work_id) return invalid();
+      if ((operation.op === 'team_ask' || operation.op === 'team_handoff') && !object(row.request)) return invalid();
+      if (operation.op === 'team_done' && typeof row.completed !== 'string') return invalid();
+      return row as OperationResult;
+    }
     case 'create': case 'update': case 'close': case 'reopen': return { issue: issue(known(value, ['issue']).issue) };
     default: { const exhaustive: never = operation; return exhaustive; }
   }
@@ -681,12 +693,14 @@ function errorDetails(operation: Operation, code: string, value: unknown): unkno
   if (value === undefined) return undefined;
   switch (code) {
     case 'claim_conflict': {
+      if (operation.op === 'team_start') return object(value);
       if (operation.op !== 'claim_acquire' && operation.op !== 'claim_renew' && operation.op !== 'claim_report' && operation.op !== 'claim_release') return invalid();
       const current = claimInspection(known(value, ['current']).current);
       if (current.issue_id !== (operation.op === 'claim_acquire' ? operation.issue_id : operation.claim_proof.issue_id)) return invalid();
       return { current };
     }
     case 'claim_required': {
+      if (operation.op === 'team_update' || operation.op === 'team_handoff' || operation.op === 'team_done') return object(value);
       // The agent gate names only the issue; a missing ownership proof returns the current issue.
       if (object(value).id !== undefined) {
         const target = operation.op === 'dependency_add' || operation.op === 'dependency_remove' ? operation.dependent_id
@@ -987,6 +1001,9 @@ export async function executeCloudOperation(input: {
       }
       if (response.status === 400 && error.code === 'invalid_input' && input.operation.op.startsWith('role_') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support roles. Deploy a newer Worker to use them.', 400);
+      }
+      if (response.status === 400 && error.code === 'invalid_input' && input.operation.op.startsWith('team_') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
+        throw new PolylinedbError('invalid_input', 'The cloud Worker does not support team coordination operations. Deploy a newer Worker to use them.', 400);
       }
       if (response.status === 400 && error.code === 'invalid_input' && (input.operation.op === 'item_add' || input.operation.op === 'item_resolve') && /^op must be one of /.test(error.message) && !error.message.includes(input.operation.op)) {
         throw new PolylinedbError('invalid_input', 'The cloud Worker does not support asks and checks. Deploy a newer Worker to use them.', 400);
