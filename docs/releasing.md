@@ -21,6 +21,7 @@ Version `0.5.1` is the first release from the automatic workflow and carries the
 Version `0.5.1` reached npm, but its `release` job failed, so it has no tag and no GitHub Release. Version `0.5.2` fixes that job and has the same CLI and Worker as `0.5.1`.
 Version `0.6.0` adds comment edits, external resources, land order, `claim_handoff`, and the `/ui` write forms, with schema 10 and snapshot 8.
 Version `0.7.0` adds roles and the team board, posts and stars, asks and checks, project renames, `pd ui`, and `pd watch`, with schema 16 and snapshot 13.
+Version `0.8.0` adds team coordination (`pd context`, `pd start`, `pd ask`, `pd handoff`, `pd done`, and progress notes on `pd update`), with schema 17 and snapshot 14.
 
 ## Cut a release
 

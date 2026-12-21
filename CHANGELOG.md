@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+## 0.8.0 (2026-12-22)
+
+Version 0.8.0 adds team coordination: six daily commands and MCP tools for joining, taking work, progress, questions, handoffs, and completion, with schema 17 and snapshot 14.
+
 ### Six daily team coordination operations (CLI, HTTP, and MCP)
 
 - surface: CLI (`pd context`, `pd start`, `pd update`, `pd ask`, `pd handoff`, `pd done`), `/v1/operations`, `/mcp` (`team_context`, `team_start`, `team_update`, `team_ask`, `team_handoff`, `team_done`), `src/transition/team.ts`, `src/records/team/`, local-store, cloud-client, and D1 migration scripts.
@@ -341,6 +345,15 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Tests only: the built Worker check plays a team of `pd` processes and an MCP client on local workerd: a question, a returned handoff, and two agents replaced without their conversation. It fails when a session reads `context` a second time, when anything is written twice, or when a label outside `ready` and `role:` appears. No CLI, Worker, or schema change.
 - Tests only: a team write survives SIGKILL right before and right after its commit, and the retry applies it once. Eight sessions start and ask at the same time, and the race cases cover a changed lease, label, clock, store identity, and request state. One flow of two roles stays under 13 CLI calls and 40,000 bytes. Text with control characters, HTML, and false instructions returns unchanged and shows as text in `/ui`. No CLI, Worker, or schema change.
 - Tests and CI only: the package and D1 checks follow schema 17, the team writes run against competing changes and lost responses on SQLite and D1, and one test finishes work between the CLI cloud client and MCP in both directions. The Dispatch browser test ends its browser with SIGKILL and bounds each connection, so a browser that hangs fails the test in seconds rather than holding the job for 20 minutes. No CLI, Worker, or schema change.
+
+### Upgrade from 0.7.0
+
+Version 0.8.0 uses schema 17 and snapshot 14. Version 0.7.0 used schema 16 and snapshot 13. Schema 17 adds eight empty tables and changes no row.
+Back up a local store with `pd export`, then run `pd upgrade`; it accepts canonical schemas 2 through 16. The 0.8.0 CLI refuses a store that has not been upgraded, and an older CLI refuses an upgraded one, so upgrade every CLI that shares the store.
+A snapshot written by 0.7.0 is snapshot 13. Convert it with `pd snapshot convert --from 13` before you import or restore it with 0.8.0.
+Upgrade D1 first with the [database upgrade procedure](docs/d1-migration.md#upgrade-an-existing-schema-2-3-4-5-6-7-8-9-10-11-12-13-14-15-or-16-deployment), then deploy the Worker. A 0.7.0 Worker keeps working on schema 17, so a Worker rollback needs no database change.
+A 0.7.0 CLI keeps working against a 0.8.0 Worker. The team commands of the 0.8.0 CLI need a 0.8.0 Worker.
+Worker deployment remains a separate step.
 
 ## 0.7.0 (2026-12-20)
 
