@@ -63,6 +63,48 @@ describe('local team coordination (6-verb E2E, safety, and migration)', () => {
     }
   });
 
+  it('numbers a request and knowledge like their work, not like the repository, unless --prefix names another', () => {
+    const { dataDir, workDirA, cleanup } = makeSandbox();
+    try {
+      execFileSync('git', ['init', '--quiet', workDirA]);
+      runCli(dataDir, workDirA, 'local:agent', ['init', '--stealth', '--tool', 'demo', '--project', 'home', '--prefix', 'home']);
+      const pd = (...args: string[]) => runCli(dataDir, workDirA, 'local:agent', [...args, '--project', 'away']).json;
+      for (const slug of ['builder', 'reviewer']) pd('role', 'put', slug, '--title', slug, '--charter', slug);
+      const work = pd('create', '--prefix', 'aw', '--label', 'ready', '--body', 'Work elsewhere').issue.id;
+      assert.equal(work, 'aw-1');
+      pd('start', work, '--role', 'builder');
+      assert.equal(pd('ask', 'reviewer', '--role', 'builder', '--work', work, '--body', 'Which one?').request.id, 'aw-r1');
+      assert.equal(pd('update', work, '--role', 'builder', '--decision', 'The first').knowledge.id, 'aw-k1');
+      assert.equal(pd('ask', 'reviewer', '--role', 'builder', '--work', work, '--body', 'And now?', '--prefix', 'zz').request.id, 'zz-r1');
+      assert.equal(pd('handoff', work, '--role', 'builder', '--to', 'reviewer', '--next', 'Check it').request.id, 'aw-r2');
+      const home = runCli(dataDir, workDirA, 'local:agent', ['create', '--label', 'ready', '--body', 'Work here']).json.issue.id;
+      runCli(dataDir, workDirA, 'local:agent', ['start', '1']);
+      assert.equal(home, 'home-1', 'a bare number still means this repository');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('lists as outgoing only what the role sent, also when both roles share one actor', () => {
+    const { dataDir, workDirA, cleanup } = makeSandbox();
+    try {
+      execFileSync(process.execPath, [cliPath, '--data-dir', dataDir, 'init'], { cwd: workDirA });
+      const pd = (...args: string[]) => runCli(dataDir, workDirA, 'local:agent', [...args, '--project', 'demo']).json;
+      for (const slug of ['builder', 'reviewer']) pd('role', 'put', slug, '--title', slug, '--charter', slug);
+      const work = pd('create', '--tool', 'demo', '--label', 'ready', '--body', 'Work').issue.id;
+      const asked = pd('ask', 'reviewer', '--role', 'builder', '--work', work, '--body', 'From the builder').request.id;
+      const unsigned = pd('ask', 'reviewer', '--work', work, '--body', 'From no role').request.id;
+      const requests = (role: string) => {
+        const { incoming, outgoing } = pd('context', '--role', role).team_context.requests;
+        return { incoming: incoming.map((row: any) => row.id).sort(), outgoing: outgoing.map((row: any) => row.id).sort() };
+      };
+      assert.deepEqual(requests('builder'), { incoming: [], outgoing: [asked, unsigned].sort() });
+      assert.deepEqual(requests('reviewer'), { incoming: [asked, unsigned].sort(), outgoing: [unsigned] });
+    } finally {
+      cleanup();
+    }
+  });
+
   it('completes the full 2-role flow (join, start, update, ask, answer, handoff, replacement resume, done) with zero manual patrol, zero custom tags, and zero duplicate posts', () => {
     const { dataDir, workDirA, workDirB, cleanup } = makeSandbox();
     try {

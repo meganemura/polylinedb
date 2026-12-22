@@ -320,6 +320,15 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Outgoing requests of a role, and the prefix of a new request
+
+- surface: `team_context`, and the CLI `pd ask`, `pd handoff`, `pd update`, and `pd done`.
+- change: with a role, `requests.outgoing` lists the requests that name that role as the sender, and those of the same actor that name no role. Before, it listed every request of the actor, so agents that share one cloud identity saw each other's requests as their own. Without a role it still lists every request of the actor.
+- change: the CLI sends `prefix` with a team write only when `--prefix` is given. A new request or knowledge ID then takes the prefix of its work. Before, it took the prefix of the repository the command ran in, also for work of another project. Existing IDs do not change. HTTP and MCP already worked this way.
+- skill: `skills/polylinedb/SKILL.md` names team coordination in its description, and its start section sends an agent with a role to the `team_*` tools.
+- schema: none.
+- deploy: the `outgoing` change reaches cloud users with the next Worker deploy, and the prefix change with the next CLI release.
+
 ## 0.8.0 (2026-12-22)
 
 Version 0.8.0 adds team coordination: six daily commands and MCP tools for joining, taking work, progress, questions, handoffs, and completion, with schema 17 and snapshot 14.

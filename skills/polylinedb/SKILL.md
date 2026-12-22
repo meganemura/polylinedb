@@ -1,6 +1,6 @@
 ---
 name: polylinedb
-description: Select, claim, and complete agent work through polylinedb MCP tools. Name the project after its repository, rank ready candidates within the session, and land or hand off finished work as the repository says.
+description: Select, claim, and complete agent work through polylinedb MCP tools, and join, ask, and hand work over between the roles of a team. Name the project after its repository, rank ready candidates within the session, and land or hand off finished work as the repository says.
 ---
 
 # Complete claimed agent work
@@ -25,6 +25,7 @@ This skill does not grant permission to publish. Follow the user's authorization
 Other agents, such as Claude Code sessions and Codex, can work on the same issues at the same time.
 They see your work only through the claim and the status. So always claim before you work, and keep both current until you finish.
 The sections after this one give the details of each step.
+If the brief gives you a role and the connector advertises the `team_*` tools, follow "Coordinate with other roles" in place of this section.
 
 Make your ids:
 

@@ -1057,8 +1057,9 @@ async function executeTeamContext(db: SqlExecutor, op: TeamContextOp, actor: Act
   const incomingFilter = roleSlug !== null
     ? { sql: "project = ? AND to_role = ? AND state IN ('open', 'accepted')", params: [op.project, roleSlug] }
     : { sql: "project = ? AND state IN ('open', 'accepted')", params: [op.project] };
+  // Agents can share one actor, as they do on the cloud, so the actor counts only for a request that names no sending role.
   const outgoingFilter = roleSlug !== null
-    ? { sql: 'project = ? AND (from_role = ? OR from_actor = ?)', params: [op.project, roleSlug, actor.id] }
+    ? { sql: 'project = ? AND (from_role = ? OR (from_role IS NULL AND from_actor = ?))', params: [op.project, roleSlug, actor.id] }
     : { sql: 'project = ? AND from_actor = ?', params: [op.project, actor.id] };
   // One order for every page, so the last issue of a page names where the next one starts.
   const workOrder = (alias: string) => `CASE WHEN ${alias}.status = 'in_progress' THEN 0 ELSE 1 END, ${alias}.priority, ${alias}.sort_key`;

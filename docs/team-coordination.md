@@ -72,6 +72,8 @@ The write still succeeds. The writer sees the mark in the answer, and the recipi
 - `<prefix>-<N>` or `<prefix>-<N>.<M>`: a `Work` issue (shorthand numbers expand with the selected prefix).
 - `[a-z][a-z0-9-]{0,31}`: a `Role` slug.
 
+A new request or knowledge entry takes the prefix of its work, so a question about `ra-1` is `ra-r1` whichever repository you run `pd` in. `--prefix` names another.
+
 ## Set up a team
 
 1. A person creates the goal as an epic, and the work as its children. An agent may start only work labeled `ready`.

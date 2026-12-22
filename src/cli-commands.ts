@@ -440,6 +440,8 @@ async function main(argv: readonly string[]): Promise<void> {
       invalid('An explicit --actor, POLYLINEDB_ACTOR, or repository actor is required');
     }
     if (project === undefined) invalid(`${command} requires --project or repository project defaults`);
+    // Without --prefix the store numbers a new request or knowledge entry like its work, which can be of another project than this repository's.
+    const namedPrefix = explicitPrefix === undefined ? {} : { prefix };
     const expandTarget = (value: string): string => /^[0-9]+(?:\.[0-9]+)*$/.test(value) ? `${prefix}-${value}` : value;
     const knowledgeFromFlags = (): Record<string, unknown> | undefined => {
       const kinds = (['decision', 'counterexample', 'repro', 'unresolved'] as const).filter(k => one(k) !== undefined);
@@ -480,7 +482,7 @@ async function main(argv: readonly string[]): Promise<void> {
         work_id: expandTarget(operands[0] ?? ''),
         session_id: sessionId,
         request_id: requestId,
-        prefix,
+        ...namedPrefix,
         ...(one('role') !== undefined ? { role: one('role') } : {}),
         ...(one('note') !== undefined ? { note: one('note') } : {}),
         ...(one('next') !== undefined ? { next_step: one('next') } : {}),
@@ -505,7 +507,7 @@ async function main(argv: readonly string[]): Promise<void> {
         body: bodyText,
         session_id: sessionId,
         request_id: requestId,
-        prefix,
+        ...namedPrefix,
         ...(one('from-role') !== undefined || one('role') !== undefined ? { from_role: one('from-role') ?? one('role') } : {}),
         ...(one('expires-in') !== undefined ? { expires_in: integer(one('expires-in') ?? '') } : {}),
         ...(ackSeq !== undefined ? { ack_seq: ackSeq } : {}),
@@ -524,7 +526,7 @@ async function main(argv: readonly string[]): Promise<void> {
         next_step: one('next'),
         session_id: sessionId,
         request_id: requestId,
-        prefix,
+        ...namedPrefix,
         ...(summaryText !== undefined ? { summary: summaryText } : {}),
         ...(one('evidence') !== undefined ? { evidence: one('evidence') } : {}),
         ...(one('from-role') !== undefined || one('role') !== undefined ? { from_role: one('from-role') ?? one('role') } : {}),
@@ -541,7 +543,7 @@ async function main(argv: readonly string[]): Promise<void> {
         target: expandTarget(operands[0] ?? ''),
         session_id: sessionId,
         request_id: requestId,
-        prefix,
+        ...namedPrefix,
         outcome: outcomes[0] ?? 'done',
         ...(one('role') !== undefined ? { role: one('role') } : {}),
         ...(one('result') !== undefined ? { result: one('result') } : {}),
