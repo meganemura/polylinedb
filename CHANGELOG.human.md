@@ -9,6 +9,10 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+## 0.8.1 (2026-12-23)
+
+Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.
+
 When several agents share one sign-in, `pd context --role` now lists only the questions and handoffs that the role itself sent. A question about work in another project is now numbered like that work, not like the repository you happen to be in. The agent skill points agents that have a role to the team commands from the start.
 
 ## 0.8.0 (2026-12-22)

@@ -22,6 +22,7 @@ Version `0.5.1` reached npm, but its `release` job failed, so it has no tag and 
 Version `0.6.0` adds comment edits, external resources, land order, `claim_handoff`, and the `/ui` write forms, with schema 10 and snapshot 8.
 Version `0.7.0` adds roles and the team board, posts and stars, asks and checks, project renames, `pd ui`, and `pd watch`, with schema 16 and snapshot 13.
 Version `0.8.0` adds team coordination (`pd context`, `pd start`, `pd ask`, `pd handoff`, `pd done`, and progress notes on `pd update`), with schema 17 and snapshot 14.
+Version `0.8.1` fixes the outgoing requests of a role and the prefix of a new request, with no schema change.
 
 ## Cut a release
 

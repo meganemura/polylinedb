@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+## 0.8.1 (2026-12-23)
+
+Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.
+
 ### Outgoing requests of a role, and the prefix of a new request
 
 - surface: `team_context`, and the CLI `pd ask`, `pd handoff`, `pd update`, and `pd done`.
@@ -327,7 +331,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - change: the CLI sends `prefix` with a team write only when `--prefix` is given. A new request or knowledge ID then takes the prefix of its work. Before, it took the prefix of the repository the command ran in, also for work of another project. Existing IDs do not change. HTTP and MCP already worked this way.
 - skill: `skills/polylinedb/SKILL.md` names team coordination in its description, and its start section sends an agent with a role to the `team_*` tools.
 - schema: none.
-- deploy: the `outgoing` change reaches cloud users with the next Worker deploy, and the prefix change with the next CLI release.
+- compatibility: a 0.8.0 CLI and a 0.8.1 Worker work together, and so do a 0.8.1 CLI and a 0.8.0 Worker. The `outgoing` change needs the 0.8.1 Worker on a cloud store, and the prefix change needs the 0.8.1 CLI.
 
 ## 0.8.0 (2026-12-22)
 
