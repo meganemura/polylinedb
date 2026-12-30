@@ -339,6 +339,65 @@ function migrateRooms(sqlite: DatabaseSync) {
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  it('lets only a human owner inspect public room receipts without reading for members', async t => {
+    const { sqlite, env } = makeWorkerEnv(JSON.stringify([
+      'access:owner', {actor:'access:member',role:'agent'}, {actor:'access:viewer',role:'reader'},
+    ]));
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const [owner,agent,reader] = await Promise.all(['owner','member','viewer'].map(makeJwt));
+    const project = 'test/rooms', room = 'general';
+    const client = async (name: string) => {
+      const session_id = randomUUID();
+      const call = async (tool: string, args = {}) => {
+        const {json} = await callMcp(env,agent,'tools/call',{name:tool,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,false,JSON.stringify(json));
+        return json.result.structuredContent;
+      };
+      await call('agent_register',{agent:name,kind:'codex',room});
+      return call;
+    };
+    const writer = await client('writer'), reviewer = await client('reviewer');
+    await client('observer');
+    const request = {room,mentions:['reviewer'],kind:'request',urgency:'now'};
+    const {message} = await writer('send',{...request,body:'Review <script>example</script>'});
+    await writer('send',{...request,direct:true,body:'private message'});
+    await writer('send',{...request,mentions:['reviewer','observer'],body:'all addressed'});
+    await writer('check',{blocker:'Need clarification'});
+    const topic = (await writer('team_board')).agents[0].topic;
+    await reviewer('help_comment',{topic,body:'help thread only'});
+
+    const page = (jwt: string, key = project, channel = room) =>
+      handleRequest(new Request('https://pd.example/ui/rooms?'+new URLSearchParams({project:key,room:channel}),{
+        headers:{'cf-access-jwt-assertion':jwt},
+      }),env,authenticate);
+    const receipts = sqlite.prepare('SELECT message,reader,read_at FROM room_delivery ORDER BY message,reader');
+    const inspect = async (key = project) => {
+      const before = receipts.all();
+      const response = await page(owner,key);
+      assert.equal(response.status,200);
+      const html = await response.text();
+      assert.deepEqual(receipts.all(),before);
+      assert.match(html,/Review &lt;script&gt;example&lt;\/script&gt;/);
+      assert.match(html,/writer/);
+      assert.match(html,/reviewer/);
+      assert.doesNotMatch(html,/<script>example|private message|all addressed|help thread only|#help/);
+      return html;
+    };
+    for (const jwt of [reader,agent]) assert.equal((await page(jwt)).status,403);
+    assert.doesNotMatch(await (await page(owner,project,'#help')).text(),/help thread only/);
+    assert.match(await inspect(),/未読/);
+    await reviewer('inbox');
+    await reviewer('request_update',{message,state:'started',expected:Date.now()+60000});
+    const started = await inspect();
+    assert.match(started,/既読/);
+    assert.match(started,/進行中/);
+    await reviewer('request_update',{message,state:'done'});
+    assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'delivery'})).status,200);
+    assert.match(await inspect('delivery'),/完了/);
+    assert.ok((await inspect("delivery")).includes('href="/ui/board?project=delivery"'));
+  });
+
   it('shows team ownership and live issue links under one board with session and project boundaries', async t => {
     const { sqlite, env } = makeWorkerEnv();
     t.after(()=>sqlite.close());

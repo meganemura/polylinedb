@@ -1,0 +1,93 @@
+import { boardProjects, roomProject } from '../../records/index.ts';
+import type { SqlExecutor } from '../../records/persistence/persistence.ts';
+import { styles } from './assets.ts';
+import { escape, fullTime, pageHeader, timeTag } from './html.ts';
+
+const text = (value: unknown) => escape(String(value ?? ''));
+const when = (ms: unknown) => timeTag(Number(ms)/1000,fullTime(Number(ms)/1000));
+const states: Record<string,string> = {delivered:'依頼中',started:'進行中',done:'完了',declined:'辞退'};
+
+// Direct delivery is not recorded as a separate flag. A non-addressed
+// delivery proves a room broadcast. Never infer visibility from today's roster.
+const broadcast = `m.room <> '#help' AND EXISTS (
+  SELECT 1 FROM room_delivery d WHERE d.message=m.id AND d.addressed=0)`;
+const css = `
+main{overflow-wrap:anywhere}
+.room-head,.byline,.receipts,.room-head form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.room-head,.byline{justify-content:space-between}.room-head{margin-bottom:18px}
+.room-head select{width:auto;max-width:100%}.room-head form{min-width:0}
+.room-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
+.room-list a{display:flex;gap:10px;justify-content:space-between;padding:12px;border-radius:var(--r2);text-decoration:none;color:var(--ink)}
+.room-list a[aria-current]{background:var(--agents-wash);font-weight:700}
+.room-list a:hover{text-decoration:underline}
+.room-layout h1{font-size:21px;margin:0 0 6px}
+.room-note,.room-layout small,.room-layout time{color:var(--ink2);font-size:13px}
+.thread{margin:16px 0;padding:0 18px;border:1px solid var(--hair);border-radius:var(--r);background:var(--surface)}
+.thread article{padding:18px 0}.thread article+article{border-top:1px solid var(--hair)}
+.thread p{white-space:pre-wrap;margin:8px 0;line-height:1.65}
+.receipts{font-size:13px;color:var(--ink2)}
+.receipts span{background:var(--agents-wash);border-radius:var(--r2);padding:4px 8px}
+.thread article:target{outline:2px solid var(--agents);scroll-margin-top:90px}
+@media(max-width:720px){.room-layout{display:block}.room-list{display:flex;overflow:auto;gap:4px;margin-bottom:16px}.room-list a{white-space:nowrap}.thread{padding:0 12px}}
+`;
+
+export async function serveRooms(request: Request, db: SqlExecutor) {
+  if (request.method !== 'GET') return new Response(null,{status:405,headers:{allow:'GET'}});
+  const params = new URL(request.url).searchParams;
+  const cursor = params.get('before');
+  if (cursor !== null && (!/^[1-9][0-9]*$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))) {
+    return new Response('Invalid cursor',{status:400});
+  }
+  const projects = await boardProjects(db);
+  const name = params.get('project') ?? projects[0];
+  const project = name === undefined ? undefined : await roomProject(db,name);
+  if (project && !projects.includes(project.current)) return new Response('Unknown project',{status:404});
+  const rooms = project ? (await db.batch([{
+    sql:`SELECT m.room,count(*) AS total FROM room_messages m
+      WHERE m.project=? AND ${broadcast} GROUP BY m.room ORDER BY max(m.id) DESC`,params:[project.key],
+  }]))[0].rows : [];
+  const selected = params.get('room') ?? rooms[0]?.room;
+  if (selected !== undefined && !rooms.some(r=>r.room===selected)) return new Response('Unknown room',{status:404});
+  const href = (room: unknown) => '/ui/rooms?project='+encodeURIComponent(project!.current)+'&amp;room='+encodeURIComponent(String(room));
+  const nav = rooms.map(r=>`<a href="${href(r.room)}"${r.room===selected?' aria-current="page"':''}>
+    <span># ${text(r.room)}</span><small>${text(r.total)}件</small></a>`).join('');
+  const page = `SELECT m.id FROM room_messages m
+    WHERE m.project=? AND m.room=? AND m.id<? AND ${broadcast} ORDER BY m.id DESC LIMIT 26`;
+  const args = [project?.key ?? '',String(selected),Number(cursor ?? Number.MAX_SAFE_INTEGER)];
+  const [messages,receipts] = selected ? await db.batch([{
+    sql:`SELECT m.id,m.body,m.sent_at,m.reply_to,m.kind,a.name AS writer,
+        (SELECT count(*) FROM room_delivery WHERE message=m.id) AS delivered,
+        (SELECT count(*) FROM room_delivery WHERE message=m.id AND read_at IS NOT NULL) AS seen
+      FROM room_messages m JOIN agent_tags a ON a.id=m.writer WHERE m.id IN (${page}) ORDER BY m.id DESC`,params:args,
+  },{
+    sql:`SELECT d.message,d.state,d.read_at,a.name FROM room_delivery d JOIN agent_tags a ON a.id=d.reader
+      WHERE d.message IN (${page}) AND d.addressed=1 ORDER BY d.message,a.name`,params:args,
+  }]) : [{rows:[]},{rows:[]}];
+  const visible = messages.rows.slice(0,25);
+  const thread = visible.map(m=>{
+    const mentions = receipts.rows.filter(r=>r.message===m.id).map(r=>
+      `<span>@${text(r.name)} · ${r.read_at===null?'未読':'既読'}${r.state?' · '+text(states[String(r.state)]):''}</span>`).join('');
+    const reply = visible.some(row=>row.id===m.reply_to)
+      ? `<a href="#msg-${text(m.reply_to)}">#${text(m.reply_to)} への返信</a>` : m.reply_to?'返信':'';
+    return `<article id="msg-${text(m.id)}"><div class="byline"><b>${text(m.writer)}</b>
+      <small>#${text(m.id)} · ${when(m.sent_at)}</small></div>
+      <small>${m.kind==='request'?'依頼':'連絡'}　${reply}</small>
+      <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
+  }).join('');
+  const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
+  const html = `<!doctype html><html lang="ja" data-theme="light"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="robots" content="noindex"><title>Rooms · pd</title><style>${styles}${css}</style>
+    <body>${pageHeader({tab:'rooms',roomsAvailable:true,project:project?.current})}<main id="main">
+    <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
+      ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>
+      <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a>`:''}</div>
+    <div class="room-layout"><nav class="room-list" aria-label="ルーム">${nav}</nav><div>
+    <h1>${selected?'# '+text(selected):'ルーム'}</h1>
+    <div class="room-note">一斉配信を確認できる会話だけを新しい順に表示します。ここで読んでも既読は付きません。</div>
+    ${thread?'<div class="thread">'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
+    <div class="byline">${cursor && selected?`<a href="${href(selected)}">← 最新の会話</a>`:''}${older}</div>
+    </div></div></main></body></html>`;
+  return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
+    'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+}

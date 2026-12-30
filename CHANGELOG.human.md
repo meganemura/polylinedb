@@ -9,6 +9,12 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Route Rooms through the shared UI entry point used by the other hosted pages.
+
+- Verify a broadcast and the project update label in the built Worker on local D1.
+
+- The hosted owner navigation now offers Board, Rooms, Today and Projects. Rooms shows broadcasts without marking them read. Projects labels unfinished work and highlights decisions. Existing page links still work.
+
 - Bare CLI help shows a short overview. Run pd --help --all for every command. The agent skill links to specialist procedures and hooks use shorter memory notices.
 
 - On the hosted UI, Board replaces the Agents and Team tabs. Expand a department to see its members, work, questions and links to their current issues. Previous lists remain under the board’s records section.

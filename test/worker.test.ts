@@ -826,6 +826,20 @@ function assertPageScripts(html: string): void {
 
 const uiPages = ['/ui', '/ui/agents', '/ui/team', '/ui/activity', '/ui/landing', '/ui/stuck', '/ui/projects', '/ui/p/compiler/parser', '/ui/search?q=Lane', '/ui/new', '/ui/posts'];
 
+function mainTabs(html: string) {
+  const nav = /<nav class="tabs" aria-label="Main">(.*?)<\/nav>/s.exec(html);
+  assert.ok(nav);
+  return [...nav[1].matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]);
+}
+
+test('ui: hosted readers keep Board, Today and Projects without the owner Rooms tab', async () => {
+  const {sqlite,env} = fixture(JSON.stringify([{actor:'access:owner',role:'reader'}]));
+  try {
+    const html = await (await viewUi(env,{'cf-access-jwt-assertion':await assertion()})).text();
+    assert.deepEqual(mainTabs(html),['/ui/board','/ui','/ui/projects']);
+  } finally { sqlite.close(); }
+});
+
 test('ui: every page answers under the hashed policy with one fixed script, Server-Timing, and an ETag', async () => {
   const { sqlite, env } = fixture();
   const token = await assertion();
@@ -842,7 +856,7 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('server-timing') ?? '', /^worker;dur=\d+\.\d$/, path);
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
-      assert.ok(html.includes('href="/ui/board"'), path);
+      assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui','/ui/projects'], path);
       assertPageScripts(html);
       assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'), path);
     }
@@ -1056,7 +1070,7 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     assert.ok(stuck.includes(`/ui/i/${waiting}"`));
     assert.ok(stuck.includes(`/ui/i/${act}"`), 'a blocked You item still shows as blocked');
     assert.match(html, /aria-label="Today, 2"/);
-    assert.match(html, /aria-label="Stuck, 2"/);
+    assert.match(stuck, /<span class="count">2<\/span>/);
     assert.match(html, /aria-label="Board"/);
     assert.doesNotMatch(html, /aria-label="(Agents|Team)"/);
 
@@ -1066,11 +1080,13 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
       sqlite.prepare("UPDATE issues SET status = 'in_progress' WHERE id = ?").run(id);
       sqlite.prepare('UPDATE issue_claims SET acquired_at = 100, changed_at = 100, expires_at = 1000 WHERE issue_id = ?').run(id);
     }
-    const badges = (page: string) => [/aria-label="Today(?:, \d+)?"/.exec(page)?.[0], /aria-label="Stuck(?:, \d+)?"/.exec(page)?.[0]];
-    const today = badges(await (await viewUi(env, auth)).text());
-    assert.deepEqual(today, ['aria-label="Today, 2"', 'aria-label="Stuck, 3"']);
+    const refreshed = await (await viewUi(env, auth)).text();
+    const stopped = panel(refreshed, 'Stuck');
+    assert.match(stopped, /<span class="count">3<\/span>/);
+    for (const id of [ready,waiting,act]) assert.ok(stopped.includes(`class="title" href="/ui/i/${id}"`), id);
+    assert.ok(!stopped.includes(`class="title" href="/ui/i/${decide}"`), 'owner work stays in You after expiry');
     for (const path of ['/ui/projects', '/ui/p/compiler/acme/parser', `/ui/i/${waiting}`, '/ui/search?q=fuzz', '/ui/activity', '/ui/new', '/ui/posts']) {
-      assert.deepEqual(badges(await (await viewUi(env, auth, 'GET', path)).text()), today, path);
+      assert.match(await (await viewUi(env, auth, 'GET', path)).text(), /aria-label="Today, 2"/, path);
     }
   } finally { sqlite.close(); }
 });
@@ -1109,8 +1125,9 @@ test('ui: Stuck shows quiet and errored live claims, and keeps an errored claim 
     assert.ok(expired.includes(`/ui/i/${lapsed}"`), 'an errored lease stays on Stuck after it expires, though the issue is open');
     assert.ok(textOf(expired).includes('The last report was an error: cache bucket is gone'));
     assert.equal(expired.includes(`/ui/i/${lapsedWorking}"`), false, 'an open issue whose lease lapsed while working is not stuck');
-    assert.match(html, /aria-label="Stuck, 3"/);
-    for (const path of ['/ui', '/ui/projects', `/ui/i/${busy}`]) assert.match(await (await viewUi(env, auth, 'GET', path)).text(), /aria-label="Stuck, 3"/, path);
+    const today = panel(await (await viewUi(env, auth)).text(), 'Stuck');
+    assert.match(today, /<span class="count">3<\/span>/);
+    assert.ok(today.includes(`/ui/i/${lapsed}"`));
   } finally { sqlite.close(); }
 });
 
@@ -2030,7 +2047,7 @@ test('ui: Posts lists every project\'s posts newest first, filters by project an
     // With no project chosen, the page lists every project and names the project of each post.
     const html = await page('/ui/posts');
     assertPageScripts(html);
-    assert.match(html, /<a href="\/ui\/posts" aria-current="page" aria-label="Posts">/);
+    assert.ok(!mainTabs(html).includes('/ui/posts'));
     assert.ok(html.includes('<option value="" selected>All projects</option>'));
     assert.ok(html.includes('<select id="pf-handle" name="handle"><option value="" selected>Anyone</option><option value="builder">builder</option><option value="tester">tester</option></select>'));
     assert.deepEqual(posts(html), ['second lesson', 'first lesson More', 'other project lesson']);
@@ -2104,19 +2121,28 @@ test('ui: Projects orders by the latest issue update, caps at 200 with a sentenc
     insert.run('pd-4', issueSortKey('pd-4'), 'b-tool', 'shared', 'pd-4', '2026-09-30T00:00:00.000Z');
     insert.run('pd-5', issueSortKey('pd-5'), 'a-tool', 'shared', 'pd-5', '2026-09-30T00:00:00.000Z');
     insert.run('pd-6', issueSortKey('pd-6'), 'wire', 'marked', 'pd-6', '"><img');
+    sqlite.exec(`UPDATE issues SET status='deferred' WHERE id='pd-2';
+      UPDATE issues SET labels_json='["owner-action"]' WHERE id='pd-1';
+      UPDATE issues SET status='closed' WHERE id='pd-4'`);
     const response = await viewUi(env, { 'cf-access-jwt-assertion': token }, 'GET', '/ui/projects');
     const html = await response.text();
     assert.equal(response.status, 200, html.slice(0, 300));
     assert.deepEqual([...html.matchAll(/href="\/ui\/p\/([^"]+)"/g)].map(match => match[1]), ['order/bravo', 'order/owner/alpha', 'a-tool/shared', 'b-tool/shared', 'wire/marked']);
     assert.ok(html.includes('<a class="title" href="/ui/p/order/owner/alpha">alpha</a>'));
     assert.equal(textOf(html).includes('owner/alpha'), false, 'the owner segment stays out of the row');
-    assert.ok(html.includes('Updated <time datetime="2026-10-10T06:40:00.000Z">2026-10-10 15:40 JST</time>'));
+    assert.ok(html.includes('Last issue update: <time datetime="2026-10-10T06:40:00.000Z">2026-10-10 15:40 JST</time>'));
     assert.ok(html.includes('2026-10-09 12:00 JST') && !html.includes('2026-10-08 09:00 JST'));
-    assert.ok(html.includes('Updated <time>an unknown time</time>') && !html.includes('<img'), 'a stored time that does not parse is never markup');
-    assert.ok(textOf(html).includes('All 5 projects are shown, newest update first.'));
+    assert.ok(html.includes('Last issue update: <time>an unknown time</time>') && !html.includes('<img'), 'a stored time that does not parse is never markup');
+    const alpha = html.split('href="/ui/p/order/owner/alpha"')[1]!.split('</li>')[0]!;
+    assert.match(alpha, /Tool: order/);
+    assert.match(alpha, /2 unfinished issues/);
+    assert.match(alpha, /Waiting for you/);
+    assert.match(html, /1 unfinished issue</);
+    assert.match(html, /All issues closed/);
+    assert.doesNotMatch(html, /class="stat"/);
     for (let number = 0; number <= 200; number += 1) insert.run(`cap-${number + 1}`, issueSortKey(`cap-${number + 1}`), 'cap', `p${String(number).padStart(3, '0')}`, 'x', '2026-08-01T00:00:00.000Z');
     const capped = textOf(await (await viewUi(env, { 'cf-access-jwt-assertion': token }, 'GET', '/ui/projects')).text());
-    assert.ok(capped.includes('The 200 most recently updated projects are shown. More projects are not shown.'));
+    assert.ok(capped.includes('Showing the 200 most recently updated projects.'));
   } finally { sqlite.close(); }
 });
 

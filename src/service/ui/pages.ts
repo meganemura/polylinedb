@@ -330,23 +330,25 @@ function staleClaim(claim: ClaimDisplay, viewer: Viewer): string {
 }
 
 export function projectsPage(projects: readonly ProjectSummary[], more: boolean, attention: Attention, viewer: Viewer, counts: TabCounts): string {
-  const waiting = new Map<string, number>();
+  const waiting = new Set<string>();
   for (const row of attention.issues) {
     if (row.issue.status === 'closed' || row.issue.status === 'deferred' || (row.openAsks === 0 && !row.labels.some(label => label === 'owner-decision' || label === 'owner-action'))) continue;
     const key = `${row.issue.tool}\n${row.issue.project}`;
-    waiting.set(key, (waiting.get(key) ?? 0) + 1);
+    waiting.add(key);
   }
   const rows = projects.map(summary => {
-    const onYou = waiting.get(`${summary.tool}\n${summary.project}`) ?? 0;
+    const needsOwner = waiting.has(`${summary.tool}\n${summary.project}`);
     const updated = secondsOf(summary.lastUpdatedAt);
-    return `<li class="row" data-row><div class="meta"><span>${escape(summary.tool)}</span>${onYou > 0 ? `<span class="chip c l-you">${onYou} on ${whose(viewer)}</span>` : ''}</div>`
-      + `<a class="title" href="${escape(projectHref(summary.tool, summary.project))}">${escape(shortProject(summary.project))}</a>`
-      + `<div class="stat"><span><b>${summary.counts.open}</b>open</span><span><b>${summary.counts.in_progress}</b>in progress</span><span><b>${summary.counts.deferred}</b>deferred</span><span><b>${summary.counts.closed}</b>closed</span></div>`
-      + `<div class="meta"><span>Updated ${timeTag(updated, fullTime(updated))}</span></div></li>`;
+    const unfinished = summary.counts.open + summary.counts.in_progress + summary.counts.deferred;
+    const work = unfinished === 0 ? 'All issues closed' : `${unfinished} unfinished ${plural(unfinished, 'issue', 'issues')}`;
+    return `<li class="row" data-row><a class="title" href="${escape(projectHref(summary.tool, summary.project))}">${escape(shortProject(summary.project))}</a>`
+      + `<div class="meta"><span>Tool: ${escape(summary.tool)}</span><span>${work}</span>`
+      + (needsOwner ? `<span class="chip c l-you">Waiting for ${whose(viewer)}</span>` : '')
+      + `<span>Last issue update: ${timeTag(updated, fullTime(updated))}</span></div></li>`;
   }).join('');
-  const foot = more ? rest(`The ${projects.length} most recently updated projects are shown. More projects are not shown.`) : rest(`All ${projects.length} projects are shown, newest update first.`);
+  const foot = more ? rest(`Showing the ${projects.length} most recently updated projects.`) : '';
   return document({ title: 'Projects', viewer, counts, tab: 'projects',
-    body: pageHead('Projects', 'One tool and project per row, newest update first.') + lanePanel({ lane: null, icon: 'projects', heading: 'Newest update first', count: projects.length, rows, empty: 'No projects yet.', foot }) });
+    body: pageHead('Projects', 'Unfinished issues include open, in-progress and deferred work.') + lanePanel({ lane: null, icon: 'projects', heading: 'Latest issue updates', rows, empty: 'No projects yet.', foot }) });
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;
