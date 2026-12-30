@@ -66,6 +66,7 @@ function record(value: unknown): Record<string, unknown> {
 try {
   const database = await runtime.getD1Database('DB');
   await database.batch(SCHEMA_STATEMENTS.map(sql => database.prepare(sql)));
+  await database.prepare(await readFile(new URL('../migrations/tool-usage.sql',import.meta.url),'utf8')).run();
   const owner = await assertion();
   const post = (path: string, body: unknown, token: string | null = owner) => runtime.dispatchFetch(`http://polylinedb.test${path}`, {
     method: 'POST', headers: {

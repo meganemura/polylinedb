@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Start with 36 everyday tools. Use the same connection at /mcp?tools=all for specialist tasks. Existing clients may still call every permitted operation by name.
+
 - Check that clients can tell which team actions remove a membership or close a role.
 
 - Retire members, return without old permissions and close empty departments. The board keeps a history and excludes retired members from counts and new messages.

@@ -35,7 +35,7 @@ test('the skill identifies the pd connection before stopping for a missing tool'
     'The name prefix or the namespace names that connection.',
     'Check for more than one pd connection, such as a host connector import and a configured MCP server.',
     'For example, a Codex session can show a connector import beside a configured MCP server.',
-    'Use only the connection that advertises every tool this skill names.',
+    'Use one connection that advertises the tools needed for this task.',
     'If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.',
   ];
   for (const sentence of rules) assert.ok(skill.includes(sentence), sentence);

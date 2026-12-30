@@ -63,7 +63,7 @@ If the selected cloud product cannot broker the connection without exposing cred
 
 ## Refresh a connector's tool list
 
-The Worker advertises its current tools to every caller.
+The Worker advertises daily tools at `/mcp`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
 A host can still show an older list, because a connector import can keep the tool list from the time the connector was created.
 After polylinedb adds tools, refresh that import in the host.
 Calls through the saved list still reach the current Worker, so issue data can be current while the import omits tools added later.
@@ -72,7 +72,7 @@ A connector import and a configured MCP server can both be present.
 Each one keeps its own tool list and its own signed-in identity.
 The tool name prefix or the namespace shows which connection advertised a tool.
 This host MCP connection is separate from a named [`pd` connection](connections.md).
-Use the connection that advertises every tool the skill names.
+Use one connection that advertises the tools needed for the task.
 An `actor` result belongs to that connection.
 
 Codex is one example.
@@ -820,3 +820,30 @@ Give each agent its own service token, so that each agent has its own actor:
 5. Try a claim on an issue without the `ready` label. An `agent` actor gets `not_ready`.
 
 The bundled CLI supports local SQLite and public-client OAuth for the Worker. It does not implement service-token authentication. Never place a Service Token in cloud-agent setup scripts, environment variables, or tool arguments.
+
+## Review hidden tool usage
+
+Apply [tool-usage.sql](../migrations/tool-usage.sql) once before enabling the
+daily catalog. A client with a cached schema can continue calling a hidden tool
+by name. Clients that require discovery can switch the same endpoint to
+`/mcp?tools=all` and refresh. No access role changes.
+
+For each authenticated, recognized MCP call outside the daily set with an
+argument object or no arguments, increment one UTC day and tool counter before
+dispatch. Both catalogs count. Retries and domain refusals count. This table
+stores no request data, user IDs or project names. CLI and HTTP operations do
+not contribute. A counter failure logs only `tool_count_unavailable` and the
+requested operation proceeds. Affected days cannot establish non-use.
+
+Review legacy roles, posts and stars, resource tracking and landing order first.
+Require 30 consecutive complete UTC days with no calls, verified collection
+throughout, and checks of imports, current operators, skills, hooks, CLI and
+API consumers. Missing coverage restarts the window. Never infer inactivity
+from an empty table alone. Show the owner a removal proposal with a tested
+replacement and rollback before deleting code. Keep stored records.
+
+```sql
+SELECT tool,sum(calls) AS attempts FROM hidden_tool_usage
+WHERE day >= date('now','-30 days') AND day < date('now')
+GROUP BY tool ORDER BY tool;
+```

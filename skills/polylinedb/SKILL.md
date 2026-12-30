@@ -15,7 +15,8 @@ Before stopping because a named tool is missing, see which connection each visib
 The name prefix or the namespace names that connection.
 Check for more than one pd connection, such as a host connector import and a configured MCP server.
 For example, a Codex session can show a connector import beside a configured MCP server.
-Use only the connection that advertises every tool this skill names.
+Use one connection that advertises the tools needed for this task.
+The daily list omits specialist tools. For those, use the same server and identity at /mcp?tools=all and refresh discovery.
 If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.
 Keep the same connector and explicit project throughout the work.
 Use [pd-run](../pd-run/SKILL.md) to decide how to finish in this project.
@@ -27,7 +28,7 @@ This skill does not grant permission to publish. The user's words and the reposi
 Other agents, such as Claude Code sessions and Codex, can work on the same issues at the same time.
 They see your work only through the claim and the status. So always claim before you work, and keep both current until you finish.
 The sections after this one give the details of each step.
-If the brief gives you a role and the connector advertises the `team_*` tools, follow "Coordinate with other roles" in place of this section.
+If the brief gives you a standing role and the connector advertises `team_context`, follow "Coordinate with other roles" in place of this section.
 
 Make your ids:
 

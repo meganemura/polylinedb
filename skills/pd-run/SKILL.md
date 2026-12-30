@@ -13,6 +13,8 @@ an existing owner/repo key only for an unambiguous single-repository project.
 Ask if multiple goals fit or no project is known. Never create a room by guessing. Inspect the advertised schemas. If pd_run is missing, refresh tool
 discovery and report the missing capability if it remains unavailable.
 
+For specialist operations absent from discovery, use the same server and identity at /mcp?tools=all. If pd_run says team_return, resume only an explicitly requested return with the original session. Confirm the new assignment separately.
+
 1. Reuse this conversation's project and session_id, including after a manual
    restart. Retain the UUID in the conversation's continuation notes. For a
    genuinely new conversation generate a fresh lowercase UUID. Never guess a
