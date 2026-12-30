@@ -9,6 +9,12 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Registration counts are scoped to the team board so glossary pages load independently.
+
+- The department tree comes first. Recent room contact and registration totals appear separately below it.
+
+- The team board and glossary use a light theme. Settings open from the header. Closed departments show recent work, open questions and counts of descendant departments with each signal.
+
 - The team board keeps parent cards at the top when you open a mission. It separates membership from recent room activity. Sending or reading messages counts toward activity. Hiring controls are folded away.
 
 - Agents can skip repeated definitions while checking messages and still receive changed terms.
