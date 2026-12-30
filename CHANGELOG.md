@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+
+- Guide daily clients through lease renewal and plain handoffs with the advertised tools. Keep atomic queue handoffs on the full catalog. Include a short public goal when registering a new name.
 - Verify the 36 daily tools and full claim catalog separately in the built Worker.
 
 - Keep 36 daily tools and include leadership, retirement, role closure and memory writes after reconnecting. The full catalog at /mcp?tools=all retains all authorized operations. No additional migration is required.
