@@ -415,6 +415,11 @@ describe('agent rooms over authenticated MCP', () => {
     await second('help_comment',{topic,body:'ログを確認しましたか？'});
     assert.equal((await first('check')).unread,1);
     assert.equal((await first('inbox')).messages[0].topic,topic);
+    const now = Date.now();
+    const clock = t.mock.method(Date, "now", () => now);
+    const lastCheck = sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE project=? AND name=?");
+    lastCheck.run(now - 900_000,project,"dev");
+    lastCheck.run(now - 900_001,project,"review");
     const html = await (await page(viewer)).text();
     assert.match(html,/再現できません &lt;img&gt;/);
     assert.match(html,/ミッション<\/strong>　利用者が &lt;毎日&gt; 使える/);
@@ -422,7 +427,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(html,/ログを確認しましたか/);
     assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('進行中のタスク'));
     assert.match(html,/<details class="node"><summary>/);
-    assert.match(html,/所属 2人 · 直近15分の確認/);
+    assert.match(html,/所属 2人 · 直近15分の確認 1人/);
+    clock.mock.restore();
     assert.doesNotMatch(html,/Track: 不具合|Without asking:/);
     assert.doesNotMatch(html,/name="language"/);
     assert.equal((await page(viewer,'language=en')).status,403);
