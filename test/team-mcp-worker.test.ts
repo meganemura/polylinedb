@@ -474,6 +474,12 @@ describe('agent rooms over authenticated MCP', () => {
     const offered = (await newcomer('pd_run')).choices[0];
     assert.deepEqual([offered.role,offered.mission,offered.purpose,offered.request],[brief.role,brief.mission,brief.purpose,brief.purpose]);
     assert.equal((await first('team_role_join',{role})).leader,'dev');
+    note(project,"Term: Web 開発","Only when the phrase occurs in one field");
+    await first("check",{task:"Web"});
+    assert.ok(!titles(await first("pd_run")).includes("Term: Web 開発"));
+    await first("check",{task:"Web 開発"});
+    assert.ok(titles(await first("pd_run")).includes("Term: Web 開発"));
+    await first("check",{finished:true});
     assert.equal((await second('team_role_join',{role})).leader,'dev');
     assert.equal((await first('check')).unread,0);
     const mission = 'x'.repeat(999)+'\n';

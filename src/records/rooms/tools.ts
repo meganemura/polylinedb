@@ -88,15 +88,15 @@ type Args = {
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
 // Keep the payload bounded even if a memory contains a long decision history.
-async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: string) {
+async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: readonly unknown[]) {
   const [context] = await db.batch([{
     sql: `SELECT id,title,version,substr(body,1,600) AS body,length(body)>600 AS truncated
       FROM memories WHERE project=? AND (
         title='Project charter' OR title GLOB 'Core term: ?*' OR
-        (title GLOB 'Term: ?*' AND instr(?,substr(title,7))>0))
+        (title GLOB 'Term: ?*' AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(value,substr(title,7))>0)))
       ORDER BY CASE WHEN title='Project charter' THEN 0 WHEN title GLOB 'Term: *' THEN 1 ELSE 2 END,
         updated_at DESC,id LIMIT 9`,
-    params: [project,focus],
+    params: [project,JSON.stringify(focus)],
   }]);
   return context.rows.length ? { project_context: context.rows.slice(0,8), more_context: context.rows.length>8 } : {};
 }
@@ -126,7 +126,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const who = { actor, session: session_id };
   if (name === 'pd_run') {
     const run = await runContext(db, project, who);
-    const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])].join(' ');
+    const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
     return { ...run, ...await projectContext(db,current,focus) };
   }
   if (name === 'agent_register') {
@@ -187,7 +187,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'check') {
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
-    const context = await projectContext(db,current,focus);
+    const context = await projectContext(db,current,[focus]);
     const check = async () => ({
       ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
     });
