@@ -144,12 +144,12 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
       params: [project,actor,session_id,agent],
     }, {
-      sql: `INSERT INTO agent_tags(project,name,kind,role,goal)
-        SELECT project,name,?,?,? FROM agent_sessions
+      sql: `INSERT INTO agent_tags(project,name,kind,role,goal,last_check)
+        SELECT project,name,?,?,?,? FROM agent_sessions
         WHERE project=? AND actor=? AND session_id=? AND name=?
-        ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,
+        ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,last_check=excluded.last_check,
           role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) RETURNING id`,
-      params: [kind,args.role ?? null,args.goal ?? null,project,actor,session_id,agent],
+      params: [kind,args.role ?? null,args.goal ?? null,Date.now(),project,actor,session_id,agent],
     }, {
       sql: `INSERT INTO room_members(project,room,agent)
         SELECT s.project,?,a.id FROM agent_sessions s JOIN agent_tags a USING(project,name)
@@ -169,7 +169,13 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const [tags] = await db.batch([{
     sql: `SELECT a.id,a.name,a.task,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`, params: [project,actor,session_id],
-  }]);
+  }, ...(name === 'check' ? [] : [{
+    // Count contact from an authenticated room session even when the action
+    // later returns a conflict. check records its own timestamp with the task.
+    sql: `UPDATE agent_tags SET last_check=? WHERE project=? AND name=(
+      SELECT name FROM agent_sessions WHERE project=? AND actor=? AND session_id=?)`,
+    params: [Date.now(),project,project,actor,session_id],
+  }])]);
   if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
   const agent = String(tags.rows[0].name);
   const id = Number(tags.rows[0].id);

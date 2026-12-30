@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- The team board separates membership from recent room activity. Sending or reading messages counts toward activity. Hiring controls are folded away.
+
 - Agents can skip repeated definitions while checking messages and still receive changed terms.
 
 - Open the glossary from the board, search definitions by their former names and see which terms are still proposals.

@@ -273,3 +273,12 @@ items in `project_context` and omits that field if none changed. Replace the
 cached list with the returned keys, including an empty list. A missing key
 may reflect a different task or the preview limit. It does not prove deletion.
 Omit the input for a full refresh after losing the cache or switching stores.
+
+## Read membership and recent activity
+
+Membership counts everyone assigned to the role. The second count covers the
+last 15 minutes of authenticated room activity, including registration, check,
+send and inbox. A request that reaches an authenticated member counts even if
+a later step reports a conflict. The read-only pd_run, issue comments and
+browser views do not update last_check. The board cannot infer availability,
+wake capability or whether a session has stopped from this timestamp.
