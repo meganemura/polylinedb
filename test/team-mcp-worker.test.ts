@@ -298,7 +298,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -718,6 +718,129 @@ describe('agent rooms over authenticated MCP', () => {
     await core('team_role_join',{role:'Deep'});
     await review(trust,await opening('Deep'));
   });
+  async function retirementFixture(t: import('node:test').TestContext) {
+    const {sqlite,env} = makeWorkerEnv();
+    t.after(() => sqlite.close());
+    migrateRooms(sqlite);
+    const [owner,other] = await Promise.all(['alice','bob'].map(makeJwt));
+    const project = 'test/retirement';
+    const register = async (agent: string, jwt = owner) => {
+      const session_id = randomUUID();
+      const call = async (name: string, args = {}, refused = false) => {
+        const {json} = await callMcp(env,jwt,'tools/call',{name,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,refused,JSON.stringify(json));
+        return json.result.structuredContent;
+      };
+      await call('agent_register',{agent,kind:'codex',room:'work'});
+      return call;
+    };
+    const root = await register('chief');
+    const board = () => root('team_board');
+    const approve = async (role: string, parent?: string, kind = 'role') => {
+      const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : {}});
+      const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
+        method:'POST',body:'job='+id+'&decision=approve',headers:{origin:'https://pd.example',
+          'cf-access-jwt-assertion':owner,'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
+      assert.equal(result.status,303);
+    };
+    await approve('HQ');
+    await root('team_role_join',{role:'HQ'});
+    return {root,register,approve,board,other,reason:'Assignment finished'};
+  }
+
+  it('allows unassigned members to retire themselves only when uniquely registered', async t => {
+    const {register,reason} = await retirementFixture(t);
+    const solo = await register('solo');
+    const leave = {member:'solo',reason};
+    await solo('team_retire',leave);
+    await solo('team_return');
+    const duplicate = await register('solo');
+    await duplicate('team_retire',leave,true);
+    await solo('team_retire',leave,true);
+  });
+
+  it('preserves receipts, stops delivery while retired and never restores roles on return', async t => {
+    const {root,register,approve,board,other,reason} = await retirementFixture(t);
+    const dev = await register('dev',other);
+    await approve('Build','HQ');
+    await dev('team_role_join',{role:'Build'});
+    const duplicate = await register('dev');
+    const retirement = {member:'dev',reason};
+    await duplicate('team_retire',retirement,true);
+    const request = {room:'work',body:'Check release',kind:'request',direct:true,mentions:['dev']};
+    const {message} = await root('send',request);
+    await root('team_retire',retirement,true);
+    await dev('inbox');
+    await dev('request_update',{message,state:'started',expected:Date.now()+60000});
+    await dev('team_retire',retirement,true);
+    await dev('request_update',{message,state:'done'});
+    await dev('check',{task:'Build release',blocker:'Waiting for approval'});
+    await dev('team_retire',retirement);
+    const retired = await board();
+    assert.equal((await dev("pd_run")).next,"team_return");
+    await dev("check",{task:"inactive"},true);
+    await dev("agent_register",{agent:"dev",kind:"codex",room:"work"},true);
+    assert.equal(retired.history[0].reason,reason);
+    assert.deepEqual(retired.agents.map((a:{name:string})=>a.name),['chief']);
+    assert.deepEqual(retired.members.map((m:{name:string})=>m.name),['chief']);
+    assert.equal((await root('check',{message})).done,1);
+    await root('send',request,true);
+    await root('send',{room:'work',body:'While away'});
+    await duplicate('team_return',{},true);
+    await dev('team_return');
+    const run = await dev('pd_run');
+    assert.deepEqual(run.roles,[]);
+    assert.equal(run.agent.task,null);
+    assert.equal(run.agent.blocker,null);
+    assert.deepEqual((await dev('inbox',{other:true})).messages,[]);
+    assert.equal((await board()).agents.length,2);
+  });
+
+  it('requires a successor in the shared role and authority over every membership', async t => {
+    const {root,register,approve,board,reason} = await retirementFixture(t);
+    const manager = await register('manager'), dev = await register('dev'), peer = await register('peer');
+    await approve('Product','HQ');
+    await manager('team_role_join',{role:'Product'});
+    await approve('Build','Product');
+    await dev('team_role_join',{role:'Build'});
+    await approve('Build',undefined,'opening');
+    await peer('team_role_join',{role:'Build'});
+    await approve('Audit','HQ');
+    await dev('team_role_join',{role:'Audit'});
+    const leave = {member:'dev',reason};
+    await root('team_retire',leave,true);
+    await root('team_leader_set',{role:'Build',member:'peer'});
+    await manager('team_retire',{...leave,successor:'peer'},true);
+    assert.equal((await board()).members.filter((m:{name:string})=>m.name==='dev').length,2);
+    await root('team_retire',{...leave,successor:'peer'});
+    const after = await board();
+    assert.equal(after.roles.find((r:{role:string})=>r.role==='Build').leader,'peer');
+    assert.ok(!after.members.some((m:{name:string})=>m.name==='dev'));
+  });
+
+  it('only closes vacant leaf roles without openings under the calling leader', async t => {
+    const {root,register,approve,board,reason} = await retirementFixture(t);
+    const dev = await register('dev'), outsider = await register('other');
+    const close = (role: string) => ({role,reason});
+    await approve('Product','HQ');
+    await dev('team_role_join',{role:'Product'});
+    await root('team_close_role',close('Product'),true);
+    await approve('Build','Product');
+    await root('team_retire',{member:'dev',reason});
+    await root('team_close_role',close('Product'),true);
+    await root('team_close_role',close('Build'),true);
+    await outsider('team_role_join',{role:'Build'});
+    await outsider('team_retire',{member:'other',reason});
+    await dev('team_return');
+    await dev('team_close_role',close('Build'),true);
+    await root('team_close_role',close('Build'));
+    await root('team_close_role',close('Product'));
+    assert.deepEqual((await board()).roles.map((r:{role:string})=>r.role),['HQ']);
+    await root('team_close_role',close('HQ'),true);
+    await dev('team_role_join',{role:'Build'},true);
+  });
+
   it('resolves self-declared names per session independently of Access accounts', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       { actor: 'access:alice', role: 'agent' }, { actor: 'access:bob', role: 'agent' },
@@ -749,7 +872,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(readerTools.json.result.tools.some((t: {name:string}) => t.name === 'agent_register'),false);
     await invoke(human,'coordinator','agent_register',{...register,room:'coordination'});
     assert.equal((await invoke(human,'coordinator','check')).unread,0);
-    for (const name of ['agent_register','check','send','inbox','request_update']) {
+    for (const name of ['agent_register','check','send','inbox','request_update','team_retire','team_return','team_close_role']) {
       const tool = listed.json.result.tools.find((tool: {name:string}) => tool.name === name);
       assert.equal(tool.annotations.readOnlyHint,false);
       assert.equal(tool.inputSchema.additionalProperties,false);

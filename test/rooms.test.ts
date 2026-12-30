@@ -9,6 +9,7 @@ function setup(t: TestContext) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL("../migrations/team-retirement.sql", import.meta.url), "utf8"));
   db.exec(`
     INSERT INTO agent_tags(id,project,name,kind) VALUES
       (1,'p','lead','claude'),(2,'p','dev','codex'),(3,'p','review','grok'),

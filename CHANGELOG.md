@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Apply migrations/team-retirement.sql after room-projects.sql before deploying. Remote MCP adds team_retire, team_return and team_close_role. team_board adds history, pd_run may suggest team_return, and retired names are excluded from delivery. Older Workers ignore retirement. No CLI, binding, base schema or snapshot changes.
+
 - Show the Board link only on hosted pages. The local UI has no room database or board route.
 
 - Board and glossary share the UI header, CSS tokens and icon sprite. They select the light palette regardless of system preference. The header omits viewer-specific actions and counts on these pages. No route, permission, script, schema or protocol changes.

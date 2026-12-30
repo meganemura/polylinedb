@@ -276,6 +276,8 @@ try {
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const names = await readFile(new URL('../migrations/room-projects.sql', import.meta.url), 'utf8');
   await database.batch(names.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const retirement = await readFile(new URL("../migrations/team-retirement.sql", import.meta.url), "utf8");
+  await database.batch(retirement.split(";").filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
     const answer = await rpc('tools/call', { name, arguments: { project:'parser', session_id: roomSessions.get(agent), ...(name === 'agent_register' ? { agent } : {}), ...args } },
@@ -307,6 +309,10 @@ try {
   const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});
   assert.match(await teamPage.text(),/一緒に確認します/);
+  await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
+  assert.equal((await roomCall("dev","pd_run")).next,"team_return");
+  await roomCall("dev","team_return");
+  assert.equal((await roomCall("dev","pd_run")).next,"confirm_role");
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
   const moved = await roomCall('dev','check',{project:'source-board'});

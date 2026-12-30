@@ -14,8 +14,8 @@ const leads = `SELECT l.role FROM board_leads l JOIN board_members m
 export async function joinRole(db: DB, project: string, who: Principal, role: string, id: number) {
   const [, , result] = await db.batch([{
     sql: `INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? ON CONFLICT DO NOTHING RETURNING joined`,
-    params: [id,who.actor,who.session,project,role],
+      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? AND ? NOT IN (SELECT agent FROM retired_agents) ON CONFLICT DO NOTHING RETURNING joined`,
+    params: [id,who.actor,who.session,project,role,id],
   }, {
     sql: `UPDATE staffing_jobs SET state='filled' WHERE project=? AND role=? AND state='open' AND changes()=1`,
     params:[project,role],
@@ -101,10 +101,11 @@ export async function setLanguage(db: DB, project: string, language: string) {
 }
 
 export async function teamBoard(db: DB, project: string) {
-  const [settings,agents,roles,members,comments,jobs] = await db.batch([
+  const [settings,agents,roles,members,comments,jobs,history] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT name,kind,goal,status,last_check,next_check,task,blocker,topic FROM agent_tags
-      WHERE project=? ORDER BY blocker IS NULL,name`,params:[project]},
+      WHERE project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
+      ORDER BY blocker IS NULL,name`,params:[project]},
     {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l
       JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
       WHERE l.project=? ORDER BY l.role`,params:[project]},
@@ -114,9 +115,14 @@ export async function teamBoard(db: DB, project: string) {
       JOIN agent_tags a ON a.id=m.writer JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic
       WHERE m.project=? AND m.room='#help' ORDER BY m.id DESC LIMIT 100`,params:[project]},
     {sql:`SELECT j.id,j.kind,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,a.name AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
+    {sql:`SELECT 'agent' AS kind,a.name,r.reason,r.successor,r.ended
+      FROM agent_retirements r JOIN agent_tags a ON a.id=r.agent AND a.project=r.project WHERE r.project=?
+      UNION ALL
+      SELECT 'role',role,reason,NULL,closed FROM closed_roles WHERE project=?
+      ORDER BY ended DESC,kind,name,reason LIMIT 50`,params:[project,project]},
   ]);
   return {project,language:String(settings.rows[0]?.language ?? 'ja'),agents:agents.rows,
-    jobs:jobs.rows,roles:roles.rows,members:members.rows,comments:comments.rows};
+    jobs:jobs.rows,history:history.rows,roles:roles.rows,members:members.rows,comments:comments.rows};
 }
 
 export async function comment(db: DB, project: string, id: number, topic: string, body: string) {

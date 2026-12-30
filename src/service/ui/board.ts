@@ -5,6 +5,7 @@ import { styles as sharedStyles, palette } from './assets.ts';
 import { escape, pageHeader } from './html.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
+const utc = (value: unknown) => new Date(Number(value)).toISOString().slice(0,16).replace('T',' ')+' UTC';
 const styles = `
 :root{color-scheme:light}
 main{overflow-wrap:anywhere}
@@ -15,7 +16,8 @@ h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{col
 main form{max-width:100%}main select{width:auto;max-width:100%}
 main input[name=language],button{min-height:44px;max-width:100%;border:1px solid var(--edge);border-radius:var(--r2);padding:7px 12px;background:var(--surface);color:inherit;font:inherit}
 button{cursor:pointer;background:var(--you);border-color:transparent;color:var(--on);font-weight:700}button:hover{background:var(--ink)}
-article{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px;margin:0 0 12px}
+article,.history{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px;margin:0 0 12px}
+.event{border-top:1px solid var(--hair);padding-top:10px;margin-top:10px}.event p{white-space:pre-wrap}
 .question{border-left:3px solid var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
 em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid var(--hair)}
 .org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 6px 18px;margin-bottom:18px;--line:var(--edge);--gap:21px}
@@ -91,7 +93,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const board = project ? await teamBoard(db,project) : null;
   const vocabulary = current ? await missionTerms(db,current) : [];
-  const { agents, roles, members, comments, language, jobs } = board ?? {jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
+  const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
   const openings = jobs.map(job => `<article>
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
@@ -152,7 +154,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const cards = agents.map(a => {
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const jobs = members.filter(m=>m.name===a.name).map(m=>text(m.role)).join(' / ');
-    const seen = a.last_check ? new Date(Number(a.last_check)).toISOString().slice(0,16).replace('T',' ')+' UTC' : '未確認';
+    const seen = a.last_check ? utc(a.last_check) : '未確認';
     return `<article><div class="board-row"><h3>${text(a.name)} <small>· ${text(a.kind)}</small></h3>
     ${a.blocker ? '<em>相談中</em>' : ''}</div>
     <small>${jobs} ${text(a.status)} · 最終ルーム操作 ${seen}</small>
@@ -161,6 +163,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     ${replies.map(c=>`<div class="reply"><strong>${text(c.writer)}</strong>　${text(c.body)}</div>`).join('')}
     <small>${replies.length} 件のコメント · エージェントは team_board から help_comment で返信</small>` : ''}</article>`;
   }).join('');
+  const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
+    <small>${utc(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
   return boardResponse('チームボード', `
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
@@ -169,6 +173,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
   <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section>
   <div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
+  ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}
   `);
 }
 
