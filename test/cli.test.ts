@@ -492,7 +492,7 @@ test('help names --claim-proof on update, close, and reopen', t => {
 });
 test('help pins the usage of the claim commands', t => {
   const { cwd } = fixture(t);
-  const result = spawnSync(process.execPath, [executable, '--help'], { cwd, env: isolatedEnvironment(cwd), encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [executable, '--help', '--all'], { cwd, env: isolatedEnvironment(cwd), encoding: 'utf8' });
   assert.equal(result.status, 0);
   const usage = result.stdout.match(/^  claim .*\n(?: {8,}\S.*\n)*/gm)?.join('') ?? '';
   assert.notEqual(usage, '', 'help lists the claim commands');
@@ -506,7 +506,7 @@ test('help documents version expectations without initializing storage', t => {
   assert.match(result.stdout, /--expect FIELD=VERSION/);
   assert.match(result.stdout, /--human for successful show, list, search, role show and role list reads/);
   assert.match(result.stdout, /plain on pipes/);
-  for (const args of [['search', '--help'], ['claim', 'acquire', '--help'], ['-h'], []]) {
+  for (const args of [['search', '--help'], ['claim', 'acquire', '--help'], ['--help', '--all']]) {
     const helpResult = spawnSync(process.execPath, [executable, ...args], { cwd, env: isolatedEnvironment(cwd), encoding: 'utf8' });
     assert.equal(helpResult.status, 0);
     assert.equal(helpResult.stdout, result.stdout);
@@ -521,7 +521,17 @@ test('help and version answer on an unsupported runtime while commands stay reje
   const invoke = (args: string[]) => spawnSync(process.execPath, ['--import', runtimePreload, executable, ...args], { cwd, env, encoding: 'utf8' });
   const parserHelp = spawnSync(process.execPath, [executable, '--data-dir', directory, '--help'], { cwd, env: isolatedEnvironment(cwd), encoding: 'utf8' });
   assert.equal(parserHelp.status, 0, parserHelp.stderr);
-  for (const args of [['--help'], ['search', '--help'], ['claim', 'acquire', '--help'], []]) {
+  const overview = invoke(['--help']);
+  assert.equal(overview.status, 0, overview.stderr);
+  assert.match(overview.stdout, /pd --help --all/);
+  assert.match(overview.stdout, /pd context/);
+  assert.ok(overview.stdout.length < 900);
+  for (const args of [[], ['-h']]) {
+    const result = invoke(args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, overview.stdout);
+  }
+  for (const args of [['--help', '--all'], ['search', '--help'], ['claim', 'acquire', '--help']]) {
     const result = invoke(args);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, parserHelp.stdout);

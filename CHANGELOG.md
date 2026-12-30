@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Bare pd, -h and --help print an overview. Command help and --help --all keep the full text. The polylinedb skill ships REFERENCE.md for specialist workflows. Hook payload fields stay unchanged.
+
 - Hosted navigation groups Agents and Team under Board. The project view matches active claims to room sessions by actor and session, shows the first 50 by expiry and links standing roles to their details. Local navigation, all routes, permissions and storage are unchanged.
 
 - Worker MCP discovery defaults to 36 tools for writers. /mcp?tools=all restores the full authorized catalog. Apply migrations/tool-usage.sql before deployment for UTC daily hidden tool attempt counts. Dispatch, authorization, CLI, base schema and snapshots stay unchanged.

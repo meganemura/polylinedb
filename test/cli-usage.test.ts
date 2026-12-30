@@ -20,7 +20,7 @@ test('help pins the usage of the non-claim commands', (t: TestContext) => {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env: NodeJS.ProcessEnv = { ...process.env, XDG_CONFIG_HOME: join(cwd, 'config-home') };
   for (const name of ['POLYLINEDB_ACTOR', 'POLYLINEDB_ACTOR_KIND', 'POLYLINEDB_DATA_DIR', 'POLYLINEDB_CONNECTION', 'POLYLINEDB_SESSION_ID']) delete env[name];
-  const result = spawnSync(process.execPath, [executable, '--help'], { cwd, env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [executable, '--help', '--all'], { cwd, env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const usage = result.stdout.replace(claimEntries, '');
   assert.notEqual(usage, result.stdout, 'help lists the claim commands that cli-claim-usage.txt pins');
