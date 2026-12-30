@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- GET /ui/board shows missions, membership and check-ins in the previous 15 minutes. Job descriptions remain available through MCP. No API, schema, binding, migration or secret changes.
+
 #### Delegated hiring covers every role below the leader
 
 - surface: MCP `team_job_review`, and the same decision on `/ui/board`.

@@ -400,6 +400,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(html,/ミッション<\/strong>　利用者が &lt;毎日&gt; 使える/);
     assert.equal(board.roles.find((r: {role:string}) => r.role===role).mission,brief.mission);
     assert.match(html,/ログを確認しましたか/);
+    assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('進行中のタスク'));
+    assert.match(html,/<details class="node"><summary>/);
+    assert.match(html,/所属 2人 · 直近15分の確認/);
+    assert.doesNotMatch(html,/Track: 不具合|Without asking:/);
     assert.doesNotMatch(html,/name="language"/);
     assert.equal((await page(viewer,'language=en')).status,403);
     assert.equal((await page(token,'language=en')).status,403);
