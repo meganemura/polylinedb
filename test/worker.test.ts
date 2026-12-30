@@ -836,6 +836,7 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('server-timing') ?? '', /^worker;dur=\d+\.\d$/, path);
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
+      assert.ok(html.includes('href="/ui/board"'), path);
       assertPageScripts(html);
       assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'), path);
     }

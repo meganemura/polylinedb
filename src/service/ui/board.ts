@@ -1,23 +1,24 @@
 import { glossary, glossaryStyles } from './glossary.ts';
 import { boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { escape } from './html.ts';
+import { styles as sharedStyles, palette } from './assets.ts';
+import { escape, pageHeader } from './html.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const styles = `
-*{box-sizing:border-box}body{margin:0;background:#f6f8f7;color:#192e29;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
-main{max-width:1250px;margin:auto;padding:26px 4vw 64px}header,section,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,.row{justify-content:space-between}header{border-bottom:1px solid #ccd9d4;padding-bottom:18px}
-a,strong{color:#00634d}a{text-underline-offset:3px}a:hover{text-decoration-thickness:2px}h1{font-size:18px;margin:14px 0 6px}
-h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:#455c56}summary{cursor:pointer}
-select,button,input{max-width:100%;border:1px solid #72857e;border-radius:7px;padding:7px 10px;background:#fff;color:inherit;font:inherit}
-button{cursor:pointer;background:#00634d;color:#fff;font-weight:650}button:hover{background:#004736}
-input::placeholder{color:#455c56;opacity:1}
-:focus-visible{outline:2px solid #00634d;outline-offset:2px}
-article{background:#fff;border:1px solid #ccd9d4;border-radius:14px;padding:18px;margin:0 0 12px}
-.question{border-left:3px solid #8a4600;background:#fff5e5;padding:10px 14px;margin-top:14px}
-em{font-style:normal;color:#8a4600}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid #ccd9d4}
-.org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 2px 18px;margin-bottom:18px;--line:#72857e;--gap:21px}
+:root{color-scheme:light}
+main{overflow-wrap:anywhere}
+main header,section,main form,.board-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+main header,.board-row{justify-content:space-between}main header{border-bottom:1px solid var(--hair);padding-bottom:12px}
+main a,strong{color:var(--you)}main a{text-underline-offset:3px}main a:hover{text-decoration-thickness:2px}h1{font-size:18px;margin:14px 0 6px}
+h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:var(--ink2)}summary{cursor:pointer}
+main form{max-width:100%}main select{width:auto;max-width:100%}
+main input[name=language],button{min-height:44px;max-width:100%;border:1px solid var(--edge);border-radius:var(--r2);padding:7px 12px;background:var(--surface);color:inherit;font:inherit}
+button{cursor:pointer;background:var(--you);border-color:transparent;color:var(--on);font-weight:700}button:hover{background:var(--ink)}
+article{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px;margin:0 0 12px}
+.question{border-left:3px solid var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
+em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid var(--hair)}
+.org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 6px 18px;margin-bottom:18px;--line:var(--edge);--gap:21px}
 .org ul{display:flex;flex-direction:column;justify-content:flex-start;list-style:none;padding:0;margin:0}
 .org li{position:relative;display:flex;align-items:flex-start;width:max-content;padding:0 0 12px}
 .org ul ul{padding-left:calc(2 * var(--gap));position:relative}
@@ -26,19 +27,19 @@ em{font-style:normal;color:#8a4600}.reply{white-space:pre-wrap;padding:12px 0;bo
 .org li li:after{left:calc(-1 * var(--gap));width:0;top:0;bottom:0;border:0;border-left:1px solid var(--line)}
 .org li li:first-child:after{top:var(--joint)}.org li li:last-child:after{bottom:calc(100% - var(--joint))}
 .org details{margin:0}
-.node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid #96afa6;border-radius:12px;background:#fff}
-.org>ul>li>.node{background:#e3f5ec;border-color:#47856e}
+.node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
+.org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
 .node>summary{padding:13px 16px;display:block;list-style:none}
 .node>summary::-webkit-details-marker{display:none}
-.node>summary:hover,.node[open]>summary{background:#00634d0d;border-radius:12px}
-.node>summary:focus-visible{border-radius:12px}
-.node b{color:#192e29;font-size:16px;flex:1;line-height:1.35}
-.node .row{gap:6px}.node .row:after{content:"＋";color:#00634d}.node[open] .row:after{content:"−"}
+.node>summary:hover,.node[open]>summary{background:var(--you-wash);border-radius:var(--r2)}
+.node>summary:focus-visible{border-radius:var(--r2)}
+.node b{color:var(--ink);font-size:16px;flex:1;line-height:1.35}
+.node .board-row{gap:6px}.node .board-row:after{content:"＋";color:var(--you)}.node[open] .board-row:after{content:"−"}
 .focus{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.working{color:#00634d;font-weight:700}
+.working{color:var(--you);font-weight:700}
 .preview{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:5px;font-size:14px}
 .org li:last-child{padding-bottom:0}
-.detail{padding:4px 16px 16px;border-top:1px solid #bed2ca;font-size:14px}
+.detail{padding:4px 16px 16px;border-top:1px solid var(--hair);font-size:14px}
 .detail p{margin:10px 0}.detail small{display:block;margin-top:8px}
 @media(max-width:970px){
 .org li{display:block;width:100%;padding:0 0 10px}.org ul ul{padding:10px 0 0 19px}
@@ -46,10 +47,10 @@ em{font-style:normal;color:#8a4600}.reply{white-space:pre-wrap;padding:12px 0;bo
 .org li li:after,.org li li:first-child:after{left:-11px;top:-10px}.org li li:last-child:after{bottom:calc(100% - 42px)}
 .node{width:100%}.node>summary{padding:11px}.node b{font-size:15px}
 }
-.badge{background:#daf3e7;color:#00543e;border-radius:5px;padding:3px 8px;font-size:13px}
+.badge{background:var(--land-wash);color:var(--land);border-radius:5px;padding:3px 8px;font-size:13px}
 
-.pre{white-space:pre-wrap}details{margin-top:10px}form{margin:6px 0}section{margin:8px 0 14px}section b{color:#192e29}
-@media(max-width:800px){main{padding:18px}}
+.pre{white-space:pre-wrap}details{margin-top:10px}main form{margin:6px 0}section{margin:8px 0 14px}section b{color:var(--ink)}
+
 `;
 
 const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
@@ -83,18 +84,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const {terms,more} = await boardTerms(db,current,query,page);
     const link = (target: number, label: string) =>
       `<a href="${action}&amp;q=${encodeURIComponent(query)}&amp;page=${target}#glossary">${label}</a>`;
-    const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>用語集 · ${text(current)}</title><style>${styles}${glossaryStyles}</style><main>
+    return boardResponse('用語集 · '+current, `
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav></main></html>`;
-    return boardResponse(html);
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles);
   }
   const board = project ? await teamBoard(db,project) : null;
   const vocabulary = current ? await missionTerms(db,current) : [];
   const { agents, roles, members, comments, language, jobs } = board ?? {jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
   const openings = jobs.map(job => `<article>
-    <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
+    <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
     <small>提案者 ${text(job.proposer)} · 優先度 ${text(job.priority)} · ${text(job.parent ?? '最上位')}</small>
     ${brief(job) || '<p><em>ミッション未設定</em></p>'}
@@ -130,7 +129,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         blocked.length && `相談中 ${blocked.length}人`,
       ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
       const preview = String(r.mission ?? '').trim().split(/(?<=。)|(?<=\.)\s|\n/u)[0] || 'ミッション未設定';
-      return `<li><details class="node"><summary><span class="row"><b>${text(r.role)}</b>
+      return `<li><details class="node"><summary><span class="board-row"><b>${text(r.role)}</b>
       <span class="badge">所属 ${group.length}人</span></span>
       <span class="preview">${text(preview)}</span>
       <span class="focus${busy.length?' working':''}">${state}</span>
@@ -154,7 +153,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const jobs = members.filter(m=>m.name===a.name).map(m=>text(m.role)).join(' / ');
     const seen = a.last_check ? new Date(Number(a.last_check)).toISOString().slice(0,16).replace('T',' ')+' UTC' : '未確認';
-    return `<article><div class="row"><h3>${text(a.name)} <small>· ${text(a.kind)}</small></h3>
+    return `<article><div class="board-row"><h3>${text(a.name)} <small>· ${text(a.kind)}</small></h3>
     ${a.blocker ? '<em>相談中</em>' : ''}</div>
     <small>${jobs} ${text(a.status)} · 最終ルーム操作 ${seen}</small>
     <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
@@ -162,20 +161,23 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     ${replies.map(c=>`<div class="reply"><strong>${text(c.writer)}</strong>　${text(c.body)}</div>`).join('')}
     <small>${replies.length} 件のコメント · エージェントは team_board から help_comment で返信</small>` : ''}</article>`;
   }).join('');
-  const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>チームボード · pd</title><style>${styles}</style><main>
-  <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
+  return boardResponse('チームボード', `
+  <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
-  <div class="row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
+  <div class="board-row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   <div><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
   <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section>
   <div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
-  </main></html>`;
-  return boardResponse(html);
+  `);
 }
 
-function boardResponse(html: string) {
+function boardResponse(title: string, body: string, extraStyles = '') {
+  const html = `<!doctype html><html lang="ja" data-theme="light">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="${palette.light.bg}"><meta name="robots" content="noindex">
+  <title>${text(title)} · pd</title><style>${sharedStyles}${styles}${extraStyles}</style></head>
+  <body>${pageHeader({ tab: 'board' })}<main id="main">${body}</main></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }

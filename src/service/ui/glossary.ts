@@ -1,17 +1,17 @@
 import { escape } from './html.ts';
 
 export const glossaryStyles = `
-#glossary{display:block;scroll-margin-top:16px;margin:24px 0}
-#glossary h2{margin:0;color:#192e29}
+#glossary{display:block;scroll-margin-top:calc(var(--head-h) + 24px);margin:24px 0}
+#glossary h2{margin:0;color:var(--ink)}
 #glossary form{flex:1 1 320px;max-width:560px;gap:8px}
 #glossary input[type=search]{min-width:0;flex:1 1 140px}
-#glossary details{background:#fff;border:1px solid #ccd9d4;border-radius:12px}
+#glossary details{background:var(--surface);border:1px solid var(--hair);border-radius:12px}
 #glossary summary{padding:12px 16px}
 #glossary summary:focus-visible{border-radius:12px}
 #glossary .badge{margin-left:8px}
-#glossary .proposed{color:#8a4600;background:#ffedcf}
-#glossary .definition{padding:12px 16px;border-top:1px solid #ccd9d4}
-#glossary .definition p{white-space:pre-wrap;color:#192e29;margin:0 0 10px}
+#glossary .proposed{color:var(--stuck);background:var(--stuck-wash)}
+#glossary .definition{padding:12px 16px;border-top:1px solid var(--hair)}
+#glossary .definition p{white-space:pre-wrap;color:var(--ink);margin:0 0 10px}
 #glossary .excerpt{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
 #glossary details[open] .excerpt{display:none}
 #glossary nav{display:flex;flex-wrap:wrap;gap:4px 12px}
@@ -43,7 +43,7 @@ export function glossary(rows: readonly Record<string,unknown>[], current: strin
       ${links ? `<nav aria-label="関連語"><small>関連語</small>${links}</nav>` : ''}</div></details>`;
   }).join('');
   return `<section id="glossary" aria-labelledby="glossary-title">
-    <div class="row"><h2 id="glossary-title">用語集 <small>${terms.length}件</small></h2>
+    <div class="board-row"><h2 id="glossary-title">用語集 <small>${terms.length}件</small></h2>
     <form method="get" action="/ui/board#glossary" role="search">
       <input type="hidden" name="project" value="${escape(current)}">
       <input type="search" name="q" value="${escape(query)}" aria-label="用語と本文を検索" placeholder="用語と本文を検索">

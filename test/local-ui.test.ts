@@ -70,6 +70,7 @@ test('pd ui serves the /ui pages and writes as the local actor', async t => {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'/, path);
+    assert.ok(!(await response.text()).includes('href="/ui/board"'), path);
   }
   const page = await fetch(`${origin}/ui/i/${id}`);
   assert.match(await page.text(), /Read me in the local UI/);

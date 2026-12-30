@@ -447,6 +447,12 @@ describe('agent rooms over authenticated MCP', () => {
       return result.text();
     };
     const allTerms = await vocabulary('');
+    for (const view of [pendingPage,allTerms]) {
+      assert.ok(view.includes('href="/ui/board" aria-current="page"'));
+      assert.ok(view.includes('href="/ui/agents"'));
+      assert.ok(view.includes('data-theme="light"'));
+      assert.doesNotMatch(view, /<script\b/);
+    }
     assert.match(allTerms,/提案中/);
     assert.match(allTerms,/確定/);
     assert.match(allTerms,/関連語/);
