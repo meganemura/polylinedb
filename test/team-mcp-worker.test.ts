@@ -304,6 +304,7 @@ describe('agent rooms over authenticated MCP', () => {
     ]));
     t.after(() => sqlite.close());
     sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
     const [token,owner,viewer] = await Promise.all(['shared','owner','viewer'].map(makeJwt));
     const project = 'test/board';
     const client = () => {
@@ -314,15 +315,35 @@ describe('agent rooms over authenticated MCP', () => {
         return json.result.structuredContent;
       };
     };
+    const page = (jwt: string, body?: string, origin = 'https://pd.example') =>
+      handleRequest(new Request('https://pd.example/ui/board?project=test%2Fboard',{
+        method:body?'POST':'GET', body, headers:{origin,'cf-access-jwt-assertion':jwt,
+          'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
     const root = client(), first = client(), second = client(), duplicate = client();
+    const newcomer = client();
+    assert.equal((await newcomer('pd_run')).next,'confirm_role');
     for (const [call,agent] of [[root,'chief'],[first,'dev'],[second,'review'],[duplicate,'chief']] as const) {
       assert.equal((await call('agent_register',{agent,kind:'codex',room:'work'})).language,'ja');
     }
-    await root('team_role_define',{role:'経営',purpose:'優先順位'});
+    const proposal = await first('team_role_define',{role:'経営',purpose:'優先順位'});
+    assert.equal((await newcomer('pd_run')).choices.length,0);
+    await first('team_role_join',{role:'経営'},true);
+    assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,303);
     await root('team_role_join',{role:'経営'});
     await duplicate('team_role_join',{role:'経営'},true);
     const role = '開発';
-    await root('team_role_define',{role,parent:'経営',purpose:'開発とレビュー'});
+    const hiring = await second('team_role_define',{role,parent:'経営',purpose:'開発とレビュー',priority:'high'});
+    const review = {job:hiring.id,decision:'approve'};
+    await root('team_job_review',review,true);
+    const boss = (await root('team_board')).roles[0];
+    const grant = 'role=経営&joined='+boss.joined+'&hiring=grant';
+    assert.equal((await page(viewer,grant)).status,403);
+    assert.equal((await page(owner,grant)).status,303);
+    await duplicate('team_job_review',review,true);
+    await root('team_job_review',review);
+    await root('team_job_review',review,true);
+    assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
     assert.equal((await first('team_role_join',{role})).leader,'dev');
     assert.equal((await second('team_role_join',{role})).leader,'dev');
     const change = {role,member:'review'};
@@ -333,8 +354,9 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_leader_set',change);
     assert.equal((await first('team_role_join',{role})).leader,'review');
     const child = {role:'検証',parent:role,purpose:'テスト'};
-    await first('team_role_define',child,true);
-    await second('team_role_define',child);
+    const childJob = await first('team_role_define',child);
+    assert.equal((await page(owner,'job='+childJob.id+'&decision=approve')).status,303);
+    assert.equal((await first('pd_run')).next,'resume');
     await first('team_role_join',{role:child.role});
     await second('team_role_join',{role:child.role});
     await root('team_leader_set',{role:child.role,member:'review'});
@@ -344,11 +366,6 @@ describe('agent rooms over authenticated MCP', () => {
     await second('help_comment',{topic,body:'ログを確認しましたか？'});
     assert.equal((await first('check')).unread,1);
     assert.equal((await first('inbox')).messages[0].topic,topic);
-    const page = (jwt: string, body?: string, origin = 'https://pd.example') =>
-      handleRequest(new Request('https://pd.example/ui/board?project=test%2Fboard',{
-        method:body?'POST':'GET', body, headers:{origin,'cf-access-jwt-assertion':jwt,
-          'content-type':'application/x-www-form-urlencoded'},
-      }),env,authenticate);
     const html = await (await page(viewer)).text();
     assert.match(html,/再現できません &lt;img&gt;/);
     assert.match(html,/ログを確認しましたか/);
@@ -363,6 +380,32 @@ describe('agent rooms over authenticated MCP', () => {
     await first('check',{resolved:true});
     await second('help_comment',{topic,body:'late'},true);
     assert.equal((await second('team_board')).comments.length,0);
+    const extra = await first('team_role_define',{role:'経営',kind:'opening',purpose:'追加募集'});
+    await root('team_job_review',{job:extra.id,decision:'approve'});
+    assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
+    await root('team_role_join',{role:'経営'});
+    assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
+    await newcomer('agent_register',{agent:'helper',kind:'claude',room:'work'});
+    await newcomer('team_role_join',{role:'経営'});
+    assert.ok((await newcomer('pd_run')).choices.every((c:{opening:number|null})=>c.opening===null));
+    const target = await first('team_role_define',{role:'運用',parent:'経営',purpose:'運用管理'});
+    await root('team_job_review',{job:target.id,decision:'approve'});
+    const move = {source:role,destination:'運用',reason:'負荷分散',action:'transfer',member:'review'};
+    await first('team_reorganize',move,true);
+    await root('team_reorganize',move);
+    assert.ok((await second('pd_run')).roles.some((r:{role:string})=>r.role==='運用'));
+    const merge = {source:role,destination:'運用',reason:'重複解消',action:'merge'};
+    await root('team_reorganize',{...merge,destination:child.role},true);
+    await root('team_reorganize',merge);
+    assert.equal((await first('pd_run')).roles.find((r:{role:string})=>r.role==='検証').parent,'運用');
+    assert.equal((await second('team_role_join',{role:'運用'})).leader,'review');
+    const pending = await second('team_role_define',{role:'品質管理',parent:'経営',purpose:'分析'});
+    assert.equal((await page(owner,'role=経営&member=helper')).status,303);
+    const reject = {job:pending.id,decision:'reject'};
+    await root('team_job_review',reject,true);
+    await newcomer('team_job_review',reject,true);
+    assert.equal((await page(owner,'job='+pending.id+'&decision=reject')).status,303);
+    assert.equal((await second('pd_run')).proposals.length,0);
   });
   it('resolves self-declared names per session independently of Access accounts', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
@@ -371,6 +414,7 @@ describe('agent rooms over authenticated MCP', () => {
     ]));
     t.after(() => sqlite.close());
     sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
     const [alice,bob,reader,human] = await Promise.all(['alice','bob','reader','human'].map(makeJwt));
     const project = 'test/repo';
     const sessions = new Map<string,string>();

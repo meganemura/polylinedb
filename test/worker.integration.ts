@@ -272,7 +272,7 @@ try {
   const viewer = await assertion({ sub: 'viewer' });
   const codex = await assertion({ sub: '', common_name: 'codex-token' });
   const claude = await assertion({ sub: '', common_name: 'claude-token' });
-  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8');
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
@@ -289,9 +289,14 @@ try {
   assert.ok(Array.isArray(received.messages));
   assert.equal(record(received.messages[0]).id,sent.message);
   assert.equal((await roomCall('lead','check',{message:sent.message})).seen,1);
-  await roomCall('lead','team_role_define',{role:'開発',purpose:'実装'});
+  const startup = await rpc('tools/call',{name:'pd_run',arguments:{project:'parser',session_id:crypto.randomUUID()}});
+  assert.equal(record(startup.structuredContent).next,'confirm_role');
+  const job = await roomCall('lead','team_role_define',{role:'開発',purpose:'実装'});
+  const approval = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{method:'POST',headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},body:'job='+job.id+'&decision=approve',redirect:'manual'});
+  assert.equal(approval.status,303);
   await roomCall('lead','team_role_join',{role:'開発'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  assert.equal((await roomCall('dev','pd_run')).next,'resume');
   await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});
   const board = await roomCall('lead','team_board');
   assert.ok(Array.isArray(board.agents));

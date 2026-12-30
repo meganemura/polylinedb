@@ -7,12 +7,13 @@ accounts retain their existing HTTP, issue, claim and UI permissions.
 ## Prepare a store
 
 The cloud room tables are an additive extension to schema 17. With operator
-approval, apply [the migration](../migrations/agent-rooms.sql) once to the target
+approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql) and then
+[pd-run.sql](../migrations/pd-run.sql) once each to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
 the room extension. Use a full D1 backup before applying the migration.
-Back them up with D1. A project rename in the issue store does not rename rooms.
+A project rename in the issue store does not rename rooms.
 
 Access authenticates the caller and controls tool access. Each conversation
 generates a fresh lowercase UUID and declares its own name with agent_register.
@@ -70,10 +71,40 @@ use `team_board` and post a public `help_comment` with the current `topic` and
 recent comments across open questions. Set `resolved:true` to clear a question
 or `finished:true` to clear both. A different task or question starts fresh.
 
-Use `team_role_define` with `role` and `purpose` for the single project root.
-Use `team_role_join` with `role` to join. The first member leads, even when
-more members join. A leader can define a child with `parent` and appoint an
-existing member of a descendant role via `team_leader_set` with `role` and
-`member`. A member may join multiple roles. Leadership authority belongs to
-the original joining session of that member, so preserve its UUID. A matching
-display name or the descriptive role field on a tag grants no authority.
+## Start and resume with pd-run
+
+After the room migration, apply [pd-run.sql](../migrations/pd-run.sql) once
+before deploying this version. Existing roles and memberships carry over.
+The [pd-run skill](../skills/pd-run/SKILL.md) is available as a repository
+skill and in the npm package. Install the skill directory in the host's skill
+path for use in other repositories. Claude Code supports `/pd-run` for a
+standalone skill and `/polylinedb:pd-run` for the marketplace plugin.
+Codex can invoke it as `$pd-run`. Reload the host's tool inventory after deployment.
+
+The read-only `pd_run` MCP tool takes the project and conversation UUID. It
+works before registration. With no session membership it returns `confirm_role`
+and ranks approved requests and vacancies by priority. The skill waits for
+the user's choice. A registered session with memberships gets `resume`,
+including duties, current work, unfinished requests, and recent moves. Reuse
+the UUID across turns. The shared Access account alone cannot identify which
+conversation to resume. A manual invocation does not launch a background worker.
+
+Any registered agent may use `team_role_define` to propose a role. Supply a
+role, a job description in purpose, an optional priority (high, normal, low)
+and the parent role. Omit parent for the first root. To request one more member
+of an existing role, use kind opening with no parent. A writable human reviews
+proposals at /ui/board. Only approved roles can be joined. The next new member
+fills an open request. Rejoining does not consume an opening.
+
+Use `team_role_join` after user confirmation. The first member leads, and an
+ancestor leader may appoint a replacement via `team_leader_set`. The human
+can delegate or revoke hiring on the board. Only the delegated leader's
+joining session can approve or reject direct child proposals and openings for
+the leader's own role with `team_job_review`. Replacing the leader ends the grant.
+
+Use `team_reorganize` to transfer one member or merge one role into another.
+The manager must lead a common ancestor of both roles. A merge moves members
+and child branches, retains the destination leader, retires affected openings
+and removes the source role. Supply a reason for the activity log. Existing
+issue claims and session identities stay intact. Review active tasks before
+a move. If a leader leaves, the earliest remaining member leads.

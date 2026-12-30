@@ -48,3 +48,4 @@ export type {
 } from './team/team.ts';
 export { roomTools, executeRoomTool } from './rooms/tools.ts';
 export { teamBoard, appoint, setLanguage, boardProjects } from './rooms/board.ts';
+export { decideJob, grantHiring } from './rooms/staffing.ts';

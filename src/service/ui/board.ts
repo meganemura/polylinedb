@@ -1,4 +1,4 @@
-import { appoint, boardProjects, setLanguage, teamBoard } from '../../records/index.ts';
+import { grantHiring, decideJob, appoint, boardProjects, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape } from './html.ts';
 
@@ -31,13 +31,27 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
     const form = new URLSearchParams(await request.text());
-    if (form.has('language')) await setLanguage(db,project,form.get('language')!);
+    if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
+      await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve');
+    } else if (form.has('hiring')) {
+      await grantHiring(db,project,form.get('role') ?? '',Number(form.get('joined')),form.get('hiring')==='grant');
+    } else if (form.has('language')) await setLanguage(db,project,form.get('language')!);
     else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
     return new Response(null,{status:303,headers:{location:url.pathname+url.search,'cache-control':'no-store'}});
   }
   if (request.method !== 'GET') return new Response(null,{status:405});
   const board = project ? await teamBoard(db,project) : null;
-  const { agents, roles, members, comments, language } = board ?? {agents:[],roles:[],members:[],comments:[],language:'ja'};
+  const { agents, roles, members, comments, language, jobs } = board ?? {jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
+  const action = '/ui/board?project='+encodeURIComponent(project ?? '');
+  const openings = jobs.map(job => `<article>
+    <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
+    <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
+    <small>提案者 ${text(job.proposer)} · 優先度 ${text(job.priority)} · ${text(job.parent ?? '最上位')}</small>
+    <p style="white-space:pre-wrap">${text(job.purpose)}</p>
+    ${manage && job.state==='pending' ? `<form method="post" action="${action}">
+      <input type="hidden" name="job" value="${text(job.id)}">
+      <button name="decision" value="approve">募集を開始</button>
+      <button name="decision" value="reject">見送る</button></form>` : ''}</article>`).join('');
   function tree(parent: unknown): string {
     const children = roles.filter(r => r.parent === parent);
     if (!children.length) return '';
@@ -49,6 +63,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <button>変更する</button></form></details>` : '';
       return `<li><b>${text(r.role)}</b> · ${group.length}人<p><small>${text(r.purpose)}</small></p>
       ${r.leader ? `<span class="badge">★ ${text(r.leader)}</span> ${group.filter(m=>m.name!==r.leader).map(m=>text(m.name)).join(' · ')}` : '参加者募集中'}
+      ${manage && r.joined ? `<form method="post" action="${action}">
+        <input type="hidden" name="role" value="${text(r.role)}">
+        <input type="hidden" name="joined" value="${text(r.joined)}">
+        <button name="hiring" value="${r.hiring?'revoke':'grant'}">${r.hiring?'採用権を取り消す':'採用権を委任'}</button>
+        </form>` : r.hiring ? '<small> 採用権あり</small>' : ''}
       ${control}${tree(r.role)}</li>`;
     }).join('')+'</ul>';
   }
@@ -68,7 +87,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <title>チームボード · pd</title><style>${styles}</style><main>
   <header><a href="/ui/agents">← pd / Agents</a>${project ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===project?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
   <h1>チームボード</h1><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
-  <div class="grid"><div><h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
+  <div class="grid"><div>${openings ? '<h2>役割の提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   <aside><h2>チーム構成</h2><small>★ リーダー · 最初の参加者が担当</small>${tree(null) || '<p>ロールはまだありません。</p>'}
   <hr><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && project ? `<form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;

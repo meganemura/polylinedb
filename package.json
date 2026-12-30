@@ -61,6 +61,7 @@
   "files": [
     "docs/",
     "skills/polylinedb/",
+    "skills/pd-run/",
     "CHANGELOG.md",
     "CHANGELOG.human.md",
     "dist/"

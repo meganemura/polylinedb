@@ -33,7 +33,7 @@ export default {
     { name: "records/items", glob: "src/records/items/**", surface: "items.ts", visibility: "src/records/**", friends: schemaReadsSql },
     { name: "records/projects", glob: "src/records/projects/**", surface: "projects.ts", visibility: "src/records/**" },
     { name: "records/roles", glob: "src/records/roles/**", surface: ["roles.ts", "roles-sql.ts"], visibility: "src/records/**", friends: schemaReadsSql },
-    { name: "records/rooms", glob: "src/records/rooms/**", surface: ["tools.ts", "board.ts"], visibility: "src/records/**" },
+    { name: "records/rooms", glob: "src/records/rooms/**", surface: ["tools.ts", "board.ts", "staffing.ts"], visibility: "src/records/**" },
     { name: "records/team", glob: "src/records/team/**", surface: ["team.ts", "team-sql.ts"], visibility: "src/records/**", friends: schemaReadsSql },
     { name: "records/memories", glob: "src/records/memories/**", surface: "memories.ts", visibility: "src/records/**" },
     { name: "records/changes", glob: "src/records/changes/**", surface: "changes.ts", visibility: "src/records/**" },

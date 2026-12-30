@@ -1,0 +1,129 @@
+import type { SqlExecutor } from '../store/sql.ts';
+import { PolylinedbError } from '../store/errors.ts';
+
+type DB = Pick<SqlExecutor,'batch'>;
+type Principal = { actor:string; session:string };
+const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run and check the vacancy, hierarchy and authority.',409);
+
+export async function runContext(db: DB, project: string, who: Principal) {
+  const params = [project,who.actor,who.session];
+  const [settings,tag,roles,choices,requests,proposals,moves] = await db.batch([
+    {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
+    {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
+    {sql:`SELECT m.role,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
+      FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN current_managers c ON c.joined=m.joined
+      WHERE m.project=? AND m.actor=? AND m.session_id=? ORDER BY m.joined`,params},
+    {sql:`SELECT l.role,l.purpose,l.parent,l.leader IS NULL AS vacant,j.id AS opening,j.purpose AS request,
+        coalesce(j.priority,'normal') AS priority
+      FROM board_leads l LEFT JOIN staffing_jobs j ON j.project=l.project AND j.role=l.role AND j.state='open'
+      WHERE l.project=? ORDER BY CASE j.priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END,
+        j.id IS NULL,l.leader IS NOT NULL,l.role`,params:[project]},
+    {sql:`SELECT m.id,m.room,m.body,m.urgency,d.state,d.expected,a.name AS writer FROM agent_sessions s
+      JOIN agent_tags t USING(project,name) JOIN room_delivery d ON d.reader=t.id
+      JOIN room_messages m ON m.id=d.message JOIN agent_tags a ON a.id=m.writer
+      WHERE s.project=? AND s.actor=? AND s.session_id=? AND d.state IN ('started','delivered')
+      ORDER BY m.urgency='now' DESC,m.id LIMIT 25`,params},
+    {sql:`SELECT id,role,parent,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
+    {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
+  ]);
+  return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
+    agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows,proposals:proposals.rows,moves:moves.rows};
+}
+
+export async function propose(db: DB, project: string, id: number, role: string, purpose: string,
+  parent?: string, priority='normal', kind='role') {
+  const [result] = await db.batch([{
+    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,parent,priority,kind)
+      SELECT ?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
+      WHERE (?='opening' AND EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?))
+      OR (?='role' AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)
+        AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
+          OR EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)))
+      ON CONFLICT DO NOTHING RETURNING id,state`,
+    params:[project,id,role,purpose,kind,role,parent ?? null,priority,kind,kind,project,role,
+      kind,project,role,parent ?? null,project,project,parent ?? null],
+  }]);
+  if (!result.rows.length) throw conflict();
+  return result.rows[0];
+}
+
+// Only the human board route passes null. An agent grant covers its role and immediate child proposals.
+export async function decideJob(db: DB, project: string, who: Principal | null, job: number, approve: boolean) {
+  const token = crypto.randomUUID();
+  const [result] = await db.batch([{
+    sql:`UPDATE staffing_jobs SET state=?,decision=?,reviewer=? WHERE project=? AND id=? AND state='pending'
+      AND (? OR EXISTS(SELECT 1 FROM current_managers c WHERE c.project=staffing_jobs.project
+        AND c.role=staffing_jobs.parent AND c.hiring=1 AND c.actor=? AND c.session_id=?))
+      AND (? OR kind='opening' OR parent IS NOT NULL OR NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
+      RETURNING state,role`,
+    params:[approve?'open':'rejected',token,who?.actor ?? 'human',project,job,Number(!who),
+      who?.actor ?? null,who?.session ?? null,Number(!approve),project],
+  },{
+    sql:`INSERT INTO board_roles(project,role,parent,purpose)
+      SELECT project,role,parent,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
+    params:[token],
+  }]);
+  if (!result.rows.length) throw conflict();
+  return result.rows[0];
+}
+
+export async function grantHiring(db: DB, project: string, role: string, joined: number, grant: boolean) {
+  const [result] = await db.batch([grant ? {
+    sql:`INSERT INTO hiring_grants(project,role,joined)
+      SELECT project,role,joined FROM current_managers WHERE project=? AND role=? AND joined=?
+      ON CONFLICT(project,role) DO UPDATE SET joined=excluded.joined RETURNING role`,
+    params:[project,role,joined],
+  } : {
+    sql:'DELETE FROM hiring_grants WHERE project=? AND role=? AND joined=? RETURNING role',params:[project,role,joined],
+  }]);
+  if (!result.rows.length) throw conflict();
+}
+
+// The audit row guards every write in the batch. Only a common strict ancestor can move resources.
+export async function reorganize(db: DB, project: string, who: Principal, source: string, destination: string,
+  reason: string, member?: string) {
+  const token = crypto.randomUUID();
+  const guard = 'EXISTS(SELECT 1 FROM team_moves WHERE token=?)';
+  const [result] = await db.batch([{
+    sql:`WITH RECURSIVE tree(manager,role) AS (
+        SELECT c.joined,r.role FROM board_roles r JOIN current_managers c ON c.project=r.project AND r.parent=c.role
+        WHERE c.project=? AND c.actor=? AND c.session_id=?
+        UNION SELECT tree.manager,r.role FROM board_roles r JOIN tree ON r.parent=tree.role WHERE r.project=?
+      ), below(role) AS (
+        SELECT ? UNION SELECT r.role FROM board_roles r JOIN below ON r.parent=below.role WHERE r.project=?
+      )
+      INSERT INTO team_moves(token,project,source,destination,member,reason,manager,moved)
+      SELECT ?,?,?,?,?,?,a.id,? FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      WHERE s.project=? AND s.actor=? AND s.session_id=? AND EXISTS(SELECT 1 FROM tree x JOIN tree y USING(manager) WHERE x.role=? AND y.role=?) AND ? NOT IN below
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM board_members m JOIN agent_tags t ON t.id=m.agent
+        WHERE m.project=? AND m.role=? AND t.name=?)) RETURNING source,destination,member`,
+    params:[project,who.actor,who.session,project,source,project,token,project,source,destination,member ?? null,
+      reason,Date.now(),project,who.actor,who.session,source,destination,destination,member ?? null,project,source,member ?? null],
+  },{
+    sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
+      SELECT m.project,?,m.agent,m.actor,m.session_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
+      WHERE m.project=? AND m.role=? AND (? IS NULL OR a.name=?) AND ${guard}
+      ORDER BY m.joined ON CONFLICT DO NOTHING`,
+    params:[destination,project,source,member ?? null,member ?? null,token],
+  },{
+    sql:`UPDATE board_roles SET selected=NULL WHERE project=? AND role=? AND
+      (? IS NULL OR selected=(SELECT id FROM agent_tags WHERE project=? AND name=?)) AND ${guard}`,
+    params:[project,source,member ?? null,project,member ?? null,token],
+  },{
+    sql:`DELETE FROM board_members WHERE project=? AND role=? AND
+      (? IS NULL OR agent=(SELECT id FROM agent_tags WHERE project=? AND name=?)) AND ${guard}`,
+    params:[project,source,member ?? null,project,member ?? null,token],
+  },{
+    sql:`UPDATE staffing_jobs SET state='filled' WHERE project=? AND role=? AND state='open'
+      AND EXISTS(SELECT 1 FROM board_members WHERE project=? AND role=?) AND ${guard}`,
+    params:[project,destination,project,destination,token],
+  },...member ? [] : [
+    {sql:`UPDATE board_roles SET parent=? WHERE project=? AND parent=? AND ${guard}`,params:[destination,project,source,token]},
+    {sql:`UPDATE staffing_jobs SET state='retired' WHERE project=? AND (role=? OR parent=?) AND state IN ('pending','open') AND ${guard}`,
+      params:[project,source,source,token]},
+    {sql:`DELETE FROM board_roles WHERE project=? AND role=? AND ${guard}`,params:[project,source,token]},
+  ]]);
+  if (!result.rows.length) throw conflict();
+  return result.rows[0];
+}

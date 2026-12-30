@@ -1,4 +1,5 @@
-import { teamBoard, comment, defineRole, joinRole, appoint } from './board.ts';
+import { runContext, decideJob, propose, reorganize } from './staffing.ts';
+import { teamBoard, comment, joinRole, appoint } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
@@ -14,16 +15,23 @@ function tool(name: string, description: string, fields: Record<string, Field> =
   return { name, description, inputSchema: {
     type: 'object', properties: { ...identity, ...fields } as Record<string, Field>,
     required: ['project', 'session_id', ...required], additionalProperties: false,
-  }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: name === 'agent_register' } };
+  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: name === 'team_reorganize', openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' } };
 }
 
 export const roomTools = [
+  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, ask the user to confirm a role. Resume existing assignments without reselecting.'),
+  tool('team_job_review','Approve or reject a proposal as the delegated hiring leader of its parent.',{
+    job:number,decision:choice('approve','reject'),
+  },['job','decision']),
+  tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
+    source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
+  },['source','destination','action','reason']),
   tool('team_board','Read current tasks, open questions, comments and role hierarchy. Look for teammates you can help.'),
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),
-  tool('team_role_define','Define the project root or a child of a role you lead. Join separately.', {
-    role:line, purpose:line, parent:line,
+  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval.', {
+    role:line, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
   }, ['role','purpose']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID.', {role:line}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
@@ -67,6 +75,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
+  job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; purpose: string; parent?: string; member: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
@@ -81,6 +90,8 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const args = input as Args;
   const { project, session_id, room, kind, message } = args;
   if (project.trim() !== project) invalid();
+  const who = { actor, session: session_id };
+  if (name === 'pd_run') return runContext(db, project, who);
   if (name === 'agent_register') {
     const { agent } = args;
     // Reserve one name per session. The deferred foreign key is satisfied by
@@ -118,10 +129,17 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
   const agent = String(tags.rows[0].name);
   const id = Number(tags.rows[0].id);
-  const who = { actor, session: session_id };
   if (name === 'team_board') return teamBoard(db, project);
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
-  if (name === 'team_role_define') return defineRole(db,project,who,args.role!,args.purpose,args.parent);
+  if (name === 'team_role_define') {
+    if (args.kind === 'opening' && args.parent) invalid();
+    return propose(db,project,id,args.role!,args.purpose,args.parent,args.priority,args.kind);
+  }
+  if (name === 'team_job_review') return decideJob(db,project,who,args.job,args.decision === 'approve');
+  if (name === 'team_reorganize') {
+    if ((args.action === 'transfer') !== !!args.member) invalid();
+    return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
+  }
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
