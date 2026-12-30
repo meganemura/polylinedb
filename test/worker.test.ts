@@ -61,7 +61,7 @@ function fixture(actors = '["access:owner"]') {
   return { sqlite, env };
 }
 
-test('server info reads the connected schema for reader and agent without writes', async () => {
+test('server info reads the connected schema for reader and agent with only MCP usage writes', async () => {
   for (const [actors, claims] of [
     [JSON.stringify([{ actor: 'access:owner', role: 'reader' }]), {}],
     [JSON.stringify([{ actor: 'service:robot', role: 'agent' }]), { common_name: 'robot', sub: undefined }],
@@ -83,6 +83,7 @@ test('server info reads the connected schema for reader and agent without writes
       assert.equal(http.headers.get('cache-control'), 'no-store');
       const expected = { package_version: manifest.version, git_commit: null, schema_version: 123 };
       assert.deepEqual(await http.json(), expected);
+      assert.deepEqual(sqlite.prepare('SELECT total_changes() AS changes').get(), before);
       const mcp = await rpc({});
       assert.equal(mcp.isError, false);
       assert.deepEqual(mcp.structuredContent, expected);
@@ -96,7 +97,8 @@ test('server info reads the connected schema for reader and agent without writes
         headers: { 'cf-access-jwt-assertion': token, origin: 'https://denied.example' },
       }), env, authenticate);
       assert.equal(deniedOrigin.status, 403);
-      assert.deepEqual(sqlite.prepare('SELECT total_changes() AS changes').get(), before);
+      assert.equal(sqlite.prepare("SELECT SUM(calls) AS calls FROM hidden_tool_usage WHERE tool='server_info'").get()?.calls, 3);
+      assert.equal(sqlite.prepare('SELECT total_changes() AS changes').get()?.changes, Number(before?.changes) + 3);
       sqlite.exec('DELETE FROM schema_version');
       const invalidSchema = await get(token);
       assert.equal(invalidSchema.status, 500);
