@@ -47,5 +47,5 @@ export type {
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
 export { roomTools, executeRoomTool } from './rooms/tools.ts';
-export { teamBoard, appoint, setLanguage, boardProjects } from './rooms/board.ts';
+export { teamBoard, appoint, setLanguage, boardProjects, roomProject } from './rooms/board.ts';
 export { decideJob, grantHiring } from './rooms/staffing.ts';

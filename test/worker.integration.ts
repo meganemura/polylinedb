@@ -274,6 +274,8 @@ try {
   const claude = await assertion({ sub: '', common_name: 'claude-token' });
   const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8');
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
+  const names = await readFile(new URL('../migrations/room-projects.sql', import.meta.url), 'utf8');
+  await database.batch(names.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
     const answer = await rpc('tools/call', { name, arguments: { project:'parser', session_id: roomSessions.get(agent), ...(name === 'agent_register' ? { agent } : {}), ...args } },
@@ -305,6 +307,12 @@ try {
   const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});
   assert.match(await teamPage.text(),/一緒に確認します/);
+  await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
+  await http({op:'project_rename',from:'source-board',to:'shared-goal'});
+  const moved = await roomCall('dev','check',{project:'source-board'});
+  assert.deepEqual(moved.project_moved,{from:'source-board',to:'shared-goal'});
+  assert.equal((await roomCall('dev','check',{project:'shared-goal'})).project_moved,undefined);
+  assert.equal((await roomCall('dev','team_board',{project:'source-board'})).project,'shared-goal');
   const readyIssue = record((await http({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'compiler', project: 'gated', body: 'Ready work', labels: ['ready'] })).issue);
   const draftIssue = record((await http({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'compiler', project: 'gated', body: 'Draft' })).issue);
   assert.equal(record((await as(viewer, { op: 'show', id: readyIssue.id })).issue).body, 'Ready work');

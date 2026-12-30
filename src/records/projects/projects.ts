@@ -138,6 +138,7 @@ async function rename(db: SqlExecutor, operation: Extract<ProjectOperation, { op
     { sql: `INSERT INTO project_moves(project, moved_to, moved_at, moved_by) VALUES (?, ?, ?, ?)
       ON CONFLICT(project) DO UPDATE SET moved_to = excluded.moved_to, moved_at = excluded.moved_at, moved_by = excluded.moved_by`, params: [from, to, now, actor.id] }] : []),
   ]).catch((error: unknown) => {
+    if (error instanceof Error && /room_project_(collision|reserved)/.test(error.message)) throw new PolylinedbError('rename_conflict', 'The destination belongs to another board or is a reserved room alias.', 409, { from, to });
     if (error instanceof Error && error.message.includes('memory_revision_not_exhausted')) throw new PolylinedbError('memory_revision_exhausted', 'Project memory revision reached its limit', 409);
     if (error instanceof Error && error.message.includes('counter_not_exhausted')) throw new PolylinedbError('rename_conflict', 'The project or the prefix counter changed during the rename. Run it again.', 409);
     if (error instanceof Error && error.message.includes('issue_key_taken')) throw new PolylinedbError('rename_conflict', 'A new key is already taken. Run the rename again.', 409);

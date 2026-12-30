@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Human project_rename keeps boards on stable keys. Old room names resolve to the current project. check returns project_moved once per existing session. Conflicting boards and reserved aliases return rename_conflict. Back up D1 and apply migrations/room-projects.sql after role-mission.sql before switching Workers. No new secrets, bindings or CLI options.
+
 - MCP pd_run and check include project_context and more_context when matching project memories exist. Up to eight entries include id, title, version, body (first 600 characters) and truncated (0 or 1). The pd-run skill keeps a stable project across repositories. Added pd-reorganize for staffing reviews. No CLI, error, secret, binding, schema or migration changes. Update the Worker for automatic context.
 
 #### Delegated hiring covers every role below the leader

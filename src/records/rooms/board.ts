@@ -136,7 +136,19 @@ export async function comment(db: DB, project: string, id: number, topic: string
   return { message: result.rows[0].id };
 }
 
+// Legacy names are flattened by project_rename. Resolve the visible name and
+// the permanent key together so sessions never have to change identities.
+export async function roomProject(db: DB, name: string) {
+  const [result] = await db.batch([{
+    sql: `SELECT p.project, n.current_name FROM
+      (SELECT coalesce((SELECT moved_to FROM project_moves WHERE project=?),?) AS current_name) n
+      LEFT JOIN room_projects p USING(current_name)`,params:[name,name],
+  }]);
+  const row = result.rows[0];
+  return { key: String(row.project ?? row.current_name), current: String(row.current_name) };
+}
+
 export async function boardProjects(db: DB) {
-  const [result] = await db.batch([{sql:'SELECT DISTINCT project FROM agent_tags ORDER BY project',params:[]}]);
+  const [result] = await db.batch([{sql:'SELECT current_name AS project FROM room_projects ORDER BY current_name',params:[]}]);
   return result.rows.map(row => String(row.project));
 }

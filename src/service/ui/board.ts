@@ -1,4 +1,4 @@
-import { grantHiring, decideJob, appoint, boardProjects, setLanguage, teamBoard } from '../../records/index.ts';
+import { grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape } from './html.ts';
 
@@ -29,8 +29,12 @@ const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><stron
 export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
   const url = new URL(request.url);
   const projects = await boardProjects(db);
-  const project = url.searchParams.get('project') ?? projects[0];
-  if (project !== undefined && !projects.includes(project)) return new Response('Unknown project',{status:404});
+  const name = url.searchParams.get('project') ?? projects[0];
+  const room = name === undefined ? undefined : await roomProject(db,name);
+  const project = room?.key;
+  const current = room?.current;
+  if (current !== undefined && !projects.includes(current)) return new Response('Unknown project',{status:404});
+  const action = '/ui/board?project='+encodeURIComponent(current ?? '');
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
@@ -41,12 +45,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       await grantHiring(db,project,form.get('role') ?? '',Number(form.get('joined')),form.get('hiring')==='grant');
     } else if (form.has('language')) await setLanguage(db,project,form.get('language')!);
     else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
-    return new Response(null,{status:303,headers:{location:url.pathname+url.search,'cache-control':'no-store'}});
+    return new Response(null,{status:303,headers:{location:action,'cache-control':'no-store'}});
   }
   if (request.method !== 'GET') return new Response(null,{status:405});
   const board = project ? await teamBoard(db,project) : null;
   const { agents, roles, members, comments, language, jobs } = board ?? {jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
-  const action = '/ui/board?project='+encodeURIComponent(project ?? '');
   const openings = jobs.map(job => `<article>
     <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
@@ -62,7 +65,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return '<ul>'+children.map(r => {
       const group = members.filter(m => m.role === r.role);
       const control = manage && group.length > 1 ? `<details><summary>リーダーを変更</summary>
-      <form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input type="hidden" name="role" value="${text(r.role)}">
+      <form method="post" action="${action}"><input type="hidden" name="role" value="${text(r.role)}">
       <select name="member" aria-label="次のリーダー">${group.filter(m=>m.name!==r.leader).map(m=>`<option>${text(m.name)}</option>`).join('')}</select>
       <button>変更する</button></form></details>` : '';
       return `<li><b>${text(r.role)}</b> · ${group.length}人${brief(r)}
@@ -89,12 +92,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }).join('');
   const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>チームボード · pd</title><style>${styles}</style><main>
-  <header><a href="/ui/agents">← pd / Agents</a>${project ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===project?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
+  <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
   <h1>チームボード</h1><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
   <div class="grid"><div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   <aside><h2>チーム構成</h2><small>★ リーダー · 最初の参加者が担当</small>${tree(null) || '<p>ロールはまだありません。</p>'}
   <hr><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
-  ${manage && project ? `<form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;
+  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }
