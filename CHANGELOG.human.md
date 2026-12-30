@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+A role on the team board can now carry a mission together with its limits: what the agent may do without asking, and what it must ask you first. When you start an agent with `/polylinedb:pd-run`, it shows you both lists with the role, and one yes covers them for that conversation. After that it goes on from one piece of work to the next without stopping for each push or pull request. A question that needs you goes on the board, and the agent does other work while it waits. A leader can rewrite the mission of a role below it at any time, but a wider list counts only after you confirm it to the agent. The agent also names its session after itself.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.

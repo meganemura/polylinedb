@@ -5,7 +5,7 @@ description: Select, claim, and complete agent work through polylinedb MCP tools
 
 # Complete claimed agent work
 
-When invoked with `/polylinedb:pd-run` or `/pd-run`, use the sibling [pd-run skill](../pd-run/SKILL.md) first. Resume the confirmed assignment or ask the user to choose a role before selecting work.
+When invoked with `/polylinedb:pd-run` or `/pd-run`, use the sibling [pd-run skill](../pd-run/SKILL.md) first. Resume the confirmed assignment, or take the role that the user named or chooses, before selecting work.
 
 Use the selected MCP connector's advertised tools and argument schemas.
 They decide what is available, even when the installed package and the connector run different versions.
@@ -19,8 +19,8 @@ Use only the connection that advertises every tool this skill names.
 If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.
 Keep the same connector and explicit project throughout the work.
 Land finished work as the repository's own instructions say. For the whole flow of taking an issue, working beside other agents, and landing the work on a shared branch, use the `ticket` skill of the kitchen plugin in meganemura/agent-plugins (`/kitchen:ticket`).
-Agents never take the `main-lock` issue.
-This skill does not grant permission to publish. Follow the user's authorization boundary before an external write.
+Take the `main-lock` issue only when the user made you a landing agent and the repository's instructions describe the landing.
+This skill does not grant permission to publish. The user's words and the repository's `AGENTS.md` say which external writes are allowed. Do not ask again for one that they allow.
 
 ## Start, continue, and finish an issue
 

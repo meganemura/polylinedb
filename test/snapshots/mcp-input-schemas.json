@@ -2747,6 +2747,39 @@
     ],
     "additionalProperties": false
   },
+  "team_role_update": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "purpose": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "role",
+      "purpose"
+    ],
+    "additionalProperties": false
+  },
   "team_start": {
     "type": "object",
     "additionalProperties": false,

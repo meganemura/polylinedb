@@ -1,5 +1,5 @@
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
-import { teamBoard, comment, joinRole, appoint } from './board.ts';
+import { teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
@@ -15,11 +15,11 @@ function tool(name: string, description: string, fields: Record<string, Field> =
   return { name, description, inputSchema: {
     type: 'object', properties: { ...identity, ...fields } as Record<string, Field>,
     required: ['project', 'session_id', ...required], additionalProperties: false,
-  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: name === 'team_reorganize', openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' } };
+  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: name === 'team_reorganize', openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' || name === 'team_role_update' } };
 }
 
 export const roomTools = [
-  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, ask the user to confirm a role. Resume existing assignments without reselecting.'),
+  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting.'),
   tool('team_job_review','Approve or reject a proposal as the delegated hiring leader of its parent.',{
     job:number,decision:choice('approve','reject'),
   },['job','decision']),
@@ -30,8 +30,11 @@ export const roomTools = [
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),
-  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval.', {
+  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Write purpose as four parts: Mission, Track (numbers to move), Without asking, Ask the owner.', {
     role:line, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
+  }, ['role','purpose']),
+  tool('team_role_update','As a higher role leader, replace the whole job description of a descendant role. Write purpose as four parts: Mission, Track (numbers to move), Without asking, Ask the owner. Members keep the permissions their user confirmed.', {
+    role:line, purpose:{type:'string',minLength:1,maxLength:4000},
   }, ['role','purpose']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID.', {role:line}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
@@ -141,6 +144,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
   }
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
+  if (name === 'team_role_update') return rewriteRole(db,project,who,args.role!,args.purpose);
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {

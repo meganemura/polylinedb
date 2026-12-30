@@ -50,6 +50,26 @@ export async function appoint(db: DB, project: string, who: Principal | null, ro
   return {role,leader:member};
 }
 
+// The brief is direction for the role, never permission: each member acts on what its own user confirmed.
+export async function rewriteRole(db: DB, project: string, who: Principal, role: string, purpose: string) {
+  const [result] = await db.batch([{
+    sql: `WITH RECURSIVE ancestors(role) AS (
+        SELECT parent FROM board_roles WHERE project=? AND role=?
+        UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
+      )
+      UPDATE board_roles SET purpose=? WHERE project=? AND role=?
+      AND EXISTS (SELECT role FROM ancestors WHERE role IN (${leads})) RETURNING role,purpose`,
+    params: [project,role,project,purpose,project,role,project,who.actor,who.session],
+  }, {
+    // A new role stays an open request until somebody joins, and pd_run shows both texts.
+    sql: `UPDATE staffing_jobs SET purpose=? WHERE project=? AND role=? AND kind='role' AND state='open'
+      AND EXISTS (SELECT 1 FROM board_roles WHERE project=? AND role=? AND purpose=?)`,
+    params: [purpose,project,role,project,role,purpose],
+  }]);
+  if (!result.rows.length) throw denied();
+  return result.rows[0];
+}
+
 export async function setLanguage(db: DB, project: string, language: string) {
   if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language) || language.length > 35) {
     throw new PolylinedbError('invalid_input','Use a language tag such as ja or en.');

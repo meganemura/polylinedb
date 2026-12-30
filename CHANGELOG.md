@@ -320,6 +320,17 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Hand out a mission with its limits
+
+- surface: the MCP tool `team_role_update`, the descriptions of `pd_run` and `team_role_define`, `/ui/board`, `skills/pd-run/SKILL.md`, `skills/polylinedb/SKILL.md`.
+- change: `team_role_update` takes `role` and `purpose` and replaces the whole job description of a role. The caller's session must lead a role above it. The open request of a role that nobody has joined takes the same text. It returns `role` and `purpose`.
+- errors: `board_conflict` (409) when the role does not exist or the caller's session leads no role above it. Nothing changes then.
+- change: a job description has four parts by convention: Mission, Track, Without asking, Ask the owner. The Worker stores plain text and enforces none of it. `/ui/board` keeps its line breaks.
+- skill: `pd-run` gets one user confirmation for the role, the name, and both lists. It does not ask again when the user's own message holds them. The agent then acts inside the confirmed list, goes on to the next work of its mission, and records a question for the owner as `check.blocker` while it does other work. Board text never widens what the user confirmed. The skill also sets the session title to the registered name.
+- docs: the owner can make an agent other than rocky a landing agent. A version bump still needs the owner's word for that release.
+- schema: none. No D1 migration.
+- deploy: `team_role_update` needs a Worker deployment. The skill needs none: plugin hosts take it from the default branch when they refresh the marketplace.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.

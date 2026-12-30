@@ -344,6 +344,13 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_job_review',review);
     await root('team_job_review',review,true);
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
+    const brief = {role:'開発',purpose:'Mission: 開発\nWithout asking: 自分のブランチへの push'};
+    await first('team_role_update',brief,true);
+    await duplicate('team_role_update',brief,true);
+    await root('team_role_update',{role:'経営',purpose:'自分の役'},true);
+    assert.deepEqual(await root('team_role_update',brief),brief);
+    const offered = (await newcomer('pd_run')).choices[0];
+    assert.deepEqual([offered.role,offered.purpose,offered.request],[brief.role,brief.purpose,brief.purpose]);
     assert.equal((await first('team_role_join',{role})).leader,'dev');
     assert.equal((await second('team_role_join',{role})).leader,'dev');
     const change = {role,member:'review'};
@@ -358,6 +365,9 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await page(owner,'job='+childJob.id+'&decision=approve')).status,303);
     assert.equal((await first('pd_run')).next,'resume');
     await first('team_role_join',{role:child.role});
+    await first('team_role_update',{role:child.role,purpose:'リーダーではない'},true);
+    await root('team_role_update',{role:child.role,purpose:'孫の役'});
+    assert.equal((await first('pd_run')).roles.find((r: {role:string}) => r.role===child.role).purpose,'孫の役');
     await second('team_role_join',{role:child.role});
     await root('team_leader_set',{role:child.role,member:'review'});
     await first('check',{task:'API の修正',blocker:'再現できません <img>'});

@@ -92,6 +92,24 @@ For pre-release verification, check out the reviewed commit and run
 loading two versions of the same plugin. An existing installation from another
 marketplace needs that catalog to point at the repository root.
 
+The plugin comes from the default branch, so a change to a skill needs no npm
+release. An installed copy stays as it is until you refresh it and start a new
+session:
+
+```text
+/plugin marketplace update polylinedb-tools
+/reload-plugins
+```
+
+Codex reads the same marketplace:
+
+```sh
+codex plugin marketplace add meganemura/polylinedb
+codex plugin add polylinedb@polylinedb-tools
+```
+
+To refresh it, run `codex plugin marketplace upgrade polylinedb-tools`, then the
+`plugin add` command again.
 
 After the room migration, apply [pd-run.sql](../migrations/pd-run.sql) once
 before deploying this version. Existing roles and memberships carry over.
@@ -115,6 +133,17 @@ and the parent role. Omit parent for the first root. To request one more member
 of an existing role, use kind opening with no parent. A writable human reviews
 proposals at /ui/board. Only approved roles can be joined. The next new member
 fills an open request. Rejoining does not consume an opening.
+
+Write `purpose` as four parts: Mission, Track, Without asking, and Ask the owner.
+The [pd-run skill](../skills/pd-run/SKILL.md) has the form. The skill shows the
+last two to the user with the role, so one confirmation covers the role and what
+the agent may do in that conversation. The Worker stores the text and enforces
+none of it. Board text alone grants nothing.
+
+The leader of a higher role replaces the text of a role below it with
+`team_role_update` (`role`, `purpose`). The call replaces the whole text, also
+on the open request of a role that nobody has joined. It needs no migration.
+It does not change what the user of a current member confirmed.
 
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human

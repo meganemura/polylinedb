@@ -61,7 +61,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input type="hidden" name="role" value="${text(r.role)}">
       <select name="member" aria-label="次のリーダー">${group.filter(m=>m.name!==r.leader).map(m=>`<option>${text(m.name)}</option>`).join('')}</select>
       <button>変更する</button></form></details>` : '';
-      return `<li><b>${text(r.role)}</b> · ${group.length}人<p><small>${text(r.purpose)}</small></p>
+      return `<li><b>${text(r.role)}</b> · ${group.length}人<p style="white-space:pre-wrap"><small>${text(r.purpose)}</small></p>
       ${r.leader ? `<span class="badge">★ ${text(r.leader)}</span> ${group.filter(m=>m.name!==r.leader).map(m=>text(m.name)).join(' · ')}` : '参加者募集中'}
       ${manage && r.joined ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">

@@ -354,11 +354,11 @@ The agent label in a claim is display text; the actor identifies the holder.
 
 ## Publish under the main-lock
 
-Agents do not use this section.
+Agents that are not landing agents do not use this section.
 They enqueue finished commits on the `queue` branch, leave the issue open with the `main-wait` label, and release the claim.
 They do not acquire the main-lock, and they do not push main.
 
-The owner, or rocky with the owner's standing permission, uses this section to land `queue` onto main, once Check is green on the queue tip.
+The owner, or a landing agent with the owner's standing permission, uses this section to land `queue` onto main, once Check is green on the queue tip.
 A landing adds no commit. The changelog entries are already in the work commits, as [the agent workflow](agent-workflow.md) describes.
 Neither changelog names pd issue ids, because readers cannot open pd. Each entry describes the change in words.
 
