@@ -48,24 +48,43 @@ export async function propose(db: DB, project: string, id: number, role: string,
   return result.rows[0];
 }
 
-// Only the human board route passes null. An agent grant covers its role and immediate child proposals.
+// Only the human board route passes null. An agent grant covers its role and every role below it.
 export async function decideJob(db: DB, project: string, who: Principal | null, job: number, approve: boolean) {
   const token = crypto.randomUUID();
-  const [result] = await db.batch([{
-    sql:`UPDATE staffing_jobs SET state=?,decision=?,reviewer=? WHERE project=? AND id=? AND state='pending'
-      AND (? OR EXISTS(SELECT 1 FROM current_managers c WHERE c.project=staffing_jobs.project
-        AND c.role=staffing_jobs.parent AND c.hiring=1 AND c.actor=? AND c.session_id=?))
+  // An opening stores its own role as parent, so one walk up from parent serves both kinds.
+  const chain = `WITH RECURSIVE chain(role) AS (
+      SELECT parent FROM staffing_jobs WHERE project=? AND id=?
+      UNION SELECT r.parent FROM board_roles r JOIN chain ON r.role=chain.role WHERE r.project=?
+    )`;
+  const scope = [project,job,project];
+  const [seen,result] = await db.batch([{
+    sql:`${chain} SELECT j.state,j.role,EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
+        WHERE c.project=j.project AND c.hiring=1 AND c.actor=? AND c.session_id=?) AS authorized
+      FROM staffing_jobs j WHERE j.project=? AND j.id=?`,
+    params:[...scope,who?.actor ?? null,who?.session ?? null,project,job],
+  },{
+    sql:`${chain} UPDATE staffing_jobs SET state=?,decision=?,reviewer=? WHERE project=? AND id=? AND state='pending'
+      AND (? OR EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
+        WHERE c.project=staffing_jobs.project AND c.hiring=1 AND c.actor=? AND c.session_id=?))
       AND (? OR kind='opening' OR parent IS NOT NULL OR NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
       RETURNING state,role`,
-    params:[approve?'open':'rejected',token,who?.actor ?? 'human',project,job,Number(!who),
+    params:[...scope,approve?'open':'rejected',token,who?.actor ?? 'human',project,job,Number(!who),
       who?.actor ?? null,who?.session ?? null,Number(!approve),project],
   },{
     sql:`INSERT INTO board_roles(project,role,parent,purpose)
       SELECT project,role,parent,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
     params:[token],
   }]);
-  if (!result.rows.length) throw conflict();
+  if (!result.rows.length) throw refused(seen.rows[0],who,job);
   return result.rows[0];
+}
+
+function refused(seen: Record<string,unknown> | undefined, who: Principal | null, job: number) {
+  const reason = !seen ? `Job ${job} is not in this project. Refresh pd_run for current proposals.`
+    : seen.state !== 'pending' ? `Job ${job} is already ${seen.state}. Refresh pd_run for current proposals.`
+    : who && !seen.authorized ? `Job ${job} for role ${seen.role} is outside your hiring authority. Only the session that joined as leader with delegated hiring for the role or a role above it, or a person on /ui/board, can decide.`
+    : 'The project already has a root role. Propose the role again with a parent.';
+  return new PolylinedbError('staffing_conflict',reason,409);
 }
 
 export async function grantHiring(db: DB, project: string, role: string, joined: number, grant: boolean) {

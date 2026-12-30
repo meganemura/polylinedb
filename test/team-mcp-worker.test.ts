@@ -407,6 +407,84 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await page(owner,'job='+pending.id+'&decision=reject')).status,303);
     assert.equal((await second('pd_run')).proposals.length,0);
   });
+  it('delegated hiring covers every role below the leader and nothing outside it', async t => {
+    const { sqlite, env } = makeWorkerEnv('["access:shared"]');
+    t.after(() => sqlite.close());
+    for (const file of ['agent-rooms','pd-run']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+    const token = await makeJwt('shared');
+    const client = (project = 'test/hiring') => {
+      const session_id = randomUUID();
+      return async (name: string, args = {}, refusal?: RegExp) => {
+        const {json} = await callMcp(env,token,'tools/call',{name,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,!!refusal,JSON.stringify(json));
+        const answer = json.result.structuredContent;
+        if (refusal) {
+          assert.equal(answer.error.code,'staffing_conflict');
+          assert.match(answer.error.message,refusal);
+        }
+        return answer;
+      };
+    };
+    const decide = async (fields: Record<string,string>) => {
+      const answer = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fhiring',{
+        method:'POST', body:new URLSearchParams(fields).toString(), headers:{origin:'https://pd.example',
+          'cf-access-jwt-assertion':token,'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
+      assert.equal(answer.status,303);
+    };
+    const [root,trust,core,types,outsider] = [client(),client(),client(),client(),client('test/other')];
+    for (const [call,agent] of [[root,'chief'],[trust,'trust'],[core,'core'],[types,'types'],[outsider,'chief']] as const) {
+      await call('agent_register',{agent,kind:'codex',room:'work'});
+    }
+    const role = async (name: string, parent?: string) =>
+      (await root('team_role_define',{role:name,purpose:name,...parent ? {parent} : {}})).id;
+    const opening = async (name: string) =>
+      (await root('team_role_define',{role:name,kind:'opening',purpose:'one more'})).id;
+    const review = (call: typeof root, job: number, refusal?: RegExp, decision = 'approve') =>
+      call('team_job_review',{job,decision},refusal);
+    const grant = async (name: string, hiring = 'grant') => {
+      const {joined} = (await root('team_board')).roles.find((r:{role:string}) => r.role === name);
+      await decide({role:name,joined:String(joined),hiring});
+    };
+    const outside = /outside your hiring authority/;
+
+    await decide({job:String(await role('HQ')),decision:'approve'});
+    await root('team_role_join',{role:'HQ'});
+    const child = await role('Trust','HQ');
+    await review(root,child,outside);
+    await grant('HQ');
+    await review(root,child);
+    await review(root,child,/already open/);
+    await trust('team_role_join',{role:'Trust'});
+    await review(root,await role('Types','HQ'));
+    await types('team_role_join',{role:'Types'});
+    await review(root,await role('Core','Trust'));
+    await core('team_role_join',{role:'Core'});
+
+    // Leading a role is not authority by itself, and neither is a grant on another project.
+    const extra = await opening('Trust');
+    await review(trust,extra,outside);
+    await review(outsider,extra,/not in this project/);
+    await review(root,extra);
+    await review(root,await opening('Core'));
+    await review(root,await opening('Types'),undefined,'reject');
+    await review(root,await opening('HQ'));
+
+    // A grant in the middle reaches down, not sideways or up.
+    await grant('Trust');
+    await review(trust,await role('Deep','Core'));
+    const sideways = await role('Side','Types');
+    await review(trust,sideways,outside);
+    await review(trust,sideways,outside,'reject');
+    const up = await role('Sibling','HQ');
+    await review(trust,up,outside);
+    await review(core,sideways,outside);
+    await grant('HQ','revoke');
+    await review(root,up,outside);
+    assert.deepEqual((await root('pd_run')).proposals.map((j:{id:number}) => j.id),[sideways,up]);
+    await core('team_role_join',{role:'Deep'});
+    await review(trust,await opening('Deep'));
+  });
   it('resolves self-declared names per session independently of Access accounts', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       { actor: 'access:alice', role: 'agent' }, { actor: 'access:bob', role: 'agent' },

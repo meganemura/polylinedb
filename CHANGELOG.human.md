@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+When you give a team leader the right to hire, that leader can now decide requests for the whole branch below them: new roles at any depth, and extra members for those roles. Before, asking for one more member of a role below the leader always came back to you. Requests outside the branch still need you or another leader. When a decision is refused, the message now says why.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.

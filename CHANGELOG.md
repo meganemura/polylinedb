@@ -320,6 +320,15 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+#### Delegated hiring covers every role below the leader
+
+- surface: MCP `team_job_review`, and the same decision on `/ui/board`.
+- change: a leader with delegated hiring can approve or reject role proposals and openings for its own role and for every role below it, at any depth. Before, it could decide only new direct child roles and openings for its own role. Jobs outside that branch are still refused.
+- errors: the code stays `staffing_conflict` (HTTP 409). The message now says whether the job is not in the project, is already decided (with its state), is outside the caller's hiring authority, or would add a second root role.
+- compatibility: the tool input and result do not change. The tool description changes.
+- schema: none.
+- deploy: deploy the Worker. No D1 change.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.

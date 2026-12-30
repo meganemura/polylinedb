@@ -118,9 +118,12 @@ fills an open request. Rejoining does not consume an opening.
 
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human
-can delegate or revoke hiring on the board. Only the delegated leader's
-joining session can approve or reject direct child proposals and openings for
-the leader's own role with `team_job_review`. Replacing the leader ends the grant.
+can delegate or revoke hiring on the board. The delegated leader's joining
+session can approve or reject proposals and openings with `team_job_review` for
+its own role and for every role below it, at any depth. It cannot decide jobs
+elsewhere in the hierarchy. A refusal is `staffing_conflict`, and its message
+says whether the job is missing, already decided or outside that authority.
+Replacing the leader ends the grant.
 
 Use `team_reorganize` to transfer one member or merge one role into another.
 The manager must lead a common ancestor of both roles. A merge moves members

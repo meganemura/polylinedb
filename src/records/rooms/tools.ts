@@ -20,7 +20,7 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 
 export const roomTools = [
   tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, ask the user to confirm a role. Resume existing assignments without reselecting.'),
-  tool('team_job_review','Approve or reject a proposal as the delegated hiring leader of its parent.',{
+  tool('team_job_review','Approve or reject a proposal or opening as the leader with delegated hiring for its role or any role above it.',{
     job:number,decision:choice('approve','reject'),
   },['job','decision']),
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
