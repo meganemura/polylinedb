@@ -437,6 +437,25 @@ describe('agent rooms over authenticated MCP', () => {
     note(project,'Core term: ロール','Responsibility held by an agent');
     note(project,'Term: Review','x'.repeat(601));
     note(project,'Unrelated','private');
+    note(project,'Proposed term: 候補','未確定の定義');
+    note(project,'Term: 部署','旧称は「役」。ロールをまとめる。<img>');
+    note('other','Term: 部署','hidden definition');
+    const vocabulary = async (query: string) => {
+      const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fboard&q='+encodeURIComponent(query),
+        {headers:{'cf-access-jwt-assertion':viewer}}),env,authenticate);
+      assert.equal(result.status,200);
+      return result.text();
+    };
+    const allTerms = await vocabulary('');
+    assert.match(allTerms,/提案中/);
+    assert.match(allTerms,/確定/);
+    assert.match(allTerms,/関連語/);
+    assert.doesNotMatch(allTerms,/hidden definition|private|shorter waits|<img>/);
+    const alias = await vocabulary('役');
+    assert.match(alias,/部署/);
+    assert.match(alias,/&lt;img&gt;/);
+    assert.doesNotMatch(alias,/未確定の定義/);
+    assert.match(await vocabulary('<script>'),/一致する用語はありません/);
     const titles = (r:{project_context:{title:string}[]}) => r.project_context.map(m=>m.title);
     assert.deepEqual(titles(await newcomer('pd_run')),['Project charter','Core term: ロール']);
     const report = await first('check',{task:'Review changes in demo/b'});

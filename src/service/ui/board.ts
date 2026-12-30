@@ -1,4 +1,5 @@
-import { grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
+import { glossary, glossaryStyles } from './glossary.ts';
+import { boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape } from './html.ts';
 
@@ -72,7 +73,22 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return new Response(null,{status:303,headers:{location:action,'cache-control':'no-store'}});
   }
   if (request.method !== 'GET') return new Response(null,{status:405});
+  if (current && url.searchParams.has('q')) {
+    const query = (url.searchParams.get('q') ?? '').trim();
+    const page = Number(url.searchParams.get('page') ?? 0);
+    if (query.length > 256 || !Number.isSafeInteger(page) || page<0 || page>1_000_000) return new Response('Invalid search',{status:400});
+    const {terms,more} = await boardTerms(db,current,query,page);
+    const link = (target: number, label: string) =>
+      `<a href="${action}&amp;q=${encodeURIComponent(query)}&amp;page=${target}#glossary">${label}</a>`;
+    const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>用語集 · ${text(current)}</title><style>${styles}${glossaryStyles}</style><main>
+      <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
+      ${glossary(terms,current,query)}
+      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav></main></html>`;
+    return boardResponse(html);
+  }
   const board = project ? await teamBoard(db,project) : null;
+  const vocabulary = current ? await missionTerms(db,current) : [];
   const { agents, roles, members, comments, language, jobs } = board ?? {jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
   const openings = jobs.map(job => `<article>
     <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
@@ -94,12 +110,15 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <form method="post" action="${action}"><input type="hidden" name="role" value="${text(r.role)}">
       <select name="member" aria-label="次のリーダー">${group.filter(m=>m.name!==r.leader).map(m=>`<option>${text(m.name)}</option>`).join('')}</select>
       <button>変更する</button></form></details>` : '';
+      const links = vocabulary.filter(term => String(r.mission ?? "").includes(term))
+        .map(term => `<a href="${action}&amp;q=${encodeURIComponent(term)}#glossary">${text(term)}</a>`).join(" · ");
       const active = group.filter(m => recent.has(m.name)).length;
       const preview = String(r.mission ?? '').trim().split(/(?<=。)|(?<=\.)\s|\n/u)[0] || 'ミッション未設定';
       return `<li><details class="node"><summary><span class="row"><b>${text(r.role)}</b>
       <span class="badge">${active} / ${group.length}人</span></span>
       <span class="preview">${text(preview)}</span></summary>
       <div class="detail">${brief(r) || '<p>ミッション未設定</p>'}
+      ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の確認 ${active}人</small>
       ${r.leader ? `<span class="badge">★ ${text(r.leader)}</span> ${group.filter(m=>m.name!==r.leader).map(m=>text(m.name)).join(' · ')}` : '参加者募集中'}
       ${manage && r.joined ? `<form method="post" action="${action}">
@@ -125,12 +144,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>チームボード · pd</title><style>${styles}</style><main>
   <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
-  <h1>チームボード</h1><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
+  <div class="row"><h1>チームボード</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
   <div class="row"><h2>部署とミッション</h2><small>直近15分の確認 / 所属人数　★ リーダー</small></div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
   <div class="grid"><div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   <aside><h2>設定</h2><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;
+  return boardResponse(html);
+}
+
+function boardResponse(html: string) {
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }

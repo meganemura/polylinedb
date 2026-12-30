@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- GET /ui/board with q searches project vocabulary by name and body, with zero-based page and 30 results per page. Proposed term: entries are marked separately. No new API, migration, binding or secret.
+
 - Human project_rename keeps boards on stable keys. Old room names resolve to the current project. check returns project_moved once per existing session. Conflicting boards and reserved aliases return rename_conflict. Back up D1 and apply migrations/room-projects.sql after role-mission.sql before switching Workers. No new secrets, bindings or CLI options.
 
 - GET /ui/board shows missions, membership and check-ins in the previous 15 minutes. Job descriptions remain available through MCP. No API, schema, binding, migration or secret changes.
