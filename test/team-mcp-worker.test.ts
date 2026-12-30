@@ -425,12 +425,13 @@ describe('agent rooms over authenticated MCP', () => {
         return answer;
       };
     };
-    const decide = async (fields: Record<string,string>) => {
+    const decide = async (fields: Record<string,string>, status = 303) => {
       const answer = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fhiring',{
         method:'POST', body:new URLSearchParams(fields).toString(), headers:{origin:'https://pd.example',
           'cf-access-jwt-assertion':token,'content-type':'application/x-www-form-urlencoded'},
       }),env,authenticate);
-      assert.equal(answer.status,303);
+      assert.equal(answer.status,status);
+      return answer;
     };
     const [root,trust,core,types,outsider] = [client(),client(),client(),client(),client('test/other')];
     for (const [call,agent] of [[root,'chief'],[trust,'trust'],[core,'core'],[types,'types'],[outsider,'chief']] as const) {
@@ -448,7 +449,13 @@ describe('agent rooms over authenticated MCP', () => {
     };
     const outside = /outside your hiring authority/;
 
+    const second = await role('Second');
     await decide({job:String(await role('HQ')),decision:'approve'});
+    const refused = await decide({job:String(second),decision:'approve'},409);
+    assert.match(await refused.text(),/already has a root role\. Reject this job/);
+    await decide({job:String(second),decision:'reject'});
+    const again = await role('Second','HQ');
+    await decide({job:String(again),decision:'reject'});
     await root('team_role_join',{role:'HQ'});
     const child = await role('Trust','HQ');
     await review(root,child,outside);

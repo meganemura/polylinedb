@@ -83,7 +83,7 @@ function refused(seen: Record<string,unknown> | undefined, who: Principal | null
   const reason = !seen ? `Job ${job} is not in this project. Refresh pd_run for current proposals.`
     : seen.state !== 'pending' ? `Job ${job} is already ${seen.state}. Refresh pd_run for current proposals.`
     : who && !seen.authorized ? `Job ${job} for role ${seen.role} is outside your hiring authority. Only the session that joined as leader with delegated hiring for the role or a role above it, or a person on /ui/board, can decide.`
-    : 'The project already has a root role. Propose the role again with a parent.';
+    : 'The project already has a root role. Reject this job, then propose the role again with a parent.';
   return new PolylinedbError('staffing_conflict',reason,409);
 }
 
