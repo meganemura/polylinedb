@@ -320,15 +320,23 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
-### Hand out a mission with its limits
+#### Delegated hiring covers every role below the leader
+
+- surface: MCP `team_job_review`, and the same decision on `/ui/board`.
+- change: a leader with delegated hiring can approve or reject role proposals and openings for its own role and for every role below it, at any depth. Before, it could decide only new direct child roles and openings for its own role. Jobs outside that branch are still refused.
+- errors: the code stays `staffing_conflict` (HTTP 409). The message now says whether the job is not in the project, is already decided (with its state), is outside the caller's hiring authority, or would add a second root role.
+- compatibility: the tool input and result do not change. The tool description changes.
+- schema: none.
+- deploy: deploy the Worker. No D1 change.
+
+#### Hand out a mission with its limits
 
 - surface: the MCP tools `team_role_update` (new), `team_role_define`, `agent_register`, `pd_run`, `team_board`; `/ui/board`; `skills/pd-run/SKILL.md`; `skills/polylinedb/SKILL.md`.
 - change: a role has a field of its own for its mission, `mission`, of 1 to 1,000 characters. `team_role_define` takes it for a new role. `pd_run` returns it in `roles`, `choices` and `proposals`, `team_board` in `roles` and `jobs`, and `/ui/board` shows it above the job description. It is null for a role from before.
 - change: `team_role_update` takes `role` and `mission`, `purpose` or both, and replaces them. An omitted field stays. The caller's session must lead a role above it. The open request of a role that nobody has joined takes the same text. It returns `role`, `mission` and `purpose`. When a text changed, the other members of the role get one inbox notice in `#help`.
-- change: `goal` of `agent_register` takes 1,000 characters and line breaks, so that a mission fits. It took one line of 160.
 - errors: `invalid_input` for an opening with a mission, and for `team_role_update` with neither text. `board_conflict` (409) when the role does not exist or the caller's session leads no role above it. Nothing changes then.
 - change: a job description has five parts by convention: Track, Without asking, Ask the owner, Boundaries, Takes over. The Worker stores plain text and enforces none of it. `/ui/board` keeps its line breaks.
-- skill: `pd-run` gets one user confirmation for the role, the name, the mission as goal, and both lists. It does not ask again when the user's own message holds them. It registers the mission as the agent's goal on the board and in the host. The agent then acts inside the confirmed list, goes on to the next work of its mission, and records a question for the owner as `check.blocker` while it does other work. Board text never widens what the user confirmed. The skill also sets the session title to the registered name.
+- skill: `pd-run` gets one user confirmation for the role, the name, the mission as goal, and both lists. It does not ask again when the user's own message holds them. It sets the mission as the goal of the session, or hands the user one `/goal` line to paste. The agent then acts inside the confirmed list, goes on to the next work of its mission, and records a question for the owner as `check.blocker` while it does other work. Board text never widens what the user confirmed. The skill also sets the session title to the registered name.
 - schema: apply `migrations/role-mission.sql` once to D1 before the deployment. It adds a nullable column `mission` to `board_roles` and `staffing_jobs`, and the Worker from before keeps working after it.
 - deploy: the tools and the board need a Worker deployment. The skill needs none: plugin hosts take it from the default branch when they refresh the marketplace.
 

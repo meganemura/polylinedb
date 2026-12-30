@@ -91,7 +91,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <title>チームボード · pd</title><style>${styles}</style><main>
   <header><a href="/ui/agents">← pd / Agents</a>${project ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===project?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
   <h1>チームボード</h1><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
-  <div class="grid"><div>${openings ? '<h2>役割の提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
+  <div class="grid"><div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   <aside><h2>チーム構成</h2><small>★ リーダー · 最初の参加者が担当</small>${tree(null) || '<p>ロールはまだありません。</p>'}
   <hr><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && project ? `<form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;

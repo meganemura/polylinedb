@@ -42,12 +42,11 @@ discovery and report the missing capability if it remains unavailable.
 5. Once registered, set the title of this session to the registered name with
    the host's tool or command for it. If the host gives you none, tell the user
    the name to set, once, and go on.
-6. Make the mission your goal in two places. Call agent_register again with the
-   same values and the mission as goal, so that the team sees it. Then set it as
-   the goal of this session with the host's goal tool, which the confirmation
-   asked for. If the host gives you none, hand the user one line to paste,
-   `/goal ` and the mission, once, and go on. Do not replace a goal that the
-   user set for something else. Show both and ask which one holds.
+6. Make the mission the goal of this session. Set it with the host's goal tool
+   if you can. The confirmation asked for it. If you cannot, hand the user one
+   line to paste, `/goal ` and the mission, once, and go on. Codex, Claude Code
+   and Grok have this command. Do not replace a goal that the user set for
+   something else. Show both and ask which one holds.
 
 ## Authority
 
@@ -112,7 +111,7 @@ A leader gives a role below it a mission and a job description with
 team_role_define, and replaces either one later with team_role_update. The agent
 and its user see both before the agent joins.
 
-Write `mission` so that it works as a goal when pasted alone: one to three
+Write `mission` so that it works when pasted alone after `/goal`: one to three
 sentences, at most 1,000 characters. Name the state to bring about, how to tell
 that it holds, and what must stay true meanwhile. Do not list tasks, and do not
 point to other text for its meaning.

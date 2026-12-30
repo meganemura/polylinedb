@@ -21,7 +21,7 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 
 export const roomTools = [
   tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting.'),
-  tool('team_job_review','Approve or reject a proposal as the delegated hiring leader of its parent.',{
+  tool('team_job_review','Approve or reject a proposal or opening as the leader with delegated hiring for its role or any role above it.',{
     job:number,decision:choice('approve','reject'),
   },['job','decision']),
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
@@ -31,7 +31,7 @@ export const roomTools = [
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),
-  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, short and complete enough to paste as an agent goal. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
+  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, complete in itself, so that it works after /goal in Codex, Claude Code or Grok. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
     role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
   }, ['role','purpose']),
   tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed.', {
@@ -41,8 +41,8 @@ export const roomTools = [
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
-  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. After joining a role, call again with its mission as goal.', {
-    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: mission,
+  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
+    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
   }, ['agent','kind','room']),
   tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts on your sent message.', {
     task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,

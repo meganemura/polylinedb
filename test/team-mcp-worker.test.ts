@@ -365,12 +365,10 @@ describe('agent rooms over authenticated MCP', () => {
     await first('team_role_update',{role,mission:'自分で書き換える'},true);
     const told = (await first('inbox')).messages;
     assert.equal(told.length,1);
-    assert.match(told[0].body,/役「開発」.*pd_run/);
+    assert.match(told[0].body,/ロール「開発」.*pd_run/);
     assert.equal((await second('inbox')).messages.length,1);
     assert.equal((await root('check')).unread,0);
     assert.equal((await first('pd_run')).roles[0].mission,mission);
-    await first('agent_register',{agent:'dev',kind:'codex',room:'work',goal:mission});
-    assert.equal((await first('pd_run')).agent.goal,mission);
     await root('team_role_update',{role,mission:brief.mission});
     await first('inbox'); await second('inbox');
     const change = {role,member:'review'};
@@ -440,6 +438,91 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await page(owner,'job='+pending.id+'&decision=reject')).status,303);
     assert.equal((await second('pd_run')).proposals.length,0);
   });
+  it('delegated hiring covers every role below the leader and nothing outside it', async t => {
+    const { sqlite, env } = makeWorkerEnv('["access:shared"]');
+    t.after(() => sqlite.close());
+    for (const file of ['agent-rooms','pd-run']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+    const token = await makeJwt('shared');
+    const client = (project = 'test/hiring') => {
+      const session_id = randomUUID();
+      return async (name: string, args = {}, refusal?: RegExp) => {
+        const {json} = await callMcp(env,token,'tools/call',{name,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,!!refusal,JSON.stringify(json));
+        const answer = json.result.structuredContent;
+        if (refusal) {
+          assert.equal(answer.error.code,'staffing_conflict');
+          assert.match(answer.error.message,refusal);
+        }
+        return answer;
+      };
+    };
+    const decide = async (fields: Record<string,string>, status = 303) => {
+      const answer = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fhiring',{
+        method:'POST', body:new URLSearchParams(fields).toString(), headers:{origin:'https://pd.example',
+          'cf-access-jwt-assertion':token,'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
+      assert.equal(answer.status,status);
+      return answer;
+    };
+    const [root,trust,core,types,outsider] = [client(),client(),client(),client(),client('test/other')];
+    for (const [call,agent] of [[root,'chief'],[trust,'trust'],[core,'core'],[types,'types'],[outsider,'chief']] as const) {
+      await call('agent_register',{agent,kind:'codex',room:'work'});
+    }
+    const role = async (name: string, parent?: string) =>
+      (await root('team_role_define',{role:name,purpose:name,...parent ? {parent} : {}})).id;
+    const opening = async (name: string) =>
+      (await root('team_role_define',{role:name,kind:'opening',purpose:'one more'})).id;
+    const review = (call: typeof root, job: number, refusal?: RegExp, decision = 'approve') =>
+      call('team_job_review',{job,decision},refusal);
+    const grant = async (name: string, hiring = 'grant') => {
+      const {joined} = (await root('team_board')).roles.find((r:{role:string}) => r.role === name);
+      await decide({role:name,joined:String(joined),hiring});
+    };
+    const outside = /outside your hiring authority/;
+
+    const second = await role('Second');
+    await decide({job:String(await role('HQ')),decision:'approve'});
+    const refused = await decide({job:String(second),decision:'approve'},409);
+    assert.match(await refused.text(),/already has a root role\. Reject this job/);
+    await decide({job:String(second),decision:'reject'});
+    const again = await role('Second','HQ');
+    await decide({job:String(again),decision:'reject'});
+    await root('team_role_join',{role:'HQ'});
+    const child = await role('Trust','HQ');
+    await review(root,child,outside);
+    await grant('HQ');
+    await review(root,child);
+    await review(root,child,/already open/);
+    await trust('team_role_join',{role:'Trust'});
+    await review(root,await role('Types','HQ'));
+    await types('team_role_join',{role:'Types'});
+    await review(root,await role('Core','Trust'));
+    await core('team_role_join',{role:'Core'});
+
+    // Leading a role is not authority by itself, and neither is a grant on another project.
+    const extra = await opening('Trust');
+    await review(trust,extra,outside);
+    await review(outsider,extra,/not in this project/);
+    await review(root,extra);
+    await review(root,await opening('Core'));
+    await review(root,await opening('Types'),undefined,'reject');
+    await review(root,await opening('HQ'));
+
+    // A grant in the middle reaches down, not sideways or up.
+    await grant('Trust');
+    await review(trust,await role('Deep','Core'));
+    const sideways = await role('Side','Types');
+    await review(trust,sideways,outside);
+    await review(trust,sideways,outside,'reject');
+    const up = await role('Sibling','HQ');
+    await review(trust,up,outside);
+    await review(core,sideways,outside);
+    await grant('HQ','revoke');
+    await review(root,up,outside);
+    assert.deepEqual((await root('pd_run')).proposals.map((j:{id:number}) => j.id),[sideways,up]);
+    await core('team_role_join',{role:'Deep'});
+    await review(trust,await opening('Deep'));
+  });
   it('resolves self-declared names per session independently of Access accounts', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       { actor: 'access:alice', role: 'agent' }, { actor: 'access:bob', role: 'agent' },
@@ -479,7 +562,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(tool.inputSchema.additionalProperties,false);
     }
     await invoke(alice,'lead','check',{},true);
-    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {role:"x\ny"}, {goal:"x".repeat(1001)}]) {
+    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {goal:"x\ny"}]) {
       await invoke(alice,"lead","agent_register",{ ...register,...bad },true);
     }
     await invoke(alice,'lead','agent_register',register);

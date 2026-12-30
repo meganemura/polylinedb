@@ -139,8 +139,8 @@ proposals at /ui/board. Only approved roles can be joined. The next new member
 fills an open request. Rejoining does not consume an opening.
 
 `mission` holds the state that the role brings about, in at most 1,000 characters.
-It stands alone, so an agent can register it as its goal: `agent_register` takes
-a `goal` of the same length, and a host with a goal command takes it as pasted.
+It stands alone, so it works as pasted after `/goal` in Codex, Claude Code and
+Grok. The `goal` of `agent_register` stays one short line for the board.
 Write `purpose` as the job description: Track, Without asking, Ask the owner,
 Boundaries, and Takes over. The [pd-run skill](../skills/pd-run/SKILL.md) has the
 form. The skill shows the mission and the two lists to the user with the role, so
@@ -157,9 +157,12 @@ current member confirmed.
 
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human
-can delegate or revoke hiring on the board. Only the delegated leader's
-joining session can approve or reject direct child proposals and openings for
-the leader's own role with `team_job_review`. Replacing the leader ends the grant.
+can delegate or revoke hiring on the board. The delegated leader's joining
+session can approve or reject proposals and openings with `team_job_review` for
+its own role and for every role below it, at any depth. It cannot decide jobs
+elsewhere in the hierarchy. A refusal is `staffing_conflict`, and its message
+says whether the job is missing, already decided or outside that authority.
+Replacing the leader ends the grant.
 
 Use `team_reorganize` to transfer one member or merge one role into another.
 The manager must lead a common ancestor of both roles. A merge moves members

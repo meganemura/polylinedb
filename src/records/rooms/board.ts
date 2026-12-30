@@ -64,7 +64,7 @@ export async function rewriteRole(db: DB, project: string, who: Principal, id: n
     sql: `${above}
       INSERT INTO room_messages(project,room,kind,send_key,writer,body,sent_at,urgency)
       SELECT b.project,'#help','notice',?,?,CASE WHEN coalesce((SELECT language FROM board_settings WHERE project=b.project),'ja')='ja'
-        THEN '役「'||b.role||'」のミッションか職務内容が変わりました。pd_run で読み直してください。'
+        THEN 'ロール「'||b.role||'」のミッションか職務内容が変わりました。pd_run で読み直してください。'
         ELSE 'The mission or job description of role "'||b.role||'" changed. Read it again with pd_run.' END,?,'break'
       FROM board_roles b WHERE b.project=? AND b.role=? AND ${allowed}
       AND (b.purpose IS NOT coalesce(?,b.purpose) OR b.mission IS NOT coalesce(?,b.mission))
