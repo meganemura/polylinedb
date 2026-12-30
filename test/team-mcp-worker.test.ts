@@ -329,6 +329,26 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const proposal = await first('team_role_define',{role:'経営',purpose:'優先順位'});
     assert.equal((await newcomer('pd_run')).choices.length,0);
+    assert.equal((await newcomer('pd_run')).project_context,undefined);
+    const remember = sqlite.prepare('INSERT INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by) VALUES (?,?,?,?,?,1,?,?,?,?)');
+    const note = (p:string,title:string,body:string) => {
+      const id = randomUUID();
+      remember.run(id,id,p,title,body,'now','owner','now','owner');
+    };
+    note(project,'Project charter','Goal: shorter waits. Repositories: demo/a, demo/b');
+    note('other','Project charter','private');
+    note(project,'Core term: ロール','Responsibility held by an agent');
+    note(project,'Term: Review','x'.repeat(601));
+    note(project,'Unrelated','private');
+    const titles = (r:{project_context:{title:string}[]}) => r.project_context.map(m=>m.title);
+    assert.deepEqual(titles(await newcomer('pd_run')),['Project charter','Core term: ロール']);
+    const report = await first('check',{task:'Review changes in demo/b'});
+    assert.deepEqual(titles(report),['Project charter','Term: Review','Core term: ロール']);
+    assert.equal(report.project_context[1].truncated,1);
+    assert.equal(report.project_context[1].body.length,600);
+    assert.deepEqual(titles(await first('check')),titles(report));
+    assert.deepEqual(titles(await first('pd_run')),titles(report));
+    assert.deepEqual(titles(await first('check',{finished:true})),['Project charter','Core term: ロール']);
     await first('team_role_join',{role:'経営'},true);
     assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,303);
     await root('team_role_join',{role:'経営'});
