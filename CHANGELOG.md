@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Board reads up to 20 active project issues needing a decision, waiting on a prerequisite or past a claim deadline. It matches departments through the room session and shows unmatched needs separately. Hosted Today and issue creation remain available by URL.
+
 - Route Rooms through the shared UI entry point used by the other hosted pages.
 
 - Verify a broadcast and the project update label in the built Worker on local D1.

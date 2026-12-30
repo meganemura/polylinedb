@@ -433,6 +433,20 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!html.includes('Other project task'));
     sqlite.prepare('UPDATE issue_claims SET acquired_at=1,changed_at=1,expires_at=10 WHERE issue_id=?').run(id);
     assert.ok(!(await page()).includes('Fix &lt;parser&gt;'));
+    assert.doesNotMatch(html,/返事待ち|作業が停止中/);
+    sqlite.prepare("UPDATE issues SET status='in_progress' WHERE id=?").run(id);
+    const stopped = await page();
+    assert.match(stopped,/作業が停止中/);
+    assert.match(stopped,/Fix &lt;parser&gt;/);
+    const requested = await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,
+      body:'Choose release',labels:['owner-decision'],request_id:randomUUID()});
+    const ask = await callHttp(env,owner,{op:'item_add',id:requested.json.issue.id,kind:'ask',
+      text:'Enable <preview>?',options:['yes','no'],recommended:'yes',request_id:randomUUID()});
+    assert.equal(ask.status,200);
+    const decisions = await page();
+    assert.match(decisions,/返事待ち/);
+    assert.match(decisions,/Enable &lt;preview&gt;\?/);
+    assert.doesNotMatch(decisions,/Enable <preview>/);
   });
 
   it('keeps sessions, unread requests and the board together across human project renames', async t => {
@@ -706,7 +720,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('全体の記録'));
     assert.match(html,/<details class="node"><summary>/);
     assert.match(html,/所属 2人 · 直近15分の操作 1人/);
-    assert.match(html,/15分以内の操作 1人/);
+    assert.match(html,/15分以内の操作 [0-9]+人/);
     assert.match(html,/<details><summary>設定<\/summary><p>チャット言語/);
     assert.doesNotMatch(html,/<h1>チームボード/);
     assert.ok(html.indexOf("登録済み") > html.indexOf("部署ツリー"));

@@ -1,3 +1,4 @@
+import { boardAttention } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
@@ -22,6 +23,11 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .person .question{padding:6px 10px;margin-top:6px}
 .work-link{display:block;margin-top:4px}.work-link:focus-visible{outline-offset:0}
 .overview{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+.signal{display:block;font-size:14px;font-weight:700;color:var(--stuck);margin-top:5px}
+.signal.owner{color:var(--you)}
+.needs{padding:10px 14px;background:var(--surface);border:1px solid var(--hair);border-left:3px solid var(--stuck);border-radius:var(--r2);margin:8px 0}
+.needs.owner{border-left-color:var(--you)}.needs p{white-space:pre-wrap;margin:4px 0}
+.needs a{font-weight:600;color:var(--ink)}
 .event{border-top:1px solid var(--hair);padding-top:10px;margin-top:10px}.event p{white-space:pre-wrap}
 .question{border-left:3px solid var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
 em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid var(--hair)}
@@ -98,10 +104,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
-  const [board,vocabulary,standing,work] = await Promise.all([
+  const [board,vocabulary,standing,attention,work] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
+    current && project ? boardAttention(db,current,project) : [],
     current ? db.batch([{
       sql: `SELECT i.id,substr(i.body,1,160) AS body,s.name,c.agent_label
         FROM issues i JOIN issue_claims c ON c.issue_id=i.id
@@ -128,11 +135,17 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const claims = (work[0]?.rows ?? []).slice(0,50);
   const assigned = new Set(members.map(m=>m.name));
   const issue = (row: Record<string,unknown>) =>
-    `<a class="work-link" href="/ui/i/${encodeURIComponent(String(row.id))}">${text(row.id)} · ${text(title(String(row.body)))}</a>`;
+    `<a class="work-link" href="/ui/i/${encodeURIComponent(String(row.id))}">${text(title(String(row.body))) || "担当中の仕事"}</a>`;
   const roleLinks = standing?.roles.map(row => {
     const path = current!.split('/').map(encodeURIComponent).join('/');
     return `<li><a href="/ui/role/${path}/${encodeURIComponent(row.slug)}">${text(row.title)}</a> · ${text(row.holder?.agent_label ?? (row.holder ? '担当あり' : '担当なし'))} · 進行中 ${row.owned.in_progress}件${row.holder?.report ? '<p>'+text(row.holder.report.text)+'</p>' : ''}</li>`;
   }).join('');
+  function notices(list: typeof attention) {
+    return list.map(item=>`<div class="needs${item.owner?' owner':''}">
+      <span class="signal${item.owner?' owner':''}">${item.owner?'返事待ち':'作業が停止中'}</span>
+      <a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title) || '詳細'}</a>
+      <p>${text(item.reason)}</p></div>`).join('');
+  }
   function person(a: typeof agents[number],leader?: unknown) {
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const seen = a.last_check ? utc(a.last_check) : '未確認';
@@ -157,6 +170,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const active = group.filter(m => recent.has(m.name)).length;
       const names = new Set(group.map(m => m.name));
       const people = agents.filter(a => names.has(a.name));
+      const needs = attention.filter(item=>item.member && names.has(item.member));
+      const replies = needs.filter(item=>item.owner).length;
       const busy = people.filter(working);
       const blocked = people.filter(a => a.blocker);
       const below = { working: 0, blocked: 0 };
@@ -173,9 +188,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <span class="preview">${text(preview)}</span>
       <span class="focus${busy.length?' working':''}">${state}</span>
       ${busy.length ? `<span class="focus">${text(busy[0].task)}</span>` : ''}
-      <small>15分以内の操作 ${active}人</small>
+      ${replies ? '<span class="signal owner">返事待ち '+replies+'件</span>' : ''}
+      ${needs.length>replies ? '<span class="signal">作業が停止中 '+(needs.length-replies)+'件</span>' : ''}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}</summary>
-      <div class="detail">${brief(r) || '<p>ミッション未設定</p>'}
+      <div class="detail">${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader)).join('') : '参加者募集中'}
@@ -187,6 +203,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${control}</div></details>${branches}</li>`;
     }).join('')+'</ul>';
   }
+  const otherNeeds = attention.filter(item=>!item.member || !assigned.has(item.member));
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
   const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
@@ -195,15 +212,17 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
   <div class="board-row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
-  <div><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
-  <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
-  <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section>
+  <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
+  ${notices(otherNeeds)}
+  ${attention.length===20 ? '<small>返事待ちと停止中の仕事を優先順に20件まで表示しています。</small>' : ''}
   ${unassigned.length ? '<h2>部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
   ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
-  ${(work[0]?.rows.length ?? 0)>50 ? '<p>担当チケットは期限が近い50件を表示しています。</p>' : ''}
-  ${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}
-  <details class="history"><summary>全体の記録</summary><nav class="overview">
+  ${(work[0]?.rows.length ?? 0)>50 ? '<p>担当中の仕事を50件まで表示しています。</p>' : ''}
+  ${openings ? '<details class="history"><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
+  <details class="history"><summary>全体の記録</summary>
+    <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
+    <small>取り組み中は作業の報告と15分以内の操作がある人（相談中を除く）　★ リーダー</small><nav class="overview">
     <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
   </nav></details>
   ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}

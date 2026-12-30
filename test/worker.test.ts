@@ -832,11 +832,11 @@ function mainTabs(html: string) {
   return [...nav[1].matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]);
 }
 
-test('ui: hosted readers keep Board, Today and Projects without the owner Rooms tab', async () => {
+test('ui: hosted readers keep Board and Projects without the owner Rooms tab', async () => {
   const {sqlite,env} = fixture(JSON.stringify([{actor:'access:owner',role:'reader'}]));
   try {
     const html = await (await viewUi(env,{'cf-access-jwt-assertion':await assertion()})).text();
-    assert.deepEqual(mainTabs(html),['/ui/board','/ui','/ui/projects']);
+    assert.deepEqual(mainTabs(html),['/ui/board','/ui/projects']);
   } finally { sqlite.close(); }
 });
 
@@ -856,7 +856,9 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('server-timing') ?? '', /^worker;dur=\d+\.\d$/, path);
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
-      assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui','/ui/projects'], path);
+      assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/projects'], path);
+      assert.ok(html.includes('class="brand" href="/ui/board" aria-label="pd, Board"'), path);
+      assert.doesNotMatch(html, /class="ibtn plus"/, path);
       assertPageScripts(html);
       assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'), path);
     }
@@ -952,7 +954,7 @@ test('ui: Access gates every page and write before any read, and the roster role
     const owner = await (await viewUi(configured, { 'cf-access-jwt-assertion': token })).text();
     assert.ok(owner.includes(`action="/ui/i/${decide}/decide"`));
     assert.ok(owner.includes(`action="/ui/i/${ready}/dispatch"`));
-    assert.ok(owner.includes('href="/ui/new"'));
+    assert.ok(!owner.includes('href="/ui/new"'));
     assert.ok(textOf(owner).includes('One thing waits on you.'));
     assert.ok(textOf(owner).includes(`Start with ${decide}, a decision at P2: Pick the wire format.`));
 
@@ -1069,12 +1071,12 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     const stuck = panel(html, 'Stuck');
     assert.ok(stuck.includes(`/ui/i/${waiting}"`));
     assert.ok(stuck.includes(`/ui/i/${act}"`), 'a blocked You item still shows as blocked');
-    assert.match(html, /aria-label="Today, 2"/);
+    assert.match(you, /<span class="count">2<\/span>/);
     assert.match(stuck, /<span class="count">2<\/span>/);
     assert.match(html, /aria-label="Board"/);
     assert.doesNotMatch(html, /aria-label="(Agents|Team)"/);
 
-    // A page outside the lanes reads only what its badges count; an expired claim on an owner item stays off Stuck there too.
+    // An expired claim on an owner item stays in You and off Stuck.
     for (const id of [decide, ready]) {
       await operation(env, token, { op: 'claim_acquire', issue_id: id, incarnation: store_incarnation, session_id: crypto.randomUUID(), request_id: crypto.randomUUID(), ttl: 900 });
       sqlite.prepare("UPDATE issues SET status = 'in_progress' WHERE id = ?").run(id);
@@ -1085,9 +1087,8 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     assert.match(stopped, /<span class="count">3<\/span>/);
     for (const id of [ready,waiting,act]) assert.ok(stopped.includes(`class="title" href="/ui/i/${id}"`), id);
     assert.ok(!stopped.includes(`class="title" href="/ui/i/${decide}"`), 'owner work stays in You after expiry');
-    for (const path of ['/ui/projects', '/ui/p/compiler/acme/parser', `/ui/i/${waiting}`, '/ui/search?q=fuzz', '/ui/activity', '/ui/new', '/ui/posts']) {
-      assert.match(await (await viewUi(env, auth, 'GET', path)).text(), /aria-label="Today, 2"/, path);
-    }
+    assert.match(panel(refreshed, 'You'), /<span class="count">2<\/span>/);
+    assert.ok(panel(refreshed, 'You').includes(`/ui/i/${decide}"`));
   } finally { sqlite.close(); }
 });
 
