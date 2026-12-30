@@ -34,7 +34,7 @@ export const styles = `
   --head-h:56px;--tab-h:60px;--bar-h:60px;--r:16px;--r2:12px;
   ${tokens(palette.light)}
 }
-@media (prefers-color-scheme:dark){:root{${tokens(palette.dark)}}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${tokens(palette.dark)}}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -71,12 +71,12 @@ ul,ol{padding:0;list-style:none}
 .brand{display:flex;align-items:center;gap:10px;min-height:44px;min-width:44px;padding:0 6px;text-decoration:none;font-weight:800;letter-spacing:-.02em}
 .brand b{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:15px}
 .brand span{display:none}
-.who{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);white-space:nowrap}
-.who b{color:var(--ink);font-weight:700}
+.who{min-width:0;margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);white-space:nowrap}
+.who b{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:700}
 .ibtn{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r2);text-decoration:none;color:var(--ink)}
 .ibtn.plus{background:var(--ink);color:var(--bg)}
 .search-inline{display:none}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(58px,1fr);overflow-x:auto;
   padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--hair);view-transition-name:tabs}
 .tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--tab-h);padding:6px 2px;
   text-decoration:none;font-size:12px;font-weight:700;color:var(--ink2)}
@@ -282,7 +282,7 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   body,body.has-bar{padding-bottom:48px}
   .top{--head-h:64px;gap:8px;padding-inline:max(24px,env(safe-area-inset-left))}
   .brand span{display:inline}
-  .tabs{position:static;display:flex;gap:2px;margin-left:16px;padding:0;background:none;border:0;view-transition-name:none}
+  .tabs{position:static;display:flex;min-width:0;gap:2px;margin-left:16px;padding:0;background:none;border:0;view-transition-name:none}
   .tabs a{flex-direction:row;min-height:44px;padding:0 14px;gap:8px;border-radius:var(--r2);font-size:15px}
   .tabs a .i{width:20px;height:20px}
   .tabs a[aria-current=page]{background:var(--cw,var(--hair))}
@@ -316,7 +316,13 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
 .landed .check input{margin-top:2px}
 .result{display:grid;gap:4px;margin:8px 0 0;font-size:15px}
 .closing{margin-top:16px}
-@media (min-width:1100px) and (max-width:1299px){.brand span{display:none}.tabs a{padding:0 10px}}
+@media (min-width:1000px) and (max-width:1450px){
+  .brand span{display:none}
+  .tabs{margin-left:0}
+  .tabs a{padding:0 8px;gap:5px}
+  .search-inline{width:160px}
+}
+@media (min-width:1000px) and (max-width:1220px){.tabs a .i{display:none}}
 `;
 
 /**
@@ -369,6 +375,7 @@ const icons: Record<string, string> = {
   land: '<circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8v8M6 8c0 3.2 3.8 4 9.5 4"/>',
   stuck: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   projects: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  board: '<rect x="8" y="3" width="8" height="6" rx="1"/><path d="M12 9v4M5 16v-3h14v3"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/>',
   team: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6"/><path d="M16.5 5.2a3.2 3.2 0 010 5.6M21 20c0-2.6-1.2-4.4-3-5.1"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

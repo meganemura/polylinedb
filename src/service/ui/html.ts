@@ -192,13 +192,14 @@ export function pageHead(heading: string, line = ''): string {
   return `<div class="page-head"><h1>${escape(heading)}</h1>${line === '' ? '' : `<p>${line}</p>`}</div>`;
 }
 
-export type Tab = 'today' | 'agents' | 'team' | 'posts' | 'landing' | 'stuck' | 'projects';
+export type Tab = 'today' | 'agents' | 'team' | 'board' | 'posts' | 'landing' | 'stuck' | 'projects';
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
   { key: 'today', href: '/ui', label: 'Today', icon: 'today', lane: 'you' },
   { key: 'agents', href: '/ui/agents', label: 'Agents', icon: 'agents', lane: 'agents' },
   { key: 'team', href: '/ui/team', label: 'Team', icon: 'team', lane: null },
+  { key: 'board', href: '/ui/board', label: 'Board', icon: 'board', lane: null },
   { key: 'posts', href: '/ui/posts', label: 'Posts', icon: 'comment', lane: null },
   { key: 'landing', href: '/ui/landing', label: 'Landing', icon: 'land', lane: 'land' },
   { key: 'stuck', href: '/ui/stuck', label: 'Stuck', icon: 'stuck', lane: 'stuck' },
@@ -206,14 +207,28 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 ];
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
-export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
+export function pageHeader(page: { tab?: Tab; viewer?: Viewer; counts?: TabCounts }): string {
   const nav = tabs.map(tab => {
-    const count = tab.key === 'today' ? page.counts.today : tab.key === 'stuck' ? page.counts.stuck : 0;
+    const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const current = tab.key === page.tab ? ' aria-current="page"' : '';
     return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${tab.href}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
-  const plus = canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
+  const plus = page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
+  const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
+  return `${sprite}
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/ui" aria-label="pd, Today"><b>pd</b><span>polylinedb</span></a>
+<nav class="tabs" aria-label="Main">${nav}</nav>
+<form class="search-inline" action="/ui/search" method="get" role="search"><input type="search" name="q" placeholder="Search issues or ids" aria-label="Search issues"></form>
+${who}
+<a class="ibtn s" href="/ui/search" aria-label="Search">${icon('search')}</a>
+${plus}
+</header>`;
+}
+
+export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
   const footer = page.footer ?? `As of ${fullTime(page.viewer.now)}. Every time on this page is JST.`;
   return `<!doctype html>
 <html lang="en">
@@ -230,16 +245,7 @@ export function document(page: { title: string; body: string; viewer: Viewer; co
 <style>${styles}</style>
 </head>
 <body${page.bar ? ' class="has-bar"' : ''}>
-${sprite}
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-<a class="brand" href="/ui" aria-label="pd, Today"><b>pd</b><span>polylinedb</span></a>
-<nav class="tabs" aria-label="Main">${nav}</nav>
-<form class="search-inline" action="/ui/search" method="get" role="search"><input type="search" name="q" placeholder="Search issues or ids" aria-label="Search issues"></form>
-<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>
-<a class="ibtn s" href="/ui/search" aria-label="Search">${icon('search')}</a>
-${plus}
-</header>
+${pageHeader(page)}
 <main id="main">
 ${page.bar ?? ''}${page.body}
 <p class="foot">${footer}</p>
