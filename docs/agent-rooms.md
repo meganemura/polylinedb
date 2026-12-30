@@ -10,7 +10,8 @@ The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
 [pd-run.sql](../migrations/pd-run.sql) and then
 [role-mission.sql](../migrations/role-mission.sql), followed by
-[room-projects.sql](../migrations/room-projects.sql) once each to the target
+[room-projects.sql](../migrations/room-projects.sql) and finally
+[team-retirement.sql](../migrations/team-retirement.sql) once each to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
@@ -282,3 +283,27 @@ send and inbox. A request that reaches an authenticated member counts even if
 a later step reports a conflict. The read-only pd_run, issue comments and
 browser views do not update last_check. The board cannot infer availability,
 wake capability or whether a session has stopped from this timestamp.
+
+## Retire a member or close a role
+
+Apply team-retirement.sql before deploying this Worker. The earlier Worker can
+still run before anyone retires. Once a member has retired, older Workers do
+not honor the delivery filter. Keep a compatible Worker serving traffic.
+
+Use team_retire with member and reason. The caller must have joined every
+membership of that name or lead a strict ancestor of every membership. An
+unassigned name can retire itself only with one registered session. Clear
+incoming requests first. Use team_leader_set before retiring a shared role's
+leader. The root leader cannot retire. An optional active successor is a note
+for the history, not an appointment or transfer. Hand off issue claims separately.
+
+Retirement keeps past messages and receipts, removes current board memberships
+and hiring grants, clears task and blocker, and stops new room delivery. The
+original joining session can call team_return after pd_run suggests it. Rejoin
+roles explicitly. Returning does not restore grants. A name shared across
+sessions still shares the inbox when active.
+
+Use team_close_role with role and reason as a leader above an empty leaf.
+Clear pending proposals and openings referring to it first. The root stays.
+The database retains a snapshot, and team_board and the board page show the
+latest 50 retirements and closures. A return preserves the retirement record.

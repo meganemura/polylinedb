@@ -1,3 +1,4 @@
+import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 
 export function unreadCounts(agent: number) {
@@ -32,13 +33,14 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       const key = crypto.randomUUID();
       const [insert, , counts] = await db.batch([{
         sql: `INSERT INTO room_messages(project,room,send_key,writer,body,sent_at,urgency,kind,reply_to)
-          VALUES ((SELECT project FROM agent_tags WHERE id = ?),?,?,?,?,?,?,?,?) RETURNING id`,
-        params: [agent, room, key, agent, body, now(), urgency, kind, replyTo ?? null],
+          SELECT project,?,?,?,?,?,?,?,? FROM agent_tags WHERE id=? AND id NOT IN (SELECT agent FROM retired_agents)
+            AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent IN (SELECT value FROM json_each(?))) RETURNING id`,
+        params: [room,key,agent,body,now(),urgency,kind,replyTo ?? null,agent,JSON.stringify(mentions)],
       }, {
         sql: `WITH mentions AS (SELECT value AS id FROM json_each(?)),
           recipients AS (
             SELECT agent AS id FROM room_members WHERE project =
-              (SELECT project FROM agent_tags WHERE id = ?) AND room = ? AND agent <> ? AND ? = 0
+              (SELECT project FROM agent_tags WHERE id = ?) AND room = ? AND agent <> ? AND ? = 0 AND agent NOT IN (SELECT agent FROM retired_agents)
             UNION SELECT id FROM mentions
           )
           INSERT INTO room_delivery(project,room,message,reader,addressed,state)
@@ -47,6 +49,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           FROM room_messages m CROSS JOIN recipients r WHERE m.send_key = ?`,
         params: [JSON.stringify(mentions), agent, room, agent, Number(direct), key],
       }, unreadCounts(agent)]);
+      if (!insert.rows.length) throw new PolylinedbError('staffing_conflict','Refresh team_board before sending to retired agents.',409);
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
@@ -65,7 +68,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           last_check=?, status=coalesce(?,status), next_check=coalesce(?,next_check)
           FROM (SELECT id AS target, ? AS finished, ? AS clear_topic, ? AS question,
             ? AS new_task, coalesce(?,task) IS NOT task AS changed FROM agent_tags WHERE id=?)
-          WHERE id=target RETURNING id`,
+          WHERE id=target AND id NOT IN (SELECT agent FROM retired_agents) RETURNING id`,
         params: [crypto.randomUUID(),now(),status ?? null,nextCheck ?? null,Number(!!work.finished),
           Number(!!(work.finished || work.resolved)),work.blocker ?? null,work.task ?? null,work.task ?? null,agent],
       }, unreadCounts(agent)]);

@@ -9,7 +9,7 @@ export async function runContext(db: DB, project: string, who: Principal) {
   const params = [project,who.actor,who.session];
   const [settings,tag,roles,choices,requests,proposals,moves] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
-    {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal FROM agent_sessions s JOIN agent_tags a USING(project,name)
+    {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
     {sql:`SELECT m.role,r.mission,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
       FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN current_managers c ON c.joined=m.joined
@@ -28,6 +28,8 @@ export async function runContext(db: DB, project: string, who: Principal) {
     {sql:`SELECT id,role,parent,mission,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
   ]);
+  if (tag.rows[0]?.retired) return {next:'team_return',language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
+  if (tag.rows[0]) delete tag.rows[0].retired;
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows,proposals:proposals.rows,moves:moves.rows};
 }

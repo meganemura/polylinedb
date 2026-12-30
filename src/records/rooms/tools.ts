@@ -1,3 +1,5 @@
+import { closeRole } from './close-role.ts';
+import { retire, returnMember } from './retirement.ts';
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
 import { roomProject, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
@@ -16,7 +18,7 @@ function tool(name: string, description: string, fields: Record<string, Field> =
   return { name, description, inputSchema: {
     type: 'object', properties: { ...identity, ...fields } as Record<string, Field>,
     required: ['project', 'session_id', ...required], additionalProperties: false,
-  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: name === 'team_reorganize', openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' || name === 'team_role_update' } };
+  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: ['team_reorganize','team_retire','team_close_role'].includes(name), openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' || name === 'team_role_update' } };
 }
 
 export const roomTools = [
@@ -27,6 +29,13 @@ export const roomTools = [
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
     source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
   },['source','destination','action','reason']),
+  tool('team_retire','End a membership across all roles after resolving requests. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. The optional successor is a historical note.',{
+    member:label,reason:line,successor:label,
+  },['member','reason']),
+  tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
+  tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
+    role:line,reason:line,
+  },['role','reason']),
   tool('team_board','Read current tasks, open questions, comments and role hierarchy. Look for teammates you can help.'),
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
@@ -81,7 +90,7 @@ function validate(field: Field, value: unknown): void {
 
 type Args = {
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
-  known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string;
+  known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
   message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
@@ -136,43 +145,46 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
     return { ...run, ...await projectContext(db,current,focus) };
   }
+  if (name === 'team_return') return returnMember(db,project,who);
+  if (name === 'team_retire') return retire(db,project,who,args.member,args.reason,args.successor);
+  if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
     // Reserve one name per session. The deferred foreign key is satisfied by
     // the tag upsert in this transaction. A conflicting retry changes nothing.
     const [, tag, , , settings] = await db.batch([{
-      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
-      params: [project,actor,session_id,agent],
+      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM retired_agents r JOIN agent_tags a ON a.id=r.agent WHERE a.project=? AND a.name=?) ON CONFLICT DO NOTHING',
+      params: [project,actor,session_id,agent,project,agent],
     }, {
       sql: `INSERT INTO agent_tags(project,name,kind,role,goal,last_check)
         SELECT project,name,?,?,?,? FROM agent_sessions
         WHERE project=? AND actor=? AND session_id=? AND name=?
         ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,last_check=excluded.last_check,
-          role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) RETURNING id`,
+          role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) WHERE agent_tags.id NOT IN (SELECT agent FROM retired_agents) RETURNING id`,
       params: [kind,args.role ?? null,args.goal ?? null,Date.now(),project,actor,session_id,agent],
     }, {
       sql: `INSERT INTO room_members(project,room,agent)
         SELECT s.project,?,a.id FROM agent_sessions s JOIN agent_tags a USING(project,name)
-        WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=?
+        WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=? AND a.id NOT IN (SELECT agent FROM retired_agents)
         ON CONFLICT DO NOTHING`,
       params: [room,project,actor,session_id,agent],
     }, {
       sql: `INSERT INTO room_members(project,room,agent) SELECT s.project,'#help',a.id
-        FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=?
+        FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=? AND a.id NOT IN (SELECT agent FROM retired_agents)
         ON CONFLICT DO NOTHING`, params:[project,actor,session_id,agent],
     }, {sql:'SELECT language FROM board_settings WHERE project=?',params:[project],
     }]);
-    if (!tag.rows.length) throw new PolylinedbError('agent_conflict','Use a new session UUID to change names.',409);
+    if (!tag.rows.length) throw new PolylinedbError('agent_conflict','Use team_return for a retired name or a new session UUID to change names.',409);
     return { project:current,session_id,agent,kind,room,language:settings.rows[0]?.language ?? 'ja' };
   }
 
   const [tags] = await db.batch([{
     sql: `SELECT a.id,a.name,a.task,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
-      WHERE s.project=? AND s.actor=? AND s.session_id=?`, params: [project,actor,session_id],
+      WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)`, params: [project,actor,session_id],
   }, ...(name === 'check' ? [] : [{
     // Count contact from an authenticated room session even when the action
     // later returns a conflict. check records its own timestamp with the task.
-    sql: `UPDATE agent_tags SET last_check=? WHERE project=? AND name=(
+    sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND project=? AND name=(
       SELECT name FROM agent_sessions WHERE project=? AND actor=? AND session_id=?)`,
     params: [Date.now(),project,project,actor,session_id],
   }])]);
@@ -237,7 +249,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (names.includes(agent) || ((args.direct || kind === 'request') && !names.length)) invalid();
   const [members] = await db.batch([{
     sql: `SELECT a.id FROM agent_tags a JOIN room_members r ON r.agent=a.id
-      WHERE a.project=? AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
+      WHERE a.project=? AND a.id NOT IN (SELECT agent FROM retired_agents) AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
     params: [project,room,JSON.stringify([agent,...names])],
   }]);
   const ids = members.rows.map(row => Number(row.id));
