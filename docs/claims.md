@@ -354,13 +354,7 @@ The agent label in a claim is display text; the actor identifies the holder.
 
 ## Publish under the main-lock
 
-Agents do not use this section.
-They enqueue finished commits on the `queue` branch, leave the issue open with the `main-wait` label, and release the claim.
-They do not acquire the main-lock, and they do not push main.
-
-The owner, or rocky with the owner's standing permission, uses this section to land `queue` onto main, once Check is green on the queue tip.
-A landing adds no commit. The changelog entries are already in the work commits, as [the agent workflow](agent-workflow.md) describes.
-Neither changelog names pd issue ids, because readers cannot open pd. Each entry describes the change in words.
+This legacy workflow is scheduled for removal. For new work use the [project decision](agent-workflow.md#land-work-in-this-repository). The following applies only to projects that still require a lock.
 
 Each repository has one lock issue with the labels `main-lock` and `ready`, for example with the body `main-lock: OWNER/REPO`.
 A human creates it once. Find it with `pd list --label main-lock`; the ready worklist never shows it.

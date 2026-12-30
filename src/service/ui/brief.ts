@@ -54,8 +54,8 @@ function agentsLine(lanes: Lanes, viewer: Viewer): Line {
 function landingLine(lanes: Lanes): Line {
   const count = lanes.queue.length;
   const first = lanes.queue[0];
-  const text = first === undefined ? quiet('Nothing waits on queue for main.')
-    : `${count} ${plural(count, 'issue is', 'issues are')} on queue and not on main. ${idLink(first.issue.id)} lands first. Landing needs a push from your machine.`;
+  const text = first === undefined ? quiet('No pending handoffs.')
+    : `${count} ${plural(count, 'issue is', 'issues are')} awaiting a merge decision. ${idLink(first.issue.id)} lands first. The project agent decides how to proceed.`;
   return { lane: 'land', icon: 'land', name: 'Landing', text, action: linkButton('Queue', '/ui/landing') };
 }
 

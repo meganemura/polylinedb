@@ -3,7 +3,7 @@
 This is the agent changelog. It records the behavior that an agent or an operator script depends on.
 People should read [CHANGELOG.human.md](CHANGELOG.human.md), which says the same changes in plain English.
 
-Each work commit adds its own entry under `## Unreleased` here and in `CHANGELOG.human.md`. A landing of `queue` onto main adds no entry and no commit.
+Each work commit adds its own entry under `## Unreleased` here and in `CHANGELOG.human.md`.
 An entry covers MCP and CLI behavior, new or changed return fields, error and no-op semantics, required Worker secrets and bindings by name, D1 schema versions and migrations, and deploy prerequisites.
 Entries never contain secret values, tokens, account IDs, or webhook URLs.
 Entries never name pd issue ids, because readers cannot open pd. Each entry describes the change in words.
@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+
+- Use `/polylinedb:pd-run` and agent rooms. The kitchen plugin and shared landing workflow are deprecated. Existing claim and handoff records remain supported. This guidance change requires no schema migration.
 
 ## 0.8.1 (2026-12-23)
 

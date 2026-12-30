@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+Start and resume with `/polylinedb:pd-run`. Discuss work in rooms and keep tasks for ownership, state and acceptance checks. The kitchen plugin and shared landing process are scheduled for removal.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.

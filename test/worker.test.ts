@@ -1027,7 +1027,7 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     assert.ok(text.includes(`Start with ${decide}, a decision at P1: Choose the error format. It has waited under 1 min. ${act} waits for it.`));
     assert.ok(text.includes('lane-a holds the main lock for parser until'));
     assert.ok(text.includes('so a push to main is under way.'));
-    assert.ok(text.includes(`2 issues are on queue and not on main. ${second} lands first.`));
+    assert.ok(text.includes(`2 issues are awaiting a merge decision. ${second} lands first.`));
     assert.ok(text.includes('Composed by rule from the store at'));
     assert.ok(text.includes('Reload for a new one.'));
 
@@ -1314,7 +1314,8 @@ test('ui: Mark landed removes main-wait and comments per ticked issue, and the l
     const second = await make('Second to land', ['main-wait']);
     const gone = await make('Already landed', []);
     const page = await (await viewUi(env, { 'cf-access-jwt-assertion': token }, 'GET', '/ui/landing')).text();
-    assert.ok(page.includes('git fetch origin queue &amp;&amp; git push origin origin/queue:refs/heads/main'));
+    assert.ok(page.includes('Verify each merge in the project'));
+    assert.doesNotMatch(page, /git push|origin\/queue/);
     assert.ok(page.includes(`name="landed" value="${first}"`));
     const answer = await postUi(env, '/ui/landing/landed', token, [['return', '/ui/landing'], ['landed', first], ['v.labels.' + first, 1], ['landed', second], ['landed', gone]]);
     assert.equal(answer.status, 303);

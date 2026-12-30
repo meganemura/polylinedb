@@ -9,8 +9,7 @@ The current MCP vocabulary represents ready work as `dependency_worklist` with `
 `claim_show`, `claim_acquire`, `claim_renew`, and `claim_release` supply the issue lease lifecycle.
 `claim_report` records one line about the holder's work under the proof alone, and `claim_show` returns it as `claim.run`.
 The skill reads schemas at runtime.
-Agents enqueue finished work on the shared `queue` branch. The owner, or rocky with the owner's standing permission, lands `queue` onto main under the main-lock once Check is green on the queue tip.
-Other agents do not push main or take the main-lock.
+Start or resume with `/polylinedb:pd-run`. Coordinate in rooms and track ownership, state and acceptance checks on tasks. The kitchen plugin and the shared landing workflow are scheduled for removal. The old `polylinedb-queue` skill is already absent from the package. Do not route new work through a `queue` branch.
 
 A successful `claim_acquire` returns `open_blockers`, the ids of active blockers, observed at acquire time.
 An empty list means there are none.
@@ -37,16 +36,8 @@ Cloud connections derive a human actor from authentication until per-agent token
 `recommended_ids` is a preference order only.
 A ready ID that the order omits stays claimable, and the skill never limits its choice to the order.
 The ready worklist leaves out issues labeled `main-lock`, so the repository lock issue never enters the ranking.
-The main-lock is a short claim on that lock issue, found with `list` and the `main-lock` label, and serializes the owner's pushes to main.
-The issue pointer is a comment from the claim holder whose whole body is `tip: <40-character SHA>`.
-
-A verified remote SHA precedes the tip comment because a local commit does not establish a remote tip.
-Any number of agents may push `queue` without force at the same time. A rejected push leads to fetch, rebase, conflict resolution, and another push, so `queue` needs no lock.
-After the enqueue, the agent sets the issue `open`, replaces `ready` with `main-wait`, and releases the lease.
-Whoever lands `queue` onto main claims the issue again, closes it, and then releases that claim.
-Close comes first, because close requires the current proof.
+For existing `main-wait` issues, read the verified tip comment and confirm whether the changes are already on main before resuming. Close completed work before releasing the claim. Keep unmerged work open and share the next step in the room.
 Each work commit adds its own entry under `## Unreleased` in both changelogs: [CHANGELOG.md](../CHANGELOG.md) for agents, with fields, errors, secrets by name, schema, and deploy steps, and [CHANGELOG.human.md](../CHANGELOG.human.md) for people, in plain English.
-A landing adds no changelog commit, so it starts no extra Check run. Check does not run on main, which only receives queue tips that already passed it.
 Neither changelog names pd issue ids, because readers cannot open pd. Each entry describes the change in words.
 Commit messages follow the same rule: they describe the change in words and never name a pd issue id. The `tip:` comment on the issue links pd to git.
 The `commit-messages` job in `.github/workflows/check.yml` runs `scripts/commit-messages.ts` on the pushed range only, so earlier history is not checked again.
@@ -59,27 +50,16 @@ For a handoff, the agent records progress and releases the lease while leaving t
 
 ## Land work in this repository
 
-This repository lands work through the shared `queue` branch. Every agent uses that name.
+The project agent decides whether to merge to main, request review or leave a handoff.
 
-1. After the claim, branch the worktree from the queue tip: `git worktree add ../work-ISSUE_ID -b work/ISSUE_ID origin/queue`. Push no branch other than `work/<issue id>` and `queue`.
-2. Fetch `queue` and rebase the finished commits onto it. Resolve a conflict in the code; do not abort the rebase and do not stop only because of a conflict. Keep both entries in a changelog conflict.
-3. Run the full test suite on the rebased commits. Only this run counts. A failure blocks the push.
-4. Push `queue` without `--force` or `--force-with-lease`. If the push is rejected, go back to step 2. Never rewrite commits that other agents pushed.
-5. Verify the remote queue tip, then hand the issue off with one `claim_handoff` call: the issue proof, the claim revision, a new request UUID, `tip` set to the queue tip SHA, and `summary` set to the changed paths, commit SHAs, and verification result. Report any `land_order_warnings` to the user.
+1. Fetch the current main and start a dedicated worktree from `origin/main` or resume the existing work branch.
+2. Reconcile concurrent changes, keeping both changelog entries. Run the full suite on the final revision.
+3. With authorization, push the work branch without force and verify its remote SHA. Require a successful Check on the exact candidate before merging to main. Respect branch protection and required reviews. If main moves, reconcile and verify again.
+4. Record the result in the room. Keep pending work open with the branch or PR link. For completed work record the evidence, close the task and release its claim.
 
-Kill only the processes that you started, by their PID. Other agents may run tests in the same container.
-A release is a version bump that lands on main through `queue`, as [releasing](releasing.md) describes. Never push a release tag or run `npm publish` by hand.
-
-The owner lands `queue` onto main. Rocky, the owner's landing agent, has the owner's standing permission to land without asking each time.
-Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit:
-
-1. Acquire the `main-lock` issue as [claims](claims.md) describes.
-2. Fetch `main` and `queue`. Confirm that `main` is an ancestor of the queue tip and that Check succeeded on the queue tip SHA.
-3. Push that SHA to main as a fast-forward, for example `git push origin SHA:refs/heads/main`. Never force.
-4. For each `main-wait` issue that is now on main, claim it, remove `main-wait`, close it with the current proof, and release the claim.
-5. Release the main-lock.
-
-Nobody adds a landing-record commit. Other agents never push main and never take the main-lock.
+Kill only processes you started. Nobody adds a landing-record commit.
+Releases require explicit owner approval as [releasing](releasing.md) describes.
+Never push a release tag or run `npm publish` by hand.
 
 ## `/ui` latency budget
 
