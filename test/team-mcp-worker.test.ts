@@ -571,6 +571,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(html,/所属 2人 · 直近15分の操作 1人/);
     assert.match(html,/15分以内の操作 1人/);
     assert.match(html,/<details><summary>設定<\/summary><p>チャット言語/);
+    assert.doesNotMatch(html,/<h1>チームボード/);
+    assert.ok(html.indexOf("登録済み") > html.indexOf("部署ツリー"));
     assert.match(html,/相談中 1人/);
     assert.match(html,/下位 · 作業 0部署 · 相談 [1-9]/);
     assert.doesNotMatch(html,/class="focus working">取り組み中 [0-9]+人<\/span>\s*<span class="focus">review/);

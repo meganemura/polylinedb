@@ -8,7 +8,7 @@ const styles = `
 *{box-sizing:border-box}body{margin:0;background:#f6f8f7;color:#192e29;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:1250px;margin:auto;padding:26px 4vw 64px}header,section,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header,.row{justify-content:space-between}header{border-bottom:1px solid #ccd9d4;padding-bottom:18px}
-a,strong{color:#00634d}a{text-underline-offset:3px}a:hover{text-decoration-thickness:2px}h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em;margin:28px 0 0}
+a,strong{color:#00634d}a{text-underline-offset:3px}a:hover{text-decoration-thickness:2px}h1{font-size:18px;margin:14px 0 6px}
 h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:#455c56}summary{cursor:pointer}
 select,button,input{max-width:100%;border:1px solid #72857e;border-radius:7px;padding:7px 10px;background:#fff;color:inherit;font:inherit}
 button{cursor:pointer;background:#00634d;color:#fff;font-weight:650}button:hover{background:#004736}
@@ -87,7 +87,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <title>用語集 · ${text(current)}</title><style>${styles}${glossaryStyles}</style><main>
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav></main></html>`;
+      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>
+  <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section></main></html>`;
     return boardResponse(html);
   }
   const board = project ? await teamBoard(db,project) : null;
@@ -166,8 +167,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <title>チームボード · pd</title><style>${styles}</style><main>
   <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
-  <div class="row"><h1>チームボード</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
-  <div class="row"><h2>部署とミッション</h2><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
+  <div class="row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
+  <div><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
   <div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   </main></html>`;
