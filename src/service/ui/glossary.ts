@@ -2,16 +2,16 @@ import { escape } from './html.ts';
 
 export const glossaryStyles = `
 #glossary{display:block;scroll-margin-top:16px;margin:24px 0}
-#glossary h2{margin:0;color:#eff4ef}
+#glossary h2{margin:0;color:#192e29}
 #glossary form{flex:1 1 320px;max-width:560px;gap:8px}
 #glossary input[type=search]{min-width:0;flex:1 1 140px}
-#glossary details{background:#192022;border:1px solid #314042;border-radius:12px}
+#glossary details{background:#fff;border:1px solid #ccd9d4;border-radius:12px}
 #glossary summary{padding:12px 16px}
-#glossary summary:focus-visible{outline:2px solid #92e1be;border-radius:12px}
+#glossary summary:focus-visible{border-radius:12px}
 #glossary .badge{margin-left:8px}
-#glossary .proposed{color:#ffcf98;background:#463422}
-#glossary .definition{padding:12px 16px;border-top:1px solid #314042}
-#glossary .definition p{white-space:pre-wrap;color:#eff4ef;margin:0 0 10px}
+#glossary .proposed{color:#8a4600;background:#ffedcf}
+#glossary .definition{padding:12px 16px;border-top:1px solid #ccd9d4}
+#glossary .definition p{white-space:pre-wrap;color:#192e29;margin:0 0 10px}
 #glossary .excerpt{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
 #glossary details[open] .excerpt{display:none}
 #glossary nav{display:flex;flex-wrap:wrap;gap:4px 12px}

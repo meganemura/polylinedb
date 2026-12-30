@@ -5,18 +5,19 @@ import { escape } from './html.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const styles = `
-*{box-sizing:border-box}body{margin:0;background:#101415;color:#eff4ef;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+*{box-sizing:border-box}body{margin:0;background:#f6f8f7;color:#192e29;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:1250px;margin:auto;padding:26px 4vw 64px}header,section,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,.row{justify-content:space-between}header{border-bottom:1px solid #364143;padding-bottom:18px}
-a,strong{color:#92e1be;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em;margin:28px 0 0}
-h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:#adc1be}summary{cursor:pointer}
-select,button,input{max-width:100%;border:1px solid #425251;border-radius:7px;padding:7px 10px;background:#1d2729;color:inherit;font:inherit}
-button{cursor:pointer;background:#b2e9d2;color:#12221c;font-weight:650}button:hover{background:white}
-.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px}
-article,aside{background:#192022;border:1px solid #314042;border-radius:14px;padding:18px;margin:0 0 12px}
-aside{margin-top:24px;align-self:start}aside h2{margin-top:0}.question{border-left:3px solid #ffbe74;background:#31291f;padding:10px 14px;margin-top:14px}
-em{font-style:normal;color:#ffbe74}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid #35403f}
-.org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 2px 18px;margin-bottom:18px;--line:#49635d;--gap:21px}
+header,.row{justify-content:space-between}header{border-bottom:1px solid #ccd9d4;padding-bottom:18px}
+a,strong{color:#00634d}a{text-underline-offset:3px}a:hover{text-decoration-thickness:2px}h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em;margin:28px 0 0}
+h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:#455c56}summary{cursor:pointer}
+select,button,input{max-width:100%;border:1px solid #72857e;border-radius:7px;padding:7px 10px;background:#fff;color:inherit;font:inherit}
+button{cursor:pointer;background:#00634d;color:#fff;font-weight:650}button:hover{background:#004736}
+input::placeholder{color:#455c56;opacity:1}
+:focus-visible{outline:2px solid #00634d;outline-offset:2px}
+article{background:#fff;border:1px solid #ccd9d4;border-radius:14px;padding:18px;margin:0 0 12px}
+.question{border-left:3px solid #8a4600;background:#fff5e5;padding:10px 14px;margin-top:14px}
+em{font-style:normal;color:#8a4600}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid #ccd9d4}
+.org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 2px 18px;margin-bottom:18px;--line:#72857e;--gap:21px}
 .org ul{display:flex;flex-direction:column;justify-content:flex-start;list-style:none;padding:0;margin:0}
 .org li{position:relative;display:flex;align-items:flex-start;width:max-content;padding:0 0 12px}
 .org ul ul{padding-left:calc(2 * var(--gap));position:relative}
@@ -25,17 +26,19 @@ em{font-style:normal;color:#ffbe74}.reply{white-space:pre-wrap;padding:12px 0;bo
 .org li li:after{left:calc(-1 * var(--gap));width:0;top:0;bottom:0;border:0;border-left:1px solid var(--line)}
 .org li li:first-child:after{top:var(--joint)}.org li li:last-child:after{bottom:calc(100% - var(--joint))}
 .org details{margin:0}
-.node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid #38524b;border-radius:12px;background:#192323}
-.org>ul>li>.node{background:#19382f;border-color:#54977e}
+.node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid #96afa6;border-radius:12px;background:#fff}
+.org>ul>li>.node{background:#e3f5ec;border-color:#47856e}
 .node>summary{padding:13px 16px;display:block;list-style:none}
 .node>summary::-webkit-details-marker{display:none}
-.node>summary:hover,.node[open]>summary{background:#ffffff07;border-radius:12px}
-.node>summary:focus-visible{outline:2px solid #92e1be;border-radius:12px}
-.node b{color:#f5faf7;font-size:16px;flex:1;line-height:1.35}
-.node .row{gap:6px}.node .row:after{content:"＋";color:#92e1be}.node[open] .row:after{content:"−"}
+.node>summary:hover,.node[open]>summary{background:#00634d0d;border-radius:12px}
+.node>summary:focus-visible{border-radius:12px}
+.node b{color:#192e29;font-size:16px;flex:1;line-height:1.35}
+.node .row{gap:6px}.node .row:after{content:"＋";color:#00634d}.node[open] .row:after{content:"−"}
+.focus{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.working{color:#00634d;font-weight:700}
 .preview{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:5px;font-size:14px}
 .org li:last-child{padding-bottom:0}
-.detail{padding:4px 16px 16px;border-top:1px solid #36504b;font-size:14px}
+.detail{padding:4px 16px 16px;border-top:1px solid #bed2ca;font-size:14px}
 .detail p{margin:10px 0}.detail small{display:block;margin-top:8px}
 @media(max-width:970px){
 .org li{display:block;width:100%;padding:0 0 10px}.org ul ul{padding:10px 0 0 19px}
@@ -43,10 +46,10 @@ em{font-style:normal;color:#ffbe74}.reply{white-space:pre-wrap;padding:12px 0;bo
 .org li li:after,.org li li:first-child:after{left:-11px;top:-10px}.org li li:last-child:after{bottom:calc(100% - 42px)}
 .node{width:100%}.node>summary{padding:11px}.node b{font-size:15px}
 }
-.badge{background:#254239;color:#aff2ce;border-radius:5px;padding:3px 8px;font-size:13px}
+.badge{background:#daf3e7;color:#00543e;border-radius:5px;padding:3px 8px;font-size:13px}
 
-.pre{white-space:pre-wrap}details{margin-top:10px}form{margin:6px 0}section{margin:8px 0 14px}section b{color:#fff}
-@media(max-width:800px){.grid{grid-template-columns:1fr;gap:0}main{padding:18px}aside{margin-top:8px}}
+.pre{white-space:pre-wrap}details{margin-top:10px}form{margin:6px 0}section{margin:8px 0 14px}section b{color:#192e29}
+@media(max-width:800px){main{padding:18px}}
 `;
 
 const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
@@ -101,7 +104,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <button name="decision" value="reject">見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
-  function tree(parent: unknown): string {
+  const working = (a: typeof agents[number]) => recent.has(a.name) && !a.blocker && Boolean(String(a.task ?? '').trim());
+  function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => r.parent === parent);
     if (!children.length) return '';
     return '<ul>'+children.map(r => {
@@ -113,11 +117,28 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const links = vocabulary.filter(term => String(r.mission ?? "").includes(term))
         .map(term => `<a href="${action}&amp;q=${encodeURIComponent(term)}#glossary">${text(term)}</a>`).join(" · ");
       const active = group.filter(m => recent.has(m.name)).length;
+      const names = new Set(group.map(m => m.name));
+      const people = agents.filter(a => names.has(a.name));
+      const busy = people.filter(working);
+      const blocked = people.filter(a => a.blocker);
+      const below = { working: 0, blocked: 0 };
+      const branches = tree(r.role,below);
+      totals.working += below.working + Number(busy.length > 0);
+      totals.blocked += below.blocked + Number(blocked.length > 0);
+      const state = [
+        busy.length && `取り組み中 ${busy.length}人`,
+        blocked.length && `相談中 ${blocked.length}人`,
+      ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
       const preview = String(r.mission ?? '').trim().split(/(?<=。)|(?<=\.)\s|\n/u)[0] || 'ミッション未設定';
       return `<li><details class="node"><summary><span class="row"><b>${text(r.role)}</b>
       <span class="badge">所属 ${group.length}人</span></span>
-      <span class="preview">${text(preview)}</span><small>15分以内の操作 ${active}人</small></summary>
+      <span class="preview">${text(preview)}</span>
+      <span class="focus${busy.length?' working':''}">${state}</span>
+      ${busy.length ? `<span class="focus">${text(busy[0].task)}</span>` : ''}
+      <small>15分以内の操作 ${active}人</small>
+      ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}</summary>
       <div class="detail">${brief(r) || '<p>ミッション未設定</p>'}
+      ${[...busy,...blocked].map(a => `<p>${text(a.name)} · ${text(a.task)}${a.blocker ? ' 相談中' : ''}</p>`).join('')}
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${r.leader ? `<span class="badge">★ ${text(r.leader)}</span> ${group.filter(m=>m.name!==r.leader).map(m=>text(m.name)).join(' · ')}` : '参加者募集中'}
@@ -126,7 +147,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <input type="hidden" name="joined" value="${text(r.joined)}">
         <button name="hiring" value="${r.hiring?'revoke':'grant'}">${r.hiring?'採用権を取り消す':'採用権を委任'}</button>
         </form></details>` : r.hiring ? '<small> 採用権あり</small>' : ''}
-      ${control}</div></details>${tree(r.role)}</li>`;
+      ${control}</div></details>${branches}</li>`;
     }).join('')+'</ul>';
   }
   const cards = agents.map(a => {
@@ -136,20 +157,20 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return `<article><div class="row"><h3>${text(a.name)} <small>· ${text(a.kind)}</small></h3>
     ${a.blocker ? '<em>相談中</em>' : ''}</div>
     <small>${jobs} ${text(a.status)} · 最終ルーム操作 ${seen}</small>
-    <p><strong>取り組み中</strong>　${text(a.task ?? a.goal ?? '未共有')}</p>
+    <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
     ${a.blocker ? `<div class="question"><em>困っていること</em><p>${text(a.blocker)}</p></div>
     ${replies.map(c=>`<div class="reply"><strong>${text(c.writer)}</strong>　${text(c.body)}</div>`).join('')}
     <small>${replies.length} 件のコメント · エージェントは team_board から help_comment で返信</small>` : ''}</article>`;
   }).join('');
   const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>チームボード · pd</title><style>${styles}</style><main>
-  <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}</header>
+  <header><a href="/ui/agents">← pd / Agents</a>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
+  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
   <div class="row"><h1>チームボード</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div><section><b>${agents.length}</b> エージェント　<em>${agents.filter(a=>a.blocker).length} 件の相談</em>　<b>${roles.length}</b> ロール</section>
-  <div class="row"><h2>部署とミッション</h2><small>ルーム操作の有無は応答可否を示しません　★ リーダー</small></div>
+  <div class="row"><h2>部署とミッション</h2><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
-  <div class="grid"><div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
-  <aside><h2>設定</h2><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
-  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</aside></div></main></html>`;
+  <div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
+  </main></html>`;
   return boardResponse(html);
 }
 
