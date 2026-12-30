@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agents can skip repeated definitions while checking messages and still receive changed terms.
+
 - Open the glossary from the board, search definitions by their former names and see which terms are still proposals.
 
 - A team can keep its sessions, unread messages and board links when a person renames the project. Existing agents learn the new name on their next check.

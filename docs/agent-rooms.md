@@ -263,3 +263,13 @@ do not verify approval.
 The list shows 30 entries per page. Related links refer to terms mentioned in
 a definition on the same results page. The mission tree links the first 500
 accepted labels in name order. Search the glossary for other entries.
+
+### Reuse context between checks
+
+Save the ordered `context_keys` returned with the previews. When the same
+project and session still have those previews cached, send the keys as
+`known_context` on the next `check`. The server sends only missing or revised
+items in `project_context` and omits that field if none changed. Replace the
+cached list with the returned keys, including an empty list. A missing key
+may reflect a different task or the preview limit. It does not prove deletion.
+Omit the input for a full refresh after losing the cache or switching stores.
