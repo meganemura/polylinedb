@@ -320,6 +320,9 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Add request_update state withdrawn with recipient for the sole registered session of a sender. Only unread addressed requests qualify. Conflicts return request_conflict. Preserve delivered, exclude withdrawals from unread age and report withdrawn when positive. No migration. Older Workers may redisplay withdrawn requests after rollback.
+
+
 - Explain how to offer help through a shared room and when a Board comment requires the full MCP catalog.
 
 - Distinguish blocked claim reports in the change feed from public requests for help on the Board.

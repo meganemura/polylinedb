@@ -65,8 +65,8 @@ export const roomTools = [
     mentions: { type: 'array', items: label, maxItems: 32 }, urgency: choice('now','break'),
     kind: choice('notice','request'), reply_to: number, direct: { type: 'boolean' },
   }, ['room','body']),
-  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it.', {
-    message: number, state: choice('started','done','declined'), expected: number,
+  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it. A uniquely registered sender can withdraw an unread request for one recipient with state withdrawn and recipient.', {
+    message: number, state: choice('started','done','declined','withdrawn'), expected: number, recipient: label,
   }, ['message','state']),
 ];
 
@@ -93,7 +93,7 @@ type Args = {
   known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
-  message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
+  message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
 };
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
@@ -221,14 +221,16 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       sql: `SELECT count(d.reader) AS delivered,count(d.read_at) AS seen,
         count(*) FILTER (WHERE state='started') AS started,count(*) FILTER (WHERE state='done') AS done,
         count(*) FILTER (WHERE state='declined') AS declined,
+        count(*) FILTER (WHERE m.kind='request' AND d.reader IS NOT NULL AND d.state IS NULL) AS withdrawn,
         CAST(max(0,min(d.read_at)-m.sent_at)/1000 AS INTEGER) AS first_read_seconds,
-        CASE WHEN count(d.reader)>count(d.read_at)
+        CASE WHEN count(d.reader) FILTER (WHERE m.kind='notice' OR d.state IS NOT NULL)>count(d.read_at)
           THEN CAST(max(0,?-m.sent_at)/1000 AS INTEGER) END AS unread_seconds
         FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
         WHERE m.id=? AND writer=? GROUP BY m.id`, params: [Date.now(),message,id],
     }]);
     if (!receipt.rows.length) invalid();
-    return { ...await check(), ...receipt.rows[0] };
+    const {withdrawn,...delivery} = receipt.rows[0];
+    return { ...await check(), ...delivery, ...(withdrawn ? {withdrawn} : {}) };
   }
   if (name === 'inbox') {
     return session.inbox(!args.other);
@@ -236,6 +238,23 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'request_update') {
     const { state, expected } = args;
     if ((state === 'started') !== (expected !== undefined)) invalid();
+    if ((state === 'withdrawn') !== (args.recipient !== undefined)) invalid();
+    if (state === 'withdrawn') {
+      // Only addressed requests start with a non-null state. Keep the delivery
+      // for receipts, without manufacturing a read or a recipient decision.
+      const [removed,counts] = await db.batch([{
+        sql: `UPDATE room_delivery SET state=NULL WHERE message=? AND project=? AND addressed=1
+          AND state='delivered' AND read_at IS NULL
+          AND reader=(SELECT id FROM agent_tags WHERE project=? AND name=?)
+          AND EXISTS(SELECT 1 FROM room_messages WHERE id=? AND writer=? AND kind='request')
+          AND (SELECT count(*) FROM agent_sessions WHERE project=? AND name=?)=1
+          AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent=?)
+          RETURNING message`,
+        params:[message!,project,project,args.recipient!,message!,id,project,agent,id],
+      },unreadCounts(id)]);
+      if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
+      return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
+    }
     const [updated, counts] = await db.batch([{
       sql: `UPDATE room_delivery SET state=?,expected=? WHERE message=? AND reader=? AND read_at IS NOT NULL
         AND (state='delivered' OR (state='started' AND ? IN ('done','declined'))) RETURNING state`,

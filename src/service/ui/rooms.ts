@@ -56,7 +56,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const args = [project?.key ?? '',String(selected),Number(cursor ?? Number.MAX_SAFE_INTEGER)];
   const [messages,receipts] = selected ? await db.batch([{
     sql:`SELECT m.id,m.body,m.sent_at,m.reply_to,m.kind,a.name AS writer,
-        (SELECT count(*) FROM room_delivery WHERE message=m.id) AS delivered,
+        (SELECT count(*) FROM room_delivery WHERE message=m.id AND (m.kind='notice' OR addressed=0 OR state IS NOT NULL)) AS delivered,
         (SELECT count(*) FROM room_delivery WHERE message=m.id AND read_at IS NOT NULL) AS seen
       FROM room_messages m JOIN agent_tags a ON a.id=m.writer WHERE m.id IN (${page}) ORDER BY m.id DESC`,params:args,
   },{
@@ -66,7 +66,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const visible = messages.rows.slice(0,25);
   const thread = visible.map(m=>{
     const mentions = receipts.rows.filter(r=>r.message===m.id).map(r=>
-      `<span>@${text(r.name)} · ${r.read_at===null?'未読':'既読'}${r.state?' · '+text(states[String(r.state)]):''}</span>`).join('');
+      `<span>@${text(r.name)} · ${m.kind==='request' && r.state===null?'取り下げ':r.read_at===null?'未読':'既読'}${r.state?' · '+text(states[String(r.state)]):''}</span>`).join('');
     const parent = visible.find(row=>row.id===m.reply_to);
     const reply = parent
       ? `<a href="#msg-${text(m.reply_to)}">${text(parent.writer)} への返信</a>` : m.reply_to?'返信':'';

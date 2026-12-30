@@ -197,3 +197,8 @@ alone does not transfer responsibility. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
 On resume, inspect unfinished requests even if the inbox is empty.
+For an unstaffed role, leave a reference on its designated handoff issue
+and alert the parent leader. New members do not receive old room broadcasts.
+When a request is redundant, its unique sender may use request_update with
+state withdrawn, message and recipient for one unread delivery if advertised.
+Check the receipt first. Never use another session to clear its inbox.
