@@ -53,6 +53,12 @@ discovery and report the missing capability if it remains unavailable.
    and Grok have this command. Do not replace a goal that the user set for
    something else. Show both and ask which one holds.
 
+## Follow a rename
+
+When a tool returns project_moved, retain the session UUID and replace the
+project in continuation notes and subsequent calls with project_moved.to.
+Refresh pd_run and the charter there. Do not register again or abandon claims.
+
 ## Shared project language
 
 Read project_context on pd_run and check. Use the charter and preferred terms

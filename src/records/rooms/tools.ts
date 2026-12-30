@@ -1,5 +1,5 @@
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
-import { teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
+import { roomProject, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
@@ -107,13 +107,27 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   requireFields(input, Object.keys(schema.properties), schema.required);
   for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
   const args = input as Args;
-  const { project, session_id, room, kind, message } = args;
-  if (project.trim() !== project) invalid();
+  if (args.project.trim() !== args.project) invalid();
+  const {key,current} = await roomProject(db,args.project);
+  const result = await runRoomTool(db,actor,name,args,key,current);
+  if (name === 'check') {
+    const [notice] = await db.batch([{
+      sql: 'DELETE FROM room_renames WHERE project=? AND actor=? AND session_id=? RETURNING previous_name,current_name',
+      params:[key,actor,args.session_id],
+    }]);
+    const move = notice.rows[0];
+    return move ? {...result,project_moved:{from:move.previous_name,to:move.current_name}} : result;
+  }
+  return current === args.project ? result : {...result,project_moved:{from:args.project,to:current}};
+}
+
+async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, args: Args, project: string, current: string) {
+  const { session_id, room, kind, message } = args;
   const who = { actor, session: session_id };
   if (name === 'pd_run') {
     const run = await runContext(db, project, who);
     const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
-    return { ...run, ...await projectContext(db,project,focus) };
+    return { ...run, ...await projectContext(db,current,focus) };
   }
   if (name === 'agent_register') {
     const { agent } = args;
@@ -142,7 +156,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
     }, {sql:'SELECT language FROM board_settings WHERE project=?',params:[project],
     }]);
     if (!tag.rows.length) throw new PolylinedbError('agent_conflict','Use a new session UUID to change names.',409);
-    return { project,session_id,agent,kind,room,language:settings.rows[0]?.language ?? 'ja' };
+    return { project:current,session_id,agent,kind,room,language:settings.rows[0]?.language ?? 'ja' };
   }
 
   const [tags] = await db.batch([{
@@ -152,7 +166,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
   const agent = String(tags.rows[0].name);
   const id = Number(tags.rows[0].id);
-  if (name === 'team_board') return teamBoard(db, project);
+  if (name === 'team_board') return {...await teamBoard(db, project),project:current};
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
   if (name === 'team_role_define') {
     if (args.kind === 'opening' && (args.parent || args.mission)) invalid();
@@ -173,7 +187,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   if (name === 'check') {
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
-    const context = await projectContext(db,project,[focus]);
+    const context = await projectContext(db,current,[focus]);
     const check = async () => ({
       ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
     });

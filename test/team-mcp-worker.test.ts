@@ -297,15 +297,109 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
   });
 });
 
+function migrateRooms(sqlite: DatabaseSync) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects']) {
+    sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+  }
+}
+
 describe('agent rooms over authenticated MCP', () => {
+  it('keeps sessions, unread requests and the board together across human project renames', async t => {
+    const { sqlite, env } = makeWorkerEnv();
+    t.after(() => sqlite.close());
+    migrateRooms(sqlite);
+    const [owner, member] = await Promise.all(['alice','bob'].map(makeJwt));
+    const client = (jwt: string) => {
+      const session_id = randomUUID();
+      return async (project: string, name: string, args = {}) => {
+        const {json} = await callMcp(env,jwt,'tools/call',{name,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,false,JSON.stringify(json));
+        return json.result.structuredContent;
+      };
+    };
+    const page = (project: string, body?: string) =>
+      handleRequest(new Request('https://pd.example/ui/board?project='+encodeURIComponent(project),{
+        method:body?'POST':'GET', body, headers:{origin:'https://pd.example','cf-access-jwt-assertion':owner,
+          'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
+    const rename = (from: string, to: string) => callHttp(env,owner,{op:'project_rename',from,to});
+    const a = 'old/repo', b = 'intermediate', c = 'delivery', role = 'Review';
+    const lead = client(owner), dev = client(member);
+    const register = {kind:'codex',room:'work'};
+    await lead(a,'agent_register',{...register,agent:'lead'});
+    await dev(a,'agent_register',{...register,agent:'dev'});
+    for (const [call,kind] of [[lead,'role'],[dev,'opening']] as const) {
+      const job = await call(a,'team_role_define',{role,kind,purpose:'Review releases'});
+      assert.equal((await page(a,'job='+job.id+'&decision=approve')).status,303);
+      await call(a,'team_role_join',{role});
+    }
+    await lead(a,'check',{task:'Prepare release'});
+    await dev(a,'check',{task:'Verify release'});
+    const issue = await callHttp(env,owner,{op:'create',project:a,tool:'example',prefix:'demo',request_id:randomUUID(),body:'Verify continuity'});
+    assert.equal(issue.status,200);
+    const {message} = await lead(a,'send',{room:'work',body:'Please verify',mentions:['dev'],kind:'request',urgency:'now',direct:true});
+    for (const [from,to] of [[a,b],[b,c]]) {
+      const result = await rename(from,to);
+      assert.equal(result.status,200,JSON.stringify(result.json));
+    }
+    const original = await callHttp(env,owner,{op:'show',id:issue.json.issue.id});
+    assert.equal(original.json.issue.project,c);
+    assert.equal((await rename('unrelated',a)).status,409);
+    const charter = await callHttp(env,owner,{op:'memory_create',project:c,prefix:'pd',request_id:randomUUID(),
+      title:'Project charter',body:'Ship weekly'});
+    assert.equal(charter.status,200,JSON.stringify(charter.json));
+    for (const [call,task] of [[lead,'Prepare release'],[dev,'Verify release']] as const) {
+      for (const project of [a,b,c]) {
+        const run = await call(project,'pd_run');
+        assert.deepEqual(run.project_moved,project===c ? undefined : {from:project,to:c});
+        assert.equal(run.agent.task,task);
+        assert.equal(run.roles[0].role,role);
+        assert.equal(run.project_context[0].body,'Ship weekly');
+      }
+      const check = await call(call===lead ? c : a,'check');
+      assert.deepEqual(check.project_moved,{from:a,to:c});
+      assert.equal(check.project_context[0].body,'Ship weekly');
+      if (call===dev) assert.equal(check.urgent,1);
+      assert.equal((await call(a,'check')).project_moved,undefined);
+    }
+    assert.equal((await dev(c,'inbox')).messages[0].body,'Please verify');
+    assert.equal((await dev(a,'check')).urgent,0);
+    assert.equal((await lead(b,'check',{message})).seen,1);
+    for (const [project,language] of [[a,'en'],[c,'ja']]) {
+      const board = await page(project);
+      assert.equal(board.status,200);
+      assert.match(await board.text(),/部署ツリー/);
+      assert.equal((await page(project,'language='+language)).status,303);
+      assert.equal((await dev(project===a ? c : a,'check')).language,language);
+    }
+
+    const other = client(owner);
+    await other('occupied','agent_register',{...register,agent:'other'});
+    const conflict = await rename(c,'occupied');
+    assert.equal(conflict.status,409,JSON.stringify(conflict.json));
+    assert.equal(conflict.json.error.code,'rename_conflict');
+    assert.equal((await lead(a,'pd_run')).project_context[0].body,'Ship weekly');
+    assert.equal((await other('occupied','pd_run')).project_context,undefined);
+    assert.equal((await other('occupied','team_board')).roles.length,0);
+    assert.equal((await rename(c,a)).status,200);
+    assert.deepEqual((await lead(c,'check')).project_moved,{from:c,to:a});
+    assert.equal((await dev(b,'team_board')).project,a);
+    assert.equal((await rename('unrelated',c)).status,409);
+    assert.equal((await rename('archive','records')).status,200);
+    assert.equal((await rename('records',a)).status,200);
+    for (const alias of ['archive','records']) {
+      assert.equal((await rename('unrelated',alias)).status,409);
+      assert.equal((await lead(alias,'team_board')).project,a);
+    }
+  });
+
+
   it('coordinates public help, language and hierarchical leadership across sessions', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       {actor:'access:shared',role:'agent'}, 'access:owner', {actor:'access:viewer',role:'reader'},
     ]));
     t.after(() => sqlite.close());
-    sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
-    sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
-    sqlite.exec(readFileSync(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8'));
+    migrateRooms(sqlite);
     const [token,owner,viewer] = await Promise.all(['shared','owner','viewer'].map(makeJwt));
     const project = 'test/board';
     const client = () => {
@@ -480,7 +574,7 @@ describe('agent rooms over authenticated MCP', () => {
   it('delegated hiring covers every role below the leader and nothing outside it', async t => {
     const { sqlite, env } = makeWorkerEnv('["access:shared"]');
     t.after(() => sqlite.close());
-    for (const file of ['agent-rooms','pd-run','role-mission']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+    migrateRooms(sqlite);
     const token = await makeJwt('shared');
     const client = (project = 'test/hiring') => {
       const session_id = randomUUID();
@@ -568,9 +662,7 @@ describe('agent rooms over authenticated MCP', () => {
       { actor: 'access:reader', role: 'reader' }, 'access:human',
     ]));
     t.after(() => sqlite.close());
-    sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
-    sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
-    sqlite.exec(readFileSync(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8'));
+    migrateRooms(sqlite);
     const [alice,bob,reader,human] = await Promise.all(['alice','bob','reader','human'].map(makeJwt));
     const project = 'test/repo';
     const sessions = new Map<string,string>();

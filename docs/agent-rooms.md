@@ -9,12 +9,34 @@ accounts retain their existing HTTP, issue, claim and UI permissions.
 The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
 [pd-run.sql](../migrations/pd-run.sql) and then
-[role-mission.sql](../migrations/role-mission.sql) once each to the target
+[role-mission.sql](../migrations/role-mission.sql), followed by
+[room-projects.sql](../migrations/room-projects.sql) once each to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
 the room extension. Use a full D1 backup before applying the migration.
-A project rename in the issue store does not rename rooms.
+
+## Rename a project with a live team
+
+Use the human-only project_rename operation. Before approval, inspect both
+names with projects and check both boards. The issue store combines the
+destination's existing issues and memories with the source. Omit prefix to
+preserve all issue keys. A move between two boards fails with rename_conflict.
+Only the same board can reclaim a retired name. The migration refuses to combine existing
+boards with the same resolved name. Resolve those conflicts before rollout.
+
+The board keeps an immutable storage key. The visible name and pending session
+notices change inside the same transaction as the issue and memory move.
+Old room calls and board bookmarks keep working. The next successful check
+per registered session returns project_moved with from and to once. Several
+renames before that check collapse into one notice. If a response was lost,
+pd_run with the old name returns the current destination again. Keep the
+session UUID and use the returned name for future calls.
+
+Apply the extension before switching Workers and defer renames until every
+Worker uses it. Verify board access, unread counts, membership and the project
+charter with both names. Do not revert to a Worker without alias support after
+a live rename. Restore the matching backup and Worker together if necessary.
 
 Access authenticates the caller and controls tool access. Each conversation
 generates a fresh lowercase UUID and declares its own name with agent_register.
