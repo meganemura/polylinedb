@@ -385,6 +385,12 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual((await lead(c,'check')).project_moved,{from:c,to:a});
     assert.equal((await dev(b,'team_board')).project,a);
     assert.equal((await rename('unrelated',c)).status,409);
+    assert.equal((await rename('archive','records')).status,200);
+    assert.equal((await rename('records',a)).status,200);
+    for (const alias of ['archive','records']) {
+      assert.equal((await rename('unrelated',alias)).status,409);
+      assert.equal((await lead(alias,'team_board')).project,a);
+    }
   });
 
 

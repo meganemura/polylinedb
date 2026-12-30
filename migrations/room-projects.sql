@@ -33,7 +33,7 @@ SELECT m.project,p.project FROM project_moves m JOIN room_projects p ON p.curren
 
 CREATE TRIGGER room_project_reserved BEFORE INSERT ON project_moves
 WHEN EXISTS(SELECT 1 FROM room_names n JOIN room_projects p USING(project)
-  WHERE n.name=NEW.moved_to AND p.current_name<>NEW.project) BEGIN
+  WHERE n.name=NEW.moved_to AND n.name<>p.current_name AND p.current_name<>NEW.project) BEGIN
   SELECT RAISE(ABORT,'room_project_reserved');
 END;
 
@@ -51,17 +51,19 @@ CREATE TRIGGER room_project_registration BEFORE INSERT ON agent_sessions BEGIN
 END;
 
 -- project_rename inserts the link in the same transaction as the records move.
-CREATE TRIGGER room_project_move AFTER INSERT ON project_moves
-WHEN EXISTS(SELECT 1 FROM room_projects WHERE current_name=NEW.project) BEGIN
+CREATE TRIGGER room_project_move AFTER INSERT ON project_moves BEGIN
   SELECT RAISE(ABORT,'room_project_collision')
-    WHERE EXISTS(SELECT 1 FROM room_projects WHERE current_name=NEW.moved_to);
+    WHERE EXISTS(SELECT 1 FROM room_projects WHERE current_name=NEW.project)
+      AND EXISTS(SELECT 1 FROM room_projects WHERE current_name=NEW.moved_to);
   INSERT INTO room_renames(project,actor,session_id,previous_name,current_name)
     SELECT s.project,s.actor,s.session_id,NEW.project,NEW.moved_to
     FROM agent_sessions s JOIN room_projects p USING(project)
     WHERE p.current_name=NEW.project
     ON CONFLICT(project,actor,session_id) DO UPDATE SET current_name=excluded.current_name;
-  INSERT INTO room_names(name,project)
-    SELECT NEW.project,project FROM room_projects WHERE current_name=NEW.project
-    ON CONFLICT(name) DO NOTHING;
   UPDATE room_projects SET current_name=NEW.moved_to WHERE current_name=NEW.project;
+  -- Include every earlier alias of a record-only project joining an existing board.
+  INSERT INTO room_names(name,project)
+    SELECT m.project,p.project FROM project_moves m JOIN room_projects p ON p.current_name=m.moved_to
+    WHERE m.moved_to=NEW.moved_to
+    ON CONFLICT(name) DO NOTHING;
 END;
