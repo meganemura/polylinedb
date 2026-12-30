@@ -130,7 +130,9 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       await callMcp(env,user,'tools/call',{name:'not_a_tool'});
       assert.deepEqual(sqlite.prepare('SELECT tool,calls FROM hidden_tool_usage').all().map(r=>[r.tool,r.calls]),[['posts',2]]);
       for (const name of ['pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update', 'show',
-        'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show']) {
+        'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show',
+        'team_job_review', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_close_role',
+        'memory_create', 'memory_update', 'dependency_worklist', 'dependency_owner_waits', 'claim_report', 'wait']) {
         assert.ok(writer.includes(name), `default MCP tools/list must advertise ${name}`);
       }
       const reader = await makeJwt('reader');

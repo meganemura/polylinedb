@@ -8,6 +8,11 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Verify the 36 daily tools and full claim catalog separately in the built Worker.
+
+- Keep 36 daily tools and include leadership, retirement, role closure and memory writes after reconnecting. The full catalog at /mcp?tools=all retains all authorized operations. No additional migration is required.
+
+- The MCP usage counter includes server_info attempts. HTTP version checks remain read-only.
 
 - The hosted board highlights questions for the owner and stalled work. Open a department for details. The header keeps Board, Rooms and Projects for the owner.
 

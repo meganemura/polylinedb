@@ -319,6 +319,11 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Verify the 36 daily tools and full claim catalog separately in the built Worker.
+
+- Keep 36 daily tools and include leadership, retirement, role closure and memory writes after reconnecting. The full catalog at /mcp?tools=all retains all authorized operations. No additional migration is required.
+
+- The MCP usage counter includes server_info attempts. HTTP version checks remain read-only.
 
 - Board reads up to 20 active project issues needing a decision, waiting on a prerequisite or past a claim deadline. It matches departments through the room session and shows unmatched needs separately. Hosted Today and issue creation remain available by URL.
 

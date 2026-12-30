@@ -82,8 +82,8 @@ try {
     return output;
   };
   let requestId = 0;
-  const rpc = async (method: string, params: Record<string, unknown> = {}, token = owner) => {
-    const response = await post('/mcp', { jsonrpc: '2.0', id: ++requestId, method, params }, token);
+  const rpc = async (method: string, params: Record<string, unknown> = {}, token = owner, path = '/mcp') => {
+    const response = await post(path, { jsonrpc: '2.0', id: ++requestId, method, params }, token);
     assert.equal(response.status, 200);
     const message = record(await response.json());
     assert.equal(message.id, requestId);
@@ -245,7 +245,10 @@ try {
   assert.deepEqual((await http({ op: 'dependency_list', dependent_id: id })).blockers, []);
   const staleGraph = await http({ op: 'dependency_add', ...graphRequest, request_id: crypto.randomUUID() }, 409);
   assert.equal(record(staleGraph.error).code, 'dependency_conflict'); assert.equal(record(record(record(staleGraph.error).details).current).revision, 3);
-  const claimTools: Record<string, unknown>[] = listed.tools.map(record);
+  const full = await rpc('tools/list', {}, owner, '/mcp?tools=all');
+  assert.ok(Array.isArray(full.tools));
+  assert.equal(listed.tools.length, 36);
+  const claimTools: Record<string, unknown>[] = full.tools.map(record);
   for (const name of ['claim_show', 'claim_list', 'claim_acquire', 'claim_renew', 'claim_release']) {
     const tool = claimTools.find(candidate => candidate.name === name); assert.ok(tool); assert.equal(typeof tool.description, 'string');
     assert.equal(record(tool.inputSchema).additionalProperties, false); assert.equal(record(tool.annotations).readOnlyHint, name === 'claim_show' || name === 'claim_list');

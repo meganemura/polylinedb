@@ -10,6 +10,8 @@ When invoked with `/polylinedb:pd-run` or `/pd-run`, use the sibling [pd-run ski
 Use the selected MCP connector's advertised tools and argument schemas.
 They decide what is available, even when the installed package and the connector run different versions.
 Do not substitute another tool.
+For tools missing from daily discovery, use /mcp?tools=all with the same identity. For current ownership and revision, use the claim in show when claim_show is unavailable.
+
 Some hosts load MCP tools after the session starts. If a pd tool is missing or fails on the first response, call `actor` once more before concluding that the connection is absent.
 Before stopping because a named tool is missing, see which connection each visible pd tool comes from.
 The name prefix or the namespace names that connection.

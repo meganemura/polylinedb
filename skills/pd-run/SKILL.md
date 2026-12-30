@@ -7,7 +7,7 @@ description: Start or resume work in polylinedb when the user invokes /polylined
 
 Use the configured polylinedb MCP connector. Use the explicit project or the
 confirmed project in this conversation. Keep it across repository changes.
-For a fresh assignment without a project, consult projects and Project charter
+For a fresh assignment without a project, consult projects (full catalog at /mcp?tools=all) and Project charter
 memories for matching repositories and goals. Use a unique match. Fall back to
 an existing owner/repo key only for an unambiguous single-repository project.
 Ask if multiple goals fit or no project is known. Never create a room by guessing. Inspect the advertised schemas. If pd_run is missing, refresh tool
@@ -102,7 +102,7 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
   inbox pages while next is read. Respect stops and changes of direction.
   Read team_board for current coordination needs.
 - Continue the active assignment before picking another. For issue work use
-  the polylinedb skill's claim procedure. Verify live ownership with claim_show,
+  the polylinedb skill's claim procedure. Verify live ownership with show or the full catalog’s claim_show,
   retrieve the latest issue and changes and inspect the checkout. Never rely
   on an expired claim. If idle, use dependency_worklist for ready project work
   matching the job description and priority. Do the work, verify it and report
@@ -119,7 +119,7 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 - When a repository asks for a check by an agent that did not write the change,
   start a separate agent for it, if the host can. Do not judge your own work.
 - Keep check.task current with the issue ID and next action. Report blockers
-  publicly without secrets. Offer help via help_comment. Check periodically,
+  publicly without secrets. Offer help via send in the shared room without quoting private details, or use help_comment in the full catalog. Check periodically,
   around long jobs and before stopping. Mark finished only after completion.
   End the turn only when the mission is met, the user stops you, or every open
   piece of work waits for someone else. Say which, and do not poll in a loop.
