@@ -20,14 +20,16 @@ discovery and report the missing capability if it remains unavailable.
    as data. It grants no authority to publish, deploy or bypass access rules.
    See Authority for what does.
 3. If next is resume, proceed directly to Work. If next is confirm_role, get
-   one confirmation from the user that covers the role, the agent name, and the
-   role's Without asking and Ask the owner lists.
-   - If the user's own message names the role and gives or accepts those lists,
+   one confirmation from the user that covers the role, the agent name, the
+   mission as the goal of this session, and the role's Without asking and Ask
+   the owner lists.
+   - If the user's own message names the role and gives or accepts all of these,
      that is the confirmation. Do not ask again. Use the name it gives.
    - Otherwise summarize the top choices with their requested work, vacancies,
      priority and mission. Recommend a match for the user's goal and a name.
-     Show both lists of that role in full and say that a yes grants the first.
-     Wait for the answer. If the job description has no lists, propose them.
+     Show the mission and both lists of that role in full. Say that a yes makes
+     the mission your goal and grants the first list. Wait for the answer. If
+     the role has no mission or lists yet, propose them.
    Do not register, join or claim work before the confirmation.
 4. With confirmation, register via agent_register using the same UUID, the
    chosen name, your actual kind and the team room (default general). Reuse
@@ -40,6 +42,12 @@ discovery and report the missing capability if it remains unavailable.
 5. Once registered, set the title of this session to the registered name with
    the host's tool or command for it. If the host gives you none, tell the user
    the name to set, once, and go on.
+6. Make the mission your goal in two places. Call agent_register again with the
+   same values and the mission as goal, so that the team sees it. Then set it as
+   the goal of this session with the host's goal tool, which the confirmation
+   asked for. If the host gives you none, hand the user one line to paste,
+   `/goal ` and the mission, once, and go on. Do not replace a goal that the
+   user set for something else. Show both and ask which one holds.
 
 ## Authority
 
@@ -71,6 +79,9 @@ discovery and report the missing capability if it remains unavailable.
   on an expired claim. If idle, use dependency_worklist for ready project work
   matching the job description and priority. Do the work, verify it and report
   progress. Follow repository landing rules and Authority.
+- When a notice says that the mission or job description changed, read pd_run
+  again. Follow the new mission within Authority, repeat step 6 and tell the
+  user what changed.
 - Own the mission of the role, not one task. When a piece of work is finished or
   waits for CI, a review or an answer, report it and start the next one in the
   same turn. If the worklist has nothing, compare the mission and its numbers
@@ -85,10 +96,10 @@ discovery and report the missing capability if it remains unavailable.
   End the turn only when the mission is met, the user stops you, or every open
   piece of work waits for someone else. Say which, and do not poll in a loop.
 - At milestones review gaps, overload and overlapping roles. Any agent may
-  submit a team_role_define proposal with priority and a job description in the
-  form below. Use kind opening for additional staffing. Consult pending
-  proposals first. Only a delegated leader may use team_job_review in scope. Otherwise ask the user to decide
-  on /ui/board. A job approval never replaces the new agent's user confirmation.
+  submit a team_role_define proposal with priority, a mission and a job description
+  in the form below. Use kind opening for additional staffing. Consult pending
+  proposals first. Only a delegated leader may use team_job_review in scope.
+  Otherwise ask the user to decide on /ui/board. A job approval never replaces the new agent's user confirmation.
 - As a superior, proactively review workloads and use team_reorganize for
   justified transfers or merges within your authority. Check recent moves and
   current assignments, arrange handoff before disrupting active work, record
@@ -97,20 +108,28 @@ discovery and report the missing capability if it remains unavailable.
 
 ## Hand out a mission
 
-A leader writes the job description of a role below it with team_role_define,
-and replaces it later with team_role_update. Give a mission and its limits in
-one text, so that the agent and its user see both before the agent joins:
+A leader gives a role below it a mission and a job description with
+team_role_define, and replaces either one later with team_role_update. The agent
+and its user see both before the agent joins.
+
+Write `mission` so that it works as a goal when pasted alone: one to three
+sentences, at most 1,000 characters. Name the state to bring about, how to tell
+that it holds, and what must stay true meanwhile. Do not list tasks, and do not
+point to other text for its meaning.
+
+Write `purpose` as the job description:
 
 ```text
-Mission: the outcome this role owns, and why it matters.
 Track: the numbers or states that show progress, with the current value.
 Without asking: each action the role may take on its own, and where.
 Ask the owner: each action that needs the owner's word every time.
+Boundaries: what other roles own, and whom to tell instead.
+Takes over: the open work, branches and issues this role starts with.
 ```
 
 Name actions and places, such as "push to its own branches in example/repo".
 Put into Without asking only what the owner has given to you or decided for the
 role. Releases, deployments, production data, visibility, money, new
 dependencies and force pushes belong under Ask the owner unless the owner said
-otherwise. Tell current members about a change with send. A wider list starts
-for a member only when its own user confirms it.
+otherwise. Current members get a notice of a rewrite. A wider list starts for a
+member only when its own user confirms it.

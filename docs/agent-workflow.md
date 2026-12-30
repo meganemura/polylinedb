@@ -9,7 +9,7 @@ The current MCP vocabulary represents ready work as `dependency_worklist` with `
 `claim_show`, `claim_acquire`, `claim_renew`, and `claim_release` supply the issue lease lifecycle.
 `claim_report` records one line about the holder's work under the proof alone, and `claim_show` returns it as `claim.run`.
 The skill reads schemas at runtime.
-Agents enqueue finished work on the shared `queue` branch. The owner, or a landing agent with the owner's standing permission, such as rocky, lands `queue` onto main under the main-lock once Check is green on the queue tip.
+Agents enqueue finished work on the shared `queue` branch. The owner, or rocky with the owner's standing permission, lands `queue` onto main under the main-lock once Check is green on the queue tip.
 Other agents do not push main or take the main-lock.
 
 A successful `claim_acquire` returns `open_blockers`, the ids of active blockers, observed at acquire time.
@@ -71,7 +71,6 @@ Kill only the processes that you started, by their PID. Other agents may run tes
 A release is a version bump that lands on main through `queue`, as [releasing](releasing.md) describes. Never push a release tag or run `npm publish` by hand.
 
 The owner lands `queue` onto main. Rocky, the owner's landing agent, has the owner's standing permission to land without asking each time.
-The owner can make another agent a landing agent, in the owner's own words to that agent. It follows the same steps as rocky, and an agent that did not write the change checks it before it lands. A version bump still needs the owner's word, because landing it starts a release.
 Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit:
 
 1. Acquire the `main-lock` issue as [claims](claims.md) describes.
@@ -80,7 +79,7 @@ Rocky lands only under the `main-lock` claim, and only a queue tip whose Check w
 4. For each `main-wait` issue that is now on main, claim it, remove `main-wait`, close it with the current proof, and release the claim.
 5. Release the main-lock.
 
-Nobody adds a landing-record commit. Agents that are not landing agents never push main and never take the main-lock.
+Nobody adds a landing-record commit. Other agents never push main and never take the main-lock.
 
 ## `/ui` latency budget
 

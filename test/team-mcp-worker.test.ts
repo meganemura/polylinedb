@@ -305,6 +305,7 @@ describe('agent rooms over authenticated MCP', () => {
     t.after(() => sqlite.close());
     sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8'));
     const [token,owner,viewer] = await Promise.all(['shared','owner','viewer'].map(makeJwt));
     const project = 'test/board';
     const client = () => {
@@ -333,7 +334,7 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_role_join',{role:'経営'});
     await duplicate('team_role_join',{role:'経営'},true);
     const role = '開発';
-    const hiring = await second('team_role_define',{role,parent:'経営',purpose:'開発とレビュー',priority:'high'});
+    const hiring = await second('team_role_define',{role,parent:'経営',mission:'利用者が困らない開発',purpose:'開発とレビュー',priority:'high'});
     const review = {job:hiring.id,decision:'approve'};
     await root('team_job_review',review,true);
     const boss = (await root('team_board')).roles[0];
@@ -344,15 +345,34 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_job_review',review);
     await root('team_job_review',review,true);
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
-    const brief = {role:'開発',purpose:'Mission: 開発\nWithout asking: 自分のブランチへの push'};
+    assert.equal((await newcomer('pd_run')).choices[0].mission,'利用者が困らない開発');
+    const brief = {role:'開発',mission:'利用者が <毎日> 使える',purpose:'Track: 不具合 3 件\nWithout asking: 自分のブランチへの push'};
     await first('team_role_update',brief,true);
     await duplicate('team_role_update',brief,true);
     await root('team_role_update',{role:'経営',purpose:'自分の役'},true);
+    await root('team_role_update',{role:'開発'},true);
+    await root('team_role_update',{role:'開発',mission:'あ'.repeat(1001)},true);
+    await root('team_role_define',{role:'開発',kind:'opening',purpose:'増員',mission:'別の目的'},true);
     assert.deepEqual(await root('team_role_update',brief),brief);
     const offered = (await newcomer('pd_run')).choices[0];
-    assert.deepEqual([offered.role,offered.purpose,offered.request],[brief.role,brief.purpose,brief.purpose]);
+    assert.deepEqual([offered.role,offered.mission,offered.purpose,offered.request],[brief.role,brief.mission,brief.purpose,brief.purpose]);
     assert.equal((await first('team_role_join',{role})).leader,'dev');
     assert.equal((await second('team_role_join',{role})).leader,'dev');
+    assert.equal((await first('check')).unread,0);
+    const mission = 'x'.repeat(999)+'\n';
+    assert.deepEqual(await root('team_role_update',{role,mission}),{...brief,mission});
+    await root('team_role_update',{role,mission});
+    await first('team_role_update',{role,mission:'自分で書き換える'},true);
+    const told = (await first('inbox')).messages;
+    assert.equal(told.length,1);
+    assert.match(told[0].body,/役「開発」.*pd_run/);
+    assert.equal((await second('inbox')).messages.length,1);
+    assert.equal((await root('check')).unread,0);
+    assert.equal((await first('pd_run')).roles[0].mission,mission);
+    await first('agent_register',{agent:'dev',kind:'codex',room:'work',goal:mission});
+    assert.equal((await first('pd_run')).agent.goal,mission);
+    await root('team_role_update',{role,mission:brief.mission});
+    await first('inbox'); await second('inbox');
     const change = {role,member:'review'};
     await duplicate('team_leader_set',change,true);
     await first('team_leader_set',change,true);
@@ -367,6 +387,7 @@ describe('agent rooms over authenticated MCP', () => {
     await first('team_role_join',{role:child.role});
     await first('team_role_update',{role:child.role,purpose:'リーダーではない'},true);
     await root('team_role_update',{role:child.role,purpose:'孫の役'});
+    assert.equal((await first('inbox')).messages.length,1);
     assert.equal((await first('pd_run')).roles.find((r: {role:string}) => r.role===child.role).purpose,'孫の役');
     await second('team_role_join',{role:child.role});
     await root('team_leader_set',{role:child.role,member:'review'});
@@ -378,6 +399,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await first('inbox')).messages[0].topic,topic);
     const html = await (await page(viewer)).text();
     assert.match(html,/再現できません &lt;img&gt;/);
+    assert.match(html,/ミッション<\/strong>　利用者が &lt;毎日&gt; 使える/);
+    assert.equal(board.roles.find((r: {role:string}) => r.role===role).mission,brief.mission);
     assert.match(html,/ログを確認しましたか/);
     assert.doesNotMatch(html,/name="language"/);
     assert.equal((await page(viewer,'language=en')).status,403);
@@ -425,6 +448,7 @@ describe('agent rooms over authenticated MCP', () => {
     t.after(() => sqlite.close());
     sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8'));
     const [alice,bob,reader,human] = await Promise.all(['alice','bob','reader','human'].map(makeJwt));
     const project = 'test/repo';
     const sessions = new Map<string,string>();
@@ -455,7 +479,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(tool.inputSchema.additionalProperties,false);
     }
     await invoke(alice,'lead','check',{},true);
-    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {goal:"x\ny"}]) {
+    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {role:"x\ny"}, {goal:"x".repeat(1001)}]) {
       await invoke(alice,"lead","agent_register",{ ...register,...bad },true);
     }
     await invoke(alice,'lead','agent_register',register);

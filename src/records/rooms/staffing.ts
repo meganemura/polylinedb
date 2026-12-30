@@ -11,12 +11,13 @@ export async function runContext(db: DB, project: string, who: Principal) {
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
-    {sql:`SELECT m.role,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
+    {sql:`SELECT m.role,r.mission,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
       FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN current_managers c ON c.joined=m.joined
       WHERE m.project=? AND m.actor=? AND m.session_id=? ORDER BY m.joined`,params},
-    {sql:`SELECT l.role,l.purpose,l.parent,l.leader IS NULL AS vacant,j.id AS opening,j.purpose AS request,
+    {sql:`SELECT l.role,b.mission,l.purpose,l.parent,l.leader IS NULL AS vacant,j.id AS opening,j.purpose AS request,
         coalesce(j.priority,'normal') AS priority
-      FROM board_leads l LEFT JOIN staffing_jobs j ON j.project=l.project AND j.role=l.role AND j.state='open'
+      FROM board_leads l JOIN board_roles b ON b.project=l.project AND b.role=l.role
+      LEFT JOIN staffing_jobs j ON j.project=l.project AND j.role=l.role AND j.state='open'
       WHERE l.project=? ORDER BY CASE j.priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END,
         j.id IS NULL,l.leader IS NOT NULL,l.role`,params:[project]},
     {sql:`SELECT m.id,m.room,m.body,m.urgency,d.state,d.expected,a.name AS writer FROM agent_sessions s
@@ -24,7 +25,7 @@ export async function runContext(db: DB, project: string, who: Principal) {
       JOIN room_messages m ON m.id=d.message JOIN agent_tags a ON a.id=m.writer
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND d.state IN ('started','delivered')
       ORDER BY m.urgency='now' DESC,m.id LIMIT 25`,params},
-    {sql:`SELECT id,role,parent,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
+    {sql:`SELECT id,role,parent,mission,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
   ]);
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
@@ -32,16 +33,16 @@ export async function runContext(db: DB, project: string, who: Principal) {
 }
 
 export async function propose(db: DB, project: string, id: number, role: string, purpose: string,
-  parent?: string, priority='normal', kind='role') {
+  parent?: string, priority='normal', kind='role', mission?: string) {
   const [result] = await db.batch([{
-    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,parent,priority,kind)
-      SELECT ?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
+    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind)
+      SELECT ?,?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
       WHERE (?='opening' AND EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?))
       OR (?='role' AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)
         AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
           OR EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)))
       ON CONFLICT DO NOTHING RETURNING id,state`,
-    params:[project,id,role,purpose,kind,role,parent ?? null,priority,kind,kind,project,role,
+    params:[project,id,role,purpose,mission ?? null,kind,role,parent ?? null,priority,kind,kind,project,role,
       kind,project,role,parent ?? null,project,project,parent ?? null],
   }]);
   if (!result.rows.length) throw conflict();
@@ -60,8 +61,8 @@ export async function decideJob(db: DB, project: string, who: Principal | null, 
     params:[approve?'open':'rejected',token,who?.actor ?? 'human',project,job,Number(!who),
       who?.actor ?? null,who?.session ?? null,Number(!approve),project],
   },{
-    sql:`INSERT INTO board_roles(project,role,parent,purpose)
-      SELECT project,role,parent,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
+    sql:`INSERT INTO board_roles(project,role,parent,mission,purpose)
+      SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
     params:[token],
   }]);
   if (!result.rows.length) throw conflict();

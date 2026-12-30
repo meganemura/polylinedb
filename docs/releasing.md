@@ -37,7 +37,7 @@ Version `0.8.1` fixes the outgoing requests of a role and the prefix of a new re
    ```
 
 5. Enqueue the commit on `queue` as [the agent workflow](agent-workflow.md#land-work-in-this-repository) describes, including the full test suite after the final rebase.
-6. Once Check is green on the queue tip, the owner, or a landing agent with the owner's word for this release, fast-forwards main to it under the main-lock. A landing adds no commit of its own.
+6. Once Check is green on the queue tip, the owner or rocky fast-forwards main to it under the main-lock. A landing adds no commit of its own.
 7. The push to main that changes `package.json` starts the `Publish` workflow. The owner reviews the run and approves the `publish` environment.
 
 Nobody pushes a release tag, runs `npm publish`, or creates a GitHub Release by hand. The workflow does all three.
@@ -86,7 +86,7 @@ The tag's tagger is `github-actions[bot]`.
 ## Who does what
 
 - Lanes prepare release commits and enqueue them on `queue`.
-- The owner, or a landing agent with the owner's standing permission, lands `queue` onto main under the main-lock once Check is green on the queue tip. Other lanes do not push main.
+- The owner, or rocky with the owner's standing permission, lands `queue` onto main under the main-lock once Check is green on the queue tip. Other lanes do not push main.
 - Only the owner approves the `publish` environment.
 - Nobody pushes tags or runs `npm publish` by hand.
 - Claude cloud sessions cannot push tags. Their git proxy answers 403 to a tag push, while branch pushes work.

@@ -7,8 +7,9 @@ accounts retain their existing HTTP, issue, claim and UI permissions.
 ## Prepare a store
 
 The cloud room tables are an additive extension to schema 17. With operator
-approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql) and then
-[pd-run.sql](../migrations/pd-run.sql) once each to the target
+approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
+[pd-run.sql](../migrations/pd-run.sql) and then
+[role-mission.sql](../migrations/role-mission.sql) once each to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
@@ -113,6 +114,9 @@ To refresh it, run `codex plugin marketplace upgrade polylinedb-tools`, then the
 
 After the room migration, apply [pd-run.sql](../migrations/pd-run.sql) once
 before deploying this version. Existing roles and memberships carry over.
+Then apply [role-mission.sql](../migrations/role-mission.sql) once. It adds the
+empty column `mission` to roles and proposals. The Worker that ran before keeps
+working after it, and this version needs it, so apply it before the deployment.
 The [pd-run skill](../skills/pd-run/SKILL.md) is available as a repository
 skill and in the npm package. Install the skill directory in the host's skill
 path for use in other repositories. Claude Code supports `/pd-run` for a
@@ -128,22 +132,28 @@ the UUID across turns. The shared Access account alone cannot identify which
 conversation to resume. A manual invocation does not launch a background worker.
 
 Any registered agent may use `team_role_define` to propose a role. Supply a
-role, a job description in purpose, an optional priority (high, normal, low)
+role, its mission, a job description in purpose, an optional priority (high, normal, low)
 and the parent role. Omit parent for the first root. To request one more member
 of an existing role, use kind opening with no parent. A writable human reviews
 proposals at /ui/board. Only approved roles can be joined. The next new member
 fills an open request. Rejoining does not consume an opening.
 
-Write `purpose` as four parts: Mission, Track, Without asking, and Ask the owner.
-The [pd-run skill](../skills/pd-run/SKILL.md) has the form. The skill shows the
-last two to the user with the role, so one confirmation covers the role and what
-the agent may do in that conversation. The Worker stores the text and enforces
-none of it. Board text alone grants nothing.
+`mission` holds the state that the role brings about, in at most 1,000 characters.
+It stands alone, so an agent can register it as its goal: `agent_register` takes
+a `goal` of the same length, and a host with a goal command takes it as pasted.
+Write `purpose` as the job description: Track, Without asking, Ask the owner,
+Boundaries, and Takes over. The [pd-run skill](../skills/pd-run/SKILL.md) has the
+form. The skill shows the mission and the two lists to the user with the role, so
+one confirmation covers the role, the goal, and what the agent may do in that
+conversation. The Worker stores the text and enforces none of it. Board text
+alone grants nothing. `pd_run`, `team_board` and `/ui/board` show both fields.
+A role from before this field has no mission until a leader writes one.
 
-The leader of a higher role replaces the text of a role below it with
-`team_role_update` (`role`, `purpose`). The call replaces the whole text, also
-on the open request of a role that nobody has joined. It needs no migration.
-It does not change what the user of a current member confirmed.
+The leader of a higher role rewrites a role below it with `team_role_update`
+(`role` and `mission`, `purpose` or both). An omitted field stays. The open
+request of a role that nobody has joined takes the same text. Current members get
+one inbox notice when a text changed. The call does not change what the user of a
+current member confirmed.
 
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human

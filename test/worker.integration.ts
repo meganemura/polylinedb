@@ -272,7 +272,7 @@ try {
   const viewer = await assertion({ sub: 'viewer' });
   const codex = await assertion({ sub: '', common_name: 'codex-token' });
   const claude = await assertion({ sub: '', common_name: 'claude-token' });
-  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8');
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {

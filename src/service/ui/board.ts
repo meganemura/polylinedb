@@ -18,9 +18,13 @@ em{font-style:normal;color:#ffbe74}.reply{white-space:pre-wrap;padding:12px 0;bo
 ul{list-style:none;padding:0;margin:0}ul ul{margin-left:8px;padding-left:16px;border-left:1px solid #657577}
 li{position:relative;padding:10px 0}li li:before{content:"";position:absolute;top:25px;left:-16px;width:12px;border-top:1px solid #657577}
 .badge{background:#254239;color:#aff2ce;border-radius:5px;padding:3px 8px;font-size:13px}
-details{margin-top:10px}form{margin:6px 0}section{margin:8px 0 14px}section b{color:#fff}
+
+.pre{white-space:pre-wrap}details{margin-top:10px}form{margin:6px 0}section{margin:8px 0 14px}section b{color:#fff}
 @media(max-width:800px){.grid{grid-template-columns:1fr;gap:0}main{padding:18px}aside{margin-top:8px}}
 `;
+
+const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '')
+  + `<p class="pre"><small>${text(r.purpose)}</small></p>`;
 
 export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
   const url = new URL(request.url);
@@ -47,7 +51,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
     <small>提案者 ${text(job.proposer)} · 優先度 ${text(job.priority)} · ${text(job.parent ?? '最上位')}</small>
-    <p style="white-space:pre-wrap">${text(job.purpose)}</p>
+    ${brief(job)}
     ${manage && job.state==='pending' ? `<form method="post" action="${action}">
       <input type="hidden" name="job" value="${text(job.id)}">
       <button name="decision" value="approve">募集を開始</button>
@@ -61,7 +65,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <form method="post" action="/ui/board?project=${encodeURIComponent(project ?? '')}"><input type="hidden" name="role" value="${text(r.role)}">
       <select name="member" aria-label="次のリーダー">${group.filter(m=>m.name!==r.leader).map(m=>`<option>${text(m.name)}</option>`).join('')}</select>
       <button>変更する</button></form></details>` : '';
-      return `<li><b>${text(r.role)}</b> · ${group.length}人<p style="white-space:pre-wrap"><small>${text(r.purpose)}</small></p>
+      return `<li><b>${text(r.role)}</b> · ${group.length}人${brief(r)}
       ${r.leader ? `<span class="badge">★ ${text(r.leader)}</span> ${group.filter(m=>m.name!==r.leader).map(m=>text(m.name)).join(' · ')}` : '参加者募集中'}
       ${manage && r.joined ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">

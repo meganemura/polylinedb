@@ -7,6 +7,7 @@ import { roomSession, unreadCounts, summary } from './rooms.ts';
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
 const number = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const line = { type: 'string', maxLength: 160, minLength: 1, pattern: '^[^\\r\\n]+$' };
+const mission = { type: 'string', minLength: 1, maxLength: 1000 };
 const choice = (...values: string[]) => ({ type: 'string', enum: values });
 const identity = { project: { ...line, maxLength: 256 }, session_id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } };
 type Field = { type: string; minLength?: number; maxLength?: number; pattern?: string; enum?: string[]; items?: typeof label; maxItems?: number };
@@ -19,7 +20,7 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 }
 
 export const roomTools = [
-  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting.'),
+  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting.'),
   tool('team_job_review','Approve or reject a proposal as the delegated hiring leader of its parent.',{
     job:number,decision:choice('approve','reject'),
   },['job','decision']),
@@ -30,18 +31,18 @@ export const roomTools = [
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),
-  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Write purpose as four parts: Mission, Track (numbers to move), Without asking, Ask the owner.', {
-    role:line, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
+  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, short and complete enough to paste as an agent goal. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
+    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
   }, ['role','purpose']),
-  tool('team_role_update','As a higher role leader, replace the whole job description of a descendant role. Write purpose as four parts: Mission, Track (numbers to move), Without asking, Ask the owner. Members keep the permissions their user confirmed.', {
-    role:line, purpose:{type:'string',minLength:1,maxLength:4000},
-  }, ['role','purpose']),
+  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed.', {
+    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000},
+  }, ['role']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID.', {role:line}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
-  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
-    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
+  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. After joining a role, call again with its mission as goal.', {
+    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: mission,
   }, ['agent','kind','room']),
   tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts on your sent message.', {
     task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
@@ -79,7 +80,7 @@ function validate(field: Field, value: unknown): void {
 
 type Args = {
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
-  task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; purpose: string; parent?: string; member: string;
+  task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
   message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
@@ -135,8 +136,8 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   if (name === 'team_board') return teamBoard(db, project);
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
   if (name === 'team_role_define') {
-    if (args.kind === 'opening' && args.parent) invalid();
-    return propose(db,project,id,args.role!,args.purpose,args.parent,args.priority,args.kind);
+    if (args.kind === 'opening' && (args.parent || args.mission)) invalid();
+    return propose(db,project,id,args.role!,args.purpose,args.parent,args.priority,args.kind,args.mission);
   }
   if (name === 'team_job_review') return decideJob(db,project,who,args.job,args.decision === 'approve');
   if (name === 'team_reorganize') {
@@ -144,7 +145,10 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
   }
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
-  if (name === 'team_role_update') return rewriteRole(db,project,who,args.role!,args.purpose);
+  if (name === 'team_role_update') {
+    if (args.mission === undefined && args.purpose === undefined) invalid();
+    return rewriteRole(db,project,who,id,args.role!,args);
+  }
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {

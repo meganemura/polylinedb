@@ -50,21 +50,41 @@ export async function appoint(db: DB, project: string, who: Principal | null, ro
   return {role,leader:member};
 }
 
-// The brief is direction for the role, never permission: each member acts on what its own user confirmed.
-export async function rewriteRole(db: DB, project: string, who: Principal, role: string, purpose: string) {
-  const [result] = await db.batch([{
-    sql: `WITH RECURSIVE ancestors(role) AS (
-        SELECT parent FROM board_roles WHERE project=? AND role=?
-        UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
-      )
-      UPDATE board_roles SET purpose=? WHERE project=? AND role=?
-      AND EXISTS (SELECT role FROM ancestors WHERE role IN (${leads})) RETURNING role,purpose`,
-    params: [project,role,project,purpose,project,role,project,who.actor,who.session],
+// The text is direction for the role, never permission: each member acts on what its own user confirmed.
+export async function rewriteRole(db: DB, project: string, who: Principal, id: number, role: string,
+  text: { mission?: string; purpose?: string }) {
+  const mission = text.mission ?? null, purpose = text.purpose ?? null, key = crypto.randomUUID();
+  const above = `WITH RECURSIVE ancestors(role) AS (
+      SELECT parent FROM board_roles WHERE project=? AND role=?
+      UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
+    )`;
+  const allowed = `EXISTS (SELECT role FROM ancestors WHERE role IN (${leads}))`;
+  // The notice compares against the old text, so it runs before the update and a retry tells nobody twice.
+  const [, , result] = await db.batch([{
+    sql: `${above}
+      INSERT INTO room_messages(project,room,kind,send_key,writer,body,sent_at,urgency)
+      SELECT b.project,'#help','notice',?,?,CASE WHEN coalesce((SELECT language FROM board_settings WHERE project=b.project),'ja')='ja'
+        THEN '役「'||b.role||'」のミッションか職務内容が変わりました。pd_run で読み直してください。'
+        ELSE 'The mission or job description of role "'||b.role||'" changed. Read it again with pd_run.' END,?,'break'
+      FROM board_roles b WHERE b.project=? AND b.role=? AND ${allowed}
+      AND (b.purpose IS NOT coalesce(?,b.purpose) OR b.mission IS NOT coalesce(?,b.mission))
+      AND EXISTS (SELECT 1 FROM board_members WHERE project=b.project AND role=b.role AND agent<>?)`,
+    params: [project,role,project,key,id,Date.now(),project,role,project,who.actor,who.session,purpose,mission,id],
+  }, {
+    sql: `INSERT INTO room_delivery(project,room,message,reader,addressed)
+      SELECT m.project,m.room,m.id,b.agent,1 FROM room_messages m JOIN board_members b ON b.project=m.project
+      WHERE m.send_key=? AND b.role=? AND b.agent<>m.writer`,
+    params: [key,role],
+  }, {
+    sql: `${above}
+      UPDATE board_roles SET purpose=coalesce(?,purpose),mission=coalesce(?,mission)
+      WHERE project=? AND role=? AND ${allowed} RETURNING role,mission,purpose`,
+    params: [project,role,project,purpose,mission,project,role,project,who.actor,who.session],
   }, {
     // A new role stays an open request until somebody joins, and pd_run shows both texts.
-    sql: `UPDATE staffing_jobs SET purpose=? WHERE project=? AND role=? AND kind='role' AND state='open'
-      AND EXISTS (SELECT 1 FROM board_roles WHERE project=? AND role=? AND purpose=?)`,
-    params: [purpose,project,role,project,role,purpose],
+    sql: `UPDATE staffing_jobs SET (mission,purpose)=(SELECT mission,purpose FROM board_roles WHERE project=? AND role=?)
+      WHERE project=? AND role=? AND kind='role' AND state='open'`,
+    params: [project,role,project,role],
   }]);
   if (!result.rows.length) throw denied();
   return result.rows[0];
@@ -85,14 +105,15 @@ export async function teamBoard(db: DB, project: string) {
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT name,kind,goal,status,last_check,next_check,task,blocker,topic FROM agent_tags
       WHERE project=? ORDER BY blocker IS NULL,name`,params:[project]},
-    {sql:`SELECT l.role,l.parent,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
+    {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l
+      JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
       WHERE l.project=? ORDER BY l.role`,params:[project]},
     {sql:`SELECT m.role,a.name FROM board_members m JOIN agent_tags a ON a.id=m.agent
       WHERE m.project=? ORDER BY m.joined`,params:[project]},
     {sql:`SELECT m.topic,m.body,a.name AS writer,m.sent_at FROM room_messages m
       JOIN agent_tags a ON a.id=m.writer JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic
       WHERE m.project=? AND m.room='#help' ORDER BY m.id DESC LIMIT 100`,params:[project]},
-    {sql:`SELECT j.id,j.kind,j.role,j.parent,j.purpose,j.priority,j.state,a.name AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
+    {sql:`SELECT j.id,j.kind,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,a.name AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
   ]);
   return {project,language:String(settings.rows[0]?.language ?? 'ja'),agents:agents.rows,
     jobs:jobs.rows,roles:roles.rows,members:members.rows,comments:comments.rows};
