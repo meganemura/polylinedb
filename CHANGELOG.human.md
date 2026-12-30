@@ -9,6 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- The team board puts a horizontal department tree before the task list. Expand a department for its mission and members. Counts distinguish recent check-ins from total membership.
 - Teams can share a goal and vocabulary across repositories. Use /polylinedb:pd-reorganize to review which departments and roles the goal needs.
 
 - A task ending with one word and a role starting with another no longer trigger a definition for the combined phrase.
