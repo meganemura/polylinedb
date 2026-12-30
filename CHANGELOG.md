@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Pin the three new room tools and their action hints in the Worker contract tests.
+
 - Apply migrations/team-retirement.sql after room-projects.sql before deploying. Remote MCP adds team_retire, team_return and team_close_role. team_board adds history, pd_run may suggest team_return, and retired names are excluded from delivery. Older Workers ignore retirement. No CLI, binding, base schema or snapshot changes.
 
 - Show the Board link only on hosted pages. The local UI has no room database or board route.

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Check that clients can tell which team actions remove a membership or close a role.
+
 - Retire members, return without old permissions and close empty departments. The board keeps a history and excludes retired members from counts and new messages.
 
 - Show the Board link only on hosted pages. The local UI has no room database or board route.
