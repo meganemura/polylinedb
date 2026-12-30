@@ -1,3 +1,4 @@
+import { serveRooms } from './ui/rooms.ts';
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
 import { catalog, countHidden } from './tool-catalog.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
@@ -270,9 +271,10 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
   }
 }
 
-type Target = { kind: 'board' } | { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | UiTarget;
+type Target = { kind: 'rooms' } | { kind: 'board' } | { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | UiTarget;
 
 function requestTarget(url: URL, method: string): Target {
+  if (url.pathname === '/ui/rooms') return {kind:'rooms'};
   if (url.pathname === '/ui/board') return {kind:'board'};
   if (url.pathname === '/mcp') return { kind: 'mcp' };
   if (url.pathname === '/v1/operations') return { kind: 'operations' };
@@ -291,7 +293,7 @@ function routeName(target: Target): string {
 }
 
 function uiCaller(caller: Caller, dispatcher: Dispatcher, env: Environment): UiCaller {
-  return { boardAvailable: true, actor: caller.actor, role: caller.access === 'read' ? 'reader' : caller.actor.kind === 'agent' ? 'agent' : 'human', dispatch: dispatcher.control(env, caller) };
+  return { boardAvailable: true, roomsAvailable: caller.actor.kind === 'human' && caller.access === 'write', actor: caller.actor, role: caller.access === 'read' ? 'reader' : caller.actor.kind === 'agent' ? 'agent' : 'human', dispatch: dispatcher.control(env, caller) };
 }
 
 export async function handleRequest(
@@ -310,6 +312,10 @@ export async function handleRequest(
     if (target.kind === 'redirect') return new Response(null, { status: 301, headers: { location: target.location, 'cache-control': 'no-store' } });
     checkOrigin(request, env, target);
     const caller = await authenticate(request, env);
+    if (target.kind === 'rooms') {
+      if (caller.actor.kind !== 'human' || caller.access !== 'write') return new Response(null,{status:403});
+      return await serveRooms(request,d1Executor(env.DB));
+    }
     if (target.kind === 'board') return await serveBoard(request,d1Executor(env.DB),caller.actor.kind === 'human' && caller.access === 'write');
     if (target.kind === 'version') {
       if (request.method !== 'GET') return json({ error: { code: 'method_not_allowed', message: 'Use GET.' } }, 405, { allow: 'GET' });

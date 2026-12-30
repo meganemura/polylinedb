@@ -18,7 +18,7 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -192,11 +192,12 @@ export function pageHead(heading: string, line = ''): string {
   return `<div class="page-head"><h1>${escape(heading)}</h1>${line === '' ? '' : `<p>${line}</p>`}</div>`;
 }
 
-export type Tab = 'today' | 'agents' | 'team' | 'board' | 'posts' | 'landing' | 'stuck' | 'projects';
+export type Tab = 'today' | 'agents' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects';
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
   { key: 'board', href: '/ui/board', label: 'Board', icon: 'board', lane: null },
+  { key: 'rooms', href: '/ui/rooms', label: 'Rooms', icon: 'comment', lane: null },
   { key: 'today', href: '/ui', label: 'Today', icon: 'today', lane: 'you' },
   { key: 'agents', href: '/ui/agents', label: 'Agents', icon: 'agents', lane: 'agents' },
   { key: 'team', href: '/ui/team', label: 'Team', icon: 'team', lane: null },
@@ -207,15 +208,20 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 ];
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
-export function pageHeader(page: { tab?: Tab; viewer?: Viewer; counts?: TabCounts }): string {
-  const hosted = page.tab === 'board' || page.viewer?.boardAvailable;
-  const secondary = (key?: Tab) => key === 'agents' || key === 'team';
-  const active = hosted && secondary(page.tab) ? 'board' : page.tab;
-  const nav = tabs.filter(tab => hosted ? !secondary(tab.key) : tab.key !== 'board').map(tab => {
+export function pageHeader(page: { project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+  const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
+  const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
+  const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board'
+    : hosted && (page.tab === 'landing' || page.tab === 'stuck' || page.tab === 'posts') ? 'today' : page.tab;
+  const nav = tabs.filter(({key}) => hosted
+    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || key === 'projects'
+    : key !== 'board' && key !== 'rooms').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
+    const href = page.project && tab.key !== active && (tab.key === 'board' || tab.key === 'rooms')
+      ? tab.href+'?project='+encodeURIComponent(page.project) : tab.href;
     const current = tab.key === active ? ' aria-current="page"' : '';
-    return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${tab.href}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
+    return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
   const plus = page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';

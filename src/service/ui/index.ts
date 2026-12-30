@@ -23,7 +23,7 @@ export type { DispatchControl, DispatchOutcome, ViewerRole } from './html.ts';
 export { uiTarget, type PostsQuery, type UiRoute, type UiTarget } from './routes.ts';
 
 /** Who reads the page: the caller from Access, its role, and what Dispatch would do for it. */
-export type UiCaller = { boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl };
+export type UiCaller = { roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl };
 
 const projectSummaryLimit = 201;
 const shownProjects = 200;

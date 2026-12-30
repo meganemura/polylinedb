@@ -91,7 +91,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const {terms,more} = await boardTerms(db,current,query,page);
     const link = (target: number, label: string) =>
       `<a href="${action}&amp;q=${encodeURIComponent(query)}&amp;page=${target}#glossary">${label}</a>`;
-    return boardResponse('用語集 · '+current, `
+    return boardResponse(current,manage,'用語集 · '+current, `
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
       <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles);
@@ -191,7 +191,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
   const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
     <small>${utc(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
-  return boardResponse('チームボード', `
+  return boardResponse(current,manage,'チームボード', `
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
   <div class="board-row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
@@ -210,12 +210,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   `);
 }
 
-function boardResponse(title: string, body: string, extraStyles = '') {
+function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '') {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="${palette.light.bg}"><meta name="robots" content="noindex">
   <title>${text(title)} · pd</title><style>${sharedStyles}${styles}${extraStyles}</style></head>
-  <body>${pageHeader({ tab: 'board' })}<main id="main">${body}</main></body></html>`;
+  <body>${pageHeader({ tab: 'board', roomsAvailable, project })}<main id="main">${body}</main></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }

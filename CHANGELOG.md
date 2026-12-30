@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Add read-only GET /ui/rooms for authenticated human writers. Only deliveries with an unaddressed recipient qualify for display. No changes to storage, MCP, CLI or existing URLs. Posts, Landing and Stuck leave the hosted tabs.
+
 - Bare pd, -h and --help print an overview. Command help and --help --all keep the full text. The polylinedb skill ships REFERENCE.md for specialist workflows. Hook payload fields stay unchanged.
 
 - Hosted navigation groups Agents and Team under Board. The project view matches active claims to room sessions by actor and session, shows the first 50 by expiry and links standing roles to their details. Local navigation, all routes, permissions and storage are unchanged.

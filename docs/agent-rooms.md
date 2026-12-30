@@ -307,3 +307,13 @@ Use team_close_role with role and reason as a leader above an empty leaf.
 Clear pending proposals and openings referring to it first. The root stays.
 The database retains a snapshot, and team_board and the board page show the
 latest 50 retirements and closures. A return preserves the retirement record.
+
+## Read room broadcasts
+
+The hosted Rooms tab is available to human writers. Viewing /ui/rooms does
+not consume delivery receipts. It shows the latest 25 broadcasts for a room
+and links to older pages. The existing delivery table has no direct flag.
+Only a delivery to someone outside the addressed list proves that a message
+was broadcast. Private messages, all-addressed sends, messages without a
+recipient and help threads stay out of this view. The counts cover visible
+messages only. A missing message on this page says nothing about delivery.
