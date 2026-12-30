@@ -441,7 +441,7 @@ describe('agent rooms over authenticated MCP', () => {
   it('delegated hiring covers every role below the leader and nothing outside it', async t => {
     const { sqlite, env } = makeWorkerEnv('["access:shared"]');
     t.after(() => sqlite.close());
-    for (const file of ['agent-rooms','pd-run']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+    for (const file of ['agent-rooms','pd-run','role-mission']) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
     const token = await makeJwt('shared');
     const client = (project = 'test/hiring') => {
       const session_id = randomUUID();

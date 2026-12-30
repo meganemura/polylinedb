@@ -36,8 +36,8 @@ Version `0.8.1` fixes the outgoing requests of a role and the prefix of a new re
    RELEASE_VERSION=X.Y.Z node scripts/release-notes.ts
    ```
 
-5. Enqueue the commit on `queue` as [the agent workflow](agent-workflow.md#land-work-in-this-repository) describes, including the full test suite after the final rebase.
-6. Once Check is green on the queue tip, the owner or rocky fast-forwards main to it under the main-lock. A landing adds no commit of its own.
+5. Prepare and verify the release branch as [the agent workflow](agent-workflow.md#land-work-in-this-repository) describes.
+6. Require owner approval and a successful Check on the exact release candidate before merging to main.
 7. The push to main that changes `package.json` starts the `Publish` workflow. The owner reviews the run and approves the `publish` environment.
 
 Nobody pushes a release tag, runs `npm publish`, or creates a GitHub Release by hand. The workflow does all three.
@@ -85,8 +85,7 @@ The tag's tagger is `github-actions[bot]`.
 
 ## Who does what
 
-- Lanes prepare release commits and enqueue them on `queue`.
-- The owner, or rocky with the owner's standing permission, lands `queue` onto main under the main-lock once Check is green on the queue tip. Other lanes do not push main.
+- The project agent prepares the release candidate and coordinates review with the owner.
 - Only the owner approves the `publish` environment.
 - Nobody pushes tags or runs `npm publish` by hand.
 - Claude cloud sessions cannot push tags. Their git proxy answers 403 to a tag push, while branch pushes work.
@@ -113,7 +112,7 @@ Repository visibility changes require explicit owner approval.
 
 ## Verify an artifact locally
 
-The workflow repeats these checks, but run them before you enqueue a release commit:
+The workflow repeats these checks, but run them before you submit a release commit:
 
 ```sh
 npm ci --ignore-scripts

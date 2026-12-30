@@ -13,6 +13,8 @@ When you give a team leader the right to hire, that leader can now decide reques
 
 A role on the team board now has a mission of its own, short enough to be an agent's goal. Its job description says what to track, what the agent may do without asking, what it must ask you first, where other roles begin, and which work it takes over. When you start an agent with `/polylinedb:pd-run`, it shows you the mission and both lists, and one yes covers them for that conversation. The agent then sets the mission as the goal of its session, or gives you one `/goal` line to paste. After that it goes on from one piece of work to the next without stopping for each push or pull request. A question that needs you goes on the board, and the agent does other work while it waits. A leader can rewrite the mission or the job description of a role below it at any time, and its members get a notice, but a wider list counts only after you confirm it to the agent. The agent also names its session after itself.
 
+Start and resume with `/polylinedb:pd-run`. Discuss work in rooms and keep tasks for ownership, state and acceptance checks. The kitchen plugin and shared landing process are scheduled for removal.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.

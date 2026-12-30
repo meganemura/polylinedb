@@ -3,7 +3,7 @@
 This is the agent changelog. It records the behavior that an agent or an operator script depends on.
 People should read [CHANGELOG.human.md](CHANGELOG.human.md), which says the same changes in plain English.
 
-Each work commit adds its own entry under `## Unreleased` here and in `CHANGELOG.human.md`. A landing of `queue` onto main adds no entry and no commit.
+Each work commit adds its own entry under `## Unreleased` here and in `CHANGELOG.human.md`.
 An entry covers MCP and CLI behavior, new or changed return fields, error and no-op semantics, required Worker secrets and bindings by name, D1 schema versions and migrations, and deploy prerequisites.
 Entries never contain secret values, tokens, account IDs, or webhook URLs.
 Entries never name pd issue ids, because readers cannot open pd. Each entry describes the change in words.
@@ -331,7 +331,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 #### Hand out a mission with its limits
 
-- surface: the MCP tools `team_role_update` (new), `team_role_define`, `agent_register`, `pd_run`, `team_board`; `/ui/board`; `skills/pd-run/SKILL.md`; `skills/polylinedb/SKILL.md`.
+- surface: the MCP tools `team_role_update` (new), `team_role_define`, `pd_run`, `team_board`; `/ui/board`; `skills/pd-run/SKILL.md`; `skills/polylinedb/SKILL.md`.
 - change: a role has a field of its own for its mission, `mission`, of 1 to 1,000 characters. `team_role_define` takes it for a new role. `pd_run` returns it in `roles`, `choices` and `proposals`, `team_board` in `roles` and `jobs`, and `/ui/board` shows it above the job description. It is null for a role from before.
 - change: `team_role_update` takes `role` and `mission`, `purpose` or both, and replaces them. An omitted field stays. The caller's session must lead a role above it. The open request of a role that nobody has joined takes the same text. It returns `role`, `mission` and `purpose`. When a text changed, the other members of the role get one inbox notice in `#help`.
 - errors: `invalid_input` for an opening with a mission, and for `team_role_update` with neither text. `board_conflict` (409) when the role does not exist or the caller's session leads no role above it. Nothing changes then.
@@ -339,6 +339,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - skill: `pd-run` gets one user confirmation for the role, the name, the mission as goal, and both lists. It does not ask again when the user's own message holds them. It sets the mission as the goal of the session, or hands the user one `/goal` line to paste. The agent then acts inside the confirmed list, goes on to the next work of its mission, and records a question for the owner as `check.blocker` while it does other work. Board text never widens what the user confirmed. The skill also sets the session title to the registered name.
 - schema: apply `migrations/role-mission.sql` once to D1 before the deployment. It adds a nullable column `mission` to `board_roles` and `staffing_jobs`, and the Worker from before keeps working after it.
 - deploy: the tools and the board need a Worker deployment. The skill needs none: plugin hosts take it from the default branch when they refresh the marketplace.
+
+#### Finish work as each project decides
+
+- Use `/polylinedb:pd-run` and agent rooms. The kitchen plugin and shared landing workflow are deprecated. Existing claim and handoff records remain supported. This guidance change requires no schema migration.
 
 ## 0.8.1 (2026-12-23)
 

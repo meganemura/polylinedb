@@ -27,13 +27,13 @@ export function todayPage(lanes: Lanes, viewer: Viewer, done: { kind: DoneKind; 
   const agentsMore = Math.max(0, lanes.claims.length - 3) + Math.max(0, lanes.ready.length - 2);
   const queue = lanes.queue.slice(0, 3).map(item => queueRow(item)).join('');
   const queueFoot = moreOn(lanes.queue.length - 3, 'Landing', '/ui/landing')
-    + (lanes.queue.length > 0 ? `<p class="panel-note">${icon('lock', true)} Landing is a git push from your machine. This page cannot land the queue.</p>` : '');
+    + (lanes.queue.length > 0 ? `<p class="panel-note">${icon('lock', true)} Legacy handoffs are scheduled for removal. Coordinate new work in rooms.</p>` : '');
   const staleRow = lanes.staleTotal === 0 ? '' : staleSummary(lanes);
   const stuck = lanes.expired.slice(0, pageLimit).map(row => expiredRow(row, viewer, '/ui')).join('') + lanes.blocked.slice(0, 2).map(row => blockedRow(row, viewer, '/ui')).join('') + staleRow;
   const panels = lanePanel({ lane: 'you', icon: 'you', heading: 'You', count: lanes.you.length, rows: you, empty: `Nothing waits on ${whose(viewer)}. A new ask, owner-decision, or owner-action issue shows up here first.`, foot: youFoot })
     + lanePanel({ lane: 'agents', icon: 'agents', heading: 'Agents', count: lanes.claims.length, more: { href: '/ui/agents', label: 'All' }, rows: agents,
       empty: 'No agent holds a claim, and no ready issue is waiting for one.', foot: moreOn(agentsMore, 'Agents', '/ui/agents') })
-    + lanePanel({ lane: 'land', icon: 'land', heading: 'Landing', count: lanes.queue.length, more: { href: '/ui/landing', label: 'All' }, rows: queue, empty: 'Nothing waits on queue for main.', foot: queueFoot })
+    + lanePanel({ lane: 'land', icon: 'land', heading: 'Landing', count: lanes.queue.length, more: { href: '/ui/landing', label: 'All' }, rows: queue, empty: 'No pending handoffs.', foot: queueFoot })
     + lanePanel({ lane: 'stuck', icon: 'stuck', heading: 'Stuck', count: stuckCount(lanes), more: { href: '/ui/stuck', label: 'All' }, rows: stuck, empty: 'Nothing looks stuck.',
       foot: moreOn(lanes.blockedTotal - Math.min(2, lanes.blocked.length), 'Stuck', '/ui/stuck') });
   const since = `<section class="panel closing" aria-labelledby="h-since"><div class="panel-head"><h2 id="h-since">Since yesterday</h2><a class="more" href="/ui/activity">Feed${icon('chev', true)}</a></div>`
@@ -284,19 +284,18 @@ export function landingPage(lanes: Lanes, viewer: Viewer, results: string): stri
       : held === undefined ? `The main lock (${idLink(lockIssue.id)}) is free.`
       : `${escape(holderName(viewer, held))} holds the main lock (${idLink(lockIssue.id)}) until ${timeTag(held.expiresAt, clockTime(held.expiresAt))}. Wait for it before you push.`;
     const rows = items.map(item => queueRow(item, canWrite(viewer) ? disclose('Order', 'sliders', orderForm(item, lanes.queue), true) : '')).join('');
-    const command = `<div class="rest"><p>${icon('lock', true)} ${lock} To land all ${items.length} in this order, run this from your machine:</p>`
-      + `<pre class="cmd">git fetch origin queue &amp;&amp; git push origin origin/queue:refs/heads/main</pre></div>`;
+    const guidance = `<div class="rest"><p>${icon('lock', true)} ${lock} Verify each merge in the project before marking it landed.</p></div>`;
     const checklist = !canWrite(viewer) ? '' : `<div class="rest"><form method="post" action="/ui/landing/landed" class="landed">`
       + `<input type="hidden" name="return" value="/ui/landing">`
       + items.map(item => `<label class="check"><input type="checkbox" name="landed" value="${escape(item.issue.id)}"><span>${mono(item.issue.id)} ${escape(shortTitle(item.issue.body, 60))}</span></label>`
         + `<input type="hidden" name="v.labels.${escape(item.issue.id)}" value="${item.issue.versions.labels}">`).join('')
-      + `<button class="btn sm l-land">${icon('check', true)}Mark landed</button><p class="hint">After your push: removes main-wait and comments “Landed on main.” on each ticked issue.</p></form></div>`;
-    return lanePanel({ lane: 'land', icon: 'land', heading: name, count: items.length, rows, empty: '', foot: command + checklist });
+      + `<button class="btn sm l-land">${icon('check', true)}Mark landed</button><p class="hint">After verification: removes main-wait and comments “Landed on main.” on each ticked issue.</p></form></div>`;
+    return lanePanel({ lane: 'land', icon: 'land', heading: name, count: items.length, rows, empty: '', foot: guidance + checklist });
   }).join('');
-  const note = `<div class="role-note">${icon('lock', true)} <b>Landing is a git push from your machine.</b> This page orders the queue and records what landed. It cannot push.</div>`;
-  const empty = lanes.queue.length === 0 ? lanePanel({ lane: 'land', icon: 'land', heading: 'On queue, not on main', count: 0, rows: '', empty: 'Nothing waits on queue for main.' }) : '';
+  const note = `<div class="role-note">${icon('lock', true)} <b>Legacy handoffs are scheduled for removal.</b> Use agent rooms for new work. This page only records completed merges.</div>`;
+  const empty = lanes.queue.length === 0 ? lanePanel({ lane: 'land', icon: 'land', heading: 'Pending handoffs', count: 0, rows: '', empty: 'No pending handoffs.' }) : '';
   return document({ title: 'Landing', viewer, counts: tabCounts(lanes), tab: 'landing',
-    body: pageHead('Landing', 'Issues enqueued on the queue branch, waiting for main, in land order.') + results + note + `<div class="board">${sections}${empty}</div>` });
+    body: pageHead('Landing', 'Existing handoffs in project order.') + results + note + `<div class="board">${sections}${empty}</div>` });
 }
 
 export function stuckPage(lanes: Lanes, viewer: Viewer): string {

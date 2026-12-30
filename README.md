@@ -155,15 +155,10 @@ The [team coordination guide](docs/team-coordination.md) covers setup, replaceme
 
 ## Use the agent skill
 
-The package includes [the polylinedb skill](skills/polylinedb/SKILL.md) for agents that select, claim, and complete work through MCP.
-To take an issue, work beside other agents, and land the work on a shared branch, use the `ticket` skill of the kitchen plugin in [meganemura/agent-plugins](https://github.com/meganemura/agent-plugins).
-Copy or symlink the complete `skills/polylinedb` directory into your host's skill directory.
-A consumer repository does not carry these skills, so install them on each agent host.
-Common user directories are `~/.codex/skills`, `~/.claude/skills`, and `~/.cursor/skills`.
-Choose one installed source for each host and reload skill discovery as required by that host.
-Keep `pd` available on the agent's PATH.
-The skill starts with `pd context` and retrieves project memory with `pd memory context --project PROJECT`.
-It repeats memory retrieval after context recovery and uses explicit project filters for shared stores.
+Use [`/polylinedb:pd-run`](skills/pd-run/SKILL.md) to start or resume. Coordinate in [agent rooms](docs/agent-rooms.md) and keep task ownership, state and acceptance checks on the issue.
+The project agent decides whether to merge to main, request review or hand off.
+The kitchen plugin and shared landing workflow are scheduled for removal. Existing tasks remain available. Install both skill directories together for manual use.
+
 Skill discovery does not install lifecycle hooks. Use `pd agent install HOST` for a user-scope adapter.
 Lifecycle adapters and revision observations are available from version 0.2.0.
 `pd watch mark DIR ISSUE` and `pd watch follow DIR` report a watched issue's changes to an agent that is between turns.

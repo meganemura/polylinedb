@@ -1,6 +1,6 @@
 name: Check
 
-# main only receives fast-forwards of a queue tip whose Check already passed, so Check does not run again there.
+# main only receives fast-forwards of a revision whose Check already passed, so Check does not run again there.
 on:
   push:
     branches-ignore: [main]

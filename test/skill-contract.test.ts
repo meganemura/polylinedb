@@ -54,7 +54,11 @@ test('the repository keeps its landing rules and pd issue ids out of the changel
   assert.ok(workflow.includes('never name a pd issue id'));
   assert.ok(workflow.includes('Never push a release tag or run `npm publish` by hand.'));
   assert.ok(workflow.includes('Nobody adds a landing-record commit.'));
-  assert.ok(workflow.includes('Rocky lands only under the `main-lock` claim, and only a queue tip whose Check workflow succeeded on that exact commit'));
+  assert.match(workflow, /project agent decides whether to merge to main/);
+  assert.match(workflow, /successful Check on the exact candidate/);
+  const run = readFileSync(new URL('../skills/pd-run/SKILL.md', import.meta.url), 'utf8');
+  assert.match(run, /project agent decides whether to merge to main/);
+  assert.doesNotMatch(run + skill + workflow, /kitchen:ticket|origin\/queue/);
   assert.doesNotMatch(workflow, /landing changelog commit|one commit on top of the commits being landed/);
   assert.ok(readFileSync(new URL('../CLAUDE.md', import.meta.url), 'utf8').includes('[docs/releasing.md](docs/releasing.md)'));
 });

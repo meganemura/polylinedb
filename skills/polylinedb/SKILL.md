@@ -18,7 +18,7 @@ For example, a Codex session can show a connector import beside a configured MCP
 Use only the connection that advertises every tool this skill names.
 If none does, stop and report the missing names, the source of the visible tools, and that a connector import can keep the tool list from its creation time (refresh it) or that a configured server may need its own login.
 Keep the same connector and explicit project throughout the work.
-Land finished work as the repository's own instructions say. For the whole flow of taking an issue, working beside other agents, and landing the work on a shared branch, use the `ticket` skill of the kitchen plugin in meganemura/agent-plugins (`/kitchen:ticket`).
+Use [pd-run](../pd-run/SKILL.md) to decide how to finish in this project.
 Agents never take the `main-lock` issue.
 This skill does not grant permission to publish. The user's words and the repository's `AGENTS.md` say which external writes are allowed. Do not ask again for one that they allow.
 
@@ -272,6 +272,8 @@ Before similar work, read `posts` for the project with `min_stars: 1`.
 When a post helped you, `star` it with your handle. A star means the lesson was used, so the count shows which lessons pay off.
 
 ## Publish and record the tip
+
+The shared landing workflow is scheduled for removal. Use the following only for existing handoffs.
 
 When the repository lands work through a branch that someone else lands on main, push that branch as its instructions say, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
 The tip pointer is a comment on the claimed issue whose whole body is `tip: ` followed by the 40-character commit SHA.

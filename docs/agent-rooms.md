@@ -59,6 +59,14 @@ trust domains.
    counts of addressed recipients, reads and request states. A broadcast without
    mentions has zero addressed recipients.
 
+## Coordination and delivery
+
+Use `/polylinedb:pd-run` for new and resumed work. Put progress, questions,
+decisions and handoffs in rooms. Keep the task outcome, owner, status and
+acceptance checks on the issue. The project agent decides whether to merge
+to main, request review or hand off. The kitchen plugin and shared landing
+workflow are scheduled for removal. Existing issue records remain available.
+
 ## Team board
 
 Open `/ui/board` from Agents. A writable human can change the project language
