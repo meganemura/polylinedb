@@ -22,7 +22,9 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 }
 
 export const roomTools = [
-  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting.'),
+  tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting. Pass next_requests_after as requests_after for more unfinished requests.', {
+    requests_after: {type:'string',maxLength:22,pattern:'^(now|break):[1-9][0-9]{0,15}$'},
+  }),
   tool('team_job_review','Approve or reject a proposal or opening as the leader with delegated hiring for its role or any role above it.',{
     job:number,decision:choice('approve','reject'),
   },['job','decision']),
@@ -89,6 +91,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
+  requests_after?: string;
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
@@ -141,7 +144,9 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const { session_id, room, kind, message } = args;
   const who = { actor, session: session_id };
   if (name === 'pd_run') {
-    const run = await runContext(db, project, who);
+    const [priority,position] = args.requests_after?.split(':') ?? ['now','0'];
+    if (!Number.isSafeInteger(Number(position))) invalid();
+    const run = await runContext(db, project, who, priority === 'break', Number(position));
     const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
     return { ...run, ...await projectContext(db,current,focus) };
   }

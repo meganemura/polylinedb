@@ -1433,6 +1433,11 @@
       "session_id": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "requests_after": {
+        "type": "string",
+        "maxLength": 22,
+        "pattern": "^(now|break):[1-9][0-9]{0,15}$"
       }
     },
     "required": [

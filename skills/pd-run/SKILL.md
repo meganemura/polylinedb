@@ -103,6 +103,11 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 - Read roles, recent moves, current task, blocker and unfinished requests,
   including ones read before interruption. Call check and drain addressed
   inbox pages while next is read. Respect stops and changes of direction.
+  Follow pd_run next_requests_after with requests_after until absent. If the
+  host lacks that input, refresh its tool import with the same identity and
+  session. Keep working on visible requests while the refresh is pending.
+  A null read_at means inbox retrieval is still needed. After resolving a
+  request, mark it done even if you already sent a reply.
   Read team_board for current coordination needs.
 - Continue the active assignment before picking another. For issue work use
   the polylinedb skill's claim procedure. Verify live ownership with show,
