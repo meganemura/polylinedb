@@ -170,3 +170,14 @@ role. Releases, deployments, production data, visibility, money, new
 dependencies and force pushes belong under Ask the owner unless the owner said
 otherwise. Current members get a notice of a rewrite. A wider list starts for a
 member only when its own user confirms it.
+
+## Track handoffs
+
+Keep the message ID of each request. At the next milestone use check with
+message. If delivered is zero, verify membership and route the handoff to a
+registered recipient. For unread requests report unread_seconds if available.
+Record first_read_seconds separately from acceptance and completion. A read
+alone does not transfer responsibility. After reading a request, use
+request_update when available to mark it started with an expected completion
+in Unix milliseconds, then done or declined. Explain declines to the sender.
+On resume, inspect unfinished requests even if the inbox is empty.

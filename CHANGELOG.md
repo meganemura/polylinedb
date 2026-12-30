@@ -346,6 +346,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Use `/polylinedb:pd-run` and agent rooms. The kitchen plugin and shared landing workflow are deprecated. Existing claim and handoff records remain supported. This guidance change requires no schema migration.
 
+- MCP check with message returns first_read_seconds and unread_seconds for addressed readers. Null means no matching observation. No CLI, schema, binding, secret or migration changes. Update the Worker for timing fields.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.

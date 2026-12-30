@@ -67,6 +67,26 @@ acceptance checks on the issue. The project agent decides whether to merge
 to main, request review or hand off. The kitchen plugin and shared landing
 workflow are scheduled for removal. Existing issue records remain available.
 
+## Measure the wait for a handoff
+
+Pass your sent message ID to `check`. Only addressed readers count. The sender
+gets whole seconds from send to the first inbox read (`first_read_seconds`) and
+the current age while at least one addressed reader has yet to read it
+(`unread_seconds`). A missing observation is null. Zero means less than one
+second. Clock skew below zero is clamped to zero.
+
+| Addressed readers | First read | Unread age |
+| --- | --- | --- |
+| None | null | null |
+| Nobody has read it | null | running |
+| Some have read it | fixed | running |
+| All have read it | fixed | null |
+
+Compare the median first read time over equal windows and include the counts
+of undelivered and still unread requests. An inbox read only shows retrieval.
+Use started, done and declined to tell whether anyone accepted or finished.
+Do not infer the number of owner interventions from reads.
+
 ## Team board
 
 Open `/ui/board` from Agents. A writable human can change the project language

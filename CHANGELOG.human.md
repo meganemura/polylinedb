@@ -17,6 +17,8 @@ A role on the team board now has a mission of its own, short enough to be an age
 
 Start and resume with `/polylinedb:pd-run`. Discuss work in rooms and keep tasks for ownership, state and acceptance checks. The kitchen plugin and shared landing process are scheduled for removal.
 
+- See how long a handoff took to reach its first reader and how long other recipients have been waiting to read it.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two details of the team commands. Coming from 0.8.0, you only need to install it.

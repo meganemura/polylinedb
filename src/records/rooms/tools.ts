@@ -44,7 +44,7 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
     agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts on your sent message.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient.', {
     task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
   }),
   tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
@@ -181,9 +181,12 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
     const [receipt] = await db.batch([{
       sql: `SELECT count(d.reader) AS delivered,count(d.read_at) AS seen,
         count(*) FILTER (WHERE state='started') AS started,count(*) FILTER (WHERE state='done') AS done,
-        count(*) FILTER (WHERE state='declined') AS declined
+        count(*) FILTER (WHERE state='declined') AS declined,
+        CAST(max(0,min(d.read_at)-m.sent_at)/1000 AS INTEGER) AS first_read_seconds,
+        CASE WHEN count(d.reader)>count(d.read_at)
+          THEN CAST(max(0,?-m.sent_at)/1000 AS INTEGER) END AS unread_seconds
         FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
-        WHERE m.id=? AND writer=? GROUP BY m.id`, params: [message,id],
+        WHERE m.id=? AND writer=? GROUP BY m.id`, params: [Date.now(),message,id],
     }]);
     if (!receipt.rows.length) invalid();
     return { ...await check(), ...receipt.rows[0] };
