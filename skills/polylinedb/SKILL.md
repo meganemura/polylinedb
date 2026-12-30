@@ -20,7 +20,7 @@ If none does, stop and report the missing names, the source of the visible tools
 Keep the same connector and explicit project throughout the work.
 Use [pd-run](../pd-run/SKILL.md) to decide how to finish in this project.
 Agents never take the `main-lock` issue.
-This skill does not grant permission to publish. The user's words and the repository's `AGENTS.md` say which external writes are allowed. Do not ask again for one that they allow.
+This skill does not grant permission to publish. The user's words and the repository's own instructions say which external writes are allowed. Do not ask again for one that they allow.
 
 ## Start, continue, and finish an issue
 
@@ -53,7 +53,7 @@ Continue:
 Finish:
 
 - Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof, then `claim_release`. Close does not release the claim, and release ends the proof, so close first.
-- Done and pushed to a branch that someone else lands on main: `claim_handoff`, as "Publish and record the tip" says.
+- Done, and waiting for someone else to merge it, such as in a pull request: `claim_handoff`, as "Publish and record the tip" says.
 - Stopping before it is done: push `work/<issue id>`, `comment` what is done and what remains, `update` the status to `open` with the proof, then `claim_release`.
 
 Never leave an issue `in_progress` without a claim, and never work on an issue without one. A cloud connector does not enforce the claim gates, so these rules are yours to keep.
@@ -273,9 +273,9 @@ When a post helped you, `star` it with your handle. A star means the lesson was 
 
 ## Publish and record the tip
 
-The shared landing workflow is scheduled for removal. Use the following only for existing handoffs.
+The shared landing branch is scheduled for removal. Do not push new work to one. Use this section when finished work waits for someone else to merge it, such as in a pull request, and for existing handoffs.
 
-When the repository lands work through a branch that someone else lands on main, push that branch as its instructions say, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
+Push your branch, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
 The tip pointer is a comment on the claimed issue whose whole body is `tip: ` followed by the 40-character commit SHA.
 The newest `tip:` comment from the claim holder is the current pointer.
 The comment holds only that line, with no reasoning and no tool output.
