@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- The hosted board highlights questions for the owner and stalled work. Open a department for details. The header keeps Board, Rooms and Projects for the owner.
+
 - Route Rooms through the shared UI entry point used by the other hosted pages.
 
 - Verify a broadcast and the project update label in the built Worker on local D1.

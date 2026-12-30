@@ -211,10 +211,9 @@ const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', 
 export function pageHeader(page: { project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
-  const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board'
-    : hosted && (page.tab === 'landing' || page.tab === 'stuck' || page.tab === 'posts') ? 'today' : page.tab;
+  const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : page.tab;
   const nav = tabs.filter(({key}) => hosted
-    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || key === 'projects'
+    ? key === 'board' || (key === 'rooms' && rooms) || key === 'projects'
     : key !== 'board' && key !== 'rooms').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
@@ -223,12 +222,12 @@ export function pageHeader(page: { project?: string; tab?: Tab; viewer?: Viewer;
     const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
-  const plus = page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
+  const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-<a class="brand" href="/ui" aria-label="pd, Today"><b>pd</b><span>polylinedb</span></a>
+<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Board' : 'Today'}"><b>pd</b><span>polylinedb</span></a>
 <nav class="tabs" aria-label="Main">${nav}</nav>
 <form class="search-inline" action="/ui/search" method="get" role="search"><input type="search" name="q" placeholder="Search issues or ids" aria-label="Search issues"></form>
 ${who}

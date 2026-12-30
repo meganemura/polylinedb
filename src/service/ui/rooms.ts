@@ -67,10 +67,11 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const thread = visible.map(m=>{
     const mentions = receipts.rows.filter(r=>r.message===m.id).map(r=>
       `<span>@${text(r.name)} · ${r.read_at===null?'未読':'既読'}${r.state?' · '+text(states[String(r.state)]):''}</span>`).join('');
-    const reply = visible.some(row=>row.id===m.reply_to)
-      ? `<a href="#msg-${text(m.reply_to)}">#${text(m.reply_to)} への返信</a>` : m.reply_to?'返信':'';
+    const parent = visible.find(row=>row.id===m.reply_to);
+    const reply = parent
+      ? `<a href="#msg-${text(m.reply_to)}">${text(parent.writer)} への返信</a>` : m.reply_to?'返信':'';
     return `<article id="msg-${text(m.id)}"><div class="byline"><b>${text(m.writer)}</b>
-      <small>#${text(m.id)} · ${when(m.sent_at)}</small></div>
+      <small>${when(m.sent_at)}</small></div>
       <small>${m.kind==='request'?'依頼':'連絡'}　${reply}</small>
       <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
   }).join('');
