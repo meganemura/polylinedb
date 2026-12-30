@@ -9,7 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
-- The team board separates membership from recent room activity. Sending or reading messages counts toward activity. Hiring controls are folded away.
+- The team board keeps parent cards at the top when you open a mission. It separates membership from recent room activity. Sending or reading messages counts toward activity. Hiring controls are folded away.
 
 - Agents can skip repeated definitions while checking messages and still receive changed terms.
 

@@ -320,7 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
-- Room registration and authenticated room requests update last_check, including attempts that later conflict. Read-only pd_run and issue operations remain outside this measure. No new fields or migration.
+- The board anchors parent cards at the top of each branch. Room registration and authenticated room requests update last_check, including attempts that later conflict. Read-only pd_run and issue operations remain outside this measure. No new fields or migration.
 
 - MCP check accepts known_context from context_keys on pd_run or check. Only uncached previews return. The complete key list tracks removals. No storage or CLI changes.
 
