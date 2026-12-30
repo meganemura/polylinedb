@@ -5,6 +5,59 @@
     "required": [],
     "additionalProperties": false
   },
+  "agent_register": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "agent": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "codex",
+          "grok"
+        ]
+      },
+      "room": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "goal": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "agent",
+      "kind",
+      "room"
+    ],
+    "additionalProperties": false
+  },
   "changes": {
     "type": "object",
     "additionalProperties": false,
@@ -75,6 +128,60 @@
         "description": "Return the current cursor and no events, whatever since and limit say. Start watching from now without reading the stored events."
       }
     }
+  },
+  "check": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "task": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "finished": {
+        "type": "boolean"
+      },
+      "blocker": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "resolved": {
+        "type": "boolean"
+      },
+      "status": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "next_check": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "message": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "project",
+      "session_id"
+    ],
+    "additionalProperties": false
   },
   "claim_acquire": {
     "type": "object",
@@ -788,6 +895,62 @@
       }
     }
   },
+  "help_comment": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "topic": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "body": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "topic",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "inbox": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "other": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "project",
+      "session_id"
+    ],
+    "additionalProperties": false
+  },
   "item_add": {
     "type": "object",
     "additionalProperties": false,
@@ -1414,6 +1577,46 @@
     ],
     "additionalProperties": false
   },
+  "request_update": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "message": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "started",
+          "done",
+          "declined"
+        ]
+      },
+      "expected": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "message",
+      "state"
+    ],
+    "additionalProperties": false
+  },
   "resource_add": {
     "type": "object",
     "additionalProperties": false,
@@ -1921,6 +2124,69 @@
     ],
     "additionalProperties": false
   },
+  "send": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "room": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "body": {
+        "type": "string",
+        "maxLength": 4000,
+        "minLength": 1
+      },
+      "mentions": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "maxItems": 32
+      },
+      "urgency": {
+        "type": "string",
+        "enum": [
+          "now",
+          "break"
+        ]
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "notice",
+          "request"
+        ]
+      },
+      "reply_to": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "direct": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "room",
+      "body"
+    ],
+    "additionalProperties": false
+  },
   "server_info": {
     "type": "object",
     "properties": {},
@@ -2029,6 +2295,26 @@
         "format": "uuid"
       }
     }
+  },
+  "team_board": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id"
+    ],
+    "additionalProperties": false
   },
   "team_context": {
     "type": "object",
@@ -2238,6 +2524,106 @@
         "format": "uuid"
       }
     }
+  },
+  "team_leader_set": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "member": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "role",
+      "member"
+    ],
+    "additionalProperties": false
+  },
+  "team_role_define": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "purpose": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "parent": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "role",
+      "purpose"
+    ],
+    "additionalProperties": false
+  },
+  "team_role_join": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "role"
+    ],
+    "additionalProperties": false
   },
   "team_start": {
     "type": "object",

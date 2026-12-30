@@ -586,6 +586,8 @@ Local SQLite tests and the local workerd D1 check in `test/d1.integration.ts` pr
 
 ## Give each actor a role
 
+Both `human` (including a bare actor string) and `agent` can list and call MCP room tools. A `reader` cannot. Keep the current roster role when enabling rooms to preserve issue and claim permissions.
+
 For agent registration, room membership and the optional D1 migration, see [Agent rooms on Remote MCP](agent-rooms.md).
 
 Each `ACCESS_ACTORS` entry is an actor ID or an object with `actor`, `role`, and an optional `label`.

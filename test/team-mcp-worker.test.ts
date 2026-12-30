@@ -383,12 +383,18 @@ describe('agent rooms over authenticated MCP', () => {
       return json.result.structuredContent;
     };
     const register = { kind: 'codex', room: 'work' };
-    for (const token of [reader,human]) {
+    for (const token of [reader]) {
       const denied = await callMcp(env,token,'tools/call',{ name: 'agent_register', arguments: { project,agent:'lead',...register } });
       assert.equal(denied.json.error.code,-32602);
     }
     assert.equal((await callMcp(env,'','tools/list')).status,401);
     const listed = await callMcp(env,alice,'tools/list');
+    const humanTools = await callMcp(env,human,'tools/list');
+    const readerTools = await callMcp(env,reader,'tools/list');
+    assert.deepEqual(humanTools.json.result.tools, listed.json.result.tools);
+    assert.equal(readerTools.json.result.tools.some((t: {name:string}) => t.name === 'agent_register'),false);
+    await invoke(human,'coordinator','agent_register',{...register,room:'coordination'});
+    assert.equal((await invoke(human,'coordinator','check')).unread,0);
     for (const name of ['agent_register','check','send','inbox','request_update']) {
       const tool = listed.json.result.tools.find((tool: {name:string}) => tool.name === name);
       assert.equal(tool.annotations.readOnlyHint,false);

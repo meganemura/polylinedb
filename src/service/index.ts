@@ -196,7 +196,7 @@ function execute(request: Request, env: Environment, operation: Operation, calle
 }
 
 async function mcp(request: Request, env: Environment, caller: Caller): Promise<Response> {
-  const agentTools = caller.actor.kind === 'agent' && caller.access === 'write' ? roomTools : [];
+  const agentTools = caller.access === 'write' ? roomTools : [];
   if (!accepts(request, 'application/json') || !accepts(request, 'text/event-stream')) {
     return rpcError(null, -32600, 'Accept must include application/json and text/event-stream.', 406);
   }

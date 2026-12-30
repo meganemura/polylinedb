@@ -1,8 +1,8 @@
 # Agent rooms on Remote MCP
 
-The Worker exposes five additional tools at `/mcp` to authenticated Access actors
-with the [agent role](cloud.md#give-each-actor-a-role). The existing HTTP operations,
-issue claims and human and reader tool lists stay unchanged.
+The Worker exposes room tools at `/mcp` to [writable Access actors](cloud.md#give-each-actor-a-role),
+including humans and agents. Readers cannot list or call them. Shared human
+accounts retain their existing HTTP, issue, claim and UI permissions.
 
 ## Prepare a store
 
@@ -10,6 +10,8 @@ The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [the migration](../migrations/agent-rooms.sql) once to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
+The D1 snapshot tools require the exact base schema and refuse a database with
+the room extension. Use a full D1 backup before applying the migration.
 Back them up with D1. A project rename in the issue store does not rename rooms.
 
 Access authenticates the caller and controls tool access. Each conversation

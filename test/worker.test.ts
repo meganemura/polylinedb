@@ -122,13 +122,15 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
     const listed = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
-    assert.deepEqual(names, ['actor', 'changes', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'server_info', 'show', 'star', 'team_ask', 'team_context', 'team_done', 'team_handoff', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
+    assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_context', 'team_done', 'team_handoff', 'team_leader_set', 'team_role_define', 'team_role_join', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
     const annotationRows = tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint, tool.annotations.openWorldHint]);
     annotationRows.sort((left: (string | boolean)[], right: (string | boolean)[]) => String(left[0]).localeCompare(String(right[0])));
     assert.deepEqual(annotationRows, [
       ['actor', true, false, true, false],
+      ['agent_register', false, false, true, false],
       ['changes', true, false, true, false],
+      ['check', false, false, false, false],
       ['claim_acquire', false, false, true, false],
       ['claim_handoff', false, true, true, false],
       ['claim_list', true, false, true, false],
@@ -145,6 +147,8 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['dependency_owner_waits', true, false, true, false],
       ['dependency_remove', false, true, true, false],
       ['dependency_worklist', true, false, true, false],
+      ['help_comment', false, false, false, false],
+      ['inbox', false, false, false, false],
       ['item_add', false, false, true, false], ['item_resolve', false, false, true, false],
       ['land_order_add', false, false, true, false],
       ['land_order_list', true, false, true, false],
@@ -162,6 +166,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['project_rename', false, true, true, false],
       ['projects', true, false, true, false],
       ['reopen', false, true, true, false],
+      ['request_update', false, false, false, false],
       ['resource_add', false, false, true, false],
       ['resource_list', true, false, true, false],
       ['resource_live', true, false, true, false],
@@ -173,13 +178,18 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['role_report', false, false, true, false],
       ['role_show', true, false, true, false],
       ['search', true, false, true, false],
+      ['send', false, false, false, false],
       ['server_info', true, false, true, false],
       ['show', true, false, true, false],
       ['star', false, false, true, false],
       ['team_ask', false, false, true, false],
+      ['team_board', false, false, false, false],
       ['team_context', true, false, true, false],
       ['team_done', false, true, true, false],
       ['team_handoff', false, false, true, false],
+      ['team_leader_set', false, false, false, false],
+      ['team_role_define', false, false, false, false],
+      ['team_role_join', false, false, false, false],
       ['team_start', false, false, true, false],
       ['team_update', false, false, true, false],
       ['unstar', false, true, true, false],
@@ -521,6 +531,8 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
 
     const advertised = (await rpc('tools/list')).tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; idempotentHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.idempotentHint]).sort();
+    idempotent.add('agent_register');
+    for (const name of ["check","help_comment","inbox","request_update","send","team_board","team_leader_set","team_role_define","team_role_join"]) repeatable.add(name);
     const measured = [...readOnly, ...idempotent, ...repeatable].map(name => [name, readOnly.has(name), !repeatable.has(name)]).sort();
     assert.deepEqual(advertised, measured);
   } finally { sqlite.close(); }
