@@ -75,7 +75,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     <div class="row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
     <small>提案者 ${text(job.proposer)} · 優先度 ${text(job.priority)} · ${text(job.parent ?? '最上位')}</small>
-    ${brief(job)}
+    ${brief(job) || '<p><em>ミッション未設定</em></p>'}
     ${manage && job.state==='pending' ? `<form method="post" action="${action}">
       <input type="hidden" name="job" value="${text(job.id)}">
       <button name="decision" value="approve">募集を開始</button>

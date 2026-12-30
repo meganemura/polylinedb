@@ -328,6 +328,9 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal((await call('agent_register',{agent,kind:'codex',room:'work'})).language,'ja');
     }
     const proposal = await first('team_role_define',{role:'経営',purpose:'優先順位'});
+    const pendingPage = await (await page(owner)).text();
+    assert.match(pendingPage,/ミッション未設定/);
+    assert.doesNotMatch(pendingPage,/優先順位/);
     assert.equal((await newcomer('pd_run')).choices.length,0);
     assert.equal((await newcomer('pd_run')).project_context,undefined);
     const remember = sqlite.prepare('INSERT INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by) VALUES (?,?,?,?,?,1,?,?,?,?)');
