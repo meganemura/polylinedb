@@ -44,7 +44,8 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
     agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Pass the last context_keys as known_context to skip unchanged previews.', {
+    known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
   }),
   tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
@@ -80,7 +81,7 @@ function validate(field: Field, value: unknown): void {
 
 type Args = {
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
-  task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string;
+  known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
   message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
@@ -88,7 +89,7 @@ type Args = {
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
 // Keep the payload bounded even if a memory contains a long decision history.
-async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: readonly unknown[]) {
+async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: readonly unknown[], known?: string[]) {
   const [context] = await db.batch([{
     sql: `SELECT id,title,version,substr(body,1,600) AS body,length(body)>600 AS truncated
       FROM memories WHERE project=? AND (
@@ -98,7 +99,13 @@ async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, fo
         updated_at DESC,id LIMIT 9`,
     params: [project,JSON.stringify(focus)],
   }]);
-  return context.rows.length ? { project_context: context.rows.slice(0,8), more_context: context.rows.length>8 } : {};
+  if (!context.rows.length && !known?.length) return {};
+  const visible = context.rows.slice(0,8);
+  const keys = visible.map(row => String(row.id)+'@'+String(row.version));
+  const previews = visible.filter((_,i) => !known?.includes(keys[i]));
+  // The full ordered key list also communicates removals and task changes.
+  return { context_keys: keys, more_context: context.rows.length>8,
+    ...(previews.length ? { project_context: previews } : {}) };
 }
 
 export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, input: Record<string,unknown>) {
@@ -187,7 +194,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'check') {
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
-    const context = await projectContext(db,current,[focus]);
+    const context = await projectContext(db,current,[focus],args.known_context);
     const check = async () => ({
       ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
     });

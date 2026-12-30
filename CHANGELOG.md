@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- MCP check accepts known_context from context_keys on pd_run or check. Only uncached previews return. The complete key list tracks removals. No storage or CLI changes.
+
 - GET /ui/board with q searches project vocabulary by name and body, with zero-based page and 30 results per page. Proposed term: entries are marked separately. No new API, migration, binding or secret.
 
 - Human project_rename keeps boards on stable keys. Old room names resolve to the current project. check returns project_moved once per existing session. Conflicting boards and reserved aliases return rename_conflict. Back up D1 and apply migrations/room-projects.sql after role-mission.sql before switching Workers. No new secrets, bindings or CLI options.
