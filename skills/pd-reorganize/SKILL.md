@@ -5,6 +5,7 @@ description: Design departments and roles from a project goal, review gaps and w
 
 # Organize around the project goal
 
+Use /mcp?tools=all for staffing actions omitted from daily discovery. Keep the same server and identity.
 Use /polylinedb:pd-run for the current project and session. Keep its authority
 limits. This skill defaults to a proposal. A goal gives no permission to move
 people or change scope.

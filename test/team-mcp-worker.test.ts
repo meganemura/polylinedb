@@ -37,6 +37,7 @@ async function makeJwt(sub: string): Promise<string> {
 function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA_SQL);
+  sqlite.exec(readFileSync(new URL("../migrations/tool-usage.sql",import.meta.url),"utf8"));
   const storage = storageOf(sqlite);
   const prepare = (sql: string) => {
     const make = (params: (string | number | null)[]) => ({
@@ -87,9 +88,9 @@ async function callHttp(env: ReturnType<typeof makeWorkerEnv>['env'], jwt: strin
   return { status: res.status, json: await res.json() as any };
 }
 
-async function callMcp(env: ReturnType<typeof makeWorkerEnv>['env'], jwt: string, method: string, params: Record<string, unknown> = {}) {
+async function callMcp(env: ReturnType<typeof makeWorkerEnv>['env'], jwt: string, method: string, params: Record<string, unknown> = {}, path = '/mcp') {
   const res = await handleRequest(
-    new Request('https://pd.example/mcp', {
+    new Request(`https://pd.example${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -106,11 +107,45 @@ async function callMcp(env: ReturnType<typeof makeWorkerEnv>['env'], jwt: string
 }
 
 describe('team coordination over Cloud HTTP and Remote MCP', () => {
+  it('limits default discovery to everyday tools and respects reader access', async () => {
+    const { sqlite, env } = makeWorkerEnv(JSON.stringify([
+      { actor: 'access:alice', role: 'agent' }, { actor: 'access:reader', role: 'reader' },
+    ]));
+    try {
+      const list = async (jwt: string, path = '/mcp') => {
+        const result = await callMcp(env, jwt, 'tools/list', {}, path);
+        assert.equal(result.status, 200);
+        return result.json.result.tools.map((tool: { name: string }) => tool.name) as string[];
+      };
+      const writer = await list(await makeJwt('alice'));
+      assert.equal(writer.length,36);
+      const user = await makeJwt('alice');
+      assert.ok(!writer.includes('posts'));
+      assert.ok((await list(user,'/mcp?tools=all')).includes('posts'));
+      for (const path of ['/mcp','/mcp?tools=all']) {
+        const response = await callMcp(env,user,'tools/call',{name:'posts',arguments:{}},path);
+        assert.equal(response.json.result.isError,false);
+      }
+      await callMcp(env,user,'tools/call',{name:'actor'});
+      await callMcp(env,user,'tools/call',{name:'not_a_tool'});
+      assert.deepEqual(sqlite.prepare('SELECT tool,calls FROM hidden_tool_usage').all().map(r=>[r.tool,r.calls]),[['posts',2]]);
+      for (const name of ['pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update', 'show',
+        'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show']) {
+        assert.ok(writer.includes(name), `default MCP tools/list must advertise ${name}`);
+      }
+      const reader = await makeJwt('reader');
+      const allowed = await list(reader, '/mcp?tools=all');
+      assert.deepEqual((await list(reader)).sort(), writer.filter(name => allowed.includes(name)).sort());
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it('exposes all 6 team tools in MCP tools/list with correct readOnly annotations', async () => {
     const { sqlite, env } = makeWorkerEnv();
     try {
       const jwt = await makeJwt('alice');
-      const listed = await callMcp(env, jwt, 'tools/list');
+      const listed = await callMcp(env, jwt, 'tools/list', {}, '/mcp?tools=all');
       assert.equal(listed.status, 200);
       const tools = listed.json.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
       const names = new Set(tools.map((t) => t.name));
@@ -865,9 +900,9 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(denied.json.error.code,-32602);
     }
     assert.equal((await callMcp(env,'','tools/list')).status,401);
-    const listed = await callMcp(env,alice,'tools/list');
-    const humanTools = await callMcp(env,human,'tools/list');
-    const readerTools = await callMcp(env,reader,'tools/list');
+    const listed = await callMcp(env,alice,'tools/list', {}, '/mcp?tools=all');
+    const humanTools = await callMcp(env,human,'tools/list', {}, '/mcp?tools=all');
+    const readerTools = await callMcp(env,reader,'tools/list', {}, '/mcp?tools=all');
     assert.deepEqual(humanTools.json.result.tools, listed.json.result.tools);
     assert.equal(readerTools.json.result.tools.some((t: {name:string}) => t.name === 'agent_register'),false);
     await invoke(human,'coordinator','agent_register',{...register,room:'coordination'});

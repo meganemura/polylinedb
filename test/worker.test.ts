@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /** Exercises HTTP/MCP with real SQLite and signed assertions. Production Access policy remains a live test. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +35,7 @@ async function assertion(claims: Record<string, unknown> = {}): Promise<string> 
 function fixture(actors = '["access:owner"]') {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA_SQL);
+  sqlite.exec(readFileSync(new URL("../migrations/tool-usage.sql",import.meta.url),"utf8"));
   const storage = storageOf(sqlite);
   const prepare = (sql: string) => {
     const make = (params: (string | number | null)[]) => ({
@@ -119,7 +121,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' },
     } });
     assert.equal((await init.json()).result.protocolVersion, '2025-11-25');
-    const listed = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const listed = await request('/mcp?tools=all', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
     assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'pd_run', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_close_role', 'team_context', 'team_done', 'team_handoff', 'team_job_review', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_role_define', 'team_role_join', 'team_role_update', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
@@ -446,11 +448,12 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
   const { sqlite, env } = fixture();
   const token = await assertion();
   let rpcId = 0;
-  const rpc = async (method: string, params: Record<string, unknown> = {}) => (await (await handleRequest(new Request('https://issues.example/mcp', {
+  const rpc = async (method: string, params: Record<string, unknown> = {}) => (await (await handleRequest(new Request('https://issues.example/mcp' + (method === 'tools/list' ? '?tools=all' : ''), {
     method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-access-jwt-assertion': token },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
   }), env, authenticate)).json()).result;
-  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(row => String(row.name));
+  // The daily counter is operational telemetry. The hint describes the effect on user data.
+  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'hidden_tool_usage' ORDER BY name").all().map(row => String(row.name));
   const store = () => JSON.stringify(tables.map(table => [table, sqlite.prepare(`SELECT * FROM "${table}"`).all().map(row => JSON.stringify(row)).sort()]));
   const readOnly = new Set<string>(); const idempotent = new Set<string>(); const repeatable = new Set<string>();
   const call = async (name: string, args: Record<string, unknown>) => {
@@ -728,7 +731,7 @@ test('tools/list advertises the pinned inputSchema of every MCP tool and require
   const { sqlite, env } = fixture();
   const token = await assertion();
   try {
-    const response = await handleRequest(new Request('https://issues.example/mcp', {
+    const response = await handleRequest(new Request('https://issues.example/mcp?tools=all', {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-access-jwt-assertion': token },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     }), env, authenticate);
