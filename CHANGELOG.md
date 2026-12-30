@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- MCP pd_run and check include project_context and more_context when matching project memories exist. Up to eight entries include id, title, version, body (first 600 characters) and truncated (0 or 1). The pd-run skill keeps a stable project across repositories. Added pd-reorganize for staffing reviews. No CLI, error, secret, binding, schema or migration changes. Update the Worker for automatic context.
+
 #### Delegated hiring covers every role below the leader
 
 - surface: MCP `team_job_review`, and the same decision on `/ui/board`.

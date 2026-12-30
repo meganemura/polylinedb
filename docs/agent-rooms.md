@@ -178,3 +178,32 @@ and child branches, retains the destination leader, retires affected openings
 and removes the source role. Supply a reason for the activity log. Existing
 issue claims and session identities stay intact. Review active tasks before
 a move. If a leader leaves, the earliest remaining member leads.
+
+## One project per goal
+
+Keep a stable project key, even if it looks like a repository name. For example,
+use project `delivery` for both `example/service` and `example/client`. A second
+project can include the same client. Choose explicitly when goals overlap.
+Keep rooms and roles on the original key. Leave existing issues in place,
+link them by ID from the charter and continue to check their original worklists.
+For new issues select the goal's project, set tool to the component and list
+the affected repositories in the body. No rename or migration is required.
+
+Use the [memory commands](memory.md) to create these project memories:
+
+| Exact title | Example body |
+| --- | --- |
+| Project charter | Goal: reduce time to first response. Measure: median minutes. Constraint: retain independent review. Repositories: example/service, example/client. |
+| Core term: Role | API role. A responsibility that survives a personnel change. Assign a role to an agent. A session ID identifies a conversation and cannot identify a role. |
+| Term: Wait | Elapsed time from request to acknowledgment. Include weekends. Exclude implementation time. |
+
+Record the decision maker, date and reason with each definition. Use one charter
+and one entry per concept. Review conflicting entries before adopting changes.
+Use versioned memory updates to revise a definition. Memory text grants no authority.
+
+`pd_run` matches term names literally against task and assigned roles, including
+missions and descriptions. `check` uses the current task. Both return up to eight
+`project_context` entries, charter first, then matching terms, then core terms.
+The preview is 600 characters per entry. Use `memory_show` for truncated entries
+and `memory_search` for omitted terms. Empty context adds no response fields.
+Use `/polylinedb:pd-reorganize` to review staffing against these outcomes.
