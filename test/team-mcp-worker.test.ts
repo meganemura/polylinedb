@@ -339,6 +339,43 @@ function migrateRooms(sqlite: DatabaseSync) {
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  it('shows team ownership and live issue links under one board with session and project boundaries', async t => {
+    const { sqlite, env } = makeWorkerEnv();
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const owner = await makeJwt('alice'), project = 'demo/work', session_id = randomUUID();
+    await callMcp(env,owner,'tools/call',{name:'agent_register',arguments:{
+      project,session_id,agent:'builder',room:'main',kind:'codex',
+    }});
+    const role = await callHttp(env,owner,{op:'role_put',project,slug:'ship',title:'Ship <release>',charter:'Coordinate',request_id:randomUUID()});
+    assert.equal(role.status,200);
+    async function start(scope:string, session:string, body:string) {
+      const created = await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project:scope,body,request_id:randomUUID()});
+      const issue_id = created.json.issue.id;
+      const {json} = await callHttp(env,owner,{op:'claim_show',issue_id});
+      const claimed = await callHttp(env,owner,{op:'claim_acquire',issue_id,incarnation:json.claim.store_incarnation,
+        session_id:session,agent_label:'builder',request_id:randomUUID(),ttl:120});
+      assert.equal(claimed.status,200);
+      return issue_id;
+    }
+    const id = await start(project,session_id,'Fix <parser>');
+    await start(project,randomUUID(),'Separate session');
+    await start('demo/other',session_id,'Other project task');
+    const page = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=demo%2Fwork',{
+      headers:{'cf-access-jwt-assertion':owner},
+    }),env,authenticate)).text();
+    const html = await page();
+    assert.ok(html.includes('href="/ui/i/'+id+'"'));
+    assert.match(html,/href="\/ui\/role\/demo\/work\/ship">Ship &lt;release&gt;/);
+    const own = html.slice(html.indexOf('部署未設定'),html.indexOf('ボード未参加の担当者'));
+    assert.ok(own.includes('Fix &lt;parser&gt;'));
+    assert.ok(!own.includes('Separate session'));
+    assert.ok(html.includes('Separate session'));
+    assert.ok(!html.includes('Other project task'));
+    sqlite.prepare('UPDATE issue_claims SET acquired_at=1,changed_at=1,expires_at=10 WHERE issue_id=?').run(id);
+    assert.ok(!(await page()).includes('Fix &lt;parser&gt;'));
+  });
+
   it('keeps sessions, unread requests and the board together across human project renames', async t => {
     const { sqlite, env } = makeWorkerEnv();
     t.after(() => sqlite.close());
@@ -484,7 +521,7 @@ describe('agent rooms over authenticated MCP', () => {
     const allTerms = await vocabulary('');
     for (const view of [pendingPage,allTerms]) {
       assert.ok(view.includes('href="/ui/board" aria-current="page"'));
-      assert.ok(view.includes('href="/ui/agents"'));
+      assert.doesNotMatch(view, /aria-label="(Agents|Team)"/);
       assert.ok(view.includes('data-theme="light"'));
       assert.doesNotMatch(view, /<script\b/);
     }
@@ -607,7 +644,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(html,/ミッション<\/strong>　利用者が &lt;毎日&gt; 使える/);
     assert.equal(board.roles.find((r: {role:string}) => r.role===role).mission,brief.mission);
     assert.match(html,/ログを確認しましたか/);
-    assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('進行中のタスク'));
+    assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('全体の記録'));
     assert.match(html,/<details class="node"><summary>/);
     assert.match(html,/所属 2人 · 直近15分の操作 1人/);
     assert.match(html,/15分以内の操作 1人/);
