@@ -87,8 +87,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <title>用語集 · ${text(current)}</title><style>${styles}${glossaryStyles}</style><main>
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>
-  <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section></main></html>`;
+      <nav class="row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav></main></html>`;
     return boardResponse(html);
   }
   const board = project ? await teamBoard(db,project) : null;
@@ -170,6 +169,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <div class="row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   <div><small>取り組み中はタスク登録と15分以内の操作がある人（相談中を除く）　★ リーダー</small></div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>ロールはまだありません。</p>'}</nav>
+  <section><b>直近15分の操作 ${recent.size}人</b>　登録済み ${agents.length}人　<em>未解決の相談 ${agents.filter(a=>a.blocker).length}件</em>　登録ロール ${roles.length}件</section>
   <div>${openings ? '<h2>ロールの提案と募集</h2>'+openings : ''}<h2>進行中のタスクと相談</h2>${cards || 'agent_register で最初のメンバーを登録してください。'}</div>
   </main></html>`;
   return boardResponse(html);

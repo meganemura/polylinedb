@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Registration counts are scoped to the team board so glossary pages load independently.
+
 - The department tree comes first. Recent room contact and registration totals appear separately below it.
 
 - Board UI only. A working member has a task, room contact within 15 minutes and no blocker. Open blockers remain visible without recent contact. Descendant counts measure roles independently for each signal. Language controls move into header settings. Board and glossary use light colors. No protocol, migration or binding changes.
