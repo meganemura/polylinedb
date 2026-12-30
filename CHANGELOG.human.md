@@ -9,6 +9,9 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- A sender with one registered session can withdraw an unread request for one person. This clears that person's pending work without recording a read or changing anyone else's assignment. Older servers may show it again after rollback.
+
+
 - Explain how to offer help through a shared room and when a Board comment requires the full MCP catalog.
 
 - Distinguish blocked claim reports in the change feed from public requests for help on the Board.

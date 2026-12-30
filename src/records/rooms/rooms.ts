@@ -1,13 +1,17 @@
 import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 
+// A null state on an addressed request is a sender withdrawal. Notices
+// and broadcast copies also have null states and must remain readable.
+const pending = "d.read_at IS NULL AND (d.addressed=0 OR m.kind='notice' OR d.state IS NOT NULL)";
+
 export function unreadCounts(agent: number) {
   return {
     sql: `SELECT count(*) FILTER (WHERE addressed = 1) AS unread,
       count(*) FILTER (WHERE addressed = 1 AND urgency = 'now') AS urgent,
       count(*) FILTER (WHERE addressed = 0) AS other
       FROM room_delivery d JOIN room_messages m ON m.id = d.message
-      WHERE reader = ? AND read_at IS NULL`,
+      WHERE reader = ? AND ${pending}`,
     params: [agent],
   };
 }
@@ -20,8 +24,8 @@ type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' |
 
 // The caller resolves the authenticated tag once. Message input cannot override it.
 export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now = Date.now) {
-  const page = `SELECT message FROM room_delivery
-    WHERE reader = ? AND addressed = ? AND read_at IS NULL ORDER BY message LIMIT 25`;
+  const page = `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
+    WHERE d.reader = ? AND d.addressed = ? AND ${pending} ORDER BY d.message LIMIT 25`;
   return {
     async send({ room, body, mentions, urgency, kind = 'notice', replyTo, direct = false }: Notice) {
       if (!room.trim() || !body.trim() || body.length > 4000 ||

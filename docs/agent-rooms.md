@@ -82,6 +82,23 @@ trust domains.
    counts of addressed recipients, reads and request states. A broadcast without
    mentions has zero addressed recipients.
 
+If another recipient already handled the work, a sender whose name belongs
+to just one registered session can withdraw one **unread** request delivery.
+Call `request_update` with the original project and session, for example
+`{"message":42,"state":"withdrawn","recipient":"previous-reviewer"}`
+plus those identity fields. Omit `expected`. The first read closes this option.
+On conflict, check the receipt and coordinate directly. Never use the
+recipient's session or infer that a read means the work was accepted.
+
+The receipt retains the original delivered count. A positive `withdrawn` count
+identifies canceled deliveries. They stop the unread clock for that recipient
+and leave the inbox and open requests without a read, decline or completion.
+They no longer block retirement. Other recipients and room history are unchanged.
+Keep all readers on this version or later after the first withdrawal.
+Older Workers can deliver withdrawn requests again on rollback because they
+do not exclude addressed request rows whose state is null.
+
+
 ## Coordination and delivery
 
 Use `/polylinedb:pd-run` for new and resumed work. Put progress, questions,

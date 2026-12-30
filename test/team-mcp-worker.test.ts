@@ -389,6 +389,9 @@ describe('agent rooms over authenticated MCP', () => {
     for (const jwt of [reader,agent]) assert.equal((await page(jwt)).status,403);
     assert.doesNotMatch(await (await page(owner,project,'#help')).text(),/help thread only/);
     assert.match(await inspect(),/未読/);
+    const extra = await writer('send',{...request,body:'No longer needed'});
+    await writer('request_update',{message:extra.message,state:'withdrawn',recipient:'reviewer'});
+    assert.match(await inspect(),/@reviewer · 取り下げ/);
     await reviewer('inbox');
     await reviewer('request_update',{message,state:'started',expected:Date.now()+60000});
     const started = await inspect();
@@ -895,6 +898,54 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_role_join',{role:'HQ'});
     return {root,register,approve,board,other,reason:'Assignment finished'};
   }
+
+  it('withdraws only one unread recipient without reading, declining or losing other deliveries', async t => {
+    const {root,register,approve,other,reason} = await retirementFixture(t);
+    const old = await register('old',other);
+    const active = await register('active');
+    const observer = await register('observer');
+    await approve('Build','HQ');
+    await old('team_role_join',{role:'Build'});
+    const request = {room:'work',body:'Review',kind:'request',mentions:['old','active'],urgency:'now'};
+    const {message} = await root('send',request);
+    const withdraw = {message,state:'withdrawn',recipient:'old'};
+    await root('team_retire',{member:'old',reason},true);
+    await active('request_update',withdraw,true);
+    await root('request_update',{...withdraw,recipient:'observer'},true);
+    await root('request_update',{message,state:'withdrawn'},true);
+    await root('request_update',{...withdraw,expected:1},true);
+    assert.equal((await old('check')).urgent,1);
+    await root('request_update',withdraw);
+    await root('request_update',withdraw,true);
+    assert.equal((await old('check')).urgent,0);
+    assert.deepEqual((await old('inbox')).messages,[]);
+    assert.deepEqual((await old('pd_run')).requests,[]);
+    const partial = await root('check',{message});
+    assert.equal(partial.withdrawn,1);
+    assert.equal(partial.seen,0);
+    assert.equal(partial.first_read_seconds,null);
+    assert.ok(Number.isInteger(partial.unread_seconds));
+    assert.equal((await observer('inbox',{other:true})).messages[0].id,message);
+    assert.equal((await active('inbox')).messages[0].id,message);
+    await root('request_update',{...withdraw,recipient:'active'},true);
+    await active('request_update',{message,state:'done'});
+    const receipt = await root('check',{message});
+    assert.equal(receipt.delivered,2);
+    assert.equal(receipt.seen,1);
+    assert.equal(receipt.done,1);
+    assert.equal(receipt.declined,0);
+    assert.equal(receipt.unread_seconds,null);
+    await root('team_retire',{member:'old',reason});
+    const notice = await root('send',{...request,mentions:['active'],kind:'notice'});
+    await root('request_update',{...withdraw,message:notice.message,recipient:'active'},true);
+    assert.equal((await active('inbox')).messages[0].id,notice.message);
+    const privateRequest = await root('send',{...request,mentions:['active'],direct:true});
+    const duplicate = await register('chief',other);
+    for (const sender of [duplicate,root]) {
+      await sender('request_update',{...withdraw,message:privateRequest.message,recipient:'active'},true);
+    }
+    assert.equal((await active('inbox')).messages[0].id,privateRequest.message);
+  });
 
   it('allows unassigned members to retire themselves only when uniquely registered', async t => {
     const {register,reason} = await retirementFixture(t);
