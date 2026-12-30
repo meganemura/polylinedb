@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mcpAnnotationsFor, operationSchemas } from '../src/records/index.ts';
 
-const skill = readFileSync(new URL('../skills/polylinedb/SKILL.md', import.meta.url), 'utf8');
+const entry = readFileSync(new URL('../skills/polylinedb/SKILL.md', import.meta.url), 'utf8');
+const skill = entry + '\n' + readFileSync(new URL('../skills/polylinedb/REFERENCE.md', import.meta.url), 'utf8');
+test('the entry keeps specialist procedures available on demand', () => {
+  assert.ok(entry.includes('[REFERENCE.md](REFERENCE.md)'));
+  assert.ok(entry.length < skill.length / 2);
+});
 const uses = {
   actor: [], memory_context: ['project'], memory_show: [], dependency_worklist: ['state', 'project'], show: ['id'], list: ['label'],
   claim_show: ['issue_id'], claim_acquire: ['issue_id', 'incarnation', 'session_id', 'request_id', 'ttl'],

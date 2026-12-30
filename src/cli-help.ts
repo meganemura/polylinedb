@@ -1,5 +1,22 @@
 // Holds the usage text apart from the command module, so the bootstrap can print it on any runtime
 // without loading storage or SQL modules.
+export const overview = `polylinedb (polyline database) stores personal issues through local or cloud connections.
+Usage: pd [OPTIONS] COMMAND [ARGS]
+
+Inspect the selected store before writing
+  pd context                 Show project defaults and current work
+  pd actor                   Check who will act
+  pd connection list         List configured stores
+
+Find work
+  pd ready                   Show work with prerequisites resolved
+  pd show ID --human         Read one issue
+  pd search QUERY            Find matching issues
+
+Agents should claim work before editing. Use --actor-kind agent locally.
+Output defaults to JSON. Run pd --help --all for all commands and options.
+`;
+
 export const help = `polylinedb (polyline database) stores personal issues through local or cloud connections.
 Usage: pd [--connection NAME | --data-dir ABSOLUTE_PATH] [--actor IDENTITY] [--actor-kind human|agent] [--prefix PREFIX] COMMAND [OPTIONS]
 Commands return JSON by default. --json is accepted before --. Help returns text.

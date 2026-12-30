@@ -238,8 +238,9 @@ async function runBootstrap(): Promise<void> {
   }
   if (isHelpInquiry(args)) {
     try {
-      const { help } = await import('./cli-help.ts');
-      process.stdout.write(help);
+      const { help, overview } = await import('./cli-help.ts');
+      // Only bare help is brief. Command help and --help --all keep the complete reference.
+      process.stdout.write(args.length <= 1 ? overview : help);
     } catch (error: unknown) {
       await reportInternalError(error);
     }
