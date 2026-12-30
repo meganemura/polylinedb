@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The board anchors parent cards at the top of each branch. Room registration and authenticated room requests update last_check, including attempts that later conflict. Read-only pd_run and issue operations remain outside this measure. No new fields or migration.
+
 - MCP check accepts known_context from context_keys on pd_run or check. Only uncached previews return. The complete key list tracks removals. No storage or CLI changes.
 
 - GET /ui/board with q searches project vocabulary by name and body, with zero-based page and 30 results per page. Proposed term: entries are marked separately. No new API, migration, binding or secret.

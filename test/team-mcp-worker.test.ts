@@ -567,7 +567,16 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(html,/ログを確認しましたか/);
     assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('進行中のタスク'));
     assert.match(html,/<details class="node"><summary>/);
-    assert.match(html,/所属 2人 · 直近15分の確認 1人/);
+    assert.match(html,/所属 2人 · 直近15分の操作 1人/);
+    assert.match(html,/15分以内の操作 1人/);
+    assert.doesNotMatch(html,/採用権の管理/);
+    assert.match(await (await page(owner)).text(),/<details><summary>採用権の管理/);
+    await second('inbox');
+    assert.match(await (await page(viewer)).text(),/所属 2人 · 直近15分の操作 2人/);
+    lastCheck.run(now - 900_001,project,"review");
+    await second('send',{room:'work',body:'確認中',mentions:['dev'],direct:true});
+    assert.match(await (await page(viewer)).text(),/所属 2人 · 直近15分の操作 2人/);
+    await first('inbox');
     clock.mock.restore();
     assert.doesNotMatch(html,/Track: 不具合|Without asking:/);
     assert.doesNotMatch(html,/name="language"/);
