@@ -1,11 +1,10 @@
-import { serveRooms } from './ui/rooms.ts';
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
 import { catalog, countHidden } from './tool-catalog.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
 import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispatch.ts";
 import { dailyLimitReached, failureExcerpt } from "./failures.ts";
-import { serveBoard, serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
+import { serveRooms, serveBoard, serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
 import { issueFieldsFor, operationFor } from "./released-issues.ts";
 import { PolylinedbError, roomTools, executeRoomTool } from "../records/index.ts";
 import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas, parseOperation, parseRequestId } from "../records/index.ts";

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Route Rooms through the shared UI entry point used by the other hosted pages.
+
 - Verify a broadcast and the project update label in the built Worker on local D1.
 
 - The hosted owner navigation now offers Board, Rooms, Today and Projects. Rooms shows broadcasts without marking them read. Projects labels unfinished work and highlights decisions. Existing page links still work.

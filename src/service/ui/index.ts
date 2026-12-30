@@ -234,3 +234,4 @@ export async function serveUi(request: Request, target: Extract<UiTarget, { kind
   return uiResponse(host.db, host.labels, target.route, host.caller, new URL(request.url), request.headers.get('if-none-match'));
 }
 export { serveBoard } from './board.ts';
+export { serveRooms } from './rooms.ts';
