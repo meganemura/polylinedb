@@ -86,6 +86,21 @@ type Args = {
   message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
 };
 
+// Read only the shared charter, core vocabulary and terms used in this assignment.
+// Keep the payload bounded even if a memory contains a long decision history.
+async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: string) {
+  const [context] = await db.batch([{
+    sql: `SELECT id,title,version,substr(body,1,600) AS body,length(body)>600 AS truncated
+      FROM memories WHERE project=? AND (
+        title='Project charter' OR title GLOB 'Core term: ?*' OR
+        (title GLOB 'Term: ?*' AND instr(?,substr(title,7))>0))
+      ORDER BY CASE WHEN title='Project charter' THEN 0 WHEN title GLOB 'Term: *' THEN 1 ELSE 2 END,
+        updated_at DESC,id LIMIT 9`,
+    params: [project,focus],
+  }]);
+  return context.rows.length ? { project_context: context.rows.slice(0,8), more_context: context.rows.length>8 } : {};
+}
+
 export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, input: Record<string,unknown>) {
   const schema = roomTools.find(t => t.name === name)?.inputSchema;
   if (!schema) invalid();
@@ -95,7 +110,11 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const { project, session_id, room, kind, message } = args;
   if (project.trim() !== project) invalid();
   const who = { actor, session: session_id };
-  if (name === 'pd_run') return runContext(db, project, who);
+  if (name === 'pd_run') {
+    const run = await runContext(db, project, who);
+    const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])].join(' ');
+    return { ...run, ...await projectContext(db,project,focus) };
+  }
   if (name === 'agent_register') {
     const { agent } = args;
     // Reserve one name per session. The deferred foreign key is satisfied by
@@ -127,7 +146,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   }
 
   const [tags] = await db.batch([{
-    sql: `SELECT a.id,a.name,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
+    sql: `SELECT a.id,a.name,a.task,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`, params: [project,actor,session_id],
   }]);
   if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
@@ -153,7 +172,11 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const session = roomSession(db,id);
   if (name === 'check') {
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
-    const check = async () => ({ ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja' });
+    const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
+    const context = await projectContext(db,project,focus);
+    const check = async () => ({
+      ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
+    });
     if (!message) return check();
     const [receipt] = await db.batch([{
       sql: `SELECT count(d.reader) AS delivered,count(d.read_at) AS seen,

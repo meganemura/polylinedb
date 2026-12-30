@@ -1,6 +1,6 @@
 ---
 name: polylinedb
-description: Select, claim, and complete agent work through polylinedb MCP tools, and join, ask, and hand work over between the roles of a team. Name the project after its repository, rank ready candidates within the session, and land or hand off finished work as the repository says.
+description: Select, claim, and complete agent work through polylinedb MCP tools, and join, ask, and hand work over between the roles of a team. Keep the project tied to its goal, rank ready candidates within the session, and land or hand off finished work as the repository says.
 ---
 
 # Complete claimed agent work
@@ -60,10 +60,22 @@ Never leave an issue `in_progress` without a claim, and never work on an issue w
 
 ## Name the project
 
-A project that tracks one GitHub repository is named `owner/repo`, as the repository's `origin` remote gives it, for example `meganemura/polylinedb`.
-Pass that name as `project` in every call: issues, memory, the ready worklist, and posts. Set `tool` to the repository name, for example `polylinedb`.
+Use the stable project key chosen for the goal across all repositories.
+Keep the same key for rooms, memory, worklists and new issues. A repository
+can serve several goals. Select the goal explicitly in that case. Keep legacy
+issues in place and link by ID. Use tool for the affected component and list
+all affected owner/repo names in the issue body when work spans repositories.
+
+Store the agreed goal, measures, constraints and repository list in a project
+memory titled Project charter. Use Core term: NAME for shared vocabulary and
+Term: NAME for contextual vocabulary. Include the definition, boundary,
+invariant, API name, example, counterexample, discouraged wording and reason,
+decision date and decider. Propose disputed changes to the leader. Check for
+duplicates and use the current version on update. List affected documentation,
+UI, roles and code when a term changes.
+
 Before you create an issue, `list` with the project. If it has issues, use the prefix of their ids.
-For a new project, the prefix is the repository name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
+For a new project, the prefix is the project name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
 A project that tracks no repository, such as shared notes, keeps the name it has.
 `projects` lists every project name with its issue and memory counts; read it when you do not know the name.
 A person moves a project to a new name with `project_rename` (`from`, `to`): every issue and memory in one write, with the same ids. With `prefix`, the moved issues also get new keys under that prefix. An agent cannot run it, so ask a person when a project has an old name.

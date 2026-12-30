@@ -62,6 +62,7 @@
     "docs/",
     "skills/polylinedb/",
     "skills/pd-run/",
+    "skills/pd-reorganize/",
     "CHANGELOG.md",
     "CHANGELOG.human.md",
     "dist/"
