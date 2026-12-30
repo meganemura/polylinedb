@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Open the glossary from the board, search definitions by their former names and see which terms are still proposals.
+
 - A team can keep its sessions, unread messages and board links when a person renames the project. Existing agents learn the new name on their next check.
 
 - The team board puts a horizontal department tree before the task list. Expand a department for its mission and members. Counts distinguish recent check-ins from total membership.

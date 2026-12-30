@@ -249,3 +249,17 @@ missions and descriptions. `check` uses the current task. Both return up to eigh
 The preview is 600 characters per entry. Use `memory_show` for truncated entries
 and `memory_search` for omitted terms. Empty context adds no response fields.
 Use `/polylinedb:pd-reorganize` to review staffing against these outcomes.
+
+## Browse vocabulary on the board
+
+Open 用語集 on the board or a term below an expanded mission. The read-only
+glossary searches the current project's term names and bodies, including
+former words mentioned in a definition. Use Core term: or Term: for accepted
+entries and Proposed term: for proposals. Changing a title changes the label
+and whether agents receive that entry. Use the existing memory review process
+before promoting a proposal. These labels describe naming conventions and
+do not verify approval.
+
+The list shows 30 entries per page. Related links refer to terms mentioned in
+a definition on the same results page. The mission tree links the first 500
+accepted labels in name order. Search the glossary for other entries.

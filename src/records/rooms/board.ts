@@ -152,3 +152,26 @@ export async function boardProjects(db: DB) {
   const [result] = await db.batch([{sql:'SELECT current_name AS project FROM room_projects ORDER BY current_name',params:[]}]);
   return result.rows.map(row => String(row.project));
 }
+
+// The board reads only explicitly named vocabulary. Never expose ordinary notes.
+export async function boardTerms(db: DB, project: string, query: string, page: number) {
+  const [terms] = await db.batch([{
+    sql: `SELECT id,title,body,version FROM memories WHERE project=?
+      AND (title GLOB 'Core term: ?*' OR title GLOB 'Term: ?*' OR title GLOB 'Proposed term: ?*')
+      AND (instr(lower(substr(title,instr(title,': ')+2)),lower(?)) OR instr(lower(body),lower(?)))
+      ORDER BY lower(substr(title,instr(title,': ')+2))=lower(?) DESC,
+        title GLOB 'Proposed term: *', title, id LIMIT 31 OFFSET ?`,
+    params: [project,query,query,query,page*30],
+  }]);
+  return { terms:terms.rows.slice(0,30), more:terms.rows.length>30 };
+}
+
+// Only fetch the labels for links on the team tree, never the definitions.
+export async function missionTerms(db: DB, project: string) {
+  const [result] = await db.batch([{
+    sql: `SELECT DISTINCT substr(title,instr(title,': ')+2) AS name
+      FROM memories WHERE project=? AND (title GLOB 'Core term: ?*' OR title GLOB 'Term: ?*')
+      ORDER BY name LIMIT 500`,params:[project],
+  }]);
+  return result.rows.map(r=>String(r.name));
+}
