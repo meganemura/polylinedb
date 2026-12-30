@@ -5,7 +5,7 @@ description: Select, claim, and complete agent work through polylinedb MCP tools
 
 # Complete claimed agent work
 
-When invoked with `/pd-run`, use the sibling [pd-run skill](../pd-run/SKILL.md) first. Resume the confirmed assignment or ask the user to choose a role before selecting work.
+When invoked with `/polylinedb:pd-run` or `/pd-run`, use the sibling [pd-run skill](../pd-run/SKILL.md) first. Resume the confirmed assignment or ask the user to choose a role before selecting work.
 
 Use the selected MCP connector's advertised tools and argument schemas.
 They decide what is available, even when the installed package and the connector run different versions.

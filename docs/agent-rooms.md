@@ -72,6 +72,26 @@ recent comments across open questions. Set `resolved:true` to clear a question
 or `finished:true` to clear both. A different task or question starts fresh.
 
 ## Start and resume with pd-run
+### Claude Code plugin
+
+Use `/polylinedb:pd-run` for both startup and resume. The repository root is
+a Claude Code plugin. It packages both skills and uses the host's existing
+authenticated MCP connection. It does not install a server or credentials.
+
+After the change lands on the default branch, install directly from this repository:
+
+```text
+/plugin marketplace add meganemura/polylinedb
+/plugin install polylinedb@polylinedb-tools
+/reload-plugins
+/polylinedb:pd-run
+```
+
+For pre-release verification, check out the reviewed commit and run
+`claude --plugin-dir /path/to/polylinedb`. Select one source per host to avoid
+loading two versions of the same plugin. An existing installation from another
+marketplace needs that catalog to point at the repository root.
+
 
 After the room migration, apply [pd-run.sql](../migrations/pd-run.sql) once
 before deploying this version. Existing roles and memberships carry over.

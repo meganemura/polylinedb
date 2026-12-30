@@ -1,0 +1,11 @@
+{
+  "name": "polylinedb-tools",
+  "owner": { "name": "meganemura" },
+  "plugins": [
+    {
+      "name": "polylinedb",
+      "source": "./",
+      "description": "Start or resume team work with /polylinedb:pd-run and the polylinedb MCP connector."
+    }
+  ]
+}

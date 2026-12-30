@@ -1,0 +1,8 @@
+{
+  "name": "polylinedb",
+  "description": "Start or resume a team assignment, choose a role, and coordinate claimed work through polylinedb MCP.",
+  "author": { "name": "meganemura" },
+  "license": "MIT",
+  "homepage": "https://github.com/meganemura/polylinedb",
+  "repository": "https://github.com/meganemura/polylinedb"
+}

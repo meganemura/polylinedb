@@ -1,6 +1,6 @@
 ---
 name: pd-run
-description: Start or resume work in polylinedb when the user writes /pd-run. Restore this conversation's assignment or help the user choose a new role, then carry out the work.
+description: Start or resume work in polylinedb when the user invokes /polylinedb:pd-run or /pd-run. Restore this conversation's assignment or help the user choose a new role, then carry out the work.
 ---
 
 # Start or resume
