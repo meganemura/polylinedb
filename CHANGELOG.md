@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Explain how to offer help through a shared room and when a Board comment requires the full MCP catalog.
+
 - Distinguish blocked claim reports in the change feed from public requests for help on the Board.
 
 - Guide daily clients through lease renewal and plain handoffs with the advertised tools. Keep atomic queue handoffs on the full catalog. Include a short public goal when registering a new name.
