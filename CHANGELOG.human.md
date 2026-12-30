@@ -8,6 +8,10 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+
+- Distinguish blocked claim reports in the change feed from public requests for help on the Board.
+
+- Guide daily clients through lease renewal and plain handoffs with the advertised tools. Keep atomic queue handoffs on the full catalog. Include a short public goal when registering a new name.
 - Verify the 36 daily tools and full claim catalog separately in the built Worker.
 
 - Keep 36 daily tools and include leadership, retirement, role closure and memory writes after reconnecting. The full catalog at /mcp?tools=all retains all authorized operations. No additional migration is required.

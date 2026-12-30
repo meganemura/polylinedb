@@ -10,7 +10,7 @@ When invoked with `/polylinedb:pd-run` or `/pd-run`, use the sibling [pd-run ski
 Use the selected MCP connector's advertised tools and argument schemas.
 They decide what is available, even when the installed package and the connector run different versions.
 Do not substitute another tool.
-For tools missing from daily discovery, use /mcp?tools=all with the same identity. For current ownership and revision, use the claim in show when claim_show is unavailable.
+For tools missing from daily discovery, use /mcp?tools=all with the same identity. For claim history, the full catalog offers `claim_show`. Use `show` for current ownership.
 
 Some hosts load MCP tools after the session starts. If a pd tool is missing or fails on the first response, call `actor` once more before concluding that the connection is absent.
 Before stopping because a named tool is missing, see which connection each visible pd tool comes from.
@@ -49,14 +49,14 @@ Start:
 
 Continue:
 
-- Before the lease ends (`expires_at`, in seconds since the epoch), `claim_show` for the revision and `claim_renew` with the proof.
+- Before the lease ends (`expires_at`, in seconds since the epoch), read `claim.lease.revision` with `show` and pass it as `expected_revision` to `claim_renew` with the proof.
 - Write a `comment` when you finish a part of the work, so that an agent that takes over later knows the state.
 - `claim_report` `blocked` or `error` as soon as you stop.
 
 Finish:
 
 - Done and on main, in a repository whose own instructions let agents push main: `comment` with the commits and the test result, then `close` with the status version and the proof, then `claim_release`. Close does not release the claim, and release ends the proof, so close first.
-- Done, and waiting for someone else to merge it, such as in a pull request: `claim_handoff`, as "Publish and record the tip" says.
+- Done, and waiting for someone else to merge it, such as in a pull request: follow "Publish and record the tip" for a plain handoff or an atomic queue handoff.
 - Stopping before it is done: push `work/<issue id>`, `comment` what is done and what remains, `update` the status to `open` with the proof, then `claim_release`.
 
 Never leave an issue `in_progress` without a claim, and never work on an issue without one. A cloud connector does not enforce the claim gates, so these rules are yours to keep.
@@ -80,7 +80,7 @@ UI, roles and code when a term changes.
 Before you create an issue, `list` with the project. If it has issues, use the prefix of their ids.
 For a new project, the prefix is the project name in lowercase without the characters that are not letters or digits, cut to 16 characters, for example `agentplugins`.
 A project that tracks no repository, such as shared notes, keeps the name it has.
-`projects` lists every project name with its issue and memory counts; read it when you do not know the name.
+Use the confirmed key. To discover unknown keys, the full catalog offers `projects`. If unavailable and the key is ambiguous, ask once.
 A person moves a project to a new name with `project_rename` (`from`, `to`): every issue and memory in one write, with the same ids. With `prefix`, the moved issues also get new keys under that prefix. An agent cannot run it, so ask a person when a project has an old name.
 The old name and the old keys stay as links: a call that names them works on the current ones, and its result adds `project_moved` or `key_moved`. Use the current name and key from then on. Results always name issues by their current keys.
 
@@ -118,7 +118,7 @@ This unconditional refetch also applies when the connector supplies no expiry ti
 ## Claim and work
 
 Keep one lowercase session UUID for this caller session and one request UUID for each logical claim mutation.
-Read `show` for the selected ID and retain its `claim.store_incarnation`; `claim_show` returns the same value.
+Read `show` for the selected ID and retain its `claim.store_incarnation`.
 Call `claim_acquire` with the selected `issue_id`, `incarnation`, `session_id`, and `request_id`.
 A successful `claim_acquire` returns `open_blockers`, the ids of active blockers, in issue order, as observed at acquire time.
 An empty list means there are none.
@@ -142,11 +142,11 @@ Use `update` to record `in_progress` with the observed status version and the pr
 `in_progress` requires the proof, for every actor, unless the issue is an epic. Without it, `update` fails with `claim_required`.
 An `in_progress` status does not reserve work. Release and expiry do not change it.
 
-Before expiry, read `claim_show` and use `claim_renew` with the proof and observed claim revision.
+Before expiry, use `show` to verify the active lease still matches your session and generation. Call `claim_renew` with the proof and `claim.lease.revision` as `expected_revision`.
 The TTL is at most 3600 seconds, so renew between long steps. Cloud agents renew through the MCP connector, not a CLI login with owner credentials.
 Report what you are doing with `claim_report`: `kind` is `working`, `blocked`, `error`, or `done`, and `text` is one line.
 It needs only the proof, not a revision, and it keeps the deadline, so it never races a renewal. It does not renew.
-Report `blocked` or `error` as soon as you stop, because Stuck in `/ui` shows them to a person and the change feed records `claim_reported`, which wakes a person or agent that waits with that kind. Report `done` just before the handoff.
+Report `blocked` or `error` as soon as you stop, because the change feed records `claim_reported`, which wakes a person or agent that waits with that kind. For help on the hosted Board, separately call `check` with a public `blocker` and no private details. Clear it with `resolved: true` when resolved. Report `done` just before the handoff.
 A `working` holder with no report for 600 seconds shows as quiet.
 If ownership expires or changes, stop protected work and make a deliberate new selection and acquisition.
 If you cannot renew before the lease ends, because writes are suspended or a step outlasts the TTL, hand off instead of letting it lapse.

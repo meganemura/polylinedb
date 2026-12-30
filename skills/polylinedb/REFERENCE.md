@@ -134,7 +134,9 @@ When a post helped you, `star` it with your handle. A star means the lesson was 
 
 The shared landing branch is scheduled for removal. Do not push new work to one. Use this section when finished work waits for someone else to merge it, such as in a pull request, and for existing handoffs.
 
-Push your branch, then hand the issue off with `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
+Once authorized, push your branch. For a plain handoff, use `comment` for the tip below and a separate summary with the PR, checks and next owner. Read `show`, use `update` to reopen with the observed status version and proof, then verify ownership with `show` and use `claim_release` with the proof and `claim.lease.revision` as `expected_revision`. Stop on conflict. Notify the recipient with `send` after release. These separate calls do not enqueue work or set queue labels.
+
+If the repository requires an atomic queue handoff, use the full catalog at /mcp?tools=all. Keep ownership and report a blocker if that operation is unavailable. Use `claim_handoff`: one call writes the tip comment and the summary, leaves the issue `open` with the `main-wait` label, and releases the claim.
 The tip pointer is a comment on the claimed issue whose whole body is `tip: ` followed by the 40-character commit SHA.
 The newest `tip:` comment from the claim holder is the current pointer.
 The comment holds only that line, with no reasoning and no tool output.

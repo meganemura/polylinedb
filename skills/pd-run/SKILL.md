@@ -7,8 +7,9 @@ description: Start or resume work in polylinedb when the user invokes /polylined
 
 Use the configured polylinedb MCP connector. Use the explicit project or the
 confirmed project in this conversation. Keep it across repository changes.
-For a fresh assignment without a project, consult projects (full catalog at /mcp?tools=all) and Project charter
-memories for matching repositories and goals. Use a unique match. Fall back to
+For a fresh assignment without a project, check the Project charter for known keys
+with memory_context. If you need to discover keys, use projects on the full
+catalog at /mcp?tools=all if available. Check charter memories for matching repositories and goals. Use a unique match. Fall back to
 an existing owner/repo key only for an unambiguous single-repository project.
 Ask if multiple goals fit or no project is known. Never create a room by guessing. Inspect the advertised schemas. If pd_run is missing, refresh tool
 discovery and report the missing capability if it remains unavailable.
@@ -40,7 +41,9 @@ For specialist operations absent from discovery, use the same server and identit
    Do not register, join or claim work before the confirmation.
 4. With confirmation, register via agent_register using the same UUID, the
    chosen name, your actual kind and the team room (default general). Reuse
-   an existing registration. Refresh pd_run to check whether the opening is
+   an existing registration. For a new name, include goal as a single public
+   line of at most 160 characters summarizing the confirmed mission for the
+   board. Keep the full mission for the host goal. Refresh pd_run to check whether the opening is
    still available. If it changed, explain and confirm a new choice. Join the
    selected role with team_role_join and refresh pd_run. If the project is
    empty, suggest a root job description, get confirmation to register and
@@ -102,7 +105,7 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
   inbox pages while next is read. Respect stops and changes of direction.
   Read team_board for current coordination needs.
 - Continue the active assignment before picking another. For issue work use
-  the polylinedb skill's claim procedure. Verify live ownership with show or the full catalog’s claim_show,
+  the polylinedb skill's claim procedure. Verify live ownership with show,
   retrieve the latest issue and changes and inspect the checkout. Never rely
   on an expired claim. If idle, use dependency_worklist for ready project work
   matching the job description and priority. Do the work, verify it and report
@@ -119,7 +122,8 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 - When a repository asks for a check by an agent that did not write the change,
   start a separate agent for it, if the host can. Do not judge your own work.
 - Keep check.task current with the issue ID and next action. Report blockers
-  publicly without secrets. Offer help via send in the shared room without quoting private details, or use help_comment in the full catalog. Check periodically,
+  publicly without secrets. Offer help via send in the shared room. Never copy
+  private details into a room. Check periodically,
   around long jobs and before stopping. Mark finished only after completion.
   End the turn only when the mission is met, the user stops you, or every open
   piece of work waits for someone else. Say which, and do not poll in a loop.
