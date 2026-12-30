@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Show the Board link only on hosted pages. The local UI has no room database or board route.
+
 - Open Board from the shared navigation. The board and glossary use the same light palette and navigation as the rest of the interface.
 
 - Registration counts are scoped to the team board so glossary pages load independently.

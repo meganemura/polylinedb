@@ -289,7 +289,7 @@ function routeName(target: Target): string {
 }
 
 function uiCaller(caller: Caller, dispatcher: Dispatcher, env: Environment): UiCaller {
-  return { actor: caller.actor, role: caller.access === 'read' ? 'reader' : caller.actor.kind === 'agent' ? 'agent' : 'human', dispatch: dispatcher.control(env, caller) };
+  return { boardAvailable: true, actor: caller.actor, role: caller.access === 'read' ? 'reader' : caller.actor.kind === 'agent' ? 'agent' : 'human', dispatch: dispatcher.control(env, caller) };
 }
 
 export async function handleRequest(

@@ -18,7 +18,7 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -208,7 +208,7 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
 export function pageHeader(page: { tab?: Tab; viewer?: Viewer; counts?: TabCounts }): string {
-  const nav = tabs.map(tab => {
+  const nav = tabs.filter(tab => tab.key !== "board" || page.tab === "board" || page.viewer?.boardAvailable).map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const current = tab.key === page.tab ? ' aria-current="page"' : '';

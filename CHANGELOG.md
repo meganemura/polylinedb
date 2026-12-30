@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Show the Board link only on hosted pages. The local UI has no room database or board route.
+
 - Board and glossary share the UI header, CSS tokens and icon sprite. They select the light palette regardless of system preference. The header omits viewer-specific actions and counts on these pages. No route, permission, script, schema or protocol changes.
 
 - Registration counts are scoped to the team board so glossary pages load independently.
