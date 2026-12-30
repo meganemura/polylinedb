@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Verify a broadcast and the project update label in the built Worker on local D1.
+
 - Add read-only GET /ui/rooms for authenticated human writers. Only deliveries with an unaddressed recipient qualify for display. No changes to storage, MCP, CLI or existing URLs. Posts, Landing and Stuck leave the hosted tabs.
 
 - Bare pd, -h and --help print an overview. Command help and --help --all keep the full text. The polylinedb skill ships REFERENCE.md for specialist workflows. Hook payload fields stay unchanged.

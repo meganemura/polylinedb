@@ -313,6 +313,11 @@ try {
   await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
   assert.equal((await roomCall("dev","pd_run")).next,"team_return");
   await roomCall("dev","team_return");
+  await roomCall('lead','send',{room:'review',body:'A visible broadcast'});
+  const roomPage = await runtime.dispatchFetch('http://polylinedb.test/ui/rooms?project=parser&room=review',
+    {headers:{'cf-access-jwt-assertion':owner}});
+  assert.equal(roomPage.status,200);
+  assert.match(await roomPage.text(),/A visible broadcast/);
   assert.equal((await roomCall("dev","pd_run")).next,"confirm_role");
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
@@ -419,7 +424,7 @@ try {
   assert.ok(gatedHtml.includes('updated <time datetime="2026-10-03T10:30:00.000Z">2026-10-03 19:30 JST</time> by Codex'));
   const projectsHtml = await (await runtime.dispatchFetch('http://polylinedb.test/ui/projects', { headers: { 'cf-access-jwt-assertion': viewer } })).text();
   assert.deepEqual([...projectsHtml.matchAll(/href="(\/ui\/p\/[^"]+)"/g)].map(match => match[1]), ['/ui/p/compiler/gated', '/ui/p/compiler/other', '/ui/p/compiler/parser']);
-  assert.ok(projectsHtml.includes('Updated <time datetime="2026-10-04T00:00:00.000Z">2026-10-04 09:00 JST</time>'));
+  assert.ok(projectsHtml.includes('Last issue update: <time datetime="2026-10-04T00:00:00.000Z">2026-10-04 09:00 JST</time>'));
   const projectPage = await runtime.dispatchFetch('http://polylinedb.test/ui/p/compiler/parser', { headers: { 'cf-access-jwt-assertion': viewer } });
   assert.equal(projectPage.status, 200);
   const projectHtml = await projectPage.text();
