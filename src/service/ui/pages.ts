@@ -56,7 +56,7 @@ function staleSummary(lanes: Lanes): string {
 
 function agentsTabs(current: 'now' | 'feed'): string {
   const mark = (tab: 'now' | 'feed') => tab === current ? ' aria-current="page"' : '';
-  return `<nav class="subtabs" aria-label="Agents views"><a href="/ui/agents"${mark('now')}>Now</a><a href="/ui/activity"${mark('feed')}>Feed</a></nav>`;
+  return `<nav class="subtabs" aria-label="Agents views"><a href="/ui/agents"${mark('now')}>Now</a><a href="/ui/activity"${mark('feed')}>Feed</a><a href="/ui/board">Team board</a></nav>`;
 }
 
 export function agentsPage(lanes: Lanes, viewer: Viewer): string {

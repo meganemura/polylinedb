@@ -46,3 +46,5 @@ export type {
   TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
+export { roomTools, executeRoomTool } from './rooms/tools.ts';
+export { teamBoard, appoint, setLanguage, boardProjects } from './rooms/board.ts';

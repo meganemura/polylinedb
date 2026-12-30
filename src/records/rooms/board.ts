@@ -1,0 +1,104 @@
+import type { SqlExecutor } from '../store/sql.ts';
+import { PolylinedbError } from '../store/errors.ts';
+
+type DB = Pick<SqlExecutor,'batch'>;
+type Principal = { actor: string; session: string };
+const denied = () => new PolylinedbError('board_conflict','Check the hierarchy, leadership session and membership.',409);
+
+// Authority follows the session that joined, even when another session uses its display name.
+const leads = `SELECT l.role FROM board_leads l JOIN board_members m
+  ON m.project=l.project AND m.role=l.role AND m.agent=l.leader
+  WHERE m.project=? AND m.actor=? AND m.session_id=?`;
+
+export async function defineRole(db: DB, project: string, who: Principal, role: string, purpose: string, parent?: string) {
+  const [result] = await db.batch([{
+    sql: `INSERT INTO board_roles(project,role,purpose,parent)
+      SELECT ?,?,?,? WHERE ? IS NULL OR ? IN (${leads}) ON CONFLICT DO NOTHING RETURNING role`,
+    params: [project,role,purpose,parent ?? null,parent ?? null,parent ?? null,project,who.actor,who.session],
+  }]);
+  if (!result.rows.length) throw denied();
+  return { role, parent: parent ?? null };
+}
+
+export async function joinRole(db: DB, project: string, who: Principal, role: string, id: number) {
+  const [, result] = await db.batch([{
+    sql: `INSERT INTO board_members(project,role,agent,actor,session_id)
+      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? ON CONFLICT DO NOTHING`,
+    params: [id,who.actor,who.session,project,role],
+  }, {
+    sql: `SELECT a.name AS leader FROM board_leads l JOIN agent_tags a ON a.id=l.leader
+      JOIN board_members m ON m.project=l.project AND m.role=l.role
+      WHERE l.project=? AND l.role=? AND m.agent=? AND m.actor=? AND m.session_id=?`,
+    params: [project,role,id,who.actor,who.session],
+  }]);
+  if (!result.rows.length) throw denied();
+  return {role, ...result.rows[0]};
+}
+
+// Only the authenticated human management route passes null.
+export async function appoint(db: DB, project: string, who: Principal | null, role: string, member: string) {
+  const [result] = await db.batch([{
+    sql: `WITH RECURSIVE ancestors(role) AS (
+        SELECT parent FROM board_roles WHERE project=? AND role=?
+        UNION ALL SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
+      )
+      UPDATE board_roles SET selected=(SELECT id FROM agent_tags WHERE project=? AND name=?)
+      WHERE project=? AND role=? AND EXISTS (
+        SELECT 1 FROM board_members m JOIN agent_tags a ON a.id=m.agent
+        WHERE m.project=? AND m.role=? AND a.name=?)
+      AND (? OR EXISTS (SELECT role FROM ancestors WHERE role IN (${leads}))) RETURNING role`,
+    params: [project,role,project,project,member,project,role,project,role,member,
+      Number(!who),project,who?.actor ?? null,who?.session ?? null],
+  }]);
+  if (!result.rows.length) throw denied();
+  return {role,leader:member};
+}
+
+export async function setLanguage(db: DB, project: string, language: string) {
+  if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language) || language.length > 35) {
+    throw new PolylinedbError('invalid_input','Use a language tag such as ja or en.');
+  }
+  await db.batch([{
+    sql: 'INSERT INTO board_settings VALUES (?,?) ON CONFLICT(project) DO UPDATE SET language=excluded.language',
+    params: [project,language],
+  }]);
+}
+
+export async function teamBoard(db: DB, project: string) {
+  const [settings,agents,roles,members,comments] = await db.batch([
+    {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
+    {sql:`SELECT name,kind,goal,status,last_check,next_check,task,blocker,topic FROM agent_tags
+      WHERE project=? ORDER BY blocker IS NULL,name`,params:[project]},
+    {sql:`SELECT l.role,l.parent,l.purpose,a.name AS leader FROM board_leads l LEFT JOIN agent_tags a ON a.id=l.leader
+      WHERE l.project=? ORDER BY l.role`,params:[project]},
+    {sql:`SELECT m.role,a.name FROM board_members m JOIN agent_tags a ON a.id=m.agent
+      WHERE m.project=? ORDER BY m.joined`,params:[project]},
+    {sql:`SELECT m.topic,m.body,a.name AS writer,m.sent_at FROM room_messages m
+      JOIN agent_tags a ON a.id=m.writer JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic
+      WHERE m.project=? AND m.room='#help' ORDER BY m.id DESC LIMIT 100`,params:[project]},
+  ]);
+  return {project,language:String(settings.rows[0]?.language ?? 'ja'),agents:agents.rows,
+    roles:roles.rows,members:members.rows,comments:comments.rows};
+}
+
+export async function comment(db: DB, project: string, id: number, topic: string, body: string) {
+  const key = crypto.randomUUID();
+  const [result] = await db.batch([{
+    sql: `INSERT INTO room_messages(project,room,topic,kind,send_key,writer,body,sent_at,urgency)
+      SELECT project,'#help',topic,'notice',?,?,?,?,'break' FROM agent_tags
+      WHERE project=? AND topic=? AND blocker IS NOT NULL RETURNING id`,
+    params: [key,id,body,Date.now(),project,topic],
+  },{
+    sql: `INSERT INTO room_delivery(project,room,message,reader,addressed)
+      SELECT m.project,m.room,m.id,t.id,1 FROM room_messages m
+      JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic WHERE m.send_key=? AND t.id<>m.writer`,
+    params:[key],
+  }]);
+  if (!result.rows.length) throw new PolylinedbError('topic_closed','Refresh team_board to see current questions.',409);
+  return { message: result.rows[0].id };
+}
+
+export async function boardProjects(db: DB) {
+  const [result] = await db.batch([{sql:'SELECT DISTINCT project FROM agent_tags ORDER BY project',params:[]}]);
+  return result.rows.map(row => String(row.project));
+}

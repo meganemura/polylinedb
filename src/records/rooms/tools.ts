@@ -1,0 +1,177 @@
+import { teamBoard, comment, defineRole, joinRole, appoint } from './board.ts';
+import type { SqlExecutor } from '../store/sql.ts';
+import { PolylinedbError, requireFields } from '../store/errors.ts';
+import { roomSession, unreadCounts, summary } from './rooms.ts';
+
+const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
+const number = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const line = { type: 'string', maxLength: 160, minLength: 1, pattern: '^[^\\r\\n]+$' };
+const choice = (...values: string[]) => ({ type: 'string', enum: values });
+const identity = { project: { ...line, maxLength: 256 }, session_id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } };
+type Field = { type: string; minLength?: number; maxLength?: number; pattern?: string; enum?: string[]; items?: typeof label; maxItems?: number };
+
+function tool(name: string, description: string, fields: Record<string, Field> = {}, required: string[] = []) {
+  return { name, description, inputSchema: {
+    type: 'object', properties: { ...identity, ...fields } as Record<string, Field>,
+    required: ['project', 'session_id', ...required], additionalProperties: false,
+  }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: name === 'agent_register' } };
+}
+
+export const roomTools = [
+  tool('team_board','Read current tasks, open questions, comments and role hierarchy. Look for teammates you can help.'),
+  tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
+    topic: line, body: {type:'string',minLength:1,maxLength:2000},
+  }, ['topic','body']),
+  tool('team_role_define','Define the project root or a child of a role you lead. Join separately.', {
+    role:line, purpose:line, parent:line,
+  }, ['role','purpose']),
+  tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID.', {role:line}, ['role']),
+  tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
+    role:line, member:label,
+  }, ['role','member']),
+  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
+    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
+  }, ['agent','kind','room']),
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts on your sent message.', {
+    task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
+  }),
+  tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
+    other: { type: 'boolean' },
+  }),
+  tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions. reply_to must be visible in this room. Do not blindly retry.', {
+    room: label, body: { type: 'string', maxLength: 4000, minLength: 1 },
+    mentions: { type: 'array', items: label, maxItems: 32 }, urgency: choice('now','break'),
+    kind: choice('notice','request'), reply_to: number, direct: { type: 'boolean' },
+  }, ['room','body']),
+  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it.', {
+    message: number, state: choice('started','done','declined'), expected: number,
+  }, ['message','state']),
+];
+
+function invalid(): never {
+  throw new PolylinedbError('invalid_input', 'Check the room tool arguments and membership.');
+}
+
+function validate(field: Field, value: unknown): void {
+  if (field.type === 'array') {
+    if (!Array.isArray(value) || value.length > field.maxItems!) invalid();
+    for (const member of value) validate(field.items!, member);
+  } else if (field.type === 'integer') {
+    if (!Number.isSafeInteger(value) || Number(value) < 1) invalid();
+  } else if (field.type === 'boolean') {
+    if (typeof value !== 'boolean') invalid();
+  } else if (typeof value !== 'string' || !value.trim() || value.includes('\0') ||
+    (field.maxLength && value.length > field.maxLength) ||
+    (field.pattern && !new RegExp(field.pattern).test(value)) ||
+    (field.enum && !field.enum.includes(value))) invalid();
+}
+
+type Args = {
+  task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; purpose: string; parent?: string; member: string;
+  project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
+  body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
+  message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number;
+};
+
+export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, input: Record<string,unknown>) {
+  const schema = roomTools.find(t => t.name === name)?.inputSchema;
+  if (!schema) invalid();
+  requireFields(input, Object.keys(schema.properties), schema.required);
+  for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
+  const args = input as Args;
+  const { project, session_id, room, kind, message } = args;
+  if (project.trim() !== project) invalid();
+  if (name === 'agent_register') {
+    const { agent } = args;
+    // Reserve one name per session. The deferred foreign key is satisfied by
+    // the tag upsert in this transaction. A conflicting retry changes nothing.
+    const [, tag, , , settings] = await db.batch([{
+      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
+      params: [project,actor,session_id,agent],
+    }, {
+      sql: `INSERT INTO agent_tags(project,name,kind,role,goal)
+        SELECT project,name,?,?,? FROM agent_sessions
+        WHERE project=? AND actor=? AND session_id=? AND name=?
+        ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,
+          role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) RETURNING id`,
+      params: [kind,args.role ?? null,args.goal ?? null,project,actor,session_id,agent],
+    }, {
+      sql: `INSERT INTO room_members(project,room,agent)
+        SELECT s.project,?,a.id FROM agent_sessions s JOIN agent_tags a USING(project,name)
+        WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=?
+        ON CONFLICT DO NOTHING`,
+      params: [room,project,actor,session_id,agent],
+    }, {
+      sql: `INSERT INTO room_members(project,room,agent) SELECT s.project,'#help',a.id
+        FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=?
+        ON CONFLICT DO NOTHING`, params:[project,actor,session_id,agent],
+    }, {sql:'SELECT language FROM board_settings WHERE project=?',params:[project],
+    }]);
+    if (!tag.rows.length) throw new PolylinedbError('agent_conflict','Use a new session UUID to change names.',409);
+    return { project,session_id,agent,kind,room,language:settings.rows[0]?.language ?? 'ja' };
+  }
+
+  const [tags] = await db.batch([{
+    sql: `SELECT a.id,a.name,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      WHERE s.project=? AND s.actor=? AND s.session_id=?`, params: [project,actor,session_id],
+  }]);
+  if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
+  const agent = String(tags.rows[0].name);
+  const id = Number(tags.rows[0].id);
+  const who = { actor, session: session_id };
+  if (name === 'team_board') return teamBoard(db, project);
+  if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
+  if (name === 'team_role_define') return defineRole(db,project,who,args.role!,args.purpose,args.parent);
+  if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
+  if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
+  const session = roomSession(db,id);
+  if (name === 'check') {
+    if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
+    const check = async () => ({ ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja' });
+    if (!message) return check();
+    const [receipt] = await db.batch([{
+      sql: `SELECT count(d.reader) AS delivered,count(d.read_at) AS seen,
+        count(*) FILTER (WHERE state='started') AS started,count(*) FILTER (WHERE state='done') AS done,
+        count(*) FILTER (WHERE state='declined') AS declined
+        FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
+        WHERE m.id=? AND writer=? GROUP BY m.id`, params: [message,id],
+    }]);
+    if (!receipt.rows.length) invalid();
+    return { ...await check(), ...receipt.rows[0] };
+  }
+  if (name === 'inbox') {
+    return session.inbox(!args.other);
+  }
+  if (name === 'request_update') {
+    const { state, expected } = args;
+    if ((state === 'started') !== (expected !== undefined)) invalid();
+    const [updated, counts] = await db.batch([{
+      sql: `UPDATE room_delivery SET state=?,expected=? WHERE message=? AND reader=? AND read_at IS NOT NULL
+        AND (state='delivered' OR (state='started' AND ? IN ('done','declined'))) RETURNING state`,
+      params: [state,expected ?? null,message!,id,state],
+    }, unreadCounts(id)]);
+    if (!updated.rows.length) throw new PolylinedbError('request_conflict','Read an open request addressed to you first.',409);
+    return { message,state, ...summary(counts.rows[0]) };
+  }
+  if (name !== 'send') invalid();
+  const names = [...new Set(args.mentions)];
+  if (names.includes(agent) || ((args.direct || kind === 'request') && !names.length)) invalid();
+  const [members] = await db.batch([{
+    sql: `SELECT a.id FROM agent_tags a JOIN room_members r ON r.agent=a.id
+      WHERE a.project=? AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
+    params: [project,room,JSON.stringify([agent,...names])],
+  }]);
+  const ids = members.rows.map(row => Number(row.id));
+  if (!ids.includes(id) || ids.length !== names.length + 1) invalid();
+  if (args.reply_to) {
+    const [parent] = await db.batch([{
+      sql: `SELECT id FROM room_messages WHERE id=? AND project=? AND room=? AND
+        (writer=? OR EXISTS (SELECT 1 FROM room_delivery WHERE message=room_messages.id AND reader=?))`,
+      params: [args.reply_to,project,room,id,id],
+    }]);
+    if (!parent.rows.length) invalid();
+  }
+  return session.send({ room, body: args.body, mentions: ids.filter(n => n !== id),
+    urgency: args.urgency ?? 'break', kind: kind === 'request' ? 'request' : 'notice',
+    replyTo: args.reply_to, direct: args.direct });
+}

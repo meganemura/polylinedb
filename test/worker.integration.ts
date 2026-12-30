@@ -81,8 +81,8 @@ try {
     return output;
   };
   let requestId = 0;
-  const rpc = async (method: string, params: Record<string, unknown> = {}) => {
-    const response = await post('/mcp', { jsonrpc: '2.0', id: ++requestId, method, params });
+  const rpc = async (method: string, params: Record<string, unknown> = {}, token = owner) => {
+    const response = await post('/mcp', { jsonrpc: '2.0', id: ++requestId, method, params }, token);
     assert.equal(response.status, 200);
     const message = record(await response.json());
     assert.equal(message.id, requestId);
@@ -272,6 +272,34 @@ try {
   const viewer = await assertion({ sub: 'viewer' });
   const codex = await assertion({ sub: '', common_name: 'codex-token' });
   const claude = await assertion({ sub: '', common_name: 'claude-token' });
+  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8');
+  await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
+  const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
+  const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
+    const answer = await rpc('tools/call', { name, arguments: { project:'parser', session_id: roomSessions.get(agent), ...(name === 'agent_register' ? { agent } : {}), ...args } },
+      agent === 'dev' ? codex : claude);
+    assert.equal(answer.isError, false, JSON.stringify(answer));
+    return record(answer.structuredContent);
+  };
+  await roomCall('dev','agent_register',{room:'review',kind:'codex'});
+  await roomCall('lead','agent_register',{room:'review',kind:'claude'});
+  const sent = await roomCall('lead','send',{room:'review',body:'Review',mentions:['dev'],urgency:'now'});
+  assert.equal((await roomCall('dev','check')).urgent,1);
+  const received = await roomCall('dev','inbox');
+  assert.ok(Array.isArray(received.messages));
+  assert.equal(record(received.messages[0]).id,sent.message);
+  assert.equal((await roomCall('lead','check',{message:sent.message})).seen,1);
+  await roomCall('lead','team_role_define',{role:'開発',purpose:'実装'});
+  await roomCall('lead','team_role_join',{role:'開発'});
+  assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});
+  const board = await roomCall('lead','team_board');
+  assert.ok(Array.isArray(board.agents));
+  await roomCall('lead','help_comment',{topic:record(board.agents[0]).topic,body:'一緒に確認します'});
+  assert.equal((await roomCall('dev','check')).unread,1);
+  const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
+    {headers:{'cf-access-jwt-assertion':owner}});
+  assert.match(await teamPage.text(),/一緒に確認します/);
   const readyIssue = record((await http({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'compiler', project: 'gated', body: 'Ready work', labels: ['ready'] })).issue);
   const draftIssue = record((await http({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'compiler', project: 'gated', body: 'Draft' })).issue);
   assert.equal(record((await as(viewer, { op: 'show', id: readyIssue.id })).issue).body, 'Ready work');

@@ -1,4 +1,5 @@
 /** Verifies the 6 daily team coordination operations across Cloud HTTP (/v1/operations) and Remote MCP (/mcp), including mixed HTTP/MCP collaboration and handover. */
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -293,5 +294,153 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
     } finally {
       sqlite.close();
     }
+  });
+});
+
+describe('agent rooms over authenticated MCP', () => {
+  it('coordinates public help, language and hierarchical leadership across sessions', async t => {
+    const { sqlite, env } = makeWorkerEnv(JSON.stringify([
+      {actor:'access:shared',role:'agent'}, 'access:owner', {actor:'access:viewer',role:'reader'},
+    ]));
+    t.after(() => sqlite.close());
+    sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
+    const [token,owner,viewer] = await Promise.all(['shared','owner','viewer'].map(makeJwt));
+    const project = 'test/board';
+    const client = () => {
+      const session_id = randomUUID();
+      return async (name: string, args = {}, error = false) => {
+        const {json} = await callMcp(env,token,'tools/call',{name,arguments:{project,session_id,...args}});
+        assert.equal(json.result?.isError,error,JSON.stringify(json));
+        return json.result.structuredContent;
+      };
+    };
+    const root = client(), first = client(), second = client(), duplicate = client();
+    for (const [call,agent] of [[root,'chief'],[first,'dev'],[second,'review'],[duplicate,'chief']] as const) {
+      assert.equal((await call('agent_register',{agent,kind:'codex',room:'work'})).language,'ja');
+    }
+    await root('team_role_define',{role:'経営',purpose:'優先順位'});
+    await root('team_role_join',{role:'経営'});
+    await duplicate('team_role_join',{role:'経営'},true);
+    const role = '開発';
+    await root('team_role_define',{role,parent:'経営',purpose:'開発とレビュー'});
+    assert.equal((await first('team_role_join',{role})).leader,'dev');
+    assert.equal((await second('team_role_join',{role})).leader,'dev');
+    const change = {role,member:'review'};
+    await duplicate('team_leader_set',change,true);
+    await first('team_leader_set',change,true);
+    await second('team_leader_set',change,true);
+    await root('team_leader_set',{role,member:'chief'},true);
+    await root('team_leader_set',change);
+    assert.equal((await first('team_role_join',{role})).leader,'review');
+    const child = {role:'検証',parent:role,purpose:'テスト'};
+    await first('team_role_define',child,true);
+    await second('team_role_define',child);
+    await first('team_role_join',{role:child.role});
+    await second('team_role_join',{role:child.role});
+    await root('team_leader_set',{role:child.role,member:'review'});
+    await first('check',{task:'API の修正',blocker:'再現できません <img>'});
+    const board = await second('team_board');
+    const topic = board.agents[0].topic;
+    await second('help_comment',{topic,body:'ログを確認しましたか？'});
+    assert.equal((await first('check')).unread,1);
+    assert.equal((await first('inbox')).messages[0].topic,topic);
+    const page = (jwt: string, body?: string, origin = 'https://pd.example') =>
+      handleRequest(new Request('https://pd.example/ui/board?project=test%2Fboard',{
+        method:body?'POST':'GET', body, headers:{origin,'cf-access-jwt-assertion':jwt,
+          'content-type':'application/x-www-form-urlencoded'},
+      }),env,authenticate);
+    const html = await (await page(viewer)).text();
+    assert.match(html,/再現できません &lt;img&gt;/);
+    assert.match(html,/ログを確認しましたか/);
+    assert.doesNotMatch(html,/name="language"/);
+    assert.equal((await page(viewer,'language=en')).status,403);
+    assert.equal((await page(token,'language=en')).status,403);
+    assert.equal((await page(owner,'language=en','https://client.example')).status,403);
+    assert.equal((await page(owner,'language=en')).status,303);
+    assert.equal((await first('check')).language,'en');
+    assert.equal((await page(owner,'role=開発&member=dev')).status,303);
+    assert.equal((await second('team_role_join',{role})).leader,'dev');
+    await first('check',{resolved:true});
+    await second('help_comment',{topic,body:'late'},true);
+    assert.equal((await second('team_board')).comments.length,0);
+  });
+  it('resolves self-declared names per session independently of Access accounts', async t => {
+    const { sqlite, env } = makeWorkerEnv(JSON.stringify([
+      { actor: 'access:alice', role: 'agent' }, { actor: 'access:bob', role: 'agent' },
+      { actor: 'access:reader', role: 'reader' }, 'access:human',
+    ]));
+    t.after(() => sqlite.close());
+    sqlite.exec(readFileSync(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8'));
+    const [alice,bob,reader,human] = await Promise.all(['alice','bob','reader','human'].map(makeJwt));
+    const project = 'test/repo';
+    const sessions = new Map<string,string>();
+    const invoke = async (jwt: string, agent: string, name: string, args = {}, error = false) => {
+      if (!sessions.has(agent)) sessions.set(agent, randomUUID());
+      const session_id = sessions.get(agent);
+      const identity = name === 'agent_register' ? { agent } : {};
+      const { json } = await callMcp(env,jwt,'tools/call',{ name, arguments: { project, session_id, ...identity, ...args } });
+      assert.equal(json.result?.isError,error,JSON.stringify(json));
+      return json.result.structuredContent;
+    };
+    const register = { kind: 'codex', room: 'work' };
+    for (const token of [reader,human]) {
+      const denied = await callMcp(env,token,'tools/call',{ name: 'agent_register', arguments: { project,agent:'lead',...register } });
+      assert.equal(denied.json.error.code,-32602);
+    }
+    assert.equal((await callMcp(env,'','tools/list')).status,401);
+    const listed = await callMcp(env,alice,'tools/list');
+    for (const name of ['agent_register','check','send','inbox','request_update']) {
+      const tool = listed.json.result.tools.find((tool: {name:string}) => tool.name === name);
+      assert.equal(tool.annotations.readOnlyHint,false);
+      assert.equal(tool.inputSchema.additionalProperties,false);
+    }
+    await invoke(alice,'lead','check',{},true);
+    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {goal:"x\ny"}]) {
+      await invoke(alice,"lead","agent_register",{ ...register,...bad },true);
+    }
+    await invoke(alice,'lead','agent_register',register);
+    await invoke(alice,'lead','agent_register',{ ...register,goal:'Review' });
+    await invoke(alice,'review','agent_register',register);
+    await invoke(bob,'dev','agent_register',{ ...register,kind:'claude' });
+    await invoke(alice,'lead','agent_register',{ ...register,agent:'new',room:'secret' },true);
+    await invoke(alice,'lead','check',{ agent:'review' },true);
+    await invoke(alice,'lead','check',{ session_id:'bad' },true);
+    assert.equal(sqlite.prepare("SELECT count(*) n FROM room_members WHERE room='secret'").get()?.n,0);
+    for (const name of ['check','inbox','send']) {
+      await invoke(bob,'lead',name,name === 'send' ? { room:'work',body:'test' } : {},true);
+    }
+    const send = { room:'work',body:'Please review',mentions:['dev'],kind:'request',urgency:'now',direct:true };
+    for (const bad of [{writer:'dev'},{mentions:['unknown']},{mentions:[]},{body:''},{room:'elsewhere'},{urgency:'later'}]) {
+      await invoke(alice,'lead','send',{ ...send,...bad },true);
+    }
+    const { message } = await invoke(alice,'lead','send',send);
+    assert.equal(message,1);
+    assert.equal((await invoke(alice,'review','check')).other,0);
+    assert.equal((await invoke(alice,'lead','check',{message})).seen,0);
+    assert.equal((await invoke(bob,'dev','check',{status:'working',next_check:123})).urgent,1);
+    await invoke(bob,'dev','request_update',{message,state:'done'},true);
+    const inbox = await invoke(bob,'dev','inbox');
+    assert.equal(inbox.messages[0].writer,'lead');
+    assert.equal(inbox.next,'continue');
+    await invoke(bob,'dev','request_update',{message,state:'started',expected:456});
+    assert.equal((await invoke(alice,'lead','check',{message})).started,1);
+    await invoke(bob,'dev','request_update',{message,state:'done'});
+    await invoke(bob,'dev','request_update',{message,state:'declined'},true);
+    const receipt = await invoke(alice,'lead','check',{message});
+    assert.equal(receipt.seen,1);
+    assert.equal(receipt.done,1);
+    await invoke(bob,'replacement','agent_register',{ ...register,agent:'lead',kind:'grok' });
+    assert.equal((await invoke(bob,'replacement','check',{message})).done,1);
+    assert.ok(Buffer.byteLength(JSON.stringify(receipt)) <= 200);
+    await invoke(alice,'lead','check',{ status:'x\ny' },true);
+    await invoke(alice,'lead','check',{ project:'other' },true);
+    await invoke(alice,'review','check',{message},true);
+    const reply = {room:'work',reply_to:message,body:'Done',mentions:['lead']};
+    await invoke(alice,'review','send',reply,true);
+    await invoke(bob,'dev','send',reply);
+    assert.equal((await invoke(alice,'lead','inbox')).messages[0].reply_to,message);
+    assert.equal((await invoke(alice,'review','check')).other,1);
+    assert.equal((await invoke(alice,'review','inbox',{other:true})).messages.length,1);
+    assert.equal((await invoke(alice,'review','check')).other,0);
   });
 });
