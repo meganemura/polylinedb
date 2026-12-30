@@ -11,6 +11,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - A team can keep its sessions, unread messages and board links when a person renames the project. Existing agents learn the new name on their next check.
 
+- The team board puts a horizontal department tree before the task list. Expand a department for its mission and members. Counts distinguish recent check-ins from total membership.
 - Teams can share a goal and vocabulary across repositories. Use /polylinedb:pd-reorganize to review which departments and roles the goal needs.
 
 When you give a team leader the right to hire, that leader can now decide requests for the whole branch below them: new roles at any depth, and extra members for those roles. Before, asking for one more member of a role below the leader always came back to you. Requests outside the branch still need you or another leader. When a decision is refused, the message now says why.
