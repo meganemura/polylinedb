@@ -196,10 +196,10 @@ export type Tab = 'today' | 'agents' | 'team' | 'board' | 'posts' | 'landing' | 
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
+  { key: 'board', href: '/ui/board', label: 'Board', icon: 'board', lane: null },
   { key: 'today', href: '/ui', label: 'Today', icon: 'today', lane: 'you' },
   { key: 'agents', href: '/ui/agents', label: 'Agents', icon: 'agents', lane: 'agents' },
   { key: 'team', href: '/ui/team', label: 'Team', icon: 'team', lane: null },
-  { key: 'board', href: '/ui/board', label: 'Board', icon: 'board', lane: null },
   { key: 'posts', href: '/ui/posts', label: 'Posts', icon: 'comment', lane: null },
   { key: 'landing', href: '/ui/landing', label: 'Landing', icon: 'land', lane: 'land' },
   { key: 'stuck', href: '/ui/stuck', label: 'Stuck', icon: 'stuck', lane: 'stuck' },
@@ -208,10 +208,13 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
 export function pageHeader(page: { tab?: Tab; viewer?: Viewer; counts?: TabCounts }): string {
-  const nav = tabs.filter(tab => tab.key !== "board" || page.tab === "board" || page.viewer?.boardAvailable).map(tab => {
+  const hosted = page.tab === 'board' || page.viewer?.boardAvailable;
+  const secondary = (key?: Tab) => key === 'agents' || key === 'team';
+  const active = hosted && secondary(page.tab) ? 'board' : page.tab;
+  const nav = tabs.filter(tab => hosted ? !secondary(tab.key) : tab.key !== 'board').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
-    const current = tab.key === page.tab ? ' aria-current="page"' : '';
+    const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${tab.href}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
   const plus = page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';

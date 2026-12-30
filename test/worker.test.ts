@@ -1057,7 +1057,8 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     assert.ok(stuck.includes(`/ui/i/${act}"`), 'a blocked You item still shows as blocked');
     assert.match(html, /aria-label="Today, 2"/);
     assert.match(html, /aria-label="Stuck, 2"/);
-    assert.match(html, /aria-label="Agents"/);
+    assert.match(html, /aria-label="Board"/);
+    assert.doesNotMatch(html, /aria-label="(Agents|Team)"/);
 
     // A page outside the lanes reads only what its badges count; an expired claim on an owner item stays off Stuck there too.
     for (const id of [decide, ready]) {

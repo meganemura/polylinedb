@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Hosted navigation groups Agents and Team under Board. The project view matches active claims to room sessions by actor and session, shows the first 50 by expiry and links standing roles to their details. Local navigation, all routes, permissions and storage are unchanged.
+
 - Worker MCP discovery defaults to 36 tools for writers. /mcp?tools=all restores the full authorized catalog. Apply migrations/tool-usage.sql before deployment for UTC daily hidden tool attempt counts. Dispatch, authorization, CLI, base schema and snapshots stay unchanged.
 
 - Pin the three new room tools and their action hints in the Worker contract tests.

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- On the hosted UI, Board replaces the Agents and Team tabs. Expand a department to see its members, work, questions and links to their current issues. Previous lists remain under the board’s records section.
+
 - Start with 36 everyday tools. Use the same connection at /mcp?tools=all for specialist tasks. Existing clients may still call every permitted operation by name.
 
 - Check that clients can tell which team actions remove a membership or close a role.
