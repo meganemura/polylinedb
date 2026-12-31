@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Claim presence follows room_projects.current_name to the original room key after a project rename.
+- A successful claim acquire, renew, report, release, or handoff updates last_check for the registered session that made it. The session lookup uses the issue project, so it does not scan every session. claim_show and a claim from an unregistered session do not. A store without room tables is unchanged. No migration.
 - Board groups publicly visible unanswered deliveries by sender and recipient without a 20-message cap. The records=1 view holds staffing and history. No tool or schema changes.
 - Pending new departments appear under their proposed parent without changing totals. Only owner actions have waiting priority. Future next_check values label scheduled follow-up. No migration.
 - Board department links now use the dept query parameter. Unknown roles return 404. Roster headers scroll with the page so wrapped rows cannot cover dept fragments. No migration or new API calls.
