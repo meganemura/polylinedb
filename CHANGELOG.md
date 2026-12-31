@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.
 - Name goal continuations, pushes, pull requests and long commands as check points and require corroboration before treating old presence as a stop.

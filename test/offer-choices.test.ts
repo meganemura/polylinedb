@@ -126,3 +126,13 @@ test('ambiguous owner headings and fenced examples require reading the full role
     assert.equal(choice.purpose,purpose);
   }
 });
+
+test('offers a valid host name when no name was supplied and skips reserved names',()=>{
+  const choice=(role:string,kind:string|null)=>offerChoices([row(role)],kind,new Set(['codex-dx','codex-dx-2']))[0].suggested_name;
+  assert.equal(choice('Developer Experience','codex'),'codex-dx-3');
+  assert.equal(choice('Agent Experience','antigravity'),'agy-ax');
+  assert.equal(choice('Build','claude'),'claude-build');
+  assert.equal(choice('品質管理','grok'),'grok-agent');
+  assert.equal(choice('Build',null),null);
+  assert.equal(choice('b'.repeat(160),'x'.repeat(64))?.length,64);
+});

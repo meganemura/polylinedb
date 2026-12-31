@@ -1453,6 +1453,17 @@ describe('agent rooms over authenticated MCP', () => {
     }),env,authenticate)).text();
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
+  it('skips a current agent and an old alias when proposing a name',async t=>{
+    const {register,approve,env,owner,project}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const existing=await register('codex-build');
+    await existing('agent_register',{agent:'codex-build',kind:'codex',room:'work',rename_to:'codex-build-2'});
+    const session_id=randomUUID();
+    const {json}=await callMcp(env,owner,'tools/call',{name:'pd_run',arguments:{project,session_id,kind:'codex',role:'Build'}});
+    assert.equal(json.result.structuredContent.choices[0].suggested_name,'codex-build-3');
+    assert.equal((await existing("pd_run")).choices[0].suggested_name,"codex-build-2");
+    assert.equal(json.result.structuredContent.agent,null);
+  });
   it('lets an unregistered session inspect a fourth role by name', async t => {
     const {approve,env,owner,project} = await retirementFixture(t);
     for (const role of ['Research','Trust','Types']) await approve(role,'HQ');
