@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Explain when an urgent message requires named recipients to interrupt work.
 - Distinguish the public unanswered list from the wider set of unfinished requests.
 - Check earlier role holders at handoff and recover already-read requests from the registered session.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.

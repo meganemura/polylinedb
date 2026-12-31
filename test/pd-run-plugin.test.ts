@@ -35,6 +35,7 @@ test('all entry paths verify the current session title before work', () => {
 test('pd-run keeps specialist procedures reachable on demand',()=>{
   const base=new URL('../skills/pd-run/',import.meta.url);
   const entry=readFileSync(new URL('SKILL.md',base),'utf8');
+  assert.match(entry,/urgency=now and mention each recipient/);
   for(const [name,term] of Object.entries({
     context:'removed_practices',delivery:'unstarted_seconds',discover:'next_projects_after',
     finish:'Never force-push',forum:'premise_version',staffing:'team_reorganize',transitions:'team_relief',
