@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- During waits, the next task suggestion now skips the current child ticket without hiding its parent.
+
 - While waiting for owner approval or CI, you can see another ready task even with a routine request already underway.
 - Tell leaders which fields are missing from an incomplete progress report, including the help needed for yellow and red signals.
 - Return to the board when an owner submits the same mission twice.
