@@ -109,7 +109,9 @@ not evidence of progress. It also provides a starter line.
    is declined, so a return does not hand the same request back. A copy the
    successor had declined, or whose unread delivery was withdrawn, is
    delivered again. A copy the successor already finished stays finished,
-   and the sender is told that. If the successor
+   and the sender is told that. A request the successor sent itself is not
+   delivered back to it. The old delivery is declined and one notice says
+   that the sender now holds the work. If the successor
    is not in the room, the sender receives a direct notice asking them to
    reassign. Sending to a paused recipient fails with a suggested
    successor. Confirm visibility before changing the recipient.
@@ -669,7 +671,8 @@ unassigned name can retire itself only with one registered session. By default r
 set pending to decline to close open requests with a direct explanation to
 each sender. No read or completion is fabricated. Set pending to handoff
 with an active successor to transfer only broadcasts that the successor
-already received as an observer. The entire operation fails if any request
+already received as an observer. A request the successor sent itself does not
+block the handoff. It is declined with a notice that the sender now holds the work. The entire operation fails if any request
 cannot transfer, including direct messages. Review authorized conflict
 details for blocking role names and request IDs. Use team_leader_set before retiring a shared role's
 leader. The root leader cannot retire. Without handoff, successor records a name in history only. Hand off issue claims separately.
