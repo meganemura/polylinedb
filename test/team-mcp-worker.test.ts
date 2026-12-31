@@ -1287,7 +1287,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(report.effort,'fast & steady');
     assert.ok(report.reported_at>=start && report.reported_at<=Date.now());
     assert.doesNotMatch(await html(),/test-model|fast &amp; steady/);
-    assert.match(await detail(),/自己申告 · [^<]+ UTC · モデル &lt;test-model&gt; · effort fast &amp; steady/);
+    assert.match(await detail(),/自己申告 · [^<]+ JST · モデル &lt;test-model&gt; · effort fast &amp; steady/);
     assert.deepEqual(await root('pd_run'),before);
     assert.deepEqual(await root('check'),status);
     await root('agent_register',{...registration,model:'bad\nlabel'},true);
@@ -1352,7 +1352,9 @@ describe('agent rooms over authenticated MCP', () => {
     await expectState('待機中');
     const detail = await page('board',{agent:'dev'});
     assert.match(detail,/司令室から連絡/);
-    assert.match(detail,/1970-01-01 00:00 UTC/);
+    assert.match(detail,/1970-01-01 09:00 JST/);
+    sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE name='dev'").run(Date.parse('2025-12-31T15:01:00Z'));
+    assert.match(await page('board',{agent:'dev'}),/2026-01-01 00:01 JST/);
     const {message} = await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Review build'});
     await expectState('依頼あり');
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);

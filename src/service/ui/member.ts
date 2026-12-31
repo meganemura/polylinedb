@@ -1,5 +1,5 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { escape, timeTag } from './html.ts';
+import { escape, fullTime, timeTag } from './html.ts';
 
 export const memberStyles = `
 .member-conversation{overflow-wrap:anywhere}
@@ -41,7 +41,7 @@ export async function memberConversation(db: SqlExecutor, roomKey: string, proje
   const items = messages.rows.map(m => {
     const seconds = Number(m.sent_at)/1000;
     return `<li><a class="message-line speech" href="${roomLink(project,m)}"><b># ${escape(String(m.room))}</b>
-      <span>${headline(m.body)}</span><small>${timeTag(seconds,new Date(seconds*1000).toISOString().slice(5,16).replace("T"," ")+" UTC")}</small></a></li>`;
+      <span>${headline(m.body)}</span><small>${timeTag(seconds,fullTime(seconds).slice(5))}</small></a></li>`;
   }).join('');
   return `<div class="member-conversation"><details class="member-group"><summary>最近の公開発言</summary>
     ${items ? '<ol>'+items+'</ol>' : '<p>表示できる公開発言はありません。</p>'}</details>
