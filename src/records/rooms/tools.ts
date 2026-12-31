@@ -64,9 +64,10 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
+    done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
     messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
   }),
   tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
@@ -107,7 +108,7 @@ type Args = {
   known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
-  messages?: number[]; message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
+  done_messages?: number[]; messages?: number[]; message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
 };
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
@@ -245,6 +246,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {
+    if (args.done_messages && !args.finished) invalid();
     if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');

@@ -1,4 +1,4 @@
-import { capabilityList, memberConversation, memberStyles } from './member.ts';
+import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
@@ -6,10 +6,10 @@ import { glossary, glossaryStyles } from './glossary.ts';
 import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
-import { escape, pageHeadMetadata, pageHeader, title } from './html.ts';
+import { escape, fullTime, pageHeadMetadata, pageHeader, title } from './html.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
-const utc = (value: unknown) => new Date(Number(value)).toISOString().slice(0,16).replace('T',' ')+' UTC';
+const boardTime = (value: unknown) => fullTime(Number(value) / 1000);
 const styles = `
 :root{color-scheme:light}
 main{overflow-wrap:anywhere}
@@ -116,12 +116,12 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
     const note = notes.rows.find(n=>n.role===role);
     const updated = Date.parse(String(note?.updated_at));
     const status = !note ? 'メモなし' : Number(note.matches)>1 ? 'メモが複数あります。内容を確認してください。'
-      : 'メモあり · 更新 '+(Number.isFinite(updated) ? utc(updated) : '日時不明');
+      : 'メモあり · 更新 '+(Number.isFinite(updated) ? boardTime(updated) : '日時不明');
     const hint = note?.matches===1 && lastOperation>updated
-      ? `<small>参考 · 作業報告がある担当者の最終操作（${utc(lastOperation)}）より古いメモです。操作時刻は報告時刻と異なる場合があります。</small>` : '';
+      ? `<small>参考 · 作業報告がある担当者の最終操作（${boardTime(lastOperation)}）より古いメモです。操作時刻は報告時刻と異なる場合があります。</small>` : '';
     const line = `/pd-run project=${JSON.stringify(current)} role=${JSON.stringify(role)} agent=後任の名前 自分専用の新しいセッションで開始し、ミッションと許可範囲を確認してください。`;
     const absences = paused.filter(r=>r.role===role).map(r=>
-      `<p><b>休止中 · ${text(r.name)}</b>（後任 ${text(r.successor)}）<br>${text(r.reason)}<br>復帰予定 · ${r.return_at == null || !Number.isFinite(new Date(Number(r.return_at)).getTime()) ? '未定' : utc(r.return_at)}</p>`).join('');
+      `<p><b>休止中 · ${text(r.name)}</b>（後任 ${text(r.successor)}）<br>${text(r.reason)}<br>復帰予定 · ${r.return_at == null || !Number.isFinite(new Date(Number(r.return_at)).getTime()) ? '未定' : boardTime(r.return_at)}</p>`).join('');
     return `<div class="handoff">${absences}<strong>引き継ぎ</strong> · ${status}${hint}
       <details><summary>後任用の開始文</summary><label>コピーして「後任の名前」を置き換えてください。
       <textarea readonly rows="5">${text(line)}</textarea></label></details></div>`;
@@ -177,8 +177,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
-    current && project ? boardAttention(db,current,project) : [],
-    manage && project ? unanswered(db,project,memberName) : [],
+    current && project ? boardAttention(db,current,project,memberName) : [],
+    manage && project && memberName===null ? unanswered(db,project) : [],
     manage && project && current && memberName===null ? roleHandoffs(db,project,current) : null,
     current ? db.batch([{
       sql: `SELECT i.id,substr(i.body,1,160) AS body,s.name,c.agent_label
@@ -186,8 +186,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         JOIN memory_store_identity d ON d.singleton=1 AND d.incarnation=c.incarnation
         LEFT JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
         WHERE i.project=? AND c.released_at IS NULL AND c.expires_at>unixepoch()
-        ORDER BY c.expires_at,i.sort_key LIMIT 51`,
-      params:[project!,current],
+        AND (? IS NULL OR s.name=?) ORDER BY c.expires_at,i.sort_key LIMIT 51`,
+      params:[project!,current,memberName,memberName],
     }]) : [],
   ]);
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
@@ -221,7 +221,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     `<details class="decision"><summary><span>${text(item.question ? item.reason : item.title || item.id)}</span></summary>
       ${item.question ? '' : '<p>'+text(item.reason)+'</p>'}<a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title || item.id)} →</a></details>`);
   const waits = [];
-  for (const a of agents.filter(consulting)) {
+  for (const a of agents.filter(a=>consulting(a) && (memberName===null || a.name===memberName))) {
     const reason = String(a.blocker);
     if (/^オーナー確認[：:]/u.test(reason)) {
       const question = text(reason.replace(/^オーナー確認[：:]/u,'').trim() || 'オーナーの確認が必要です');
@@ -232,9 +232,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       waits.push(`<li><b>${who(a.name)}</b>　${text(reason.replace(/^部署内[：:]/u,''))} <small>${label}</small></li>`);
     }
   }
-  for (const job of jobs.filter(j=>j.state==='pending')) {
+  for (const job of jobs.filter(j=>j.state==='pending' && (memberName===null || j.proposer===memberName))) {
     decisions.push(`<details class="decision"><summary><span>${text(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか</span></summary>
-      <a href="#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
+      <a href="${memberName===null?'':action}#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
   }
   const priority = decisions.length
     ? `<div class="decisions"><h2>オーナーの判断待ち　${decisions.length}件${attention.length>20?'以上':''}</h2>
@@ -264,13 +264,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
     const face = agentFace(String(a.name), display, 24);
-    const standby = a.standby ? `<p>${display.label} · ${text(a.standby)} · 最終ルーム操作 ${utc(a.last_check)}</p>` : '';
+    const standby = a.standby ? `<p>${display.label} · ${text(a.standby)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
     if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
       ${standby}${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}</div>`;
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
-    const seen = a.last_check ? utc(a.last_check) : '未確認';
+    const seen = a.last_check ? boardTime(a.last_check) : '未確認';
     return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
@@ -331,23 +331,42 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
   const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
-    <small>${utc(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
+    <small>${boardTime(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
   if (selected && project && current) {
     const name = String(selected.name);
-    const conversation = await memberConversation(db,project,current,name);
-    const departments = members.filter(m=>m.name===name).map(m=>text(m.role));
-    const pending = requests.slice(0,20);
+    const [conversation,requests] = await Promise.all([
+      memberConversation(db,project,current,name),memberRequests(db,project,current,name,Date.now()),
+    ]);
+    const departments = roles.filter(r=>members.some(m=>m.name===name && m.role===r.role));
+    const display = agentDisplay(selected,cutoff);
+    const active = recent.has(name);
+    const tasks = claims.filter(c=>c.name===name);
+    const task = active && selected.task ? text(selected.task) : '';
+    const clock = selected.last_check ? boardTime(selected.last_check) : '未確認';
     return boardResponse(current,manage,name,`
       <header><a href="${action}">← 部署とミッション</a></header>
-      <h1>${text(name)}</h1><p>${departments.join(' · ') || '部署未設定'}</p>
-      <article>${person(selected,roles.some(r=>r.leader===name)?name:undefined,true)}
-      ${selected.reported_at ? `<p>自己申告 · ${utc(selected.reported_at)} · ${[
-        selected.model && 'モデル '+text(selected.model),selected.effort && 'effort '+text(selected.effort),
-      ].filter(Boolean).join(' · ')}</p>` : ''}
-      ${notices(visibleAttention.filter(i=>i.member===name))}
-      ${!selected.blocker?'<p>登録中の相談はありません</p>':''}
-      ${pending.length?`<h2>返事を待っている依頼</h2><ul>${pending.map(requestLine).join('')}</ul>${requests.length>20?'<small>優先順に20件まで表示しています。</small>':''}`:''}</article>
-      <article>${conversation}</article>`,'',panel,strip);
+      <article class="member-overview">
+        <div class="compact">${agentFace(name,display,24)}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
+        <small>最終ルーム操作 ${clock}</small>
+        ${tasks[0]?issue(tasks[0]):''}
+        <p class="current">${task || (selected.standby ? text(selected.standby) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
+        <div class="flag">${requests.alerts?'依頼 · '+requests.alerts:''}</div>
+      </article>
+      ${priority}
+      <article>
+        <h2>部署とミッション</h2>
+        ${departments.map(r=>'<b>'+text(r.role)+(r.leader===name?' · リーダー':'')+'</b>'+brief(r)).join('') || '<p>部署未設定</p>'}
+        <details class="member-group"><summary>仕事と相談の詳細</summary>
+          ${person(selected,roles.some(r=>r.leader===name)?name:undefined,true)}
+          ${tasks.length===50 && (work[0]?.rows.length ?? 0)>50?'<small>担当中の仕事を50件まで表示しています。</small>':''}
+          ${selected.reported_at ? `<p>自己申告 · ${boardTime(selected.reported_at)} · ${[
+            selected.model && 'モデル '+text(selected.model),selected.effort && 'effort '+text(selected.effort),
+          ].filter(Boolean).join(' · ')}</p>` : ''}
+        </details>
+        <h2>エージェント間の依頼</h2>
+        <p><small>オーナーの対応は不要です。公開の依頼を相手ごとに表示します。</small></p>
+        ${requests.groups}${conversation}
+      </article>`,'',panel,strip);
   }
   return boardResponse(current,manage,'チームボード', `
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>

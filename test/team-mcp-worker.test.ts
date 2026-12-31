@@ -593,7 +593,7 @@ describe('agent rooms over authenticated MCP', () => {
       headers:{'cf-access-jwt-assertion':jwt},
     }),env,authenticate);
     const memberPath = 'board?project=test%2Frooms&agent=writer';
-    assert.match(await (await panelPage(memberPath)).text(),/起動・呼び起こし<\/h2>\s*<p>未登録/);
+    assert.match(await (await panelPage(memberPath)).text(),/起動・呼び起こし<\/summary>\s*<p>未登録/);
     const recordCapability = async (scope:string,name:string,body:string) => {
       const result = await callHttp(env,owner,{op:'memory_create',project:scope,prefix:'pd',request_id:randomUUID(),
         title:'Agent capabilities: '+name,body});
@@ -612,6 +612,13 @@ describe('agent rooms over authenticated MCP', () => {
     const panelResponse = await panelPage(memberPath);
     const profile = await panelResponse.text();
     assert.match(profile,/最近の公開発言/);
+    assert.match(profile,/<details class="member-group"><summary>頼んだ依頼　1件/);
+    assert.match(profile,/頼まれた依頼　0件/);
+    assert.match(profile,/依頼 · 未読 1件/);
+    const received = await (await panelPage(memberPath.replace('writer','reviewer'))).text();
+    assert.match(received,/頼まれた依頼　1件/);
+    assert.match(received,/頼んだ依頼　0件/);
+    assert.doesNotMatch(received,/all addressed|private message/);
     assert.match(profile,/Launch &lt;example&gt;/);
     assert.doesNotMatch(profile,/Launch <example>|another project|another member/);
     assert.match(profile,/Review &lt;script&gt;example&lt;\/script&gt;/);
@@ -679,6 +686,8 @@ describe('agent rooms over authenticated MCP', () => {
     await reviewer('request_update',{message,state:'started',expected:Date.now()+60000});
     await client('witness');
     await writer('send',{...request,mentions:['reviewer','observer'],body:'One request for two people'});
+    const outgoing = async ()=>(await (await panelPage(memberPath)).text()).split('頼んだ依頼')[1]!.split('</details>')[0]!;
+    assert.match(await outgoing(),/作業中/);
     const grouped = await boardPage();
     assert.match(grouped,/エージェント間の返事待ち 1件/);
     assert.match(grouped,/observer、reviewer の返事待ち/);
@@ -687,6 +696,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(started,/既読/);
     assert.match(started,/進行中/);
     await reviewer('request_update',{message,state:'done'});
+    assert.doesNotMatch(await outgoing(),/作業中/);
     assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'delivery'})).status,200);
     assert.match(await inspect('delivery'),/完了/);
     const renamed = 'board?project=delivery&agent=writer';
@@ -700,6 +710,22 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(ambiguous,/申告が複数/);
     assert.doesNotMatch(ambiguous,/second report|Launch &lt;example/);
     assert.ok((await inspect("delivery")).includes('href="/ui/board?project=delivery"'));
+    for(let n=0;n<20;n++)await writer('send',{...request,body:'[Ticket '+n+'] body only in Rooms\nLong message hidden'});
+    const preview = async ()=>(await (await panelPage(renamed)).text());
+    const twenty = await preview();
+    assert.match(twenty,/頼んだ依頼　22件/);
+    assert.match(twenty,/依頼 · 未読 22件/);
+    assert.doesNotMatch(twenty,/Long message hidden|body only in Rooms/);
+    assert.equal(twenty.split('頼んだ依頼')[1]!.split('</details>')[0]!.match(/class="message-line"/g)?.length,20);
+    const inbox = await reviewer('inbox');
+    const last = inbox.messages.at(-1).id;
+    assert.match(await preview(),/既読・未着手/);
+    await reviewer('request_update',{message:last,state:'started',expected:Date.now()-1000});
+    const late = await preview();
+    assert.match(late,/予定超過 1件/);
+    assert.ok(late.includes('#msg-'+last));
+    await reviewer('check',{finished:true,done_messages:[last]});
+    assert.doesNotMatch(await preview(),/予定超過 1件/);
   });
 
   it('shows team ownership and live issue links under one board with session and project boundaries', async t => {
@@ -1261,7 +1287,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(report.effort,'fast & steady');
     assert.ok(report.reported_at>=start && report.reported_at<=Date.now());
     assert.doesNotMatch(await html(),/test-model|fast &amp; steady/);
-    assert.match(await detail(),/自己申告 · [^<]+ UTC · モデル &lt;test-model&gt; · effort fast &amp; steady/);
+    assert.match(await detail(),/自己申告 · [^<]+ JST · モデル &lt;test-model&gt; · effort fast &amp; steady/);
     assert.deepEqual(await root('pd_run'),before);
     assert.deepEqual(await root('check'),status);
     await root('agent_register',{...registration,model:'bad\nlabel'},true);
@@ -1326,7 +1352,9 @@ describe('agent rooms over authenticated MCP', () => {
     await expectState('待機中');
     const detail = await page('board',{agent:'dev'});
     assert.match(detail,/司令室から連絡/);
-    assert.match(detail,/1970-01-01 00:00 UTC/);
+    assert.match(detail,/1970-01-01 09:00 JST/);
+    sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE name='dev'").run(Date.parse('2025-12-31T15:01:00Z'));
+    assert.match(await page('board',{agent:'dev'}),/2026-01-01 00:01 JST/);
     const {message} = await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Review build'});
     await expectState('依頼あり');
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
@@ -1825,5 +1853,60 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await invoke(alice,'review','check')).other,1);
     assert.equal((await invoke(alice,'review','inbox',{other:true})).messages.length,1);
     assert.equal((await invoke(alice,'review','check')).other,0);
+  });
+
+  it('atomically finishes only explicit read requests and safely replays after a new task', async t => {
+    const {root,register,sqlite} = await retirementFixture(t);
+    const dev = await register('dev');
+    const peer = await register('peer');
+    const request = async (mentions=['dev']) => (await root('send',{
+      room:'work',kind:'request',mentions,body:'Review',
+    })).message;
+    const first = await request(['dev','peer']);
+    const second = await request();
+    const omitted = await request();
+    const declined = await request();
+    const foreign = await request(['peer']);
+    const notice = (await root('send',{room:'work',mentions:['dev'],body:'News'})).message;
+    await dev('inbox');
+    await dev('inbox',{other:true});
+    await peer('inbox');
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+60000});
+    await dev('request_update',{message:declined,state:'declined'});
+    const unread = await request();
+    const sent = (await dev('send',{room:'work',mentions:['chief'],body:'Status'})).message;
+    await dev('check',{task:'Test patch',blocker:'Waiting for CI'});
+    const state = () => ({
+      tag:sqlite.prepare("SELECT * FROM agent_tags WHERE name='dev'").get(),
+      deliveries:sqlite.prepare('SELECT * FROM room_delivery ORDER BY message,reader').all(),
+    });
+    const before = state();
+    for (const bad of [unread,foreign,notice,declined,99999,first,0]) {
+      await dev('check',{finished:true,done_messages:[first,second,bad]},true);
+      assert.deepEqual(state(),before);
+    }
+    for (const bad of [{done_messages:[first]}, {finished:true,done_messages:[]},
+      {finished:true,done_messages:Array.from({length:26},(_,i)=>i+1)},
+      {finished:true,done_messages:[first],messages:[foreign]}]) {
+      await dev('check',bad,true);
+      assert.deepEqual(state(),before);
+    }
+    const finish = {finished:true,done_messages:[second,first],standby:'Wait for lead',messages:[sent]};
+    const result = await dev('check',finish);
+    assert.deepEqual(result.done_messages,[second,first]);
+    assert.equal(result.receipts[0].message,sent);
+    assert.equal(result.unread,1);
+    assert.equal(state().tag?.task,null);
+    assert.equal(state().tag?.blocker,null);
+    const review = await root('check',{messages:[first,second,omitted]});
+    assert.deepEqual(review.receipts.map((r:{done:number})=>r.done),[1,1,0]);
+    assert.equal(sqlite.prepare('SELECT expected FROM room_delivery WHERE message=? AND addressed=1').get(second)?.expected,null);
+    await dev('check',{task:'New task',blocker:'New question'});
+    const newer = state();
+    assert.deepEqual((await dev('check',finish)).done_messages,[second,first]);
+    assert.deepEqual(state(),newer);
+    await dev('check',{finished:true,done_messages:[omitted,first],message:sent});
+    assert.equal((await root('check',{message:omitted})).done,1);
+    assert.equal((await root('check',{message:unread})).seen,0);
   });
 });
