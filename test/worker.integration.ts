@@ -373,6 +373,10 @@ try {
   const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  const available = record((await http({op:'create',labels:['ready','role:開発'],prefix:'pd',tool:'compiler',project:'parser',body:'Prepare release notes',request_id:crypto.randomUUID()})).issue);
+  const suggestion = await roomCall('dev','check',{finished:true});
+  assert.equal(suggestion.next,'work');
+  assert.equal(suggestion.issue,available.id);
   const practices = (await roomCall('dev','pd_run')).practices;
   assert.ok(Array.isArray(practices) && record(practices[0]).revision === rule.revision);
   await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});

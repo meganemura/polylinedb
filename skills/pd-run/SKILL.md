@@ -326,7 +326,12 @@ marking it done. Never ask the owner to close an agent request.
 This records intent only. Arrange the actual wake-up separately. On resume
 report your next task with check to clear standby. If standby is unavailable,
 use finished=true and explain the wake-up in status.
-If check returns next=work, inspect the request ID in pd_run before stopping.
+If check returns next=work, inspect request in pd_run or issue with show.
+Verify readiness, current ownership and role scope before claiming an issue.
+A suggestion never grants permission. When handing off a PR, report its URL,
+head and remaining checks. Continue other work in the same turn. Check CI at
+the next work boundary. Never spend a turn only polling for an answer. If
+all work waits, record the reason and wake condition once, then stand by.
 Follow request pagination as needed. This is a reminder, never permission.
 If that request also waits, consider other authorized work in this turn.
 Do not poll check for another suggestion or resubmit finished in a loop.

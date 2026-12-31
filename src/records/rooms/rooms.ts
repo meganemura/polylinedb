@@ -20,6 +20,35 @@ export function summary({ unread, urgent, other }: Record<string,unknown>) {
   return { unread, urgent, other, next: unread ? 'read' : 'continue' };
 }
 
+// A role label is a routing hint. The recipient still checks scope and acquires a claim.
+// Use the stable room key for membership and the current issue project after a rename.
+type WorkScope = { roomKey:string; project:string; actor:string; session:string; previousTask:string; repeatedWait:boolean };
+
+async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
+  const [result] = await db.batch([{
+    sql: `WITH assignments(label) AS (
+      SELECT 'role:' || lower(replace(role,' ','-')) FROM board_members
+      WHERE project=? AND actor=? AND session_id=?
+    )
+    SELECT i.id FROM issues i
+    WHERE EXISTS (SELECT 1 FROM assignments) AND i.project=? AND i.status='open'
+      AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value=i.id)
+      AND EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE value='ready')
+      AND EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE value IN assignments)
+      AND NOT EXISTS (SELECT 1 FROM json_each(i.labels_json)
+        WHERE value IN ('main-lock','main-wait','owner-decision','owner-action'))
+      AND NOT EXISTS (SELECT 1 FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open')
+      AND NOT EXISTS (SELECT 1 FROM dependencies d JOIN issues b ON b.id=d.blocker_id
+        WHERE d.dependent_id=i.id AND b.status<>'closed')
+      AND NOT EXISTS (SELECT 1 FROM issue_claims c JOIN memory_store_identity s
+        ON s.singleton=1 AND s.incarnation=c.incarnation
+        WHERE c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch())
+    ORDER BY i.priority,i.sort_key LIMIT 1`,
+    params:[scope.roomKey,scope.actor,scope.session,scope.project,
+      JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+/g) ?? [])],
+  }]);
+  return result.rows[0]?.id;
+}
 type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' | 'break'; kind?: 'notice' | 'request'; replyTo?: number; direct?: boolean };
 
 // The caller resolves the authenticated tag once. Message input cannot override it.
@@ -57,7 +86,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
-    async check(status?: string, nextCheck?: number, work: {standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}) {
+    async check(status?: string, nextCheck?: number, work: {standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
       if (status !== undefined && (status.length > 160 || /[\r\n]/.test(status))) {
         throw new Error('Invalid status');
       }
@@ -71,7 +100,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         SELECT 1 FROM room_delivery WHERE reader=? AND message IN (SELECT value FROM json_each(?))
         AND addressed=1 AND read_at IS NOT NULL AND state IN ('delivered','started','done')
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
-      const stopping = work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
+      const stopping = scope?.repeatedWait || work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
       const results = await db.batch([{
         sql: `UPDATE agent_tags SET
           task=CASE WHEN finished THEN NULL ELSE coalesce(new_task, task) END,
@@ -109,7 +138,8 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       const [heartbeat,counts,,verified] = results;
       const state = summary(counts.rows[0]);
       const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
-      const next = candidate ? {...state,next:'work',request:candidate} : state;
+      const issue = scope && stopping && heartbeat.rows.length && !state.unread && !candidate ? await readyForRole(db,scope) : undefined;
+      const next = candidate ? {...state,next:'work',request:candidate} : issue ? {...state,next:'work',issue} : state;
       if (done) {
         if (verified.rows[0].completed !== done.length) {
           throw new PolylinedbError('request_conflict','Check that every request is addressed to you, read and not declined.',409);
