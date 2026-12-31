@@ -77,7 +77,6 @@ ul,ol{padding:0;list-style:none}
 .who b{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:700}
 .ibtn{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r2);text-decoration:none;color:var(--ink)}
 .ibtn.plus{background:var(--ink);color:var(--bg)}
-.search-inline{display:none}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(58px,1fr);overflow-x:auto;
   padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--hair);view-transition-name:tabs}
 .tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--tab-h);padding:6px 2px;
@@ -297,9 +296,6 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .card{scroll-margin:calc(var(--head-h) + 84px) 0 24px}
 }
 @media (min-width:1100px){
-  .search-inline{display:block;width:240px;margin-left:8px}
-  .search-inline input{min-height:44px;padding:8px 14px;border-radius:999px}
-  .ibtn.s{display:none}
   main{padding-inline:32px}
   .today{grid-template-columns:372px minmax(0,1fr);align-items:start}
   .today .hero{position:sticky;top:88px;margin-bottom:0}
@@ -322,7 +318,6 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .brand span{display:none}
   .tabs{margin-left:0}
   .tabs a{padding:0 8px;gap:5px}
-  .search-inline{width:160px}
 }
 @media (min-width:1000px) and (max-width:1220px){.tabs a .i{display:none}}
 `;

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
+
 - Agents can read the newest comments on a long handoff first and fetch earlier discussion as needed. An invalid page cursor is identified by name.
 
 - Show shared launch and wake declarations in member details. Agents can find or record them using existing project memories. No permission changes, automatic actions or migrations.

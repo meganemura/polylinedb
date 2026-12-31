@@ -25,6 +25,8 @@ export async function panelPolicy(enabled: boolean) {
 
 export const panelStyles = `
 .side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 36px}
+.side-panel .brand{padding-inline:8px;margin-bottom:12px}
+.side-panel .brand span{display:inline}
 .side-panel .tabs{display:flex;flex-direction:column;position:static;gap:3px;margin:0;padding:0 0 12px;border:0;border-bottom:1px solid var(--hair);background:none;view-transition-name:none}
 .side-panel .tabs a{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;min-height:42px;padding:8px 13px;font-size:15px;border-radius:9px}
 .side-panel .tabs a .i{display:block;width:20px;height:20px}
@@ -32,7 +34,8 @@ export const panelStyles = `
 .side-panel .tabs a[aria-current]::before{display:none}
 .side-panel .scope{margin:16px 10px 4px;font-size:13px;overflow-wrap:anywhere;color:var(--ink2);font-weight:700}
 .panel-toggle,.panel-label{display:none}
-@media(min-width:971px){body:has(.side-panel){padding-left:224px}}
+@media(min-width:971px){body:has(.side-panel){padding-left:224px}
+  .top:has(.panel-toggle):not(:has(.who)){display:none}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
   .panel-label{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
