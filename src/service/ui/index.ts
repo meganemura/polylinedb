@@ -124,7 +124,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     }
     case 'projects': {
       let viewer = baseViewer;
-      if (viewer.roomsAvailable) {
+      if (viewer.boardAvailable) {
         // Issue-only stores may not have installed the optional rooms tables.
         const [[schema], scopedViewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
         viewer = scopedViewer;
@@ -135,7 +135,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
           if (room && directory.some(p=>p.name===room.current)) {
             const panel = projectPicker(directory,room.current,'projects');
             const zone = viewer.zone ?? await readZone(db,room.current);
-            viewer = {...viewer,zone,panelProject:room.current,panel,strip:roster(await teamBoard(db,room.key),room.current)};
+            viewer = {...viewer,zone,panelProject:room.current,panel,strip:viewer.roomsAvailable ? roster(await teamBoard(db,room.key),room.current) : undefined};
           }
           return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.map(p=>p.name));
         }

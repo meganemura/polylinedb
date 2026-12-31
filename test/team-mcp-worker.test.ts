@@ -1356,9 +1356,9 @@ describe('agent rooms over authenticated MCP', () => {
     };
     await call({op:'create',project:'old/name',tool:'test',prefix:'sample',body:'Example',request_id:randomUUID()});
     await call({op:'project_rename',from:'old/name',to:'new/team'});
-    const read = async (path:string,name:string)=>{
+    const read = async (path:string,name:string,who=owner)=>{
       const response=await handleRequest(new Request('https://pd.example/ui/'+path+'?project='+encodeURIComponent(name),{
-        headers:{'cf-access-jwt-assertion':owner},
+        headers:{'cf-access-jwt-assertion':who},
       }),env,authenticate);
       assert.equal(response.status,200);
       return response.text();
@@ -1378,6 +1378,14 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const empty=await read('board','old/name');
     assert.match(empty,/チームはまだありません/);
+    env.ACCESS_ACTORS=JSON.stringify(['access:alice',{actor:'access:member',role:'agent'},{actor:'access:viewer',role:'reader'}]);
+    for(const user of ['member','viewer']){
+      const html=await read('projects',project,await makeJwt(user));
+      assert.match(html,/class="project-picker"/);
+      assert.match(html,/projects\?project=new%2Fteam/);
+      assert.match(html,/projects\?project=test%2Fretirement/);
+      assert.doesNotMatch(html,/class="roster"|href="\/ui\/rooms/);
+    }
     assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);
   });
   it('keeps optional registration reports off the overview and routine calls', async t => {

@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Use the hosted Board flag for project selection and retain owner-only access to the roster and Rooms.
 - Share a current-name project directory across hosted Board, Rooms and Projects. Include ticket-only and room-only projects, omit moved names and group completed projects. Show both sides of reply queues and keep the mobile roster on one scrollable line.
 
 - Board UI only. Group open replies by person, show proposals in the department tree and move organization history to records=1. No migration or tool changes.
