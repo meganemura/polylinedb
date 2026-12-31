@@ -160,5 +160,5 @@ export async function executeProjectOperation(db: SqlExecutor, operation: Projec
     moves: moves.map(row => ({ project: name(row.project, 'project'), moved_to: name(row.moved_to, 'moved_to') })),
   };
 }
-export { idsMoved, issueIdForKey, namesIssues, presentError, presentKeys, readCurrentKeys, routeKeys, routeProject } from './links.ts';
+export { followProject, idsMoved, issueIdForKey, namesIssues, presentError, presentKeys, readCurrentKeys, routeKeys, routeProject } from './links.ts';
 export type { KeyMoved, Notes, ProjectMoved } from './links.ts';
