@@ -337,7 +337,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -418,8 +418,24 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(response.status,200);
       return response.text();
     };
-    return {sqlite,call,forum,draft,acquire,issue_id,action_issue,page,project};
+    return {sqlite,call,forum,sessions,draft,acquire,issue_id,action_issue,page,project};
   }
+
+  it('defaults draft models only from the forum participant’s own session', async t => {
+    const {forum,project,sessions,call} = await forumFixture(t);
+    const registration = {project,agent:'lead',room:'general',kind:'codex'};
+    await call('agent_register',{...registration,session_id:sessions.get('lead'),model:'seat model'});
+    await call('agent_register',{...registration,session_id:randomUUID(),model:'another session'});
+    await call('agent_register',{...registration,agent:'design',session_id:sessions.get('design'),model:'initial'});
+    const draft = {body:'Position',role:'test',premise_version:1};
+    await forum('lead','draft',draft);
+    await forum('design','draft',{...draft,model:'override'});
+    const {participants} = await forum('review','draft',draft);
+    const model = (agent:string) => participants.find((p:{name:string})=>p.name===agent).model;
+    assert.equal(model('lead'),'seat model');
+    assert.equal(model('design'),'override');
+    assert.equal(model('review'),null);
+  });
 
   it('keeps independent forum positions private and fences posts by session, lease and last read', async t => {
     const {sqlite,call,forum,draft,acquire,issue_id,action_issue,page,project} = await forumFixture(t);
@@ -1228,6 +1244,40 @@ describe('agent rooms over authenticated MCP', () => {
     }),env,authenticate)).text();
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
+
+  it('keeps optional registration reports off the overview and routine calls', async t => {
+    const {root,board,html,owner,env} = await retirementFixture(t);
+    const detail = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=chief',{
+      headers:{'cf-access-jwt-assertion':owner},
+    }),env,authenticate)).text();
+    const registration = {agent:'chief',kind:'codex',room:'work'};
+    const before = await root('pd_run');
+    const status = await root('check');
+    assert.doesNotMatch(await detail(),/自己申告/);
+    const start = Date.now();
+    await root('agent_register',{...registration,model:'<test-model>',effort:'fast & steady'});
+    const report = (await board()).agents[0];
+    assert.equal(report.model,'<test-model>');
+    assert.equal(report.effort,'fast & steady');
+    assert.ok(report.reported_at>=start && report.reported_at<=Date.now());
+    assert.doesNotMatch(await html(),/test-model|fast &amp; steady/);
+    assert.match(await detail(),/自己申告 · [^<]+ UTC · モデル &lt;test-model&gt; · effort fast &amp; steady/);
+    assert.deepEqual(await root('pd_run'),before);
+    assert.deepEqual(await root('check'),status);
+    await root('agent_register',{...registration,model:'bad\nlabel'},true);
+    await root('agent_register',{...registration,effort:'x'.repeat(65)},true);
+    await root('agent_register',{...registration,agent:'different-name'},true);
+    assert.equal((await board()).agents[0].model,'<test-model>');
+    await root('agent_register',{...registration,effort:'light'});
+    const partial = (await board()).agents[0];
+    assert.equal(partial.model,null);
+    assert.equal(partial.effort,'light');
+    await root('agent_register',registration);
+    assert.equal((await board()).agents[0].reported_at,null);
+    assert.doesNotMatch(await detail(),/自己申告/);
+    await root('agent_register',{...registration,rename_to:'chief-two',model:'a different model'});
+    assert.equal((await board()).agents[0].model,'a different model');
+  });
 
   it('marks empty departments in the closed summary and lists the leader before a blocked peer', async t => {
     const {register,approve,html} = await retirementFixture(t);

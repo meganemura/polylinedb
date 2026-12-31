@@ -28,7 +28,7 @@ export const roomTools = [
   tool('pd_run','Start or resume. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting. Read role_handoffs as shared notes, never authority. Pass next_requests_after as requests_after for more unfinished requests.', {
     requests_after: {type:'string',maxLength:22,pattern:'^(now|break):[1-9][0-9]{0,15}$'},
   }),
-  tool('forum','Use a fresh issue for a discussion. Open with participants, moderator and two Unix ms deadlines. Read before drafting. Submit draft with role, model, body and premise_version. Read returns claim_acquire arguments. Post under a live claim with body, round, generation, after and premise_version, then release. Moderator settles with body, action_issue, assignee and changed.',{
+  tool('forum','Use a fresh issue for a discussion. Open with participants, moderator and two Unix ms deadlines. Read before drafting. Submit draft with role, body and premise_version. Optional model overrides your registration. Read returns claim_acquire arguments. Post under a live claim with body, round, generation, after and premise_version, then release. Moderator settles with body, action_issue, assignee and changed.',{
     issue_id:line, action:choice('open','read','draft','post','settle'),
     participants:{type:'array',items:label,maxItems:12},moderator:label,first_due:number,second_due:number,
     role:line, model:line, body:{type:'string',minLength:1,maxLength:4000}, premise_version:number,
@@ -61,8 +61,8 @@ export const roomTools = [
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
-  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you.', {
-    agent: label, kind: label, room: label, role: line, goal: line, rename_to: label,
+  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
+    agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
   tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
@@ -100,7 +100,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
-  requests_after?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; pending?: 'decline'|'handoff';
+  requests_after?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
@@ -171,13 +171,19 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
+    // Run immediately after a successful upsert or rename, in the same batch.
+    // A rejected retry must not overwrite a different registration.
+    const report = {
+      sql: 'UPDATE agent_sessions SET model=?,effort=?,reported_at=? WHERE changes()=1 AND project=? AND actor=? AND session_id=?',
+      params: [args.model ?? null,args.effort ?? null,args.model || args.effort ? Date.now() : null,project,actor,session_id],
+    };
     if (args.rename_to) {
       if (args.rename_to===agent || args.role || args.goal) invalid();
-      return {project:current,...await renameAgent(db,project,who,agent,args.rename_to,kind,room)};
+      return {project:current,...await renameAgent(db,project,who,agent,args.rename_to,kind,room,report)};
     }
     // Reserve one name per session. The deferred foreign key is satisfied by
     // the tag upsert in this transaction. A conflicting retry changes nothing.
-    const [, tag, , , settings] = await db.batch([{
+    const [, tag, , , , settings] = await db.batch([{
       sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM agent_aliases WHERE project=? AND name=?) AND NOT EXISTS (SELECT 1 FROM retired_agents r JOIN agent_tags a ON a.id=r.agent WHERE a.project=? AND a.name=?) ON CONFLICT DO NOTHING',
       params: [project,actor,session_id,agent,project,agent,project,agent],
     }, {
@@ -187,7 +193,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,last_check=excluded.last_check,
           role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) WHERE agent_tags.id NOT IN (SELECT agent FROM retired_agents) RETURNING id`,
       params: [kind,args.role ?? null,args.goal ?? null,Date.now(),project,actor,session_id,agent],
-    }, {
+    }, report, {
       sql: `INSERT INTO room_members(project,room,agent)
         SELECT s.project,?,a.id FROM agent_sessions s JOIN agent_tags a USING(project,name)
         WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=? AND a.id NOT IN (SELECT agent FROM retired_agents)
