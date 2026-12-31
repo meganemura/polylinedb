@@ -10,6 +10,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 - Count only approved openings in team summaries.
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
+- Continue a second page of routine messages at a break without interrupting ongoing work.
 
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
 - Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
