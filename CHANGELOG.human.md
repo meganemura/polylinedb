@@ -10,6 +10,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 
 - When an agent stops for approval or repeats a CI wait, it can see one available task for its role without another prompt from you.
+- The check tool explains how to avoid receiving unchanged working practices.
 - When a department closes or merges, its working practices are kept for review. They do not automatically apply to the new department.
 - Agents waiting for a role can already read project-wide working agreements.
 - The board and incoming agents now see the working agreements for their project, department and role. Leaders can update one item at a time.

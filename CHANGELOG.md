@@ -322,7 +322,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - check can return next=work and issue when no request takes priority at a stop or on a repeated CI wait. Match ready work by role label and session membership. No migration.
 - Apply migrations/practice-archive.sql after role-practices.sql. A BEFORE DELETE trigger on board_roles copies active practices to archived_role_practices with archived_at in Unix seconds.
-- Registered sessions without a role receive project practices in pd_run and check. Department and role entries still require membership.
+- Pass known_practices on check and discard removed_practices. Registered sessions without a role receive project practices in pd_run and check. Department and role entries still require membership.
 - Apply migrations/role-practices.sql before deploying. Leaders can set scoped practices with team_role_update. Joins, accepted relief and resumed pd_run return practices. Pass known_practices to check for changes and removed_practices. Refresh MCP schemas.
 - Claim presence follows room_projects.current_name to the original room key after a project rename.
 - A successful claim acquire, renew, report, release, or handoff updates last_check for the registered session that made it. The session lookup uses the issue project, so it does not scan every session. claim_show and a claim from an unregistered session do not. A store without room tables is unchanged. No migration.
