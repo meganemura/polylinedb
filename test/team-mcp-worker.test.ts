@@ -2080,8 +2080,8 @@ describe('agent rooms over authenticated MCP', () => {
   it('counts a registered claim as recent activity and leaves an unregistered claim unseen', async t => {
     const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
     const dev = await register('dev');
-    const session = sqlite.prepare("SELECT session_id FROM agent_sessions WHERE project=? AND name='dev'").get(project)?.session_id;
-    assert.equal(typeof session,'string');
+    const session = String(sqlite.prepare("SELECT session_id FROM agent_sessions WHERE project=? AND name='dev'").get(project)?.session_id);
+    assert.match(session,/^[0-9a-f-]{36}$/);
     const id = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Claim presence',request_id:randomUUID()})).json.issue.id;
     const incarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.store_incarnation;
     sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
@@ -2111,6 +2111,17 @@ describe('agent rooms over authenticated MCP', () => {
     const stranger = await callHttp(env,owner,{op:'claim_acquire',issue_id:other,session_id:randomUUID(),incarnation:otherIncarnation,request_id:randomUUID(),ttl:300});
     assert.equal(stranger.status,200);
     assert.equal(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check,1);
+    const claimant = sqlite.prepare("SELECT actor FROM agent_sessions WHERE project=? AND name='dev'").get(project)?.actor;
+    assert.equal(typeof claimant,'string');
+    sqlite.prepare("INSERT INTO agent_tags(project,name,kind,last_check) VALUES ('other','dev','grok',1)").run();
+    sqlite.prepare("INSERT INTO agent_sessions(project,actor,session_id,name) VALUES ('other',?,?,'dev')").run(String(claimant), session);
+    const elsewhere = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project:'other',body:'Other project',request_id:randomUUID()})).json.issue.id;
+    const elsewhereIncarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:elsewhere})).json.claim.store_incarnation;
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const crossed = await callHttp(env,owner,{op:'claim_acquire',issue_id:elsewhere,session_id:session,incarnation:elsewhereIncarnation,request_id:randomUUID(),ttl:300});
+    assert.equal(crossed.status,200);
+    assert.equal(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check,1);
+    assert.ok(Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project='other' AND name='dev'").get()?.last_check) > 1);
     await dev('check',{task:'Presence checked'});
     await root('check');
   });

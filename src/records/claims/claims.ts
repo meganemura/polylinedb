@@ -163,14 +163,16 @@ function receipt(row: Record<string, unknown>): ClaimReceipt {
 // untouched, so the board called a working agent unseen. The session on the
 // claim is the same conversation that registered. A store with no rooms has
 // no such session, and a claim from an unregistered session changes nothing.
-async function noteClaimPresence(db: SqlExecutor, actor: string, session_id: string): Promise<void> {
+async function noteClaimPresence(db: SqlExecutor, actor: string, session_id: string, issue_id: string): Promise<void> {
   // The claim already committed. A store that cannot record presence still returns the receipt.
   try {
+    // agent_sessions is keyed by project, actor, and session. The issue supplies the project, so the lookup uses that key.
     // A schema listing reads every object in the store. The update itself fails closed when the room tables are absent.
     await db.batch([{
-      sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND (project,name) IN (
-        SELECT project,name FROM agent_sessions WHERE actor=? AND session_id=?)`,
-      params: [Date.now(), actor, session_id],
+      sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND (project,name)=(
+        SELECT s.project,s.name FROM issues i JOIN agent_sessions s ON s.project=i.project
+        WHERE i.id=? AND s.actor=? AND s.session_id=?)`,
+      params: [Date.now(), issue_id, actor, session_id],
     }]);
   } catch { return; }
 }
@@ -190,7 +192,7 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
   name(actor, 'actor');
   if (operation.op === 'claim_handoff') {
     const result = await handoff(db, operation, actor);
-    await noteClaimPresence(db, actor, operation.claim_proof.session_id);
+    await noteClaimPresence(db, actor, operation.claim_proof.session_id, operation.claim_proof.issue_id);
     return result;
   }
   const payload = JSON.stringify(operation);
@@ -206,7 +208,7 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
     if (decideReplay(row, actor, payload) === 'request_conflict') throw new PolylinedbError('claim_request_conflict', 'The request ID belongs to a different actor, session, or payload', 409);
     const claim_receipt = receipt(row);
     const session = claimSession(operation);
-    if (session) await noteClaimPresence(db, actor, session);
+    if (session) await noteClaimPresence(db, actor, session, issue_id);
     if (!observeBlockers) return { claim_receipt };
     return { claim_receipt, open_blockers: openBlockerIds(await db.reads.all(issueQueries.openBlockers, { issue_id })),
       open_asks: openAsksOf((await db.reads.all(issueQueries.issueItems, { issue_id })).map(itemRow)), previous_lease: await previousLease(db, claim_receipt) };
@@ -215,7 +217,7 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
   if (row) {
     const claim_receipt = receipt(row);
     const session = claimSession(operation);
-    if (session) await noteClaimPresence(db, actor, session);
+    if (session) await noteClaimPresence(db, actor, session, issue_id);
     if (!observeBlockers) return { claim_receipt };
     return { claim_receipt, open_blockers: openBlockerIds(results.at(-2)?.rows ?? []),
       open_asks: openAsksOf((results.at(-1)?.rows ?? []).map(itemRow)), previous_lease: await previousLease(db, claim_receipt) };
