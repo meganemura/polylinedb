@@ -1141,6 +1141,9 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(conflict.id,null);
     const role = '開発';
     const hiring = await second('team_role_define',{role,parent:'経営',mission:'利用者が困らない開発',purpose:'開発とレビュー',priority:'high'});
+    const proposalTree = await (await page(owner)).text();
+    assert.match(proposalTree,/class="node proposed"[^>]*>\s*<span class="board-row"><b>開発<\/b><span class="badge">提案中/);
+    assert.match(proposalTree,/判断待ち オーナー/);
     const review = {job:hiring.id,decision:'approve'};
     await root('team_job_review',review,true);
     const boss = (await root('team_board')).roles[0];
@@ -1148,7 +1151,9 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await page(viewer,grant)).status,403);
     assert.equal((await page(owner,grant)).status,303);
     await duplicate('team_job_review',review,true);
+    assert.doesNotMatch(await (await page(owner)).text(),/判断待ち オーナー/);
     await root('team_job_review',review);
+    assert.doesNotMatch(await (await page(owner)).text(),/class="node proposed"/);
     await root('team_job_review',review,true);
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
     assert.equal((await newcomer('pd_run')).choices[0].mission,'利用者が困らない開発');
@@ -1285,6 +1290,7 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_job_review',reject,true);
     await newcomer('team_job_review',reject,true);
     assert.equal((await page(owner,'job='+pending.id+'&decision=reject')).status,303);
+    assert.doesNotMatch(await (await page(owner)).text(),/class="node proposed"[^>]*>\s*<span class="board-row"><b>品質管理/);
     assert.equal((await second('pd_run')).proposals.length,0);
   });
   it('delegated hiring covers every role below the leader and nothing outside it', async t => {
@@ -1498,7 +1504,7 @@ describe('agent rooms over authenticated MCP', () => {
   it('marks empty departments in the tree and lists the leader before a blocked peer', async t => {
     const {register,approve,html} = await retirementFixture(t);
     await approve('Build','HQ');
-    assert.match(await html(),/class="node vacant">[^]*?Build[^]*?担当者なし/);
+    assert.match(await html(),/class="node vacant">[^]*?Build[^]*?募集中/);
     const lead = await register('z-lead');
     await lead('team_role_join',{role:'Build'});
     const staffed = await html();
@@ -1548,17 +1554,20 @@ describe('agent rooms over authenticated MCP', () => {
     sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE name='dev'").run(Date.parse('2025-12-31T15:01:00Z'));
     assert.match(await page('board',{agent:'dev'}),/2026-01-01 00:01 JST/);
     const {message} = await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Review build'});
-    await expectState('依頼あり');
+    await expectState('依頼の対応待ち');
+    await dev('check',{finished:true,standby:'定期確認',next_check:Date.now()+1800000});
+    await expectState('次の確認で対応');
+    await dev('check',{finished:true,standby:'定期確認',next_check:Date.now()-1});
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
     assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最も早い依頼または期限/);
     await dev('check',{finished:true,standby:'司令室：次の依頼'});
-    await expectState('司令室が呼ぶ番');
+    await expectState('司令室が対応');
     await dev('check',{finished:true,standby:'オーナーのみ：次の依頼'});
     await expectState('オーナーが呼ぶ番');
     await dev('check',{finished:true,standby:'司令室から連絡'});
-    await expectState('未完了の依頼あり');
+    await expectState('依頼の対応待ち');
     await dev('inbox');
-    await expectState('未完了の依頼あり');
+    await expectState('依頼の対応待ち');
     await dev('check',{task:'Review build'});
     await expectState('作業中');
     age();
@@ -1575,9 +1584,9 @@ describe('agent rooms over authenticated MCP', () => {
     await expectState('待機中');
     const estimate = sqlite.prepare("UPDATE room_delivery SET expected=? WHERE message=? AND state='started'");
     estimate.run(Date.now()-60000,message);
-    await expectState('依頼あり');
+    await expectState('依頼の対応待ち');
     estimate.run(Date.now()-16*60_000,message);
-    await expectState('未完了の依頼あり');
+    await expectState('依頼の対応待ち');
     await dev('check',{task:'Review again'});
     await expectState('作業中');
     await dev('check',{finished:true,standby:'司令室から連絡',done_messages:[message]});

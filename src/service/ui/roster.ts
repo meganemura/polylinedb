@@ -9,11 +9,12 @@ type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
   if (agent.standby) {
     if (agent.request_since != null) {
-      if (Number(agent.request_since) > cutoff) return {state:'waiting',label:'依頼あり'};
+      const scheduled = Number(agent.next_check) > Date.now();
+      if (Number(agent.request_since) > cutoff) return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
       const wake = String(agent.standby);
       if (/^オーナーのみ[：:]/u.test(wake)) return {state:'waiting',label:'オーナーが呼ぶ番'};
-      if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が呼ぶ番'};
-      return {state:'thinking',label:'未完了の依頼あり'};
+      if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が対応'};
+      return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
     }
     return { state:'idle', label:'待機中' };
   }
