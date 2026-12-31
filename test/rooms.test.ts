@@ -51,6 +51,7 @@ test('check updates presence without consuming notices or exposing bodies', asyn
   const [message] = (await session(2).inbox()).messages;
   assert.equal(message.id, id);
   assert.equal(message.writer, 'lead');
+  assert.ok('body' in message);
   assert.equal(message.body, notice.body);
   assert.deepEqual(await session(2).check(), empty);
   assert.equal(db.prepare('SELECT reader FROM room_delivery WHERE read_at=123').get()?.reader, 2);

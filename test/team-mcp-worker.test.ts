@@ -2375,6 +2375,36 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('opens a room preview only through its own non-addressed read receipt',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const dev=await register('dev'),review=await register('review'),other=await register('other');
+    const body='📌'.repeat(81)+'\nFull details';
+    const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body});
+    const open={other:true,message};
+    await root('send',{room:'work',direct:true,mentions:['review'],body:'Deferred'});
+    assert.deepEqual((await review('inbox',open)).messages,[]);
+    const preview=await review('inbox',{other:true});
+    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',preview:'📌'.repeat(80),truncated:true}]);
+    assert.equal(preview.other,0);
+    assert.equal(preview.next,"read");
+    assert.equal((await review("inbox",open)).next,"read");
+    assert.equal((await review("inbox")).messages[0].body,"Deferred");
+    assert.equal((await review('inbox',open)).messages[0].body,body);
+    assert.deepEqual((await other('inbox',open)).messages,[]);
+    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    assert.equal((await dev('check')).unread,1);
+    assert.equal((await dev('inbox')).messages[0].body,body);
+    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    await review('inbox',{message},true);
+    await review('inbox',{...open,urgent_only:true},true);
+    const direct=await root('send',{room:'work',direct:true,mentions:['dev'],body:'Direct'});
+    assert.deepEqual((await review('inbox',{other:true,message:direct.message})).messages,[]);
+    await root('send',{room:'work',body:'Headline\r\nDetails'});
+    const [short]=(await review('inbox',{other:true})).messages;
+    assert.equal(short.preview,'Headline');
+    assert.equal(short.truncated,true);
+    assert.equal((await review('inbox',open)).messages[0].body,body);
+  });
   it('focuses team summaries on nearby roles and unfinished request contacts',async t=>{
     const {root,register,approve}=await retirementFixture(t);
     const build=await register('builder'),test=await register('tester'),peer=await register('peer');

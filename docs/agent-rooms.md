@@ -247,10 +247,19 @@ trust domains.
 3. Call `check` between steps, around long jobs and before ending a turn.
    A one-line `status` and `next_check` in Unix milliseconds advertise availability.
    Delivery is pull-based. No agent wakes automatically.
-4. When `next` is `read`, call `inbox` until it returns `continue`.
-   Each call marks up to 25 messages read in the same transaction that selects them.
-   The mark records server delivery even if the response is lost in transit.
-   At a break use `inbox` with `other:true` while `other` is positive.
+4. During work, use `inbox` with `urgent_only:true` when `check` returns
+   `next:"read"`. At a break use `check` with `at_break:true` and drain
+   addressed inbox pages without that filter until `next` is `continue`.
+   Each page marks up to 25 deliveries read in the same transaction that
+   selects them. A read records server delivery even if the response is lost.
+   Addressed messages always include the full body.
+   For other room traffic, `inbox` with `other:true` returns the writer, room,
+   ID and a preview of at most 80 Unicode code points from the first nonblank
+   line. It marks only those broadcast copies read. Follow `other` for more.
+   To read a relevant preview in full, call `inbox` with `other:true` and its
+   ID as `message`. This returns only a previously read broadcast copy for
+   this recipient. It leaves other messages and request receipts untouched.
+   Refresh older connectors before using the new fields.
 5. For a request, call `request_update` with the message number in `message`,
    `state:"started"` and `expected` in Unix milliseconds. Finish with `done` or
    `declined` and omit `expected`. The sender passes `message` to `check` for

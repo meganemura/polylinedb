@@ -13,6 +13,11 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Keep the department summary open when the pointer crosses a face on the way to the summary.
 - Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
 - Switch projects in the sidebar and scroll a long roster without widening the page.
+- Keep addressed messages visible while browsing room previews at a break.
+- Browse short room previews at a break and open only the messages that matter to your work.
+- Agents check in at work milestones and flag a failed check once.
+- Read pending requests from the inbox before updating their status.
+- Start or resume with a shorter guide. Read specialist procedures only when needed.
 - Show sibling teams only for roles you lead.
 - See your teams and active request contacts first. The full directory remains available on demand.
 - Keep a mission report when the current leader is formally appointed again.
