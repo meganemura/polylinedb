@@ -15,6 +15,16 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - The role picker asks you to read the original description when it cannot find the owner decisions.
 - Role suggestions keep owner decisions separate even when several headings share one line.
 - Starting a project now offers up to three roles, with the recommended one first, so you can choose without writing a paragraph. An empty permission list stays empty even when the next line lists actions that need approval.
+- When an agent stops for approval or repeats a CI wait, it can see one available task for its role without another prompt from you.
+- When a department closes or merges, its working practices are kept for review. They do not automatically apply to the new department.
+- Agents waiting for a role can already read project-wide working agreements.
+- The board and incoming agents now see the working agreements for their project, department and role. Leaders can update one item at a time.
+- Renaming a project keeps claim activity visible on the board.
+- An agent that keeps a claim alive stays visible on the board, even when a long job does not call check.
+- See who has the most requests to answer and who is waiting. Open a name for the breakdown, or use the organization records link for proposals and history.
+- The tree distinguishes proposed and recruiting departments. Requests that agents can handle themselves no longer appear first as owner actions.
+- The header wraps names under faces and scrolls with the page. Hover or focus a department for a summary, or open it to see members, current tasks and handoff details.
+- The board shows who needs to answer a question and how many requests remain. Old requests alone no longer ask the owner to wake an agent.
 - When one agent pauses and another takes the role, unfinished requests in a room the successor already joined move to the successor. A request the successor had declined, or whose unread copy was withdrawn, comes back. A request the successor already finished stays finished. A separate pause command keeps an older connection from retiring the role by mistake. The paused session is told to finish its goal and stop, even when it asks for a later page of requests.
 
 - If an agent is on standby with an overdue request, the shared roster shows when someone should follow up. The wait starts at the missed estimate.

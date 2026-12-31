@@ -1,3 +1,4 @@
+import { editPractice, practiceContext, type PracticeEdit } from './practices.ts';
 import { discoverProjects } from './discovery.ts';
 import { relief, checkPausedRecipients } from './relief.ts';
 import { forum } from './forum.ts';
@@ -60,7 +61,9 @@ export const roomTools = [
   tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, complete in itself, so that it works after /goal in Codex, Claude Code or Grok. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
     role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
   }, ['role','purpose']),
-  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed.', {
+  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed. Separately, a role leader can set a practice for their own role, department subtree or project (root only). Use scope, slot 1-7 and practice, source, decided_on YYYY-MM-DD or remove=true. Practices grant no permission.', {
+    scope:choice('project','department','role'), slot:number, practice:line, source:line, remove:{type:'boolean'},
+    decided_on:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},
     role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000},
   }, ['role']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
@@ -70,7 +73,8 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run before stopping. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
+    known_practices:{type:'array',maxItems:1024,uniqueItems:true,items:identity.session_id},
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
     done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
@@ -108,7 +112,8 @@ function validate(field: Field, value: unknown): void {
     (field.enum && !field.enum.includes(value))) invalid();
 }
 
-type Args = {
+type Args = PracticeEdit & {
+  known_practices?: string[];
   projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
@@ -151,7 +156,10 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   if (args.projects_after !== undefined) invalid();
   if (args.project.trim() !== args.project) invalid();
   const {key,current} = await roomProject(db,args.project);
-  const result = await runRoomTool(db,actor,name,args,key,current);
+  const response = await runRoomTool(db,actor,name,args,key,current);
+  const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
+    || (name === 'pd_run' && 'next' in response && (response.next === 'resume' || (response.next === 'confirm_role' && 'agent' in response && !!response.agent)));
+  const result = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
   if (name === 'check') {
     const [notice] = await db.batch([{
       sql: 'DELETE FROM room_renames WHERE project=? AND actor=? AND session_id=? RETURNING previous_name,current_name',
@@ -225,7 +233,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
 
   const [tags] = await db.batch([{
-    sql: `SELECT a.id,a.name,a.task,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
+    sql: `SELECT a.id,a.name,a.task,substr(a.status,1,1)=char(10) AS on_standby,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)`, params: [project,actor,session_id],
   }, ...(name === 'check' ? [] : [{
     // Count contact from an authenticated room session even when the action
@@ -261,6 +269,10 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_role_join' && args.relieve) return relief(db,project,who,args.relieve,args.role!,agent,'accept');
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
   if (name === 'team_role_update') {
+    if (args.scope || args.slot || args.practice || args.source || args.decided_on || args.remove !== undefined) {
+      if (args.mission || args.purpose) invalid();
+      return editPractice(db,project,who,args.role!,args);
+    }
     if (args.mission === undefined && args.purpose === undefined) invalid();
     return rewriteRole(db,project,who,id,args.role!,args);
   }
@@ -272,9 +284,20 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
     const context = await projectContext(db,current,[focus],args.known_context);
-    const check = async () => ({
-      ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
-    });
+    const prior = String(tags.rows[0].task ?? '');
+    const repeatedWait = args.task === prior && /(?:CI\s*待ち|完了待ち|waiting for CI)\s*[。.!]?$/iu.test(prior);
+    const scope = {roomKey:project,project:current,actor,session:session_id,previousTask:args.task ?? prior,repeatedWait};
+    const check = async () => {
+      const report = await session.check(args.status,args.next_check,args,scope);
+      const language = tags.rows[0].language ?? 'ja';
+      const unclear = args.blocker && !/^(?:オーナー確認[：:]|部署内[：:][^：:]+[：:])\s*\S/u.test(args.blocker);
+      const reminder = args.standby && !tags.rows[0].on_standby && 'request' in report;
+      return {
+        ...report, language, ...context,
+        ...(unclear && language==='ja' ? {blocker_hint:'「部署内：相手：質問」か「オーナー確認：質問」で書き、後日の確認は task に移してください。'} : {}),
+        ...(reminder ? {review_request:report.request} : {}),
+      };
+    };
     if (message && args.messages) invalid();
     const ids = args.messages ?? (message ? [message] : []);
     if (!ids.length) return check();

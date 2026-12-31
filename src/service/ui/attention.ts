@@ -32,7 +32,7 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
 // addressed to everybody lacks an unaddressed copy and stays off the Board.
 export async function unanswered(db: SqlExecutor, roomKey: string, member: string | null = null) {
   const [result] = await db.batch([{
-    sql: `SELECT m.id,m.room,substr(m.body,1,160) AS body,w.name AS writer,group_concat(a.name,'、' ORDER BY a.name) AS recipient
+    sql: `SELECT w.name AS writer,a.name AS recipient,count(*) AS total,min(m.sent_at) AS oldest
       FROM room_messages m JOIN room_delivery d ON d.message=m.id
       JOIN agent_tags w ON w.id=m.writer JOIN agent_tags a ON a.id=d.reader
       WHERE m.project=? AND m.kind='request' AND m.room<>'#help'
@@ -44,8 +44,8 @@ export async function unanswered(db: SqlExecutor, roomKey: string, member: strin
           SELECT 1 FROM room_messages reply JOIN room_delivery back ON back.message=reply.id
           WHERE reply.reply_to=m.id AND reply.writer=d.reader AND back.reader=m.writer
         )
-      GROUP BY m.id
-      ORDER BY m.urgency='now' DESC,m.id LIMIT 21`,
+      GROUP BY w.name,a.name
+      ORDER BY w.name,a.name`,
     params:[roomKey,member,member,member],
   }]);
   return result.rows;
