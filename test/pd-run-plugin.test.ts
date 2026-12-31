@@ -1,3 +1,4 @@
+import { runGuide, guideNames } from '../src/records/rooms/run-guide.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -17,8 +18,8 @@ test('the repository marketplace loads the team skills under the polylinedb name
   assert.ok(read('docs/agent-rooms.md').includes('/plugin install ' + plugin.name + '@' + catalog.name));
 });
 
-test('all entry paths verify the current session title before work', () => {
-  const skill = readFileSync(new URL('../skills/pd-run/SKILL.md', import.meta.url),'utf8');
+test('all entry paths verify the current session title before work', async () => {
+  const skill = (await runGuide('start','codex')).body!;
   assert.ok(Buffer.byteLength(skill) <= 12500, "Keep optional procedures out of the startup path");
   const lines = skill.replace(/\s+/g,' ');
   assert.match(lines,/read_at is null.*inbox before request_update/);
@@ -32,22 +33,42 @@ test('all entry paths verify the current session title before work', () => {
   assert.match(skill,/^6\. Make the mission/m);
 });
 
-test('pd-run keeps specialist procedures reachable on demand',()=>{
-  const base=new URL('../skills/pd-run/',import.meta.url);
-  const entry=readFileSync(new URL('SKILL.md',base),'utf8');
+test('pd-run keeps specialist procedures reachable on demand',async()=>{
+  const entry=(await runGuide('start','codex')).body!;
   assert.match(entry,/urgency=now and mention each recipient/);
   for(const [name,term] of Object.entries({
     context:'removed_practices',delivery:'unstarted_seconds',discover:'next_projects_after',
     finish:'Never force-push',forum:'premise_version',staffing:'team_reorganize',transitions:'team_relief',
   })){
-    const path='references/'+name+'.md';
-    assert.ok(entry.includes(']('+path+')'),path);
-    assert.ok(readFileSync(new URL(path,base),'utf8').includes(term),term);
+    assert.ok(entry.includes('guide='+name));
+    assert.ok(guideNames.includes(name));
+    assert.ok((await runGuide(name)).body!.includes(term),term);
   }
 });
 
-test('handoff guidance checks earlier holders and recovers already-read requests',()=>{
-  const read = (name:string)=>readFileSync(new URL('../skills/pd-run/references/'+name+'.md',import.meta.url),'utf8').replace(/\s+/g,' ');
-  assert.match(read('transitions'),/earlier holders of the same role.*Do not retire anyone on that basis/);
-  assert.match(read('delivery'),/already-read requests.*pd_run.*next_requests_after with requests_after.*id, writer, state/);
+test('handoff guidance checks earlier holders and recovers already-read requests',async()=>{
+  const read = async (name:string)=>(await runGuide(name)).body!.replace(/\s+/g,' ');
+  assert.match(await read('transitions'),/earlier holders of the same role.*Do not retire anyone on that basis/);
+  assert.match(await read('delivery'),/already-read requests.*pd_run.*next_requests_after with requests_after.*id, writer, state/);
+});
+
+test('guide reads are independent of rooms, scoped to page and host, and cacheable',async()=>{
+  const { executeRoomTool } = await import('../src/records/rooms/tools.ts');
+  const db={batch:async()=>{throw Error('Guide must not access project data')}};
+  const call=(fields:Record<string,string>)=>executeRoomTool(db,'owner','pd_run',{
+    session_id:crypto.randomUUID(),guide:'start',kind:'codex',...fields,
+  }) as Promise<{page:string;version:string;body?:string}>;
+  const first=await call({});
+  assert.match(first.body!,/## Authority/);
+  assert.deepEqual(await call({known_version:first.version}),{page:'start',version:first.version,unchanged:true});
+  for(const kind of ['grok','antigravity','claude']){
+    const other=await call({kind,known_version:first.version});
+    assert.doesNotMatch(other.body!,/codex_app__/);
+    assert.match(other.body!,/## Authority/);
+  }
+  const ref=await call({guide:'delivery',known_version:first.version});
+  assert.match(ref.body!,/unstarted_seconds/);
+  assert.doesNotMatch(ref.body!,/## Authority/);
+  await assert.rejects(call({guide:'constructor'}));
+  await assert.rejects(call({project:'unrelated'}));
 });
