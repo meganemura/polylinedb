@@ -294,6 +294,8 @@ try {
   await database.batch(retirement.split(";").filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const aliases = await readFile(new URL('../migrations/agent-aliases.sql', import.meta.url), 'utf8');
   await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const reliefSchema = await readFile(new URL('../migrations/agent-relief.sql', import.meta.url), 'utf8');
+  await database.batch(reliefSchema.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
   await database.batch(forums.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
@@ -383,6 +385,11 @@ try {
   assert.equal(roomPage.status,200);
   assert.match(await roomPage.text(),/A visible broadcast/);
   assert.equal((await roomCall("dev","pd_run")).next,"confirm_role");
+  await roomCall('lead','team_retire',{member:'lead',pause_role:'開発',successor:'reviewer',reason:'Quota'});
+  await roomCall('dev','team_role_join',{role:'開発',relieve:'lead'});
+  assert.equal(record((await roomCall('lead','pd_run')).paused).successor,'reviewer');
+  assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
   const moved = await roomCall('dev','check',{project:'source-board'});

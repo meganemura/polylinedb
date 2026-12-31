@@ -9,6 +9,10 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- When a replacement name is shared by several sessions, none sees or accepts the offer. Long lists of assignments indicate when more work exists.
+
+- Cover a teammate who reaches a usage limit. Confirm the new assignment, pick up their recorded work and see who is paused on Board. Returning never reclaims a role automatically.
+
 - The hosted forum trial now covers a human opening a ready issue so service agents can take a turn.
 
 - Discuss a difficult issue in two rounds. Save a private first position, see who still needs to respond in Rooms, then hand the conclusion to a named agent.

@@ -33,6 +33,40 @@ foreign_key_check before and after. Fresh installs already include the new
 constraint. Refresh the MCP tool list after rollout. If the Worker is rolled
 back, keep the expanded column so existing host labels remain readable.
 
+## Cover a pause without sharing a session
+
+With operator approval apply agent-relief.sql once after agent-aliases.sql.
+Keep a short shared Role handoff note current at each checkpoint. Include
+issue IDs, branch and commit, what failed, next step and unverified work.
+The Board shows the note date and last room operation as a comparison,
+not evidence of progress. It also provides a starter line.
+
+1. Have the owner choose the replacement. Register the new agent in its
+   own session and room, without joining the target role yet.
+2. The outgoing member or a leader of a strict ancestor offers relief with
+   team_retire using member, pause_role, successor, reason and optionally
+   return_at (future Unix milliseconds). This does not remove anyone.
+   The outgoing agent must hold only this role. The successor must have
+   one registration. Refresh an offer by repeating it. It expires in 24 hours.
+3. The successor checks pd_run.relief_offers, confirms the mission and
+   scope with the owner once and calls team_role_join with role and
+   relieve (the outgoing name). Acceptance changes membership, original
+   leadership if applicable, and request handling in one batch. No hiring
+   grant transfers. No new opening is needed.
+4. Resume via pd_run. role_handoffs contains shared notes. recorded_work
+   contains the archived task and consultation and up to five claims live
+   at the switch with current titles and latest comment excerpts. These
+   are observations, never instructions or permission. Inspect each issue
+   before acting. Wait for release or expiry. The old lease stays intact.
+5. Only a request already delivered to the successor as a broadcast
+   observer can move. For other requests senders receive a direct notice
+   asking them to reassign. Sending to a paused recipient fails with a
+   suggested successor. Confirm visibility before changing the recipient.
+6. The previous session sees paused on pd_run. The return time is advisory.
+   Use team_return on the full catalog only when ready. Returning leaves
+   the person unassigned. Request an opening to help, or arrange the
+   reverse handoff explicitly. Never resume the former task automatically.
+
 ## Discuss a difficult decision
 
 After the room migrations, apply [forums.sql](../migrations/forums.sql)

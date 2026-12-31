@@ -76,6 +76,8 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org li:last-child{padding-bottom:0}
 .detail{padding:4px 16px 16px;border-top:1px solid var(--hair);font-size:14px}
 .detail p{margin:10px 0}.detail small{display:block;margin-top:8px}
+.handoff{border-top:1px solid var(--hair);padding-top:10px}
+.handoff textarea{display:block;width:100%;margin-top:6px;resize:vertical;font:inherit;user-select:all}
 @media(min-width:971px) and (max-height:800px){
 main{padding-top:10px}main header{padding-bottom:6px}
 .decisions{margin:8px 0;padding-block:6px}
@@ -94,6 +96,37 @@ main{padding-top:10px}main header{padding-bottom:6px}
 `;
 
 const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
+
+// Room membership follows the stable key, while shared notes use the current project name.
+async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
+  const [notes,schema] = await db.batch([{
+    sql:`SELECT r.role,count(*) AS matches,max(m.updated_at) AS updated_at
+      FROM board_roles r JOIN memories m ON m.project=? AND m.title='Role handoff: ' || r.role
+      WHERE r.project=? GROUP BY r.role`,params:[current,project],
+  },{
+    sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='agent_reliefs'",params:[],
+  }]);
+  const paused = schema.rows.length ? (await db.batch([{
+    sql:`SELECT r.role,a.name,s.name AS successor,t.reason,r.return_at
+      FROM agent_reliefs r JOIN retired_agents t ON t.token=r.accepted_token AND t.agent=r.member
+      JOIN agent_tags a ON a.id=r.member JOIN agent_tags s ON s.id=r.successor
+      WHERE r.project=? ORDER BY r.offered_at DESC`,params:[project],
+  }]))[0].rows : [];
+  return (role: unknown, lastOperation: number) => {
+    const note = notes.rows.find(n=>n.role===role);
+    const updated = Date.parse(String(note?.updated_at));
+    const status = !note ? 'メモなし' : Number(note.matches)>1 ? 'メモが複数あります。内容を確認してください。'
+      : 'メモあり · 更新 '+(Number.isFinite(updated) ? utc(updated) : '日時不明');
+    const hint = note?.matches===1 && lastOperation>updated
+      ? `<small>参考 · 作業報告がある担当者の最終操作（${utc(lastOperation)}）より古いメモです。操作時刻は報告時刻と異なる場合があります。</small>` : '';
+    const line = `/pd-run project=${JSON.stringify(current)} role=${JSON.stringify(role)} agent=後任の名前 自分専用の新しいセッションで開始し、ミッションと許可範囲を確認してください。`;
+    const absences = paused.filter(r=>r.role===role).map(r=>
+      `<p><b>休止中 · ${text(r.name)}</b>（後任 ${text(r.successor)}）<br>${text(r.reason)}<br>復帰予定 · ${r.return_at == null || !Number.isFinite(new Date(Number(r.return_at)).getTime()) ? '未定' : utc(r.return_at)}</p>`).join('');
+    return `<div class="handoff">${absences}<strong>引き継ぎ</strong> · ${status}${hint}
+      <details><summary>後任用の開始文</summary><label>コピーして「後任の名前」を置き換えてください。
+      <textarea readonly rows="5">${text(line)}</textarea></label></details></div>`;
+  };
+}
 
 export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
   const url = new URL(request.url);
@@ -140,12 +173,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
-  const [board,vocabulary,standing,attention,requests,work] = await Promise.all([
+  const [board,vocabulary,standing,attention,requests,handoff,work] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
     current && project ? boardAttention(db,current,project) : [],
     manage && project ? unanswered(db,project,memberName) : [],
+    manage && project && current && memberName===null ? roleHandoffs(db,project,current) : null,
     current ? db.batch([{
       sql: `SELECT i.id,substr(i.body,1,160) AS body,s.name,c.agent_label
         FROM issues i JOIN issue_claims c ON c.issue_id=i.id
@@ -281,6 +315,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader)).join('') : '参加者募集中'}
+      ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0)) : ''}
       ${manage && r.joined ? `<details><summary>採用権の管理</summary><form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="joined" value="${text(r.joined)}">

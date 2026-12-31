@@ -1,3 +1,4 @@
+import { relief, checkPausedRecipients } from './relief.ts';
 import { forum } from './forum.ts';
 import { renameAgent } from './rename.ts';
 import { closeRole } from './close-role.ts';
@@ -39,8 +40,8 @@ export const roomTools = [
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
     source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
   },['source','destination','action','reason']),
-  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note.',{
-    member:label,reason:line,successor:label,pending:choice('decline','handoff'),
+  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note. For temporary relief only, set pause_role and successor to offer a single assignment for 24 hours. Optional return_at is Unix ms. No retirement until the successor accepts.',{
+    member:label,reason:line,successor:label,pending:choice('decline','handoff'),pause_role:line,return_at:number,
   },['member','reason']),
   tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
@@ -56,7 +57,7 @@ export const roomTools = [
   tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed.', {
     role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000},
   }, ['role']),
-  tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID.', {role:line}, ['role']),
+  tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
@@ -99,7 +100,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
-  requests_after?: string; rename_to?: string; pending?: 'decline'|'handoff';
+  requests_after?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
@@ -159,7 +160,14 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     return { ...run, ...await projectContext(db,current,focus) };
   }
   if (name === 'team_return') return returnMember(db,project,who);
-  if (name === 'team_retire') return retire(db,project,who,args.member,args.reason,args.successor,args.pending);
+  if (name === 'team_retire') {
+    if (args.pause_role) {
+      if (!args.successor || args.pending || (args.return_at!==undefined && args.return_at>8640000000000000)) invalid();
+      return relief(db,project,who,args.member!,args.pause_role,args.successor,'offer',args.reason,args.return_at);
+    }
+    if (args.return_at!==undefined) invalid();
+    return retire(db,project,who,args.member,args.reason,args.successor,args.pending);
+  }
   if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
@@ -220,6 +228,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     if ((args.action === 'transfer') !== !!args.member) invalid();
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
   }
+  if (name === 'team_role_join' && args.relieve) return relief(db,project,who,args.relieve,args.role!,agent,'accept');
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
   if (name === 'team_role_update') {
     if (args.mission === undefined && args.purpose === undefined) invalid();
@@ -301,7 +310,10 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     params: [project,project,project,room,JSON.stringify([agent,...names])],
   }]);
   const ids = members.rows.map(row => Number(row.id));
-  if (!ids.includes(id) || ids.length !== names.length + 1 || ids.filter(n=>n===id).length !== 1) invalid();
+  if (!ids.includes(id) || ids.length !== names.length + 1 || ids.filter(n=>n===id).length !== 1) {
+    await checkPausedRecipients(db,project,names);
+    invalid();
+  }
   if (args.reply_to) {
     const [parent] = await db.batch([{
       sql: `SELECT id FROM room_messages WHERE id=? AND project=? AND room=? AND
