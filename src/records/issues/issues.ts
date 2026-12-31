@@ -1,5 +1,5 @@
 // Owns issue operations and atomic SQL; transports and connection lifetimes stay outside.
-import { rejectMovedWrite } from '../store/moved-write.ts';
+import { moveObservation, rejectMovedWrite } from '../store/moved-write.ts';
 import { parseIssueId, issueSortKey, parsePrefix, parseRequestId } from "../store/issue-id.ts";
 import type { Database } from 'solarsql';
 import { issueQueries } from "../store/issue-queries.ts";
@@ -219,6 +219,7 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
   const conditions = ['id = ?', gate.sql];
   const params: (string | number | null)[] = [];
   const guards: (string | number | null)[] = [issueId, ...gate.params];
+  const target = changes.find(change => change.field === "project");
   const statusChange = changes.find((change): change is Extract<Change, { field: 'status' }> => change.field === 'status');
   const typeChange = changes.find((change): change is Extract<Change, { field: 'type' }> => change.field === 'type');
   const ownership = issueClaimGuard(issueId, proof, { status: statusChange?.value ?? null, type: typeChange?.value ?? null }, actor);
@@ -247,7 +248,8 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
   const reasons = [override.force ? override.reason : undefined, override.resources_reason].filter((reason): reason is string => reason !== undefined);
   const result = await recordingChanges(db, actor).batch([{ sql: `UPDATE issues SET ${assignments.join(', ')} WHERE ${conditions.join(' AND ')} RETURNING *`, params },
     ...reasons.map(reason => ({ sql: 'INSERT INTO comments(id,issue_id,body,created_at,created_by) SELECT ?,?,?,?,? WHERE changes() = 1', params: [crypto.randomUUID(), issueId, reason, new Date().toISOString(), actor] })),
-    observation(issueId), heldClaimObservation(issueId), ...(closing ? [liveResourceNames(issueId)] : [])]);
+    observation(issueId), heldClaimObservation(issueId), ...(closing ? [liveResourceNames(issueId)] : []),
+    ...(target && typeof target.value === "string" ? [moveObservation(target.value)] : [])]);
   const changed = rowsAt(result, 0)[0];
   if (changed) return { issue: issueRow(changed) };
   const observed = rowsAt(result, 1 + reasons.length)[0];
@@ -259,10 +261,7 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
   const decision = decideIssueUpdate({ id: issueId, status: issue.status, type: issue.type, versions: issue.versions, has_active_blockers: observed.has_active_blockers === 1, has_children: observed.has_children === 1, has_live_resources: observed.has_live_resources === 1, has_open_items: observed.has_open_items === 1,
     claim: ownershipRow.generation === null ? null : claimRow(ownershipRow), store_incarnation: ownershipRow.store_incarnation },
     { changes, force: override.force === true, resources_acknowledged: override.resources_reason !== undefined, ...(proof === undefined ? {} : { claim_proof: proof }) }, actor, ownershipRow.observed_at);
-  if (decision.accepted) {
-    const target = changes.find(change => change.field === 'project');
-    if (target && typeof target.value === 'string') await rejectMovedWrite(db,target.value);
-  }
+  if (decision.accepted && target) rejectMovedWrite(result.at(-1)?.rows[0]);
   if (decision.accepted) throw new PolylinedbError('storage_error', 'The database rejected an update without a matching condition', 503);
   const rejection = decision.rejection;
   switch (rejection.code) {
@@ -392,6 +391,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
         { sql: 'SELECT issues.* FROM issues JOIN requests ON requests.issue_id = issues.id WHERE requests.request_id = ?', params: [operation.request_id] },
         ...(operation.parent ? [observation(operation.parent)] : []),
         ...(operation.discovered_from ? [{ sql: 'SELECT id FROM issues WHERE id = ?', params: [operation.discovered_from] }] : []),
+        moveObservation(operation.project),
       ]).catch((error: unknown) => {
         if (error instanceof Error && error.message.includes('counter_not_exhausted')) throw new PolylinedbError('counter_exhausted', 'The issue counter has reached its limit', 409);
         throw error;
@@ -407,7 +407,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
         if (!creation.accepted) throw new PolylinedbError('invalid_input', 'The parent must be an epic', 400);
       }
       if (operation.discovered_from !== undefined && rowsAt(result, read + 2 + (operation.parent ? 1 : 0)).length === 0) return notFound(operation.discovered_from);
-      await rejectMovedWrite(db,operation.project);
+      rejectMovedWrite(result.at(-1)?.rows[0]);
       throw new PolylinedbError('storage_error', 'The database rejected a creation without a matching condition', 503);
     }
     case 'show': {

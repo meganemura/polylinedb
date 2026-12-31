@@ -1,11 +1,13 @@
-// Routing reads can precede a concurrent rename. The mutation gates test
-// project_moves inside the write batch. Diagnose a miss only on failure.
+// Diagnose a rejected mutation from the same snapshot as its write gate.
+// Another rename can retire or reclaim the name before a separate read.
 import { PolylinedbError } from './errors.ts';
-import { issueQueries } from './issue-queries.ts';
-import type { SqlExecutor } from './sql.ts';
+import type { SqlStatement } from './sql.ts';
 
-export async function rejectMovedWrite(db: SqlExecutor, project: string) {
-  const [move] = await db.reads.all(issueQueries.projectMove,{project});
-  if (move) throw new PolylinedbError('rename_conflict','Project moved during the write. Retry with the current project.',409,
-    {from:project,to:move.moved_to});
+export function moveObservation(project: string): SqlStatement {
+  return {sql:'SELECT project,moved_to FROM project_moves WHERE project=?',params:[project]};
+}
+
+export function rejectMovedWrite(move?: Record<string,unknown>) {
+  if (move) throw new PolylinedbError('rename_conflict','Project moved during the write. Check the current destination before retrying.',409,
+    {from:move.project,to:move.moved_to});
 }

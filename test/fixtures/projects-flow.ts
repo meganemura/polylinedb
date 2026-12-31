@@ -79,7 +79,7 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
   assert.deepEqual(await run({ op: 'projects' }), before, 'a failed rename writes nothing');
 
   // Interleave a rename after routing but immediately before the write batch.
-  for (const kind of ['issue','child','memory','update']) {
+  for (const kind of ['issue','child','memory','update','reverse']) {
     const project = 'source-'+kind, to = 'target-'+kind;
     const createInput = {op:'create',project,prefix:'late',tool:'test',body:'late',request_id:crypto.randomUUID()};
     const parent = kind === 'child' ? ((await run({...createInput,request_id:crypto.randomUUID(),type:'epic'})).issue as Row).id : undefined;
@@ -93,14 +93,16 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
         moved = true;
         await run({op:'project_rename',from:project,to});
       }
-      return db.batch(statements);
+      const result = await db.batch(statements);
+      if (kind === 'reverse') await run({op:'project_rename',from:to,to:project});
+      return result;
     }};
     const error = await refusal(helpers(delayed).run(input));
     assert.ok(moved && error instanceof PolylinedbError && error.code === 'rename_conflict',kind+': '+String(error));
     assert.deepEqual(await sql('SELECT id FROM issues WHERE project=? UNION ALL SELECT id FROM memories WHERE project=?',project,project),[]);
     if (id) assert.deepEqual(await sql('SELECT project, priority_v FROM issues WHERE id=?',id),[{project:'outside',priority_v:1}]);
     const retry = await run(input);
-    assert.equal(((retry.issue ?? retry.memory) as Row).project,to);
+    assert.equal(((retry.issue ?? retry.memory) as Row).project,kind === 'reverse' ? project : to);
     if (!id) assert.deepEqual(await run(input),retry);
   }
 }
