@@ -278,6 +278,10 @@ first, earliest missed estimate first. Message ID breaks ties.
 This reminder does not start a request or grant permission.
 Read the details in pd_run and continue authorized work before stopping.
 
+During an owner wait or repeated CI wait, a started, non-urgent request
+with a future estimate yields to a ready role issue. Without such an issue
+the request still appears. A normal finish retains request priority.
+
 If no addressed request remains, the same check may return one issue ID
 as `next=work, issue=...`. The same hint applies on repeating an identical
 task ending in CI 待ち, 完了待ち or waiting for CI. Ordinary checks skip this

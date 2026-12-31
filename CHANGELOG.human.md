@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+
+- While waiting for owner approval or CI, you can see another ready task even with a routine request already underway.
 - Tell leaders which fields are missing from an incomplete progress report, including the help needed for yellow and red signals.
 - Return to the board when an owner submits the same mission twice.
 - Route the mission editor through the existing board interface.

@@ -103,7 +103,8 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         SELECT 1 FROM room_delivery WHERE reader=? AND message IN (SELECT value FROM json_each(?))
         AND addressed=1 AND read_at IS NOT NULL AND state IN ('delivered','started','done')
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
-      const stopping = scope?.repeatedWait || work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
+      const ownerWait = /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
+      const stopping = scope?.repeatedWait || work.finished || ownerWait;
       const signal = scope && work.signal_role ? {
         sql: `INSERT INTO mission_signals(project,role,leader,membership,mission,signal,progress,evidence,need,reported,percent,target)
           SELECT l.project,l.role,l.leader,m.joined,r.mission,?,?,?,?,?,?,?
@@ -140,7 +141,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         params:[agent,ids],
       }] : [], ...stopping ? [{
         // Look after any completions. An unread delivery takes precedence.
-        sql: `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
+        sql: `SELECT d.message,d.state,d.expected,m.urgency FROM room_delivery d JOIN room_messages m ON m.id=d.message
           WHERE d.reader=? AND d.addressed=1 AND d.read_at IS NOT NULL
           AND d.state IN ('delivered','started') AND m.kind='request'
           ORDER BY d.state='delivered' DESC,m.urgency='now' DESC,
@@ -154,9 +155,11 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       const saved = signal && results[0].rows[0];
       const state = {...summary(counts.rows[0], !!(stopping || work.at_break)),
         ...(saved ? {saved_signal:saved} : {})};
-      const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
-      const issue = scope && stopping && heartbeat.rows.length && !state.unread && !candidate ? await readyForRole(db,scope) : undefined;
-      const next = candidate ? {...state,next:'work',request:candidate} : issue ? {...state,next:'work',issue} : state;
+      const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0] : undefined;
+      const tryAlternative = (ownerWait || scope?.repeatedWait) && candidate?.state==='started'
+        && candidate.urgency!=='now' && Number(candidate.expected)>now();
+      const issue = scope && stopping && heartbeat.rows.length && !state.unread && (!candidate || tryAlternative) ? await readyForRole(db,scope) : undefined;
+      const next = issue ? {...state,next:'work',issue} : candidate ? {...state,next:'work',request:candidate.message} : state;
       if (done) {
         if (verified.rows[0].completed !== done.length) {
           throw new PolylinedbError('request_conflict','Check that every request is addressed to you, read and not declined.',409);
