@@ -267,7 +267,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     ${brief(job) || '<p><em>ミッション未設定</em></p>'}
     ${manage && job.state==='pending' ? `<form method="post" action="${action}">
       <input type="hidden" name="job" value="${text(job.id)}">
-      ${job.kind==='role' && job.parent===null ? missionField(draft || job.mission) : ''}
+      ${job.kind==='role' && job.parent===null ? missionField(job.mission || draft) : ''}
       <button name="decision" value="approve">募集を開始</button>
       <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
