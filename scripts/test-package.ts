@@ -40,7 +40,6 @@ try {
   const pack = packed[0];
   assert.equal(pack.name, 'polylinedb');
   const expectedFiles = ['LICENSE', 'CHANGELOG.md', 'CHANGELOG.human.md', 'README.md', 'README.ja.md', 'package.json',
-    ...['context','delivery','discover','finish','forum','staffing','transitions'].map(name=>'skills/pd-run/references/'+name+'.md'),
     'docs/agent-rooms.md', 'docs/memory.md', 'docs/adr/0003-project-memory.md', 'docs/operations.md', 'skills/polylinedb/SKILL.md', 'skills/polylinedb/REFERENCE.md', 'skills/pd-run/SKILL.md', 'skills/pd-reorganize/SKILL.md', 'docs/agent-workflow.md', 'docs/architecture.md',
     'docs/cloud.md', 'docs/cli-authentication.md', 'docs/connections.md', 'docs/d1-migration.md', 'docs/dependencies.md', 'docs/releasing.md', 'docs/secure-mcp-tunnel.md', 'docs/adr/0001-field-versions.md', 'docs/adr/0002-solarsql-reads.md',
     'docs/local-cloud-cutover.md', 'docs/adr/0004-shared-cloud-cutover.md', 'docs/migration.md', 'docs/adr/0007-cli-runtime-admission.md', 'docs/adr/test-node-runtime.md',

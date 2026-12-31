@@ -1641,6 +1641,29 @@
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "guide": {
+        "type": "string",
+        "enum": [
+          "start",
+          "context",
+          "delivery",
+          "discover",
+          "finish",
+          "forum",
+          "staffing",
+          "transitions"
+        ]
+      },
+      "known_version": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "entry": {
+        "type": "string",
+        "enum": [
+          "1"
+        ]
+      },
       "projects_after": {
         "type": "string",
         "maxLength": 256,

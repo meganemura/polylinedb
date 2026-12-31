@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Add optional guide, known_version and entry fields to pd_run. Guide reads return page and version with body or unchanged. Legacy project calls receive update_entry. Deploy the Worker before distributing the small entry skill. No migration required.
+- Explain when to resume with the saved session_id instead of registering a numbered suggested_name. No change to registration or name allocation.
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Bound structured response JSON to 800 bytes for ten routine checks and 9,700 bytes including startup and three inbox reads with twenty addressed messages in the two-agent fixture.
 - Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.

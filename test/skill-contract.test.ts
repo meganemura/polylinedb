@@ -1,3 +1,4 @@
+import { runGuide } from '../src/records/rooms/run-guide.ts';
 // Pins the operations and arguments that the bundled skill names to the advertised MCP schemas and annotations.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,7 +54,7 @@ test('the skill takes capabilities from advertised schemas rather than release s
   assert.doesNotMatch(skill, /\bunreleased\b|\bpre-release\b|\bnot yet (released|published)\b/i, 'the skill has no release status');
 });
 
-test('the repository keeps its landing rules and pd issue ids out of the changelogs and commit messages', () => {
+test('the repository keeps its landing rules and pd issue ids out of the changelogs and commit messages', async () => {
   const workflow = readFileSync(new URL('../docs/agent-workflow.md', import.meta.url), 'utf8');
   assert.ok(workflow.includes('Neither changelog names pd issue ids'));
   assert.ok(workflow.includes('never name a pd issue id'));
@@ -61,7 +62,7 @@ test('the repository keeps its landing rules and pd issue ids out of the changel
   assert.ok(workflow.includes('Nobody adds a landing-record commit.'));
   assert.match(workflow, /project agent decides whether to merge to main/);
   assert.match(workflow, /successful Check on the exact candidate/);
-  const run = readFileSync(new URL('../skills/pd-run/SKILL.md', import.meta.url), 'utf8');
+  const run = (await runGuide("start","codex")).body!;
   assert.match(run, /project agent decides whether to merge to main/);
   assert.doesNotMatch(run + skill + workflow, /kitchen:ticket|origin\/queue/);
   assert.doesNotMatch(workflow, /landing changelog commit|one commit on top of the commits being landed/);

@@ -492,6 +492,16 @@ path for use in other repositories. Claude Code supports `/pd-run` for a
 standalone skill and `/polylinedb:pd-run` for the marketplace plugin.
 Codex can invoke it as `$pd-run`. Reload the host's tool inventory after deployment.
 
+Deploy a server supporting `pd_run.guide` before upgrading the plugin. The
+entry skill reads the start page with `guide="start"`, `session_id` and
+the host kind. Omit project and cursors on guide calls. Guide text ships
+with the Worker and never incorporates project data. Read named references
+one at a time. Retain the version with each page and supply `known_version`
+on resume only when the text is still available. An unchanged response
+omits the body. A different host or changed text can produce a new version.
+Use `entry="1"` on project calls to suppress the legacy update hint.
+A hint is informational and never authorizes installation or deployment.
+
 When the project is unknown, call the read-only `pd_run` with just
 `session_id` (the conversation UUID). It returns `next: choose_project` and
 up to 25 current project names in `projects`, including boards, charters and
