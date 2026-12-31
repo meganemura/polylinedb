@@ -968,8 +968,12 @@ describe('agent rooms over authenticated MCP', () => {
     await peer('team_role_join',{role:'Build'});
     await peer('check',{blocker:'Waiting'});
     const people = (await html()).split('<div class="person">').slice(1);
-    assert.match(people[1],/^<b>z-lead<\/b> <span class="badge">リーダー/);
-    assert.match(people[2],/^<b>a-peer<\/b>/);
+    assert.match(people[1],/^<svg [^>]*width="24"[^>]*>[^]*?<\/svg><b>z-lead<\/b> <span class="badge">リーダー/);
+    assert.match(people[2],/^<svg [^>]*pdface-thinking-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
+    await peer('check',{blocker:'オーナー確認：進めますか？'});
+    const updated = await html();
+    assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="16"[^>]*pdface-waiting-/);
+    assert.match(updated,/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
 
   it('pages unfinished requests across urgency and resolution without reading them', async t => {

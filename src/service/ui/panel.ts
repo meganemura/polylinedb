@@ -53,13 +53,11 @@ export const rosterStyles = `
 .roster details details details details details{margin-left:0;padding-left:0;border-left:0}
 .roster summary{cursor:pointer;padding:8px 6px;font-weight:700;color:var(--ink);border-radius:8px}
 .roster summary::marker{color:var(--ink2);font-size:12px}
-.roster a{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:0 7px;min-height:44px;padding:5px 7px;border-radius:8px;text-decoration:none;color:var(--ink)}
+.roster a{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:0 7px;min-height:44px;padding:5px 7px;border-radius:8px;text-decoration:none;color:var(--ink)}
 .roster a:hover,.roster summary:hover{background:var(--bg)}
 .roster a[aria-current]{background:var(--you-wash);box-shadow:inset 3px 0 var(--you)}
-.roster a::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--edge)}
-.roster a[data-state="作業中"]::before{background:var(--land)}
-.roster a[data-state="相談中"]::before{background:var(--stuck)}
+.roster svg{display:block}
 .roster small,.roster p{color:var(--ink2);font-size:12px}
-.roster a span{grid-column:2/-1;color:var(--you);font-size:12px;font-weight:700}
+.roster a span:not([aria-hidden]){grid-column:2/-1;color:var(--you);font-size:12px;font-weight:700}
 .roster p{margin:4px 8px 8px}
 `;

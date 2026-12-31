@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Board members and sidebar entries now share a face color and expression. Only an explicit owner request gets the attention expression. The sidebar keeps text labels and animates faces on hover.
+
 - The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
 - Developers can preview agent expressions at small sizes using SVG or React. The standalone module is type-checked alongside the app. The Board stays unchanged.
 
