@@ -39,7 +39,7 @@ async function linkRows(read: () => Promise<Record<string, unknown>[]>): Promise
   }
 }
 
-async function followProject(db: SqlExecutor, project: string): Promise<string | undefined> {
+export async function followProject(db: SqlExecutor, project: string): Promise<string | undefined> {
   const [row] = await linkRows(() => db.reads.all(issueQueries.projectMove, { project }));
   return typeof row?.moved_to === 'string' ? row.moved_to : undefined;
 }

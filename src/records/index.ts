@@ -1,4 +1,5 @@
 // Exposes record commands and their domain types; storage and snapshot details use the persistence entry.
+export { followProject } from './projects/links.ts';
 export { executeOperation, parseOperation, operationSchemas } from './operations.ts';
 export { recentlyClosedIssues, projectSummaries, recentProjects, projectTools, projectIssues, projectClosedIssues, activeClaimIssues, watchedLeases, startedWithoutClaim, blockedIssues, recentUpdates, issueParent, issueChildren, issueDispatchScope } from './issues/issues.ts';
 export { attentionIssues } from './issues/attention.ts';
