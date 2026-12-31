@@ -71,7 +71,7 @@ not evidence of progress. It also provides a starter line.
 
 After the room migrations, apply [forums.sql](../migrations/forums.sql)
 once with operator approval. Refresh MCP definitions. The standard writer
-catalog adds forum and keeps team_job_review on /mcp?tools=all.
+catalog includes both forum and team_job_review.
 
 Use a forum when repeated failures, cross-team work or a costly reversal
 make different views valuable. Create a fresh issue with the question,

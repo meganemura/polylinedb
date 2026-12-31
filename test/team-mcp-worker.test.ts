@@ -121,8 +121,8 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       assert.equal(writer.length,36);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
-      assert.ok(!writer.includes('team_job_review'));
-      assert.ok((await list(user,'/mcp?tools=all')).includes('team_job_review'));
+      assert.ok(!writer.includes('dependency_owner_waits'));
+      assert.ok((await list(user,'/mcp?tools=all')).includes('dependency_owner_waits'));
       assert.ok((await list(user,'/mcp?tools=all')).includes('posts'));
       for (const path of ['/mcp','/mcp?tools=all']) {
         const response = await callMcp(env,user,'tools/call',{name:'posts',arguments:{}},path);
@@ -134,7 +134,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       for (const name of ['pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update', 'show',
         'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show',
         'forum', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_close_role',
-        'memory_create', 'memory_update', 'dependency_worklist', 'dependency_owner_waits', 'claim_report', 'wait']) {
+        'memory_create', 'memory_update', 'dependency_worklist', 'team_job_review', 'claim_report', 'wait']) {
         assert.ok(writer.includes(name), `default MCP tools/list must advertise ${name}`);
       }
       const reader = await makeJwt('reader');
