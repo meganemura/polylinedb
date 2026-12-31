@@ -129,6 +129,15 @@ Refresh pd_run and the charter there. Do not register again or abandon claims.
 
 ## Shared project language
 
+Read practices on join, relief acceptance and resume. Replace the cached
+list for this session. Follow the owner's decisions first, then project,
+department (outermost first) and role practices. Narrower practices can add
+constraints but never widen permission. When check supports known_practices,
+send cached revision IDs. Drop removed_practices and add practices by revision.
+After context loss, omit known_practices and rebuild the list. If the same
+correction comes up twice, ask the coordinator once whether to record it.
+If a recorded practice keeps being missed, propose a tool change.
+
 If check advertises known_context, pass the last context_keys for this project
 only while you retain the previews. Merge new previews by id and version and
 drop keys absent from the returned list. Omit known_context after context loss.

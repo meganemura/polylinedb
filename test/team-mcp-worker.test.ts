@@ -337,7 +337,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1401,6 +1401,41 @@ describe('agent rooms over authenticated MCP', () => {
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
 
+  it('delivers inherited practices in order and only changes on subsequent checks', async t => {
+    const {root,register,approve,html} = await retirementFixture(t);
+    const manager = await register('manager'), dev = await register('dev'), sibling = await register('sibling');
+    const duplicate = await register('manager');
+    await approve('Product','HQ');
+    await manager('team_role_join',{role:'Product'});
+    await approve('Build','Product');
+    await approve('Audit','HQ');
+    const common = {role:'HQ',scope:'project',slot:1,practice:'Share results',source:'Owner',decided_on:'2026-12-31'};
+    const department = {...common,role:'Product',scope:'department',practice:'Check <status>'};
+    await root('team_role_update',common);
+    await manager('team_role_update',{...common,role:'Product'},true);
+    await duplicate('team_role_update',department,true);
+    await manager('team_role_update',{...department,slot:8},true);
+    await manager('team_role_update',{...department,decided_on:'2026-02-30'},true);
+    await manager('team_role_update',department);
+    await manager('team_role_update',{...department,scope:'role',practice:'Review'});
+    const join = await dev('team_role_join',{role:'Build'});
+    assert.deepEqual(join.practices.map((p:{practice:string})=>p.practice),['Share results','Check <status>']);
+    assert.equal((await sibling('team_role_join',{role:'Audit'})).practices.length,1);
+    assert.equal((await manager('pd_run')).practices.length,3);
+    const known_practices = join.practices.map((p:{revision:string})=>p.revision);
+    await manager('team_role_update',department);
+    assert.equal((await dev('check',{known_practices})).practices,undefined);
+    assert.match(await html(),/Check &lt;status&gt;/);
+    await manager('team_role_update',{...department,practice:'Check again'});
+    const delta = await dev('check',{known_practices});
+    assert.equal(delta.practices.length,1);
+    assert.deepEqual(delta.removed_practices,[known_practices[1]]);
+    await manager('team_role_update',{role:'Product',scope:'department',slot:1,remove:true});
+    const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
+    assert.equal(removed.practices,undefined);
+    assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
   it('keeps optional registration reports off the overview and routine calls', async t => {
     const {root,board,html,owner,env} = await retirementFixture(t);
     const detail = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=chief',{
@@ -1635,7 +1670,11 @@ describe('agent rooms over authenticated MCP', () => {
     await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
     assert.equal((await next('pd_run')).relief_offers[0].member,'former');
     const task = await root('send',{room:'work',kind:'request',direct:true,mentions:['former'],body:'Private detail'});
-    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    const agreement = {role:'Build',scope:'role',slot:1,practice:'Read open requests',source:'Lead',decided_on:'2026-12-31'};
+    await former('team_role_update',agreement);
+    const accepted = await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.equal(accepted.practices[0].practice,agreement.practice);
+    await former('team_role_update',agreement,true);
     assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[task.message]);
     const stopped = await former('pd_run');
     assert.equal(stopped.paused.successor,'next');
