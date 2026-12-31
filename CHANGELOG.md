@@ -322,6 +322,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Pin the optional standby field in the MCP schema snapshot.
 - check accepts standby (wake condition) with finished=true and no status. pd_run and team_board expose standby. The board also gives request_since for standby agents with unstarted requests. A task, blocker, new status, completion or request start clears standby. No migration or new bindings.
+- Authorized team_retire conflicts now include blocking request numbers in error.message for text-only clients. The staffing_conflict code, details.requests, permissions and schema are unchanged.
 
 - Authenticated Worker GET /ui and /ui/ redirect to Board when room tables exist. Preserve project scope and retain /ui?done receipts. Hosted /ui/inbox redirects to /ui/today. Share favicon markup across hosted views. No new schema, secrets or CLI flags.
 
@@ -331,7 +332,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - The hosted forum trial now covers a human opening a ready issue so service agents can take a turn.
 
-- Apply migrations/forums.sql after the room migrations. The new writer forum tool accepts open, read, draft, post and settle. It replaces team_job_review in default discovery only. Refresh MCP schemas. Ordinary comments on forum tickets are rejected. No base version, secret or CLI changes.
+- Apply migrations/forums.sql after the room migrations. The new writer forum tool accepts open, read, draft, post and settle. Default discovery retains team_job_review and moves dependency_owner_waits to /mcp?tools=all. Dispatch and permissions are unchanged. Refresh MCP schemas. Ordinary comments on forum tickets are rejected. No base version, secret or CLI changes.
 
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
 

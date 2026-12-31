@@ -8,7 +8,7 @@ const daily = new Set([
   'create', 'show', 'list', 'update', 'comment', 'close',
   'claim_acquire', 'claim_release', 'claim_report', 'claim_renew', 'changes', 'wait',
   'memory_context', 'memory_show', 'memory_update', 'memory_search', 'memory_create',
-  'dependency_worklist', 'dependency_owner_waits',
+  'dependency_worklist', 'team_job_review',
 ]);
 
 // Make room only for image tools actually offered to this caller.

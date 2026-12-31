@@ -131,9 +131,11 @@ export async function retire(db: DB, project: string, who: Principal, member: st
   }]);
   if (!result.rows.length) {
     const row = conflict.rows[0];
-    throw new PolylinedbError('staffing_conflict',
-      'Check authority and successor, resolve incoming requests and appoint any required replacement leader.',409,
-      row ? {roles:JSON.parse(String(row.roles)),requests:JSON.parse(String(row.requests))} : undefined);
+    const details = row ? {roles:JSON.parse(String(row.roles)),requests:JSON.parse(String(row.requests)) as number[]} : undefined;
+    const message = details?.requests.length
+      ? 'Resolve blocking requests #' + details.requests.join(', #') + ' and check successor and leadership requirements.'
+      : 'Check authority and successor, resolve incoming requests and appoint any required replacement leader.';
+    throw new PolylinedbError('staffing_conflict',message,409,details);
   }
   return {member, successor:successor ?? null, ended:result.rows[0].ended};
 }
