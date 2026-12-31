@@ -859,7 +859,10 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
       assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/projects'], path);
-      assert.ok(html.includes('class="brand" href="/ui/board" aria-label="pd, Board"'), path);
+      assert.match(html, /<aside class="side-panel"[^>]*><a class="brand" href="\/ui\/board" aria-label="pd, Board"/, path);
+      const header = html.match(/<header class="top">[\s\S]*?<\/header>/)?.[0];
+      assert.ok(header?.includes('panel-toggle'), path);
+      assert.doesNotMatch(header ?? '', /class="brand"|\/ui\/search|type="search"/, path);
       assert.doesNotMatch(html, /class="ibtn plus"/, path);
       assertPageScripts(html);
       assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'), path);

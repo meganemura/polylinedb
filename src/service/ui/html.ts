@@ -227,19 +227,17 @@ export function pageHeader(page: { panel?: string; project?: string; tab?: Tab; 
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
+  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Board' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
 ${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="ナビゲーション" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰</label>' : ''}
-<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Board' : 'Today'}"><b>pd</b><span>polylinedb</span></a>
-${hosted?'':links}
-<form class="search-inline" action="/ui/search" method="get" role="search"><input type="search" name="q" placeholder="Search issues or ids" aria-label="Search issues"></form>
+${hosted ? '' : brand + links}
 ${who}
-<a class="ibtn s" href="/ui/search" aria-label="Search">${icon('search')}</a>
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
 }
 
 export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {

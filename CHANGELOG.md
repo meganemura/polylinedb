@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
+
 - The show operation accepts comment_limit (1–25) and an optional exclusive comments_before UUID on the same issue. Pages are chronological and include next_comments_before (null at the beginning). Malformed cursors report the comments_before field. Unpaged results are unchanged.
 
 - Show shared launch and wake declarations in member details. Agents can find or record them using existing project memories. No permission changes, automatic actions or migrations.
