@@ -27,6 +27,10 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .person .question{padding:6px 10px;margin-top:6px}
 .work-link{display:block;margin-top:4px}.work-link:focus-visible{outline-offset:0}
 .overview{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+.reply-load{margin:10px 0;background:var(--surface);padding:4px 12px;border-radius:var(--r2);overflow-wrap:anywhere}
+.reply-load summary{padding:9px 0;font-weight:600}.reply-load table{border-collapse:collapse;width:100%;font-size:14px}
+.reply-load th,.reply-load td{padding:7px 2px;text-align:right;border-bottom:1px solid var(--hair)}
+.reply-load th:first-child{text-align:left;width:38%}.reply-load small{display:block;padding:6px 0}
 .decisions{margin:14px 0 8px;background:var(--surface);border-radius:var(--r2);border-left:4px solid var(--you);padding:10px 16px}
 .decisions h2{font-size:16px;margin:0;color:var(--you)}
 .decisions details{margin:0}.decisions summary,.waits summary{padding:9px 0;font-weight:600;color:var(--ink)}
@@ -183,7 +187,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
     current && project ? boardAttention(db,current,project,memberName) : [],
-    manage && project && memberName===null ? unanswered(db,project) : [],
+    manage && project && !url.searchParams.has('records') && !url.searchParams.has('dept') ? unanswered(db,project,memberName) : [],
     manage && project && current && memberName===null ? roleHandoffs(db,project,current) : null,
     current ? db.batch([{
       sql: `SELECT i.id,substr(i.body,1,160) AS body,s.name,c.agent_label
@@ -266,7 +270,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   for (const job of jobs.filter(j=>j.state==="pending" && !delegatedReviewer(j) && (memberName===null || j.proposer===memberName))) {
     decisions.push(`<details class="decision"><summary><span>${text(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか</span></summary>
-      <a href="${action}#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
+      <a href="${action}&amp;records=1#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
   }
   const priority = decisions.length
     ? `<div class="decisions"><h2>オーナーの判断待ち　${decisions.length}件${attention.length>20?'以上':''}</h2>
@@ -274,15 +278,37 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${decisions.length>2 ? '<details><summary>ほかの判断待ち '+(decisions.length-2)+'件</summary>'+decisions.slice(2).join('')+'</details>' : ''}
       ${attention.length>20 ? '<small>チケットは優先順に20件まで表示しています。</small>' : ''}</div>`
     : '<p class="clear">オーナーの判断待ちはありません</p>';
-  function requestLine(r: Record<string,unknown>) {
-    const link = '/ui/rooms?project='+encodeURIComponent(current!)+'&amp;room='+encodeURIComponent(String(r.room))+'&amp;before='+(Number(r.id)+1)+'#msg-'+Number(r.id);
-    return `<li><b>${who(r.writer)}</b>　${text(r.recipient)} の返事待ち「<a href="${link}">${text(title(String(r.body)) || '依頼を開く')}</a>」 <small>オーナー対応不要</small></li>`;
+  const waiting = waits.length ? '<details class="waits"><summary>返答・対応待ち '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : '';
+  function replySummary() {
+    if (!requests.length) return '';
+    const totals = new Map<string,{incoming:number;outgoing:number;oldest:number}>();
+    for (const row of requests) {
+      const writer=String(row.writer), recipient=String(row.recipient);
+      for (const name of new Set([writer,recipient])) {
+        if (memberName!==null && name===memberName) continue;
+        const entry=totals.get(name) ?? {incoming:0,outgoing:0,oldest:Infinity};
+        if (name===recipient) entry.incoming+=Number(row.total);
+        if (name===writer) entry.outgoing+=Number(row.total);
+        entry.oldest=Math.min(entry.oldest,Number(row.oldest));
+        totals.set(name,entry);
+      }
+    }
+    const rows=[...totals].sort(([a,x],[b,y])=>y.incoming-x.incoming || y.outgoing-x.outgoing || a.localeCompare(b));
+    if (!rows.length) return '';
+    const [name,top]=rows[0];
+    const summary=memberName===null
+      ? '返事待ち · '+text(name)+' が返す依頼 '+top.incoming+'件'
+      : '返事待ちの内訳 · 相手別';
+    return `<details class="reply-load"><summary>${summary}</summary>
+      <table><thead><tr><th>${memberName===null?'担当者':'相手'}</th><th>返す依頼</th><th>返事待ち</th><th>最長</th></tr></thead>
+      <tbody>${rows.map(([agent,entry])=>{
+        const minutes=Math.max(0,Math.floor((Date.now()-entry.oldest)/60000));
+        return `<tr><th><a href="${action}&amp;agent=${encodeURIComponent(agent)}">${text(agent)}</a></th>
+          <td>${memberName===null?entry.incoming:entry.outgoing}</td><td>${memberName===null?entry.outgoing:entry.incoming}</td>
+          <td>${minutes<60?minutes+'分':Math.floor(minutes/60)+'時間'}</td></tr>`;
+      }).join('')}</tbody></table>
+      <small>${memberName===null?'各担当者':'本人'}が返す依頼と、頼んで返事を待つ依頼。公開の未着手・未返信分を宛先ごとに1件と数えます。</small></details>`;
   }
-  const waiting = `
-    ${waits.length ? '<details class="waits"><summary>返答・対応待ち '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : ''}
-    ${requests.length ? `<details class="waits"><summary>エージェント間の返事待ち ${Math.min(requests.length,20)}件${requests.length>20?'以上':''}</summary>
-      <ul>${requests.slice(0,20).map(requestLine).join('')}</ul>
-      ${requests.length>20 ? '<small>優先順に20件まで表示しています。</small>' : ''}</details>` : ''}`;
   function notices(list: typeof attention) {
     return list.map(item=>`<div class="needs owner">
       <span class="signal owner">オーナーの返事待ち</span>
@@ -315,7 +341,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent);
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
-      .map(j=>`<li><a class="node proposed" href="${action}#job-${text(j.id)}">
+      .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
         <span class="preview"><span class="focus">${text(j.mission || 'ミッション未設定')}</span>
         <span>提案者 ${text(j.proposer)} · 判断待ち ${text(delegatedReviewer(j) ?? "オーナー")}</span></span></a></li>`).join('');
@@ -388,6 +414,18 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
   const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
     <small>${boardTime(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
+  if (url.searchParams.has('records') && current) {
+    return boardResponse(current,manage,'組織の記録',`<header><a href="${action}">← 部署といまの仕事</a></header>
+  <h1>組織の記録</h1>
+  ${openings ? '<details class="history" open><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
+  <details class="history"><summary>全体の記録</summary>
+    <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
+    <small>取り組み中・待ちは15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
+    <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
+  </nav></details>
+  ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}
+  `,'',panel,strip);
+  }
   if (selected && project && current) {
     const name = String(selected.name);
     const [conversation,requests] = await Promise.all([
@@ -421,6 +459,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         </details>
         <h2>エージェント間の依頼</h2>
         <p><small>オーナーの対応は不要です。公開の依頼を相手ごとに表示します。</small></p>
+        ${replySummary()}
         ${requests.groups}${conversation}
       </article>`,'',panel,strip);
   }
@@ -433,21 +472,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     <datalist id="zones">${availableZones().map(z=>'<option value="'+text(z)+'"></option>').join('')}</datalist>
     <button>保存</button></form><small>例　Asia/Tokyo、America/New_York</small>` : ''}</details></header>
   ${current ? priority : ''}
+  ${replySummary()}
   <h1>部署といまの仕事</h1>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
+  ${current ? `<a href="${action}&amp;records=1">組織の記録 →</a>` : ''}
   ${waiting}
   <div class="board-row"><a href="/ui/today">Today · 判断と完了の操作</a>${manage && current ? `<a href="${action}&amp;capabilities=1">起動・呼び起こし一覧 →</a>` : ''}${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   ${unassigned.length ? '<h2 id="unassigned">部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
   ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
   ${(work[0]?.rows.length ?? 0)>50 ? '<p>担当中の仕事を50件まで表示しています。</p>' : ''}
-  ${openings ? '<details class="history"><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
-  <details class="history"><summary>全体の記録</summary>
-    <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
-    <small>取り組み中・待ちは15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
-    <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
-  </nav></details>
-  ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}
   `,'',panel,strip);
 }
 

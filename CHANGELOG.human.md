@@ -9,6 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- See who has the most requests to answer and who is waiting. Open a name for the breakdown, or use the organization records link for proposals and history.
 - The tree distinguishes proposed and recruiting departments. Requests that agents can handle themselves no longer appear first as owner actions.
 - The header wraps names under faces and scrolls with the page. Hover or focus a department for a summary, or open it to see members, current tasks and handoff details.
 - The board shows who needs to answer a question and how many requests remain. Old requests alone no longer ask the owner to wake an agent.
