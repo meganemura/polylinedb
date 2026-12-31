@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The hosted forum trial now covers a human opening a ready issue so service agents can take a turn.
+
 - Apply migrations/forums.sql after the room migrations. The new writer forum tool accepts open, read, draft, post and settle. It replaces team_job_review in default discovery only. Refresh MCP schemas. Ordinary comments on forum tickets are rejected. No base version, secret or CLI changes.
 
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.

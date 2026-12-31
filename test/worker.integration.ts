@@ -305,12 +305,16 @@ try {
   };
   await roomCall('dev','agent_register',{room:'review',kind:'codex'});
   await roomCall('lead','agent_register',{room:'review',kind:'claude'});
-  const forumIssue = record((await as(codex,{op:'create',prefix:'pd',request_id:crypto.randomUUID(),tool:'compiler',project:'parser',body:'Compare two designs'})).issue).id;
+  const forumIssue = record((await http({op:'create',labels:['ready'],prefix:'pd',request_id:crypto.randomUUID(),tool:'compiler',project:'parser',body:'Compare two designs'})).issue).id;
   const discuss = (action:string,args:Record<string,unknown>={})=>roomCall('dev','forum',{issue_id:forumIssue,action,...args});
-  await discuss('open',{participants:['dev','lead'],moderator:'lead',first_due:Date.now()+600000,second_due:Date.now()+1200000});
+  const organizer = {project:'parser',session_id:crypto.randomUUID()};
+  await rpc('tools/call',{name:'agent_register',arguments:{...organizer,agent:'organizer',kind:'codex',room:'discussion'}});
+  const opened = await rpc('tools/call',{name:'forum',arguments:{...organizer,action:'open',issue_id:forumIssue,
+    participants:['dev','lead'],moderator:'lead',first_due:Date.now()+600000,second_due:Date.now()+1200000}});
+  assert.equal(opened.isError,false,JSON.stringify(opened));
   const initial = await discuss('draft',{body:'Compare failure rates',role:'developer',model:'example',premise_version:1});
   const forumLease = await rpc('tools/call',{name:'claim_acquire',arguments:initial.claim_acquire},codex);
-  assert.equal(forumLease.isError,false);
+  assert.equal(forumLease.isError,false,JSON.stringify(forumLease));
   const turn = await discuss('read');
   const posted = await discuss('post',{body:'Measure first',round:1,generation:turn.generation,after:0,premise_version:1});
   assert.equal((await rpc('tools/call',{name:'claim_release',arguments:posted.claim_release},codex)).isError,false);

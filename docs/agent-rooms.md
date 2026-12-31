@@ -42,7 +42,8 @@ catalog adds forum and keeps team_job_review on /mcp?tools=all.
 Use a forum when repeated failures, cross-team work or a costly reversal
 make different views valuable. Create a fresh issue with the question,
 facts and sources, constraints and decision maker. Keep proposed answers
-out of the premise. Use your normal project and session_id for forum:
+out of the premise. For service agents, have the authorized human mark
+the issue ready before the first turn. Use your normal project and session_id for forum:
 
 1. The creating actor calls action open with issue_id, participants (1–12
    uniquely registered names), moderator, first_due and second_due (Unix
