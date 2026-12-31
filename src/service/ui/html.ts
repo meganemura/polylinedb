@@ -293,7 +293,7 @@ ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${who}
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
 }
 
 export function pageHeadMetadata(title: string, dark = false): string {

@@ -1,12 +1,13 @@
+import { projectDirectory, projectPicker } from './project-picker.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { practiceRows, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
+import { practiceRows, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
-import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
+import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
 import { availableZones, zoneSetting, saveZone } from './zone.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
@@ -139,13 +140,19 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
 
 export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
   const url = new URL(request.url);
-  const projects = await boardProjects(db);
-  const name = url.searchParams.get('project') ?? projects[0];
+  const projects = await projectDirectory(db);
+  const name = url.searchParams.get('project') ?? projects.find(p=>p.team)?.name ?? projects[0]?.name;
   const room = name === undefined ? undefined : await roomProject(db,name);
   const project = room?.key;
   const current = room?.current;
-  if (current !== undefined && !projects.includes(current)) return new Response('Unknown project',{status:404});
+  if (current !== undefined && !projects.some(p=>p.name===current)) return new Response('Unknown project',{status:404});
   const action = '/ui/board?project='+encodeURIComponent(current ?? '');
+  const picker = current ? projectPicker(projects,current,'board') : '';
+  if (current && !projects.some(p=>p.name===current && p.team)) {
+    if (request.method!=='GET') return new Response(null,{status:405});
+    return boardResponse(current,manage,'チームボード',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
+      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',picker);
+  }
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
@@ -166,7 +173,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const [content,board] = await Promise.all([capabilityList(db,project,current),teamBoard(db,project)]);
     return boardResponse(current,manage,'起動・呼び起こし一覧 · '+current,
       `<header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>${content}`,
-      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current),roster(board,current));
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+picker,roster(board,current));
   }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
@@ -178,7 +185,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return boardResponse(current,manage,'用語集 · '+current, `
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles);
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,picker,'',false);
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
@@ -283,31 +290,38 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const waiting = waits.length ? '<details class="waits"><summary>返答・対応待ち '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : '';
   function replySummary() {
     if (!requests.length) return '';
-    const totals = new Map<string,{incoming:number;outgoing:number;oldest:number}>();
+    const totals = new Map<string,{incoming:number;outgoing:number;received:number;sent:number}>();
     for (const row of requests) {
       const writer=String(row.writer), recipient=String(row.recipient);
       for (const name of new Set([writer,recipient])) {
         if (memberName!==null && name===memberName) continue;
-        const entry=totals.get(name) ?? {incoming:0,outgoing:0,oldest:Infinity};
+        const entry=totals.get(name) ?? {incoming:0,outgoing:0,received:Infinity,sent:Infinity};
         if (name===recipient) entry.incoming+=Number(row.total);
         if (name===writer) entry.outgoing+=Number(row.total);
-        entry.oldest=Math.min(entry.oldest,Number(row.oldest));
+        if (name===recipient) entry.received=Math.min(entry.received,Number(row.oldest));
+        if (name===writer) entry.sent=Math.min(entry.sent,Number(row.oldest));
         totals.set(name,entry);
       }
     }
     const rows=[...totals].sort(([a,x],[b,y])=>y.incoming-x.incoming || y.outgoing-x.outgoing || a.localeCompare(b));
     if (!rows.length) return '';
     const [name,top]=rows[0];
+    const [sender,most]=rows.reduce((best,row)=>row[1].outgoing>best[1].outgoing?row:best);
+    const age=(stamp:number)=>{
+      if (!Number.isFinite(stamp)) return '—';
+      const minutes=Math.max(0,Math.floor((Date.now()-stamp)/60000));
+      return minutes<60?minutes+'分':Math.floor(minutes/60)+'時間';
+    };
     const summary=memberName===null
-      ? '返事待ち · '+text(name)+' が返す依頼 '+top.incoming+'件'
+      ? '返事待ち · '+text(name)+' が返す依頼 '+top.incoming+'件 · '+text(sender)+' が待つ返事 '+most.outgoing+'件'
       : '返事待ちの内訳 · 相手別';
     return `<details class="reply-load"><summary>${summary}</summary>
-      <table><thead><tr><th>${memberName===null?'担当者':'相手'}</th><th>返す依頼</th><th>返事待ち</th><th>最長</th></tr></thead>
+      <table><thead><tr><th>${memberName===null?'担当者':'相手'}</th><th>返す依頼<br>件数・最長</th><th>返事待ち<br>件数・最長</th></tr></thead>
       <tbody>${rows.map(([agent,entry])=>{
-        const minutes=Math.max(0,Math.floor((Date.now()-entry.oldest)/60000));
+
         return `<tr><th><a href="${action}&amp;agent=${encodeURIComponent(agent)}">${text(agent)}</a></th>
-          <td>${memberName===null?entry.incoming:entry.outgoing}</td><td>${memberName===null?entry.outgoing:entry.incoming}</td>
-          <td>${minutes<60?minutes+'分':Math.floor(minutes/60)+'時間'}</td></tr>`;
+          <td>${memberName===null?entry.incoming:entry.outgoing} <small>${age(memberName===null?entry.received:entry.sent)}</small></td>
+          <td>${memberName===null?entry.outgoing:entry.incoming} <small>${age(memberName===null?entry.sent:entry.received)}</small></td></tr>`;
       }).join('')}</tbody></table>
       <small>${memberName===null?'各担当者':'本人'}が返す依頼と、頼んで返事を待つ依頼。公開の未着手・未返信分を宛先ごとに1件と数えます。</small></details>`;
   }
@@ -319,7 +333,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
-  const panel = manage && board && current ? departmentLinks(board,current) : '';
+  const panel = (manage && board && current ? departmentLinks(board,current) : '')+picker;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
@@ -483,7 +497,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       </article>`,'',panel,strip);
   }
   return boardResponse(current,manage,'チームボード', `
-  <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<small>${text(zoneLabel(zone))}</small><details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
+  <header><small>${text(zoneLabel(zone))}</small><details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}
   <p>タイムゾーン · ${text(zone)}</p>
   ${manage && current && editable ? `<form method="post" action="${action}">
@@ -504,10 +518,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   `,'',panel,strip);
 }
 
-async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '') {
+async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}</style></head>
-  <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${panel?`<script>${panelScript}</script>`:''}</body></html>`;
+  <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
-    'content-security-policy':await panelPolicy(!!panel)}});
+    'content-security-policy':await panelPolicy(scripted)}});
 }
