@@ -1412,6 +1412,12 @@ describe('agent rooms over authenticated MCP', () => {
     const common = {role:'HQ',scope:'project',slot:1,practice:'Share results',source:'Owner',decided_on:'2026-12-31'};
     const department = {...common,role:'Product',scope:'department',practice:'Check <status>'};
     await root('team_role_update',common);
+    await root('team_role_update',{...common,scope:'role',practice:'Root only'});
+    const pending = await dev('pd_run');
+    assert.equal(pending.next,'confirm_role');
+    assert.deepEqual(pending.practices.map((p:{scope:string})=>p.scope),['project']);
+    assert.equal((await dev('check')).practices.length,1);
+    assert.equal((await dev('check',{known_practices:[pending.practices[0].revision]})).practices,undefined);
     await manager('team_role_update',{...common,role:'Product'},true);
     await duplicate('team_role_update',department,true);
     await manager('team_role_update',{...department,slot:8},true);

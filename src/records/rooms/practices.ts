@@ -40,17 +40,21 @@ export async function editPractice(db: DB, project: string, who: Principal, role
 export async function practiceRows(db: DB, project: string, who?: Principal) {
   const [result] = await db.batch([{
     sql: `WITH RECURSIVE path(target,role,depth) AS (
-        ${who ? 'SELECT role,role,0 FROM board_members WHERE project=? AND actor=? AND session_id=?'
+        ${who ? `SELECT role,role,0 FROM board_members WHERE project=? AND actor=? AND session_id=?
+          UNION SELECT NULL,r.role,0 FROM board_roles r WHERE r.project=? AND r.parent IS NULL
+            AND EXISTS (SELECT 1 FROM agent_sessions s JOIN agent_tags a USING(project,name)
+              WHERE s.project=r.project AND s.actor=? AND s.session_id=?
+              AND NOT EXISTS (SELECT 1 FROM retired_agents WHERE agent=a.id))`
           : 'SELECT role,role,0 FROM board_roles WHERE project=?'}
         UNION SELECT path.target,r.parent,path.depth+1 FROM path JOIN board_roles r ON r.project=? AND r.role=path.role
           WHERE r.parent IS NOT NULL
       )
       SELECT path.target,p.role,p.scope,p.slot,p.practice,p.source,p.decided_on,p.revision
       FROM path JOIN role_practices p ON p.project=? AND p.role=path.role
-      WHERE p.scope!='role' OR p.role=path.target
+      WHERE p.scope='project' OR (path.target IS NOT NULL AND (p.scope='department' OR p.role=path.target))
       ORDER BY CASE p.scope WHEN 'project' THEN 0 WHEN 'department' THEN 1 ELSE 2 END,
         path.depth DESC,p.role,p.slot`,
-    params: who ? [project,who.actor,who.session,project,project] : [project,project,project],
+    params: who ? [project,who.actor,who.session,project,who.actor,who.session,project,project] : [project,project,project],
   }]);
   return result.rows;
 }

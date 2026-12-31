@@ -157,7 +157,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const {key,current} = await roomProject(db,args.project);
   const response = await runRoomTool(db,actor,name,args,key,current);
   const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
-    || (name === 'pd_run' && 'next' in response && response.next === 'resume');
+    || (name === 'pd_run' && 'next' in response && (response.next === 'resume' || (response.next === 'confirm_role' && 'agent' in response && !!response.agent)));
   const result = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
   if (name === 'check') {
     const [notice] = await db.batch([{
