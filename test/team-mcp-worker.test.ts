@@ -1855,6 +1855,26 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await invoke(alice,'review','check')).other,0);
   });
 
+  it('suggests just one remaining addressed request at a stop without changing receipts',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const dev=await register('dev');
+    const send=async()=> (await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Review'})).message;
+    const first=await send(),second=await send();
+    assert.equal((await dev('check',{finished:true})).next,'read');
+    await dev('inbox');
+    assert.equal((await dev('check')).request,undefined);
+    assert.equal((await dev('check',{blocker:'部署内：review'})).request,undefined);
+    const waiting=await dev('check',{blocker:'オーナー確認：release'});
+    assert.equal(waiting.next,'work');
+    assert.equal(waiting.request,first);
+    assert.equal((await root('check',{message:first})).started,0);
+    await dev('request_update',{message:first,state:'started',expected:Date.now()+60000});
+    assert.equal((await dev('check',{finished:true,standby:'wake'})).request,second);
+    assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,first);
+    assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,undefined);
+    assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
+  });
+
   it('atomically finishes only explicit read requests and safely replays after a new task', async t => {
     const {root,register,sqlite} = await retirementFixture(t);
     const dev = await register('dev');
