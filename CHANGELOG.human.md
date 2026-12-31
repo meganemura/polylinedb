@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Return to the board when an owner submits the same mission twice.
 - Route the mission editor through the existing board interface.
 - Keep an existing proposal when approving a root role and align the hosted outcomes icon with Board and Rooms.
 - Show a shared draft for owner review before saving an empty top-level mission.

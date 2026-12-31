@@ -18,7 +18,8 @@ export async function saveRootMission(db:DB,project:string,role:string,previous:
   const guard="project=? AND role=? AND parent IS NULL AND coalesce(mission,'')=?";
   const scope=[project,role,previous];
   const [seen,, ,result]=await db.batch([{
-    sql:`SELECT mission FROM board_roles WHERE ${guard}`,params:scope,
+    // A duplicate submission may carry the old value after the first save.
+    sql:`SELECT mission FROM board_roles WHERE project=? AND role=? AND parent IS NULL`,params:[project,role],
   },{
     // Room messages require a member FK. Use one member for transport only,
     // identify the board as sender in the inbox and deliver to every member.
