@@ -5,7 +5,7 @@ CREATE TABLE agent_faces (
 );
 
 -- Mirror faceSlots for the initial roster. Registered names are ASCII.
--- Prefer an unused pair, then a retired agent's pair, then the least shared pair.
+-- Prefer an unused pair, then a retired agent's pair, then the legacy final candidate.
 CREATE TRIGGER assign_face AFTER INSERT ON agent_faces WHEN NEW.slot IS NULL BEGIN
   UPDATE agent_faces SET slot=(
     WITH RECURSIVE
@@ -27,7 +27,8 @@ CREATE TRIGGER assign_face AFTER INSERT ON agent_faces WHEN NEW.slot IS NULL BEG
       GROUP BY f.slot
     )
     SELECT pair FROM candidates LEFT JOIN occupied ON slot=pair
-    ORDER BY coalesce(active,0),coalesce(uses,0),i LIMIT 1
+    ORDER BY CASE WHEN active>0 THEN 2 WHEN uses>0 THEN 1 ELSE 0 END,
+      CASE WHEN active>0 THEN -i ELSE i END LIMIT 1
   ) WHERE agent=NEW.agent;
 END;
 

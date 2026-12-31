@@ -17,7 +17,11 @@ test('backfill preserves existing faces and turnover changes only the returning 
   const retire = db.prepare("INSERT INTO agent_retirements(token,project,agent,manager,reason,ended,memberships) VALUES(?,'sample',?,1,'pause',1,'[]')");
   const restore = db.prepare('UPDATE agent_retirements SET returned=2 WHERE token=?');
   retire.run('before',36);
+  const crowded = Array.from({length:48},(_,i)=>'teammate-'+i);
+  for (const name of crowded) add.run('crowded',name);
   migrate('agent-faces');
+  const migrated = db.prepare("SELECT name,slot FROM agent_tags JOIN agent_faces ON agent=id WHERE project='crowded'").all();
+  assert.deepEqual(new Map(migrated.map(r=>[String(r.name),Number(r.slot)])),faceSlots(crowded));
   const read = ()=>new Map(db.prepare("SELECT a.name,f.slot FROM agent_tags a JOIN agent_faces f ON f.agent=a.id WHERE a.project='sample' AND a.id NOT IN (SELECT agent FROM retired_agents)").all().map(r=>[String(r.name),Number(r.slot)]));
   assert.deepEqual(read(),faceSlots(names.slice(0,35)));
   restore.run('before');
