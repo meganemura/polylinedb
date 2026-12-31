@@ -326,6 +326,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - check accepts messages (1–25 distinct sent IDs) instead of message. It returns receipts in input order and updates presence once. Missing or foreign IDs reject the batch before presence changes. Single-message output is unchanged. Refresh tool definitions to discover messages. No schema migration or new bindings.
 
+- Resolve issue display zones alongside issue reads, including assigned keys. Reuse one bounded clock formatter.
+
 - Add optional board_timezones keyed by room project. Apply migrations/board-timezones.sql after room-projects.sql to enable manager saves. Project UI timestamps follow the selected zone with Asia/Tokyo as fallback. No tool or timestamp storage changes.
 
 - Check board_timezones availability before offering or accepting saves and use the project zone for issue write conflicts and claim refusals.

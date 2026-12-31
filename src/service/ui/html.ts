@@ -83,12 +83,15 @@ export function lang(text: string): string {
 // the instant being shown, so a page can span two different DST offsets.
 export const zoneLabel = (zone = 'Asia/Tokyo'): string => zone === 'Asia/Tokyo' ? 'JST' : zone;
 
+// Keep only the last formatter. No per-request data or growing map of user inputs.
+let lastClock: {zone:string; formatter:Intl.DateTimeFormat} | undefined;
 function localMinute(seconds: number, zone = 'Asia/Tokyo'): string {
   if (zone === 'Asia/Tokyo') return new Date(seconds * 1000 + 9 * 3600_000).toISOString().slice(0,16);
-  const formatter = new Intl.DateTimeFormat('en-US', {
+  const formatter = lastClock?.zone === zone ? lastClock.formatter : new Intl.DateTimeFormat('en-US', {
     timeZone: zone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   });
+  lastClock = {zone,formatter};
   const parts = Object.fromEntries(formatter.formatToParts(seconds * 1000).map(p => [p.type, p.value]));
   return `${parts.year.padStart(4,'0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }

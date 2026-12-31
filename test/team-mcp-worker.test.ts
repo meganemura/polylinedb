@@ -395,6 +395,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'moved'})).status,200);
     assert.ok((await get('projects/test%2Ftime')).includes(zone));
     assert.ok((await get('i/'+issue.id,reader)).includes(zone));
+    sqlite.prepare("INSERT INTO issue_keys VALUES ('alias-7',?,1)").run(issue.id);
+    assert.ok((await get('i/alias-7',reader)).includes(zone));
     assert.equal((await save('Asia/Tokyo')).status,303);
     assert.match(await get('board?project=moved&agent=dev'),/2026-03-08 16:00 JST/);
     assert.equal(sqlite.prepare("SELECT language FROM board_settings WHERE project='test/time'").get()?.language,'en');

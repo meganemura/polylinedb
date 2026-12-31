@@ -15,6 +15,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Agents can check up to 25 sent messages together to see which requests still need attention.
 
+- Opening an issue with a local clock keeps the same database round-trip budget.
+
 - Choose a time zone beside the project language on Board. Rooms, forum deadlines and issue pages use the same local clock, including daylight saving changes. The default is Japan time.
 
 - Edit warnings use the same clock as the issue. The time zone form appears once settings can be saved.

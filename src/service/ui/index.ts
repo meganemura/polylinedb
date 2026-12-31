@@ -1,5 +1,5 @@
 import { teamBoard, roomProject, boardProjects } from '../../records/index.ts';
-import { readZone } from './zone.ts';
+import { issueZone, readZone } from './zone.ts';
 import { escape } from './html.ts';
 import { roster } from './roster.ts';
 /**
@@ -163,9 +163,9 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
       return view === null ? null : rolePage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'issue': {
-      const [reads, view, issue, images] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id)]);
+      const [reads, view, issue, images, zone] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id), viewer.boardAvailable ? issueZone(db,route.id) : undefined]);
       if (view === null) return null;
-      if (viewer.boardAvailable) viewer = {...viewer,zone:await readZone(db,view.issue.project)};
+      if (zone) viewer = {...viewer,zone};
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
       return issuePage(view, viewer, tabCounts(lanes), top, '', images);
