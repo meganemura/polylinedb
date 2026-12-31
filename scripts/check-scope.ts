@@ -22,15 +22,15 @@ export function matrix(scope:string,verifyUI=false) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let scope='full';
-  let verifyUI=false;
-  if(process.env.GITHUB_EVENT_NAME==='push') {
+  let verifyUI=process.env.GITHUB_EVENT_NAME==='pull_request';
+  if(process.env.GITHUB_EVENT_NAME==='push' || verifyUI) {
     const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8*1024*1024});
     try {
       const base=git('merge-base','origin/main','HEAD').trim();
       const diff=['diff','--no-renames',base,'HEAD'];
       const paths=git(...diff,'--name-only','-z').split('\0').filter(Boolean);
       verifyUI=paths.some(p=>p==='.github/workflows/check.yml' || p==='scripts/check-scope.ts');
-      scope=checkScope(paths,git(...diff,'-U0','--','src'));
+      if(process.env.GITHUB_EVENT_NAME==='push') scope=checkScope(paths,git(...diff,'-U0','--','src'));
     } catch {
       console.warn('Cannot establish UI-only changes. Running the full suite.');
     }

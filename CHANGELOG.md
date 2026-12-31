@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Exercise both test paths for workflow edits in fork pull requests as well as local pushes.
 - Build the test matrix from the branch scope and exercise both the full and UI suites when changing CI itself.
 - Limit the shorter suite to known display files. Routing and write handlers always receive full checks.
 - Check local branch pushes and fork pull requests. Classify the full branch diff. Run one UI job for presentation changes and the full matrix for uncertain, sensitive, release and nightly runs. No publishing or deployment changes.
