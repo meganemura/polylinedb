@@ -319,6 +319,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
+- Wrap each reply count together with its face and name on narrow screens.
+- Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
+- Open Today, organization records, wake-up capabilities and the glossary from the sidebar. Only managers see the capabilities link.
+- Keep the department summary open when the pointer crosses a face on the way to the summary.
+- Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
+- Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
 - Keep urgent room messages, replies to the reader and help on their current blocker in full at breaks. Preserve kind, urgency and reply links on routine previews.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.

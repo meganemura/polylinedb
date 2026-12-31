@@ -762,6 +762,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(pageHtml,/class="side-panel"/);
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
+      assert.ok(head.includes("<b>writer</b>"));
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.doesNotMatch(side,/agent=writer/);
@@ -772,7 +773,10 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const waiting = await boardPage();
     assert.ok(waiting.includes("reviewer が返す依頼 1件"));
-    assert.match(waiting,/writer<\/a><\/th>\s*<td>0<\/td><td>1/);
+    const replies = waiting.split('class="reply-load"')[1].split("</details>")[0];
+    assert.equal(replies.split("</summary>")[0].match(/<svg /g)?.length,2);
+    assert.match(replies,/<th><a [^>]+><svg [^>]*width="16"/);
+    assert.match(waiting,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>1/);
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
     for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
@@ -818,8 +822,8 @@ describe('agent rooms over authenticated MCP', () => {
     const outgoing = async ()=>(await (await panelPage(memberPath)).text()).split('頼んだ依頼')[1]!.split('</details>')[0]!;
     assert.match(await outgoing(),/作業中/);
     const grouped = await boardPage();
-    assert.match(grouped,/writer<\/a><\/th>\s*<td>0<\/td><td>2/);
-    assert.match(grouped,/observer<\/a><\/th>\s*<td>1<\/td><td>0/);
+    assert.match(grouped,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>2/);
+    assert.match(grouped,/observer<\/a><\/th>\s*<td>1 [^]*?<\/td>\s*<td>0/);
     assert.doesNotMatch(grouped,/One request for two people/);
     const started = await inspect();
     assert.match(started,/既読/);
@@ -844,8 +848,9 @@ describe('agent rooms over authenticated MCP', () => {
     const twenty = await preview();
     const totals = await (await panelPage("board?project=delivery")).text();
     assert.match(totals,/reviewer が返す依頼 21件/);
-    assert.match(totals,/writer<\/a><\/th>\s*<td>0<\/td><td>22/);
-    assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0<\/td><td>21/);
+    assert.match(totals,/writer が待つ返事 22件/);
+    assert.match(totals,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>22/);
+    assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>21/);
     assert.doesNotMatch(totals,/body only in Rooms|Long message hidden/);
     assert.match(twenty,/頼んだ依頼　22件/);
     assert.match(twenty,/依頼 · 未読 22件/);
@@ -1513,6 +1518,55 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
   });
 
+  it('shares current room and issue names across hosted project pickers without JavaScript', async t => {
+    const {owner,env,project} = await retirementFixture(t);
+    const call = async (args: Record<string,unknown>)=>{
+      const r=await callHttp(env,owner,args);
+      assert.equal(r.status,200);
+    };
+    await call({op:'create',project:'old/name',tool:'test',prefix:'sample',body:'Example',request_id:randomUUID()});
+    await call({op:'project_rename',from:'old/name',to:'new/team'});
+    const read = async (path:string,name:string,who=owner)=>{
+      const response=await handleRequest(new Request('https://pd.example/ui/'+path+'?project='+encodeURIComponent(name),{
+        headers:{'cf-access-jwt-assertion':who},
+      }),env,authenticate);
+      assert.equal(response.status,200);
+      return response.text();
+    };
+    for(const path of ['board','rooms','projects','today']){
+      const html=await read(path,project);
+      const side=html.split('<aside class="side-panel"')[1]!.split('<details class="project-picker">')[0]!;
+      for(const link of ['records=1','capabilities=1','q=#glossary']) {
+        const href='href="/ui/board?project=test%2Fretirement&amp;'+link+'"';
+        assert.equal(side.split(href).length,2);
+        assert.equal(html.split(href).length,2);
+      }
+      assert.ok(side.includes('href="/ui/today?project=test%2Fretirement"'+(path==='today'?' aria-current="page"':'')));
+      assert.doesNotMatch(html.split('<main')[1]!,/組織の記録 →|Today · 判断と完了の操作|用語集 →/);
+      const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
+      assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
+      assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
+      assert.doesNotMatch(html,/old%2Fname|old\/name|<select name="project"|>表示<\/button>/);
+      assert.match(await read(path,'new/team'),/<strong>new\/team<\/strong>/);
+      if(path==='projects'){
+        const main=html.split('<main')[1]!;
+        assert.match(main,/>new\/team<\/a>/);
+        assert.match(main,/>test\/retirement<\/a>/);
+      }
+    }
+    const empty=await read('board','old/name');
+    assert.match(empty,/チームはまだありません/);
+    env.ACCESS_ACTORS=JSON.stringify(['access:alice',{actor:'access:member',role:'agent'},{actor:'access:viewer',role:'reader'}]);
+    for(const user of ['member','viewer']){
+      const html=await read('projects',project,await makeJwt(user));
+      assert.match(html,/class="project-picker"/);
+      assert.match(html,/projects\?project=new%2Fteam/);
+      assert.match(html,/projects\?project=test%2Fretirement/);
+      assert.doesNotMatch(html,/capabilities=1/);
+      assert.doesNotMatch(html,/class="roster"|href="\/ui\/rooms/);
+    }
+    assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);
+  });
   it('keeps optional registration reports off the overview and routine calls', async t => {
     const {root,board,html,owner,env} = await retirementFixture(t);
     const detail = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=chief',{
@@ -1556,6 +1610,7 @@ describe('agent rooms over authenticated MCP', () => {
     const staffed = await html();
     assert.doesNotMatch(staffed,/node vacant/);
     assert.match(staffed,/所属 1人/);
+    assert.ok(staffed.includes('class="face-name" aria-hidden="true">z-lead</span>'));
     await approve('Build',undefined,'opening');
     const peer = await register('a-peer');
     await peer('team_role_join',{role:'Build'});

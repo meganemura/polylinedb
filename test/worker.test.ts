@@ -840,7 +840,7 @@ test('ui: hosted readers keep Board and Projects without the owner Rooms tab', a
   const {sqlite,env} = fixture(JSON.stringify([{actor:'access:owner',role:'reader'}]));
   try {
     const html = await (await viewUi(env,{'cf-access-jwt-assertion':await assertion()})).text();
-    assert.deepEqual(mainTabs(html),['/ui/board','/ui/projects']);
+    assert.deepEqual(mainTabs(html),['/ui/board','/ui/today','/ui/projects']);
   } finally { sqlite.close(); }
 });
 
@@ -860,7 +860,7 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('server-timing') ?? '', /^worker;dur=\d+\.\d$/, path);
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
-      assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/projects'], path);
+      assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/today','/ui/projects'], path);
       assert.match(html, /<aside class="side-panel"[^>]*><a class="brand" href="\/ui\/board" aria-label="pd, Board"/, path);
       const header = html.match(/<header class="top">[\s\S]*?<\/header>/)?.[0];
       assert.ok(header?.includes('panel-toggle'), path);
