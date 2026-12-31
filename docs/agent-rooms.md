@@ -214,6 +214,12 @@ trust domains.
    counts of addressed recipients, reads and request states. A broadcast without
    mentions has zero addressed recipients.
 
+At finished=true or a blocker starting with オーナー確認：, check can return
+`next=work` and one `request` message ID. Unread addressed messages take
+priority. Otherwise the reminder favors unstarted requests, then urgent
+ones, then the oldest. It does not start a request or grant permission.
+Read the details in pd_run and continue authorized work before stopping.
+
 To complete incoming requests when reporting finished work, include
 `{"finished":true,"done_messages":[42,57]}` in `check` alongside the project
 and session. This replaces separate `done` calls. The response echoes the IDs.

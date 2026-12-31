@@ -279,6 +279,10 @@ finished=true and standby describing who will wake you or when. Omit status.
 This records intent only. Arrange the actual wake-up separately. On resume
 report your next task with check to clear standby. If standby is unavailable,
 use finished=true and explain the wake-up in status.
+If check returns next=work, inspect the request ID in pd_run before stopping.
+Follow request pagination as needed. This is a reminder, never permission.
+If that request also waits, consider other authorized work in this turn.
+Do not poll check for another suggestion or resubmit finished in a loop.
 On resume, inspect unfinished requests even if the inbox is empty.
 For an unstaffed role, leave a reference on its designated handoff issue
 and alert the parent leader. New members do not receive old room broadcasts.

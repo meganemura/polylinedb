@@ -330,6 +330,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Gate issue and memory creation and issue project edits on project_moves in the mutation batch. A concurrent rename can return rename_conflict (409) without consuming creation receipts or counters. No migration.
 
+- On finished or an owner blocker, check can return next=work with a request ID after applying completions. Unread deliveries still take priority. No migration or extra round trip.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.

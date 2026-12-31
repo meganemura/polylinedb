@@ -71,7 +71,8 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         SELECT 1 FROM room_delivery WHERE reader=? AND message IN (SELECT value FROM json_each(?))
         AND addressed=1 AND read_at IS NOT NULL AND state IN ('delivered','started','done')
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
-      const [heartbeat, counts, , verified] = await db.batch([{
+      const stopping = work.finished || work.blocker?.trimStart().startsWith('オーナー確認：');
+      const results = await db.batch([{
         sql: `UPDATE agent_tags SET
           task=CASE WHEN finished THEN NULL ELSE coalesce(new_task, task) END,
           topic=CASE
@@ -96,15 +97,26 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           AND addressed=1 AND read_at IS NOT NULL AND message IN (SELECT value FROM json_each(?))
           AND reader NOT IN (SELECT agent FROM retired_agents)`,
         params:[agent,ids],
+      }] : [], ...stopping ? [{
+        // Look after any completions. An unread delivery takes precedence.
+        sql: `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
+          WHERE d.reader=? AND d.addressed=1 AND d.read_at IS NOT NULL
+          AND d.state IN ('delivered','started') AND m.kind='request'
+          ORDER BY d.state='delivered' DESC,m.urgency='now' DESC,d.message LIMIT 1`,
+        params:[agent],
       }] : []]);
+      const [heartbeat,counts,,verified] = results;
+      const state = summary(counts.rows[0]);
+      const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
+      const next = candidate ? {...state,next:'work',request:candidate} : state;
       if (done) {
         if (verified.rows[0].completed !== done.length) {
           throw new PolylinedbError('request_conflict','Check that every request is addressed to you, read and not declined.',409);
         }
-        return {...summary(counts.rows[0]),done_messages:done};
+        return {...next,done_messages:done};
       }
       if (!heartbeat.rows.length) throw new Error('Unknown agent');
-      return summary(counts.rows[0]);
+      return next;
     },
 
     async inbox(addressed = true) {
