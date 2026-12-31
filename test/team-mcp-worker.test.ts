@@ -773,6 +773,9 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const waiting = await boardPage();
     assert.ok(waiting.includes("reviewer が返す依頼 1件"));
+    const replies = waiting.split('class="reply-load"')[1].split("</details>")[0];
+    assert.equal(replies.split("</summary>")[0].match(/<svg /g)?.length,2);
+    assert.match(replies,/<th><a [^>]+><svg [^>]*width="16"/);
     assert.match(waiting,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>1/);
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);

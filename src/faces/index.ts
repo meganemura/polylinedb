@@ -6,12 +6,48 @@ export type FaceOptions = {
   size?: number;
   colors?: readonly string[];
   square?: boolean;
+  slot?: number;
   title?: string;
   state?: FaceState;
   motion?: 'auto' | 'always' | 'hover' | 'off';
 };
 
 const palette = ['#b9a5ff', '#64dac0', '#eda9d5', '#ffb66e', '#94cefb', '#f69eac'];
+const outlines = [
+  '', // circle
+  'M12 1H36Q47 1 47 12V36Q47 47 36 47H12Q1 47 1 36V12Q1 1 12 1Z',
+  'M24 1C33 1 48 26 47 36Q46 47 24 47Q2 47 1 36C0 26 15 1 24 1Z',
+  'M24 1C32 1 47 16 47 24S32 47 24 47S1 32 1 24S16 1 24 1Z',
+  'M24 5C39 -7 55 9 43 24C55 39 39 55 24 43C9 55 -7 39 5 24C-7 9 9 -7 24 5Z',
+  'M1 12Q1 0 13 6L24 10L35 6Q47 0 47 12V27Q47 47 24 47Q1 47 1 27Z',
+];
+function nameHash(name:string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return hash;
+}
+
+// Assign in registration order, independent of activity or display order.
+// Exhaust the shapes for the preferred color before moving to another color.
+export function faceSlots(names:readonly string[]) {
+  const used = new Set<number>(), slots = new Map<string,number>();
+  const capacity = palette.length * outlines.length;
+  for (const name of names) {
+    if (slots.has(name)) continue;
+    const hash = nameHash(name);
+    let slot = 0;
+    for (let i=0;i<capacity;i++) {
+      const shape = ((hash >>> 8) + i) % outlines.length;
+      const color = (hash + Math.floor(i/outlines.length)) % palette.length;
+      slot = shape * palette.length + color;
+      if (!used.has(slot)) break;
+    }
+    slots.set(name,slot);
+    used.add(slot);
+  }
+  return slots;
+}
+
 // Paths use a 48-unit canvas. The neutral eye centers are 20 units apart.
 const expressions = {
   idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0', 5, '42%,47%{transform:none}45%{transform:scaleY(.14)}'],
@@ -31,9 +67,11 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   if (!Number.isFinite(size) || size <= 0) throw new RangeError('Expected a positive face size');
   if (!states.includes(state) || !['auto', 'always', 'hover', 'off'].includes(motion)) throw new TypeError('Invalid face state or motion');
   if (!colors.length || !colors.every(c => /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c))) throw new TypeError('Expected hex colors');
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  const color = colors[hash % colors.length];
+  const hash = nameHash(name);
+  const slot = options.slot;
+  if (slot !== undefined && (!Number.isInteger(slot) || slot<0 || slot>=outlines.length*palette.length)) throw new RangeError('Invalid face slot');
+  const color = colors[(slot === undefined ? hash : slot % palette.length) % colors.length];
+  const outline = slot === undefined || options.square ? '' : outlines[Math.floor(slot/palette.length)];
   const hex = color.length === 4 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1);
   const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
   const ink = r * 299 + g * 587 + b * 114 < 126000 ? '#fff' : '#1b2436';
@@ -41,8 +79,13 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const title = options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state);
   const small = size < 24;
   const children = [element('title', {}, title),
-    element('rect', { width: 48, height: 48, rx: options.square ? 0 : 24, fill: color })];
-  const features = [element('path', { d: eyes, strokeWidth: width })];
+    outline ? element('path',{d:outline,fill:color}) : element('rect', { width: 48, height: 48, rx: options.square ? 0 : 24, fill: color })];
+  const variant = slot === undefined ? 0 : (hash >>> 16) % 3;
+  const ring = 'M10 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M30 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0';
+  // Reserve crosses, exclamation marks and closed eyes for their status.
+  const custom = state === 'working' ? [eyes,ring+'M21 13h6','M10 18l6 7M32 25l6 -7']
+    : state === 'idle' ? [eyes,ring,'M14 19v6M34 19v6'] : [eyes];
+  const features = [element('path', { d: custom[variant] ?? eyes, strokeWidth: variant===1 && custom.length>1 ? 3 : width })];
   if (!small) features.push(element('path', { d: mouth, strokeWidth: 2.5 }));
   // A style inside an inline SVG shares the document cascade. Scope every
   // animation by state, phase and mode so adjacent static faces stay still.

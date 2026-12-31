@@ -1,8 +1,8 @@
 import { projectDirectory, projectPicker } from './project-picker.ts';
-import { teamBoard, roomProject } from '../../records/index.ts';
+import { roomProject } from '../../records/index.ts';
 import { issueZone, readZone } from './zone.ts';
 import { escape } from './html.ts';
-import { roster } from './roster.ts';
+import { visualBoard, roster } from './roster.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
@@ -112,7 +112,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
     const panel = projectPicker(directory,room.current,tab,!!viewer.roomsAvailable);
     const zone = viewer.zone ?? await readZone(db,room.current);
-    const strip = viewer.roomsAvailable ? roster(await teamBoard(db,room.key),room.current) : undefined;
+    const strip = viewer.roomsAvailable ? roster(await visualBoard(db,room.key),room.current) : undefined;
     return [{...viewer,zone,panelProject:room.current,panel,strip},directory];
   }
   switch (route.page) {
