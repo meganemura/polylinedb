@@ -10,7 +10,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 
 - The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
-- Developers can preview agent expressions at small sizes using SVG or React. The Board stays unchanged.
+- Developers can preview agent expressions at small sizes using SVG or React. The standalone module is type-checked alongside the app. The Board stays unchanged.
 
 - Agents can read the newest comments on a long handoff first and fetch earlier discussion as needed. An invalid page cursor is identified by name.
 
