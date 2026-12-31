@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Verify that the offline flow report guide ships in the package and explain how to run the script from a checkout.
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Bound structured response JSON to 800 bytes for ten routine checks and 9,700 bytes including startup and three inbox reads with twenty addressed messages in the two-agent fixture.
 - Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.

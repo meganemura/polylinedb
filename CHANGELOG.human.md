@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Verify that the offline flow report guide ships in the package and explain how to run the script from a checkout.
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Test that routine messages reach their recipients at breaks without interrupting work or growing the daily response size beyond the test budget.
 - Get a suggested name when choosing a role, even if the opening leaves it blank.

@@ -1,5 +1,7 @@
 # Find where work waited
 
+Run this script from a source checkout with the project dependencies installed. The npm package includes this guide, but the script itself lives in the repository.
+
 Use a local SQLite store or a consistent SQLite backup. Use the project currently stored on the issues and two Unix timestamps in seconds. The example covers one day.
 
 ```sh
