@@ -453,7 +453,9 @@ goals and related repositories locally. This creates no membership or room.
 
 With both `project` and `session_id`, the same tool works before registration.
 With no session membership it returns `confirm_role`
-and at most three choices. The first is recommended. Pass `kind` when the host
+with up to three choices and lists the remaining names in `other_roles`. Before registration pass
+`role` with the project to inspect that exact name (no choices if unknown).
+The first shortlist entry is recommended. Pass `kind` when the host
 is known, so an opening that names that host ranks first. Each choice keeps
 `request` and `mission`, and adds `recommended`, `suggested_name`, `ask`, `why`,
 `mission_line`, `without_asking` and `ask_owner`. The skill waits for the user's

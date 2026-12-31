@@ -90,3 +90,7 @@ test('emphasis before the colon cannot turn owner actions into permissions', () 
   const purpose = 'Without asking: test\nOwner approval required: deploy\nBoundaries: other';
   assert.equal(offerChoices([row('Build',{purpose})],null)[0].without_asking,null);
 });
+
+test('a version number does not end a mission summary', () => {
+  assert.equal(offerChoices([row('Types',{mission:'Support Ruby 4.1 today. Next step.'})],null)[0].mission_line,'Support Ruby 4.1 today.');
+});

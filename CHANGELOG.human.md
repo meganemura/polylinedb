@@ -9,6 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- You can inspect any role by name before joining, even when it falls outside the first three suggestions.
 - The role picker asks you to read the original description when it cannot find the owner decisions.
 - Role suggestions keep owner decisions separate even when several headings share one line.
 - Starting a project now offers up to three roles, with the recommended one first, so you can choose without writing a paragraph. An empty permission list stays empty even when the next line lists actions that need approval.

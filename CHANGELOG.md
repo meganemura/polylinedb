@@ -320,6 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- pd_run returns other_roles before joining. Pass role with project to inspect any exact match. Refresh the MCP schema. Mission summaries preserve version numbers.
 - Omit permission summaries when the owner section is missing. Recognize emphasized permission labels.
 - Only opening requests receive host priority. Stop permission previews at inline and Markdown headings. Missing boundaries return null.
 - pd_run with no membership returns at most three role choices. The first is recommended. Optional kind ranks an opening that names that host first. Each choice adds recommended, suggested_name, ask, why, mission_line, without_asking and ask_owner. Empty permission sections return null. Occupied roles without openings rank last. Existing request and mission fields stay. Resume is unchanged. No migration.

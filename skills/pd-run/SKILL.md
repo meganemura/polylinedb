@@ -81,8 +81,12 @@ For specialist operations absent from discovery, use the same server and identit
    See Authority for what does.
 3. If next is resume and your notes hold the user's confirmation, proceed
    directly to Work. If next is resume without one, get the confirmation below
-   once for the role you already have, do steps 5 and 6, then go to Work. If next is confirm_role, get
-   one confirmation from the user that covers the role, the agent name, the
+   once for the role you already have, do steps 5 and 6, then go to Work. If next is confirm_role,
+   mention other_roles by name when offering options. For a requested role
+   outside the shortlist, repeat pd_run with the same project and session_id
+   and its exact role. Read the choice before confirmation. Empty choices mean
+   no match. Never substitute another role.
+   Get one confirmation from the user that covers the role, the agent name, the
    mission as the goal of this session, and the role's Without asking and Ask
    the owner lists.
    - If the user's own message names the role and gives or accepts all of these,

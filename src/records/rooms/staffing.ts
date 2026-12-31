@@ -45,14 +45,14 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
         suggested_name: named(row.request ?? '') ?? named(row.purpose),
         ask: line(row.request ?? row.purpose),
         why: rank(row) === 0 ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
-        mission_line: row.mission ? (row.mission.split(/(?<=[。.!?])\s*/)[0] ?? row.mission).slice(0, 180) : null,
+        mission_line: row.mission ? (row.mission.split(/(?<=[。!?])|(?<=\.)(?!\d)\s*/)[0] ?? row.mission).slice(0, 180) : null,
         without_asking: owner ? section(purpose, '【聞かずにしてよいこと】') ?? section(purpose, 'Without asking:') : null,
         ask_owner: owner,
       };
     });
 }
 
-export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number, kind: string | null = null) {
+export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number, kind: string | null = null, role?: string) {
   const params = [project,who.actor,who.session];
   const page = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
@@ -134,9 +134,11 @@ export async function runContext(db: DB, project: string, current: string, who: 
   const registered = typeof tag.rows[0]?.kind === "string" ? tag.rows[0].kind : null;
   if (tag.rows[0]) { delete tag.rows[0].retired; delete tag.rows[0].kind; }
   const last = requests.rows[24];
-  const offered = roles.rows.length ? choices.rows : offerChoices(choices.rows as ChoiceRow[], kind ?? registered);
+  const offered = roles.rows.length ? choices.rows : offerChoices((role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role)) as ChoiceRow[], kind ?? registered);
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
-    agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,requests:requests.rows.slice(0,25),
+    agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,
+    ...(!roles.rows.length ? {other_roles:choices.rows.filter(r=>!offered.some(o=>o.role===r.role)).map(r=>r.role)} : {}),
+    requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
     ...(offers?.rows.length ? {relief_offers:offers.rows.slice(0,10),more_relief_offers:offers.rows.length>10} : {}),
     ...(previous?.rows.length ? {more_recorded_work:previous.rows.length>4,recorded_work:previous.rows.slice(0,4).map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),

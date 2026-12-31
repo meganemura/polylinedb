@@ -1151,6 +1151,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
     assert.equal((await newcomer('pd_run')).choices[0].mission,'利用者が困らない開発');
     const startChoices = (await newcomer('pd_run',{kind:'grok'})).choices;
+    const namedRole = await newcomer('pd_run',{role:'経営'});
+    assert.deepEqual(namedRole.choices.map((r:{role:string})=>r.role),['経営']);
+    assert.ok(namedRole.other_roles.includes('開発'));
+    assert.deepEqual((await newcomer('pd_run',{role:'Missing'})).choices,[]);
     assert.ok(startChoices.length<=3);
     assert.equal(startChoices[0].recommended,true);
     assert.equal(startChoices[0].why,'opening');
@@ -1405,6 +1409,24 @@ describe('agent rooms over authenticated MCP', () => {
     }),env,authenticate)).text();
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
+  it('lets an unregistered session inspect a fourth role by name', async t => {
+    const {approve,env,owner,project} = await retirementFixture(t);
+    for (const role of ['Research','Trust','Types']) await approve(role,'HQ');
+    const session_id = randomUUID();
+    const inspect = async (role?: string) => {
+      const {json} = await callMcp(env,owner,'tools/call',{name:'pd_run',arguments:{project,session_id,role}});
+      assert.equal(json.result.isError,false);
+      return json.result.structuredContent;
+    };
+    const start = await inspect();
+    assert.equal(start.choices.length,3);
+    assert.deepEqual(start.other_roles,['HQ']);
+    const selected = await inspect('HQ');
+    assert.equal(selected.agent,null);
+    assert.equal(selected.choices[0].purpose,'HQ');
+    assert.equal(selected.choices.length,1);
+  });
+
 
   it('keeps optional registration reports off the overview and routine calls', async t => {
     const {root,board,html,owner,env} = await retirementFixture(t);
