@@ -81,9 +81,9 @@ try {
     assert.deepEqual((ready.issues as { id: string }[]).map(issue => issue.id), ['pd-1', 'pd-2', 'pd-3']);
     await within('claim_acquire', { op: 'claim_acquire', issue_id: 'pd-1', incarnation, session_id: crypto.randomUUID(), request_id: crypto.randomUUID() });
     // Rooms are absent above, so that claim never looks up a session. A store with rooms must still stay inside the budget when many sessions exist.
-    for (const file of ['agent-rooms', 'team-retirement']) {
+    for (const file of ['agent-rooms', 'team-retirement', 'room-projects']) {
       const sql = readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8');
-      await database.batch(sql.split(';').filter(part => part.trim()).map(part => database.prepare(part)));
+      await database.batch((file === 'room-projects' ? sql.trim().split(/;\s*\n\s*\n/) : sql.split(';')).filter(part => part.trim()).map(part => database.prepare(part)));
     }
     const registered = '00000000-0000-4000-8000-000000000001';
     await database.prepare("INSERT INTO agent_tags(project,name,kind,last_check) VALUES ('small','dev','grok',1)").all();
@@ -92,6 +92,8 @@ try {
     await database.prepare(crowd).bind(others).all();
     await database.prepare("INSERT INTO agent_sessions(project,actor,session_id,name) SELECT 'large', 'access:other', printf('00000000-0000-4000-8000-%012d', id), name FROM agent_tags WHERE project='large'").all();
     await within('claim_acquire with rooms', { op: 'claim_acquire', issue_id: 'pd-2', incarnation, session_id: registered, request_id: crypto.randomUUID() });
+    const activity = await database.prepare("SELECT last_check FROM agent_tags WHERE project='small' AND name='dev'").all();
+    assert.ok(Number((activity.results[0] as {last_check:number}).last_check)>1);
     // The team board reads the roles of one project and the issues their labels own. It must not scan the other project's issues.
     await rowsReadBy(database, { op: 'role_put', project: 'small', slug: 'lead', title: 'Lead', charter: 'Keep the plan current.', request_id: crypto.randomUUID() });
     const team = await within('role_list by project', { op: 'role_list', project: 'small' });

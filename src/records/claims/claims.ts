@@ -170,7 +170,7 @@ async function noteClaimPresence(db: SqlExecutor, actor: string, session_id: str
     // A schema listing reads every object in the store. The update itself fails closed when the room tables are absent.
     await db.batch([{
       sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND (project,name)=(
-        SELECT s.project,s.name FROM issues i JOIN agent_sessions s ON s.project=i.project
+        SELECT s.project,s.name FROM issues i JOIN agent_sessions s ON s.project=coalesce((SELECT project FROM room_projects WHERE current_name=i.project),i.project)
         WHERE i.id=? AND s.actor=? AND s.session_id=?)`,
       params: [Date.now(), issue_id, actor, session_id],
     }]);

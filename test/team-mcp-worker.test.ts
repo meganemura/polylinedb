@@ -2168,12 +2168,13 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await root('check',{message:unread})).seen,0);
   });
 
-  it('counts a registered claim as recent activity and leaves an unregistered claim unseen', async t => {
+  for (const rename of [false,true]) it('counts a registered claim as recent activity and leaves an unregistered claim unseen'+(rename?' after rename':''), async t => {
     const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
     const dev = await register('dev');
     const session = String(sqlite.prepare("SELECT session_id FROM agent_sessions WHERE project=? AND name='dev'").get(project)?.session_id);
     assert.match(session,/^[0-9a-f-]{36}$/);
     const id = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Claim presence',request_id:randomUUID()})).json.issue.id;
+    if (rename) assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'renamed-presence'})).status,200);
     const incarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.store_incarnation;
     sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
     const shown = await callHttp(env,owner,{op:'claim_show',issue_id:id});
@@ -2197,7 +2198,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(released.status,200);
     assert.ok(Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check) > 1);
     sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
-    const other = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Other claim',request_id:randomUUID()})).json.issue.id;
+    const other = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project:rename?'renamed-presence':project,body:'Other claim',request_id:randomUUID()})).json.issue.id;
     const otherIncarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:other})).json.claim.store_incarnation;
     const stranger = await callHttp(env,owner,{op:'claim_acquire',issue_id:other,session_id:randomUUID(),incarnation:otherIncarnation,request_id:randomUUID(),ttl:300});
     assert.equal(stranger.status,200);
