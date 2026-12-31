@@ -18,6 +18,30 @@ deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
 the room extension. Use a full D1 backup before applying the migration.
 
+## Working practices
+
+Before deploying, back up the store and obtain operator approval to apply
+[role-practices.sql](../migrations/role-practices.sql) once after agent-rooms.sql.
+Apply [practice-archive.sql](../migrations/practice-archive.sql) afterward. A role merge or closure archives its practices by revision before deletion. Archived practices remain in archived_role_practices for manual review and never apply to the destination or a new role with the same name.
+Refresh the tool schemas. The table starts empty. Existing memories are unchanged.
+
+Use team_role_update with the role you lead, a scope, a slot from 1 to 7,
+a one-sentence practice, its source and decided_on (YYYY-MM-DD). Both text
+fields accept up to 160 characters. To clear a slot, send role, scope, slot
+and remove=true. Send mission or purpose changes in a separate call.
+
+The root leader sets project practices. A department practice reaches the
+named role and its descendants. A role practice reaches only that role.
+The leader must use the session that joined. A successor inherits the same
+practices. The board shows the applicable list under each department.
+
+A join, accepted relief or resumed pd_run returns the full applicable list.
+Check accepts known_practices with up to 1024 cached revision IDs. Remove
+removed_practices from the cache and add practices by revision. An edit
+replaces one revision. Repeating the same content keeps its revision.
+If the cache is missing or too large, omit known_practices for a full read.
+These agreements do not authorize actions.
+
 ## Optional model and effort reports
 
 Before rolling out this Worker, back up the store and with operator approval

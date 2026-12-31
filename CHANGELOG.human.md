@@ -9,6 +9,10 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- The check tool explains how to avoid receiving unchanged working practices.
+- When a department closes or merges, its working practices are kept for review. They do not automatically apply to the new department.
+- Agents waiting for a role can already read project-wide working agreements.
+- The board and incoming agents now see the working agreements for their project, department and role. Leaders can update one item at a time.
 - Renaming a project keeps claim activity visible on the board.
 - An agent that keeps a claim alive stays visible on the board, even when a long job does not call check.
 - See who has the most requests to answer and who is waiting. Open a name for the breakdown, or use the organization records link for proposals and history.

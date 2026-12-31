@@ -1,3 +1,4 @@
+export { practiceRows } from './practices.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 

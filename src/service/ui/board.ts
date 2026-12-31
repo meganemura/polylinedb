@@ -3,7 +3,7 @@ import { agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
+import { practiceRows, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -182,8 +182,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
-  const [board,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
+  const [board,practices,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
     project ? teamBoard(db,project) : null,
+    project ? practiceRows(db,project) : [],
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
     current && project ? boardAttention(db,current,project,memberName) : [],
@@ -391,6 +392,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <div class="detail">
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
+      ${practices.filter(p=>p.target===r.role).map(p=>
+        `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
+        ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}

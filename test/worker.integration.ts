@@ -296,6 +296,10 @@ try {
   await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reliefSchema = await readFile(new URL('../migrations/agent-relief.sql', import.meta.url), 'utf8');
   await database.batch(reliefSchema.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const practiceSchema = await readFile(new URL('../migrations/role-practices.sql', import.meta.url), 'utf8');
+  await database.batch([database.prepare(practiceSchema)]);
+  const archiveSchema = await readFile(new URL("../migrations/practice-archive.sql", import.meta.url), "utf8");
+  await database.batch(archiveSchema.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -366,8 +370,11 @@ try {
   const approval = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{method:'POST',headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},body:'job='+job.id+'&decision=approve',redirect:'manual'});
   assert.equal(approval.status,303);
   await roomCall('lead','team_role_join',{role:'開発'});
+  const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  const practices = (await roomCall('dev','pd_run')).practices;
+  assert.ok(Array.isArray(practices) && record(practices[0]).revision === rule.revision);
   await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});
   const board = await roomCall('lead','team_board');
   assert.ok(Array.isArray(board.agents));

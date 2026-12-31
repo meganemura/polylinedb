@@ -337,7 +337,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1419,6 +1419,47 @@ describe('agent rooms over authenticated MCP', () => {
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
 
+  it('delivers inherited practices in order and only changes on subsequent checks', async t => {
+    const {root,register,approve,html} = await retirementFixture(t);
+    const manager = await register('manager'), dev = await register('dev'), sibling = await register('sibling');
+    const duplicate = await register('manager');
+    await approve('Product','HQ');
+    await manager('team_role_join',{role:'Product'});
+    await approve('Build','Product');
+    await approve('Audit','HQ');
+    const common = {role:'HQ',scope:'project',slot:1,practice:'Share results',source:'Owner',decided_on:'2026-12-31'};
+    const department = {...common,role:'Product',scope:'department',practice:'Check <status>'};
+    await root('team_role_update',common);
+    await root('team_role_update',{...common,scope:'role',practice:'Root only'});
+    const pending = await dev('pd_run');
+    assert.equal(pending.next,'confirm_role');
+    assert.deepEqual(pending.practices.map((p:{scope:string})=>p.scope),['project']);
+    assert.equal((await dev('check')).practices.length,1);
+    assert.equal((await dev('check',{known_practices:[pending.practices[0].revision]})).practices,undefined);
+    await manager('team_role_update',{...common,role:'Product'},true);
+    await duplicate('team_role_update',department,true);
+    await manager('team_role_update',{...department,slot:8},true);
+    await manager('team_role_update',{...department,decided_on:'2026-02-30'},true);
+    await manager('team_role_update',department);
+    await manager('team_role_update',{...department,scope:'role',practice:'Review'});
+    const join = await dev('team_role_join',{role:'Build'});
+    assert.deepEqual(join.practices.map((p:{practice:string})=>p.practice),['Share results','Check <status>']);
+    assert.equal((await sibling('team_role_join',{role:'Audit'})).practices.length,1);
+    assert.equal((await manager('pd_run')).practices.length,3);
+    const known_practices = join.practices.map((p:{revision:string})=>p.revision);
+    await manager('team_role_update',department);
+    assert.equal((await dev('check',{known_practices})).practices,undefined);
+    assert.match(await html('Build'),/Check &lt;status&gt;/);
+    await manager('team_role_update',{...department,practice:'Check again'});
+    const delta = await dev('check',{known_practices});
+    assert.equal(delta.practices.length,1);
+    assert.deepEqual(delta.removed_practices,[known_practices[1]]);
+    await manager('team_role_update',{role:'Product',scope:'department',slot:1,remove:true});
+    const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
+    assert.equal(removed.practices,undefined);
+    assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
   it('keeps optional registration reports off the overview and routine calls', async t => {
     const {root,board,html,owner,env} = await retirementFixture(t);
     const detail = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=chief',{
@@ -1666,7 +1707,11 @@ describe('agent rooms over authenticated MCP', () => {
     await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
     assert.equal((await next('pd_run')).relief_offers[0].member,'former');
     const task = await root('send',{room:'work',kind:'request',direct:true,mentions:['former'],body:'Private detail'});
-    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    const agreement = {role:'Build',scope:'role',slot:1,practice:'Read open requests',source:'Lead',decided_on:'2026-12-31'};
+    await former('team_role_update',agreement);
+    const accepted = await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.equal(accepted.practices[0].practice,agreement.practice);
+    await former('team_role_update',agreement,true);
     assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[task.message]);
     const stopped = await former('pd_run');
     assert.equal(stopped.paused.successor,'next');
@@ -1954,12 +1999,36 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!after.members.some((m:{name:string})=>m.name==='dev'));
   });
 
+  it('archives practices only when the source role disappears, without granting them to its successor', async t => {
+    const {root,register,approve,sqlite,reason} = await retirementFixture(t);
+    const dev = await register('dev'), peer = await register('peer');
+    await approve('Build','HQ');
+    await approve('Review','HQ');
+    await dev('team_role_join',{role:'Build'});
+    await peer('team_role_join',{role:'Build'});
+    const rule = {role:'Build',scope:'department',practice:'Check results',source:'Leader',decided_on:'2026-12-31'};
+    for (let slot=1;slot<=7;slot++) await dev('team_role_update',{...rule,slot});
+    const move = {source:'Build',destination:'Review',reason};
+    const count = () => sqlite.prepare('SELECT COUNT(*) n FROM archived_role_practices').get()?.n;
+    await root('team_reorganize',{...move,action:'transfer',member:'peer'});
+    await dev('team_reorganize',{...move,action:'merge'},true);
+    assert.equal(count(),0);
+    await root('team_reorganize',{...move,action:'merge'});
+    assert.equal(count(),7);
+    const row = sqlite.prepare('SELECT * FROM archived_role_practices WHERE slot=7').get();
+    assert.equal(row?.source,rule.source);
+    assert.equal(row?.decided_on,rule.decided_on);
+    assert.equal(row?.practice,rule.practice);
+    assert.equal((await dev('pd_run')).practices?.length ?? 0,0);
+  });
+
   it('only closes vacant leaf roles without openings under the calling leader', async t => {
-    const {root,register,approve,board,reason} = await retirementFixture(t);
+    const {root,register,approve,board,reason,sqlite} = await retirementFixture(t);
     const dev = await register('dev'), outsider = await register('other');
     const close = (role: string) => ({role,reason});
     await approve('Product','HQ');
     await dev('team_role_join',{role:'Product'});
+    await dev("team_role_update",{role:"Product",scope:"role",slot:1,practice:"Check",source:"Leader",decided_on:"2026-12-31"});
     await root('team_close_role',close('Product'),true);
     await approve('Build','Product');
     await root('team_retire',{member:'dev',reason});
@@ -1971,6 +2040,7 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('team_close_role',close('Build'),true);
     await root('team_close_role',close('Build'));
     await root('team_close_role',close('Product'));
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM archived_role_practices").get()?.n,1);
     assert.deepEqual((await board()).roles.map((r:{role:string})=>r.role),['HQ']);
     await root('team_close_role',close('HQ'),true);
     await dev('team_role_join',{role:'Build'},true);
