@@ -2711,6 +2711,14 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()?.task,'Next');
     sqlite.exec('UPDATE mission_signals SET reported=reported-86400001');
     assert.match(await html('Build'),/前回 · 🟡 懸念あり/);
+    const setTime=sqlite.prepare("UPDATE mission_signals SET reported=? WHERE role='Build'");
+    setTime.run(Date.parse('2020-03-08T06:59:00Z'));
+    for (const dept of ['', 'Build']) assert.match(await html(dept),/2020-03-08 15:59 JST/);
+    sqlite.exec(readFileSync(new URL('../migrations/board-timezones.sql',import.meta.url),'utf8'));
+    sqlite.exec("INSERT INTO board_timezones SELECT project,'America/New_York' FROM room_projects");
+    assert.match(await html('Build'),/2020-03-08 01:59 America\/New_York/);
+    setTime.run(Date.parse('2020-03-08T07:00:00Z'));
+    for (const dept of ['', 'Build']) assert.match(await html(dept),/2020-03-08 03:00 America\/New_York/);
   });
   it('atomically finishes only explicit read requests and safely replays after a new task', async t => {
     const {root,register,sqlite} = await retirementFixture(t);
