@@ -274,13 +274,14 @@ export function pageHeader(page: { strip?: string; panel?: string; project?: str
   const nav = tabs.filter(({key}) => hosted
     ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
     : key !== 'board' && key !== 'rooms').map(tab => {
-    const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
+    const label=hosted && tab.key==="today" ? "成果" : tab.label;
+    const count = !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const path = hosted && tab.key === 'today' ? '/ui/today' : tab.href;
     const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
       ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';
-    return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
+    return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';

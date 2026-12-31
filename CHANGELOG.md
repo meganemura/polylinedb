@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Verify the hosted outcomes page and the linked task list separately in the built Worker.
+- Hosted team views at /ui/today group current mission reports by role and board date. Pass days=7 for a week or tasks=1 for the existing action list. Preserve write receipts and local views. No migration required.
 - Check public pull requests without following redirects in Workers and report failed checks separately in the Worker log.
 - Omit plugin update prompts for paused or retired sessions. Keep guide and entry support in rollback versions after rollout.
 - Add optional guide, known_version and entry fields to pd_run. Guide reads return page and version with body or unchanged. Legacy project calls receive update_entry. Deploy the Worker before distributing the small entry skill. No migration required.

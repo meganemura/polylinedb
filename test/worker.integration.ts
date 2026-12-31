@@ -512,7 +512,12 @@ try {
   const home = await runtime.dispatchFetch('http://polylinedb.test/ui?project=parser',{redirect:'manual',headers:{'cf-access-jwt-assertion':viewer}});
   assert.equal(home.status,302);
   assert.equal(home.headers.get('location'),'/ui/board?project=parser');
-  const view =(token: string | null, method = 'GET') => runtime.dispatchFetch('http://polylinedb.test/ui/today', {
+  const outcomes = await runtime.dispatchFetch("http://polylinedb.test/ui/today",{headers:{"cf-access-jwt-assertion":viewer}});
+  assert.equal(outcomes.status,200);
+  const summaryHtml = await outcomes.text();
+  assert.match(summaryHtml,/class="outcomes"/);
+  assert.match(summaryHtml,/href="\/ui\/today\?project=[^"]+&amp;tasks=1"/);
+  const view =(token: string | null, method = 'GET') => runtime.dispatchFetch('http://polylinedb.test/ui/today?tasks=1', {
     method, headers: token === null ? {} : { 'cf-access-jwt-assertion': token },
   });
   await database.prepare('UPDATE issues SET status = ?, labels_json = ?, updated_at = ?, updated_by = ? WHERE id = ?')
@@ -544,7 +549,7 @@ try {
   assert.equal(page.headers.get('content-security-policy'), `default-src 'none'; script-src 'sha256-${rulesHash}' 'sha256-${scriptHash}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
   assert.equal(page.headers.get('cache-control')?.includes('public'), false);
   assert.match(html, /@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}/);
-  const revalidated = await runtime.dispatchFetch('http://polylinedb.test/ui/today', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
+  const revalidated = await runtime.dispatchFetch('http://polylinedb.test/ui/today?tasks=1', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
   assert.equal(revalidated.status, 304);
   assert.equal(await revalidated.text(), '');
   assert.equal(revalidated.headers.get('etag'), etag);
