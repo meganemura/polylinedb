@@ -85,8 +85,10 @@ For specialist operations absent from discovery, use the same server and identit
    the name to set, once, and go on.
 6. Make the mission the goal of this session. Set it with the host's goal tool
    if you can. The confirmation asked for it. If you cannot, hand the user one
-   line to paste, `/goal ` and the mission, once, and go on. Codex, Claude Code
-   and Grok have this command. Do not replace a goal that the user set for
+   line to paste, `/goal ` and the mission, once, and go on. Codex, Claude Code,
+   Grok and Antigravity support `/goal`. Antigravity also offers `/schedule`
+   for follow-ups. Schedule only when the user requests it.
+   Do not replace a goal that the user set for
    something else. Show both and ask which one holds.
 
 ## Follow a rename
@@ -165,7 +167,7 @@ full thread with show by ID alone.
   again. Follow the new mission within Authority, repeat step 6 and tell the
   user what changed.
 - Own the mission of the role, not one task. When a piece of work is finished or
-  waits for CI, a review or an answer, report it and start the next one in the
+  waits for CI, a review, a merge or an answer, report it and start the next one in the
   same turn. If the worklist has nothing, compare the mission and its numbers
   with the current state, create an issue for the largest gap and work on it.
   Do not end the turn to ask whether to push, open a pull request or go on when

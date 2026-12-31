@@ -15,6 +15,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Agents can check up to 25 sent messages together to see which requests still need attention.
 
+- Antigravity users can find the goal and scheduling commands in pd-run. Agents keep working while a merge is pending.
+
 - Before an agent stops, it can see one outstanding request to consider while waiting for a decision.
 
 - Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.
