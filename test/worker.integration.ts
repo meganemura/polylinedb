@@ -298,6 +298,8 @@ try {
   await database.batch(reliefSchema.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const practiceSchema = await readFile(new URL('../migrations/role-practices.sql', import.meta.url), 'utf8');
   await database.batch([database.prepare(practiceSchema)]);
+  const archiveSchema = await readFile(new URL("../migrations/practice-archive.sql", import.meta.url), "utf8");
+  await database.batch(archiveSchema.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');

@@ -22,6 +22,7 @@ the room extension. Use a full D1 backup before applying the migration.
 
 Before deploying, back up the store and obtain operator approval to apply
 [role-practices.sql](../migrations/role-practices.sql) once after agent-rooms.sql.
+Apply [practice-archive.sql](../migrations/practice-archive.sql) afterward. A role merge or closure archives its practices by revision before deletion. Archived practices remain in archived_role_practices for manual review and never apply to the destination or a new role with the same name.
 Refresh the tool schemas. The table starts empty. Existing memories are unchanged.
 
 Use team_role_update with the role you lead, a scope, a slot from 1 to 7,
