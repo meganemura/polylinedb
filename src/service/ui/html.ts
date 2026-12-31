@@ -1,3 +1,4 @@
+import { rosterStyles } from './panel.ts';
 /** Shared /ui text rules and markup: escaping, titles, times, chips, form parts, and the page chrome. Reads and writes stay in the page and write modules. */
 import type { Actor, Issue, Status } from '../../records/index.ts';
 import { faviconHref, pageScript, palette, speculationRules, sprite, styles, type IconName } from './assets.ts';
@@ -18,7 +19,7 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -208,32 +209,37 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 ];
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
-export function pageHeader(page: { project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+export function pageHeader(page: { panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
   const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : page.tab;
+  const scope = page.project ?? page.viewer?.panelProject;
+  const panel = page.panel ?? page.viewer?.panel ?? '';
   const nav = tabs.filter(({key}) => hosted
     ? key === 'board' || (key === 'rooms' && rooms) || key === 'projects'
     : key !== 'board' && key !== 'rooms').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
-    const href = page.project && tab.key !== active && (tab.key === 'board' || tab.key === 'rooms')
-      ? tab.href+'?project='+encodeURIComponent(page.project) : tab.href;
+    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects')
+      ? tab.href+'?project='+encodeURIComponent(scope) : tab.href;
     const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
+  const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
+${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="ナビゲーション" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰</label>' : ''}
 <a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Board' : 'Today'}"><b>pd</b><span>polylinedb</span></a>
-<nav class="tabs" aria-label="Main">${nav}</nav>
+${hosted?'':links}
 <form class="search-inline" action="/ui/search" method="get" role="search"><input type="search" name="q" placeholder="Search issues or ids" aria-label="Search issues"></form>
 ${who}
 <a class="ibtn s" href="/ui/search" aria-label="Search">${icon('search')}</a>
 ${plus}
-</header>`;
+</header>
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
 }
 
 export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
@@ -250,7 +256,7 @@ export function document(page: { title: string; body: string; viewer: Viewer; co
 <title>${escape(page.title)} · pd</title>
 <link rel="icon" type="image/svg+xml" href="${faviconHref}">
 <script type="speculationrules">${speculationRules}</script>
-<style>${styles}</style>
+<style>${styles}${page.viewer.panel?rosterStyles:''}</style>
 </head>
 <body${page.bar ? ' class="has-bar"' : ''}>
 ${pageHeader(page)}

@@ -1,4 +1,6 @@
-import { boardProjects, roomProject } from '../../records/index.ts';
+import { roster } from './roster.ts';
+import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
+import { teamBoard, boardProjects, roomProject } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles } from './assets.ts';
 import { escape, fullTime, pageHeader, timeTag } from './html.ts';
@@ -76,10 +78,11 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
       <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
+  const panel = project ? roster(await teamBoard(db,project.key),project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <meta name="robots" content="noindex"><title>Rooms · pd</title><style>${styles}${css}</style>
-    <body>${pageHeader({tab:'rooms',roomsAvailable:true,project:project?.current})}<main id="main">
+    <meta name="robots" content="noindex"><title>Rooms · pd</title><style>${styles}${css}${rosterStyles}</style>
+    <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
       ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>
       <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a>`:''}</div>
@@ -88,7 +91,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     <div class="room-note">一斉配信を確認できる会話だけを新しい順に表示します。ここで読んでも既読は付きません。</div>
     ${thread?'<div class="thread">'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
     <div class="byline">${cursor && selected?`<a href="${href(selected)}">← 最新の会話</a>`:''}${older}</div>
-    </div></div></main></body></html>`;
+    </div></div></main><script>${panelScript}</script></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
-    'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+    'content-security-policy':await panelPolicy(true)}});
 }

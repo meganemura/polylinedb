@@ -368,6 +368,25 @@ describe('agent rooms over authenticated MCP', () => {
     const boardPage = async (jwt=owner) => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Frooms',{
       headers:{'cf-access-jwt-assertion':jwt},
     }),env,authenticate)).text();
+    const panelPage = async (path:string,jwt=owner) => handleRequest(new Request('https://pd.example/ui/'+path,{
+      headers:{'cf-access-jwt-assertion':jwt},
+    }),env,authenticate);
+    const memberPath = 'board?project=test%2Frooms&agent=writer';
+    const panelResponse = await panelPage(memberPath);
+    const profile = await panelResponse.text();
+    assert.match(profile,/最近の公開発言/);
+    assert.match(profile,/Review &lt;script&gt;example&lt;\/script&gt;/);
+    assert.doesNotMatch(profile,/private message|all addressed|help thread only|<script>example/);
+    const fixed = profile.match(/<script>([^]*?)<\/script>/)![1];
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fixed))).toString('base64');
+    assert.ok(panelResponse.headers.get('content-security-policy')?.includes("'sha256-"+hash+"'"));
+    for (const jwt of [reader,agent]) assert.doesNotMatch(await (await panelPage(memberPath,jwt)).text(),/最近の公開発言|Review &lt;script/);
+    for (const path of ['board','rooms','projects']) {
+      const pageHtml = await (await panelPage(path+'?project=test%2Frooms')).text();
+      assert.match(pageHtml,/class="side-panel"/);
+      assert.match(pageHtml,/class="roster"/);
+      assert.match(pageHtml,/agent=writer"/);
+    }
     const waiting = await boardPage();
     assert.match(waiting,/writer<\/b>　reviewer の返事待ち/);
     assert.match(waiting,/Review &lt;script&gt;example&lt;\/script&gt;/);
@@ -612,11 +631,13 @@ describe('agent rooms over authenticated MCP', () => {
     };
     const allTerms = await vocabulary('');
     for (const view of [pendingPage,allTerms]) {
-      assert.ok(view.includes('href="/ui/board" aria-current="page"'));
+      assert.match(view,/href="\/ui\/board(?:\?project=test%2Fboard)?" aria-current="page"/);
       assert.doesNotMatch(view, /aria-label="(Agents|Team)"/);
       assert.ok(view.includes('data-theme="light"'));
-      assert.doesNotMatch(view, /<script\b/);
+      assert.doesNotMatch(view, /<script[^>]+src=/);
     }
+    assert.doesNotMatch(allTerms,/<script\b/);
+    assert.match(pendingPage,/class="side-panel"/);
     assert.match(allTerms,/提案中/);
     assert.match(allTerms,/確定/);
     assert.match(allTerms,/関連語/);

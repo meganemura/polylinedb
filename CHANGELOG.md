@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Move hosted navigation to a collapsible left panel. The owner can browse people by department and open member details with recent public messages. Store section preferences in the browser. No migration required.
+
 - Mark empty departments with a dashed outline and a text label on the Board. List the department leader first with an explicit badge.
 
 - Show explicit blockers and unanswered public requests on the owner Board. Keep owner decisions separate. Expired claims and dependencies alone no longer signal stopped work. No migration required.
