@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Apply migrations/agent-faces.sql after team retirement before deploying. Backfill active identities and store a per-agent slot on registration and return.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
