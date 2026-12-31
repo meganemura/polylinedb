@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Keep the unread receipt prerequisite in the startup guide and its contract test.
 - Move seven pd-run procedures to packaged references. Limit the entry point to 12,500 UTF-8 bytes and test its links.
 - Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
 - Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.

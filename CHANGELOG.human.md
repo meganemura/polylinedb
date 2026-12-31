@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Read pending requests from the inbox before updating their status.
 - Start or resume with a shorter guide. Read specialist procedures only when needed.
 - Show sibling teams only for roles you lead.
 - See your teams and active request contacts first. The full directory remains available on demand.

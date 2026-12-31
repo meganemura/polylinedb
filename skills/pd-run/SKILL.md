@@ -144,6 +144,7 @@ notes, cache updates and long threads see [shared context](references/context.md
 
 - Resume current work, role changes, blockers and unfinished requests even
   if read. Follow next_requests_after with requests_after until absent.
+  If read_at is null, retrieve the request via inbox before request_update.
   Refresh missing tools using the same identity. Continue visible work.
 - Keep check.task current with issue and next action. Check periodically,
   around long jobs and before stopping. Claims never replace check.
