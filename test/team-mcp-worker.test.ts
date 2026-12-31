@@ -1798,13 +1798,29 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(broadcast.delivered,0);
     assert.equal(broadcast.first_read_seconds,null);
     assert.equal(broadcast.unread_seconds,null);
+    assert.equal(broadcast.message_id,undefined);
+    const batch = await invoke(alice,'lead','check',{messages:[notice.message,group.message,message]});
+    assert.deepEqual(batch.receipts.map((r:{message:number})=>r.message),[notice.message,group.message,message]);
+    assert.equal(batch.receipts[0].delivered,0);
+    assert.equal(batch.receipts[1].started,1);
+    assert.equal(batch.receipts[1].declined,1);
+    assert.equal(batch.receipts[2].done,1);
+    assert.equal(batch.delivered,undefined);
+    for (const bad of [{messages:[]},{messages:[message,message]},{messages:[message,0]},
+      {messages:[message,9999]},{messages:[message],message},{messages:Array.from({length:26},(_,i)=>i+1)}]) {
+      await invoke(alice,'lead','check',bad,true);
+    }
     await invoke(alice,'review','inbox',{other:true});
     await invoke(alice,'lead','check',{ status:'x\ny' },true);
     await invoke(alice,'lead','check',{ project:'other' },true);
     await invoke(alice,'review','check',{message},true);
     const reply = {room:'work',reply_to:message,body:'Done',mentions:['lead']};
     await invoke(alice,'review','send',reply,true);
-    await invoke(bob,'dev','send',reply);
+    const other = await invoke(bob,'dev','send',reply);
+    const presence = () => sqlite.prepare("SELECT task,last_check FROM agent_tags WHERE name='lead'").get();
+    const beforeBadBatch = presence();
+    await invoke(alice,'lead','check',{messages:[message,other.message],task:'must not persist'},true);
+    assert.deepEqual(presence(),beforeBadBatch);
     assert.equal((await invoke(alice,'lead','inbox')).messages[0].reply_to,message);
     assert.equal((await invoke(alice,'review','check')).other,1);
     assert.equal((await invoke(alice,'review','inbox',{other:true})).messages.length,1);
