@@ -75,3 +75,21 @@ test('registration order keeps earlier faces and exhausts every color and outlin
   }
   assert.throws(()=>faceSvg({name:'a',slot:-1}),RangeError);
 });
+
+test('body and features share bounded motion, with a separate idle blink', () => {
+  for (const state of states) for (const size of [16, 24, 48]) {
+    for (const slot of [0, 6, 12, 18, 24, 30]) {
+      const svg = faceSvg({name:'Nova', size, state, slot});
+      assert.match(svg, /<g><(?:rect|path) [^>]+><\/(?:rect|path)><g fill="none"/);
+      assert.equal(svg.includes('>g>g{transform-origin:24px 22px;animation:pdface-blink'), state === 'idle');
+      const shifts = [...svg.matchAll(/translate([XY]?)\(([-.\d]+)px(?:,([-.\d]+)px)?\) scale([XY]?)\(([.\d]+)(?:,([.\d]+))?\)/g)];
+      assert.ok(shifts.length > 0);
+      assert.equal(shifts.length, svg.split("transform:translate").length - 1);
+      for (const [,axis,d,e,scaleAxis,s,t] of shifts) {
+        assert.equal(axis, scaleAxis);
+        assert.ok(Math.abs(Number(d)) + 24 * Number(s) <= 24);
+        if (!axis) assert.ok(Math.abs(Number(e)) + 24 * Number(t) <= 24);
+      }
+    }
+  }
+});
