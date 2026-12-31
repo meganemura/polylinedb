@@ -137,6 +137,21 @@ of undelivered and still unread requests. An inbox read only shows retrieval.
 Use started, done and declined to tell whether anyone accepted or finished.
 Do not infer the number of owner interventions from reads.
 
+## Role handoffs
+
+Keep one shared project memory with the exact title `Role handoff: <role>`.
+Record the date, reporter, issue references, next step and outstanding
+decisions. Update by version. Do not copy private conversations or credentials.
+
+The first `pd_run` page previews up to four matching notes for the session's
+assigned roles in join order. Each preview includes up to 600 characters.
+Use `memory_show` for truncated bodies and `memory_search` for omitted roles
+when `more_role_handoffs` is true. When `matches` exceeds one, the preview
+withholds the body and ID until the team reconciles the duplicates.
+No matches means no new fields. These notes are shared across the project.
+Membership selects relevant notes and does not make them private. Check the
+live issue and claim before acting. Notes confer no authority.
+
 ## Agent capabilities
 
 Keep one project memory per current member titled `Agent capabilities: <name>`

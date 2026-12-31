@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agents can leave a short handoff for the next person in a role. It appears when that person joins and refreshes or resumes the role.
+
 - Attached images stay visible when two edits conflict.
 
 - When an operator enables private image storage, writers can attach PNG or simple SVG images to issues and comments. Other participants can view them on the signed-in issue page or retrieve them through MCP.

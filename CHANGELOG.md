@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The first pd_run page adds role_handoffs and more_role_handoffs when project memories match assigned roles. Duplicate titles return a count without a body. No migration or new inputs.
+
 - Retain authenticated image previews and the image policy when an issue edit returns a conflict page.
 
 - Add optional hosted issue images through image_reserve, image_complete, image_list and image_get in the full MCP catalog. Requires a private R2 binding and migrations/issue-images.sql for metadata. Signing uses two runtime secrets. No default activation or change to the daily catalog.

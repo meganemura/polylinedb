@@ -5,9 +5,9 @@ type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
 const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run and check the vacancy, hierarchy and authority.',409);
 
-export async function runContext(db: DB, project: string, who: Principal, afterBreak: boolean, afterId: number) {
+export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number) {
   const params = [project,who.actor,who.session];
-  const [settings,tag,roles,choices,requests,proposals,moves] = await db.batch([
+  const [settings,tag,roles,choices,requests,proposals,moves,handoffs] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
@@ -28,6 +28,20 @@ export async function runContext(db: DB, project: string, who: Principal, afterB
       ORDER BY m.urgency='break',m.id LIMIT 26`,params:[...params,Number(afterBreak),afterId]},
     {sql:`SELECT id,role,parent,mission,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
+    // Sessions keep the room key after a rename. Shared memory uses the
+    // current project. Do not select a winner among duplicate notes.
+    ...(afterId ? [] : [{
+      sql: `SELECT b.role,count(*) AS matches,
+          CASE WHEN count(*)=1 THEN m.id END AS id,
+          CASE WHEN count(*)=1 THEN m.version END AS version,
+          CASE WHEN count(*)=1 THEN m.updated_at END AS updated_at,
+          CASE WHEN count(*)=1 THEN substr(m.body,1,600) END AS body,
+          CASE WHEN count(*)=1 THEN length(m.body)>600 END AS truncated
+        FROM board_members b JOIN memories m ON m.project=? AND m.title='Role handoff: ' || b.role
+        WHERE b.project=? AND b.actor=? AND b.session_id=?
+        GROUP BY b.role ORDER BY min(b.joined),b.role LIMIT 5`,
+      params:[current,...params],
+    }]),
   ]);
   if (tag.rows[0]?.retired) return {next:'team_return',language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
   if (tag.rows[0]) delete tag.rows[0].retired;
@@ -35,6 +49,7 @@ export async function runContext(db: DB, project: string, who: Principal, afterB
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
+    ...(handoffs?.rows.length ? {role_handoffs:handoffs.rows.slice(0,4),more_role_handoffs:handoffs.rows.length>4} : {}),
     proposals:proposals.rows,moves:moves.rows};
 }
 
