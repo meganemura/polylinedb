@@ -88,7 +88,7 @@ export default {
       { source: "capability:host-hooks", targetNamespace: "capability", allow: ["host-hooks","records"], because: "host-hooks imports only the capability contracts it uses." },
       { source: "capability:cloud-client", targetNamespace: "capability", allow: ["cloud-client","records","workspace"], because: "cloud-client imports only the capability contracts it uses." },
       { source: "capability:service", targetNamespace: "capability", allow: ["service","ui","records"], because: "service imports only the capability contracts it uses." },
-      { source: "capability:ui", targetNamespace: "capability", allow: ["ui","records"], because: "The /ui pages read records through an SQL executor the host hands them, so the Worker and the local server serve the same pages." },
+      { source: "capability:ui", targetNamespace: "capability", allow: ["ui","records","faces"], because: "The /ui pages read records through an SQL executor the host hands them, so the Worker and the local server serve the same pages." },
     ],
     order: [
       {

@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Board members and sidebar entries now share a face color and expression. Only an explicit owner request gets the attention expression. The sidebar keeps text labels and animates faces on hover.
+
 - The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
 - Add a portable TypeScript module in src/faces with faceSvg and createFaceComponent, seven explicit states and CSS motion. The generated architecture types include the portable faces module. No new dependency, package export or UI integration.
 

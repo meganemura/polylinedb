@@ -1,8 +1,23 @@
+import { faceSvg, type FaceState } from '../../faces/index.ts';
 import type { teamBoard } from '../../records/index.ts';
 import { escape } from './html.ts';
 
-export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: string, selected?: string): string {
-  const cutoff = Date.now() - 15 * 60_000;
+type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
+
+// Only an explicit owner marker calls for the owner's attention. A stale
+// check is not evidence that work finished or failed.
+export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
+  if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー待ち' };
+  if (agent.blocker) return { state: 'thinking', label: '相談中' };
+  if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
+  return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '待機中' };
+}
+
+export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24) {
+  return faceSvg({ name, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
+}
+
+export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
   const agents = new Map(board.agents.map(a => [a.name, a]));
   const assigned = new Set(board.members.map(m => m.name));
   const members = groupBy(board.members, m => m.role);
@@ -10,11 +25,10 @@ export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: st
 
   function person(agent: typeof board.agents[number], leader = false) {
     const name = String(agent.name);
-    const recent = Number(agent.last_check) >= cutoff;
-    const state = agent.blocker ? '相談中' : !recent ? '状況未確認' : String(agent.task ?? '').trim() ? '作業中' : '待機中';
+    const display = agentDisplay(agent, cutoff);
     const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
-    return `<a href="${href}" data-state="${state}"${selected === name ? ' aria-current="page"' : ''}>
-      <b>${escape(name)}</b><small>${state}</small>${leader ? '<span>リーダー</span>' : ''}</a>`;
+    return `<a href="${href}" data-state="${display.label}"${selected === name ? ' aria-current="page"' : ''}>
+      <span aria-hidden="true">${agentFace(name, display, 16)}</span><b>${escape(name)}</b><small>${display.label}</small>${leader ? '<span>リーダー</span>' : ''}</a>`;
   }
 
   function departments(parent: string | null): string {

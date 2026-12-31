@@ -1,5 +1,5 @@
 import { memberConversation, memberStyles } from './member.ts';
-import { roster } from './roster.ts';
+import { agentDisplay, agentFace, roster } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
@@ -21,6 +21,7 @@ main form{max-width:100%}main select{width:auto;max-width:100%}
 main input[name=language],button{min-height:44px;max-width:100%;border:1px solid var(--edge);border-radius:var(--r2);padding:7px 12px;background:var(--surface);color:inherit;font:inherit}
 button{cursor:pointer;background:var(--you);border-color:transparent;color:var(--on);font-weight:700}button:hover{background:var(--ink)}
 article,.history{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px;margin:0 0 12px}
+.person>svg{vertical-align:middle;margin-right:6px}
 .person{padding:10px 0;border-top:1px solid var(--hair)}
 .detail .person p{margin:3px 0}.detail .person b+small{display:inline;margin:0}
 .person .question{padding:6px 10px;margin-top:6px}
@@ -142,7 +143,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <button name="decision" value="reject">見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
-  const working = (a: typeof agents[number]) => recent.has(a.name) && !a.blocker && Boolean(String(a.task ?? '').trim());
+  const working = (a: typeof agents[number]) => agentDisplay(a, cutoff).state === 'working';
   const claims = (work[0]?.rows ?? []).slice(0,50);
   const assigned = new Set(members.map(m=>m.name));
   const issue = (row: Record<string,unknown>) =>
@@ -178,14 +179,15 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
-  const panel = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined) : '';
+  const panel = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
-    if (!full) return `<div class="person"><b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
+    const face = agentFace(String(a.name), agentDisplay(a, cutoff), 24);
+    if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}</div>`;
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const seen = a.last_check ? utc(a.last_check) : '未確認';
-    return `<div class="person"><b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
+    return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>相談中</em><p>${text(a.blocker)}</p>
