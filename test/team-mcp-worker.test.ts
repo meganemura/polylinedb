@@ -1477,10 +1477,10 @@ describe('agent rooms over authenticated MCP', () => {
         const mail = await dev('inbox');
         breaks += bytes(mail);
         for (const entry of mail.messages) received.push(entry.id);
+        assert.deepEqual(received,sent);
       }
     }
     assert.equal(new Set(sent).size,20);
-    assert.deepEqual(received,sent);
     // Leave room for small metadata changes while catching an extra preview per check.
     assert.ok(work <= 800, 'work bytes: '+work);
     const total = startup + work + breaks;
