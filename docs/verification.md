@@ -21,7 +21,8 @@ The package check installs the tarball into a temporary prefix and executes its 
 
 CI runs every required check on Ubuntu 24.04 and Ubuntu 26.04 with Node 24.22.1 and Node 26.12.1.
 Five jobs per pair verify generated SQL, types, architecture boundaries, unit tests, the `/ui` latency budget, D1, the Worker, and the installed package.
-Node splits the same test/*.test.ts list across shards 1/2 and 2/2 for each pair.
+scripts/unit-shard.ts assigns each test/*.test.ts file to one of two runners per pair.
+The slowest suites have explicit assignments. Other files use stable filename parity.
 The first shard also runs scenarios. The release workflow still runs npm test in full.
 Explicit operating-system labels keep the verification conditions stable when GitHub changes `ubuntu-latest`.
 
