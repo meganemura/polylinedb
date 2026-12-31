@@ -19,13 +19,13 @@ export async function panelPolicy(enabled: boolean) {
 }
 
 export const panelStyles = `
-.side-panel{display:flex;flex-direction:column;scroll-padding-bottom:100px}
+.side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}
 .side-panel>*{flex:none}
-.side-panel .project-picker{position:sticky;bottom:0;margin-top:auto;background:var(--surface);border-top:1px solid var(--hair);overflow-wrap:anywhere}
+.side-panel .project-picker{position:sticky;bottom:0;margin-top:auto;padding-bottom:36px;background:var(--surface);border-top:1px solid var(--hair);overflow-wrap:anywhere}
 .project-picker summary{padding:12px 8px;cursor:pointer;font-size:13px}
 .project-picker strong{display:block;font-size:15px}
 .project-picker nav{max-height:45dvh;overflow:auto}
-.side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 36px}
+.side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 0}
 .side-panel .brand{padding-inline:8px;margin-bottom:12px}
 .side-panel .brand span{display:inline}
 .side-panel .tabs{display:flex;flex-direction:column;position:static;gap:3px;margin:0;padding:0 0 12px;border:0;border-bottom:1px solid var(--hair);background:none;view-transition-name:none}
