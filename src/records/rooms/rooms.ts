@@ -48,7 +48,7 @@ async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
         WHERE c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch())
     ORDER BY i.priority,i.sort_key LIMIT 1`,
     params:[scope.roomKey,scope.actor,scope.session,scope.project,
-      JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+/g) ?? [])],
+      JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+(?:\.[0-9]+)*/g) ?? [])],
   }]);
   return result.rows[0]?.id;
 }

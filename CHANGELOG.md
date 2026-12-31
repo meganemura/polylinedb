@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- check matches complete dotted issue IDs when excluding current work from ready role suggestions. No migration.
+
 - On owner blockers and repeated waits, check may suggest a ready role issue ahead of a started non-urgent request with a future estimate. Ordinary finishes retain request priority. No migration.
 - Keep invalid_input for incomplete check signals and list missing field names without echoing submitted values.
 - Accept repeated root mission submissions only when the stored value matches, without another update or notice.

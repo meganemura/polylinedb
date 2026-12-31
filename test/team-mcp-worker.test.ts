@@ -2487,6 +2487,25 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await invoke(alice,'review','check')).other,0);
   });
 
+  it('excludes the current child without excluding its parent or siblings during a wait',async t=>{
+    const {register,approve,owner,env,project}=await retirementFixture(t);
+    const member=await register('dev');
+    await approve('Build Team','HQ');
+    await member('team_role_join',{role:'Build Team'});
+    async function ready(priority:number,parent?:string) {
+      const result=await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,
+        ...(parent ? {parent} : {type:'epic'}),body:'Build issue',labels:['ready','role:build-team'],
+        priority,request_id:randomUUID()});
+      assert.equal(result.status,200);
+      return result.json.issue.id;
+    }
+    const parent=await ready(1), child=await ready(0,parent), sibling=await ready(2,parent);
+    const wait={task:child+' CI 待ち'};
+    await member('check',wait);
+    assert.equal((await member('check',wait)).issue,parent);
+    assert.equal((await member('check',{task:parent+'、'+child,blocker:'オーナー確認：公開'})).issue,sibling);
+  });
+
   it('suggests one available issue at a stop only for the session holding that role',async t=>{
     const {root,register,approve,owner,env,project,sqlite}=await retirementFixture(t);
     const member=await register('dev'), other=await register('dev');
