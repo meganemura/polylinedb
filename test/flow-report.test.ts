@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { report } from '../scripts/flow-report.ts';
+import { readyHistory, report } from '../scripts/flow-report.ts';
 
 test('flow report counts completed intervals, joins overlapping asks and keeps issue evidence',t=>{
   const dir=mkdtempSync(join(tmpdir(),'flow-'));
@@ -42,4 +42,15 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
   assert.equal(report(file,'test',200,300).release_to_reclaim.count,1);
   assert.equal(report(file,'none',100,7200).create_to_first_claim.p90_seconds,null);
   assert.throws(()=>report(file,'test',100,100));
+});
+
+test('ready history retains only actual snapshots within the window and rejects ambiguity',()=>{
+  const sample=(observed:number,ids:string[])=>({project:'test',ready_snapshot:{observed,count:ids.length,ids},extra:'ignore'});
+  const history=(...samples:unknown[])=>readyHistory('test',100,200,samples);
+  assert.deepEqual(history(),[]);
+  assert.deepEqual(history(sample(199,[]),sample(99,['old']),sample(100,['b','a']),sample(100,['a','b']),sample(200,['late'])),
+    [{observed:100,count:2,ids:['a','b']},{observed:199,count:0,ids:[]}]);
+  assert.throws(()=>history(sample(120,['a']),sample(120,['b'])),/Conflicting/);
+  for(const invalid of [null,{},sample(100,['a','a']),sample(100.1,[]),{...sample(100,[]),project:'other'}])
+    assert.throws(()=>history(invalid),/saved flow report/);
 });

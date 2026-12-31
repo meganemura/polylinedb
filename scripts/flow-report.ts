@@ -1,4 +1,5 @@
 // Read a consistent SQLite snapshot. No issue bodies, actors or claim proofs leave the store.
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { projectWorklistIds } from '../src/records/persistence/persistence.ts';
@@ -12,10 +13,35 @@ function durations(samples: Sample[]) {
     p90_seconds:n ? samples[Math.ceil(n*0.9)-1].seconds : null,samples};
 }
 
-export function report(file:string, project:string, from:number, until:number) {
+type Snapshot = { observed:number; count:number; ids:string[] };
+
+// Retained events cannot reconstruct an earlier worklist. Read only explicit
+// observations, ignoring any embedded history and unrelated fields.
+export function readyHistory(project:string,from:number,until:number,inputs:readonly unknown[]) {
+  const samples = new Map<number,Snapshot>();
+  for (const input of inputs) {
+    const row = input as {project?:unknown;ready_snapshot?:Snapshot} | null;
+    const sample = row?.ready_snapshot;
+    if (row?.project!==project || !sample || !Number.isSafeInteger(sample.observed) || sample.observed<0 ||
+        !Array.isArray(sample.ids) || sample.ids.some(id=>typeof id!=='string' || !id.trim()) ||
+        sample.count!==sample.ids.length || new Set(sample.ids).size!==sample.count)
+      throw new Error('Expected a saved flow report for this project with distinct ready IDs');
+    const {observed,count}=sample;
+    if (observed<from || observed>=until) continue;
+    const ids=[...sample.ids].sort();
+    const prior=samples.get(observed);
+    if (prior && (prior.count!==count || prior.ids.some((id,i)=>id!==ids[i])))
+      throw new Error('Conflicting ready snapshots at '+observed);
+    samples.set(observed,{observed,count,ids});
+  }
+  return [...samples.values()].sort((a,b)=>a.observed-b.observed);
+}
+
+export function report(file:string, project:string, from:number, until:number, saved:readonly unknown[]=[]) {
   if (!project.trim() || !Number.isSafeInteger(from) || !Number.isSafeInteger(until) ||
       from<0 || until<=from || until>Math.floor(Date.now()/1000))
     throw new Error('Expected a project and a past half-open window in Unix seconds');
+  const ready_history=readyHistory(project,from,until,saved);
   const db = new DatabaseSync(file,{readOnly:true});
   try {
     db.exec('BEGIN');
@@ -64,10 +90,10 @@ export function report(file:string, project:string, from:number, until:number) {
     return {project,from,until,closed_hours,closed_per_hour:closed_hours.reduce((sum,h)=>sum+h.count,0)*3600/(until-from),
       create_to_first_claim:durations(first),first_claim_to_close:durations(completion),release_to_reclaim:durations(reclaim),
       ask_wait:{total_issue_seconds:waiting.reduce((sum,w)=>sum+w.seconds,0),...durations(waiting)},
-      ready_snapshot:{observed,count:ready.length,ids:ready}};
+      ready_history,ready_snapshot:{observed,count:ready.length,ids:ready}};
   } finally { db.close(); }
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
-  const [file,project,from,until]=process.argv.slice(2);
-  console.log(JSON.stringify(report(file,project,Number(from),Number(until)),null,2));
+  const [file,project,from,until,...files]=process.argv.slice(2);
+  console.log(JSON.stringify(report(file,project,Number(from),Number(until),files.map(path=>JSON.parse(readFileSync(path,"utf8")))),null,2));
 }

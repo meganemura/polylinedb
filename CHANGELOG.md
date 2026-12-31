@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Build ready_history from explicit saved reports for the same project. Reject conflicting observations and retain measured zeros.
 
 - scripts/flow-report.ts reads a SQLite snapshot by project and Unix-second window. It reports UTC closure buckets, claim intervals, ask waits and one ready inventory observation. No schema or service changes.
 - A pause moves each unfinished request to the successor when the successor already belongs to that room, including a direct request. The previous delivery is declined. If the successor had declined the same request, or the sender had withdrawn the successor's unread copy, that copy is delivered again. If the successor already finished it, the copy stays finished and the sender is told so. A missing copy is a handoff, not a finished request. If the successor is outside the room, the sender is asked to reassign. team_relief offers and accepts a pause. A connector that does not advertise it must refresh and must not call team_retire to pause. team_retire.pause_role and team_role_join.relieve still work. A paused or retired pd_run returns goal_stop, telling that session to complete its goal and stop, including when requests_after asks for a later page. Refresh tool definitions. No migration.
