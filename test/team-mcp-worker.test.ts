@@ -1640,6 +1640,45 @@ describe('agent rooms over authenticated MCP', () => {
     const stopped = await former('pd_run');
     assert.equal(stopped.paused.successor,'next');
     assert.match(stopped.goal_stop,/next/);
+    const paged = await former('pd_run',{requests_after:'now:1'});
+    assert.equal(paged.paused.successor,'next');
+    assert.match(paged.goal_stop,/next/);
+    assert.doesNotMatch(paged.goal_stop,/retired/);
+  });
+
+  it('reopens a request the successor had declined before the pause', async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    const task = await root('send',{room:'work',kind:'request',mentions:['former','next'],body:'Review build'});
+    await next('inbox');
+    await next('request_update',{message:task.message,state:'declined'});
+    await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[task.message]);
+    assert.match(JSON.stringify(await next('inbox')),/Review build/);
+    const notices = JSON.stringify(await root('inbox'));
+    assert.match(notices,/引き継ぎました|passed to/);
+    assert.doesNotMatch(notices,/対応済み|already finished/);
+  });
+
+  it('does not reopen a request the successor already finished', async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    const task = await root('send',{room:'work',kind:'request',mentions:['former','next'],body:'Review build'});
+    await next('inbox');
+    await next('check',{finished:true,done_messages:[task.message]});
+    await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.equal((await next('pd_run')).requests.length,0);
+    const notices = JSON.stringify(await root('inbox'));
+    assert.match(notices,/対応済み|already finished/);
+    assert.doesNotMatch(notices,/引き継ぎました|passed to/);
   });
 
   it('renames only the sole session, retaining work, membership and old addresses', async t => {
@@ -1811,6 +1850,7 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('team_retire',retirement);
     const retired = await board();
     assert.equal((await dev("pd_run")).next,"team_return");
+    assert.match((await dev('pd_run',{requests_after:'now:1'})).goal_stop,/retired/);
     await dev("check",{task:"inactive"},true);
     await dev("agent_register",{agent:"dev",kind:"codex",room:"work"},true);
     assert.equal(retired.history[0].reason,reason);

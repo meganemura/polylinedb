@@ -82,12 +82,15 @@ not evidence of progress. It also provides a starter line.
    before acting. Wait for release or expiry. The old lease stays intact.
 5. An unfinished request moves to the successor when the successor already
    belongs to that room, including a direct request. The previous delivery
-   is declined, so a return does not hand the same request back. If the
-   successor is not in the room, the sender receives a direct notice asking
-   them to reassign. Sending to a paused recipient fails with a suggested
+   is declined, so a return does not hand the same request back. A copy the
+   successor had declined is delivered again. A copy the successor already
+   finished stays finished, and the sender is told that. If the successor
+   is not in the room, the sender receives a direct notice asking them to
+   reassign. Sending to a paused recipient fails with a suggested
    successor. Confirm visibility before changing the recipient.
 6. The previous session sees paused on pd_run, with goal_stop naming the
-   successor. Complete the session goal and stop. Call no other tool. If the
+   successor, including when requests_after asks for a later page.
+   Complete the session goal and stop. Call no other tool. If the
    goal has no end condition and the host cannot complete it, tell the owner
    once how to stop the goal, then stop. The return time is advisory.
    Use team_return on the full catalog only when ready. Returning leaves
