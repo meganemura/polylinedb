@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Board UI only. Group open replies by person, show proposals in the department tree and move organization history to records=1. No migration or tool changes.
+
 - Distinguish repeated wall-clock minutes using their UTC offsets, including half-hour clock changes. No changes to stored timestamps.
 
 - Board and member timestamps use the shared JST formatter. Stored values and tool responses are unchanged. No migration or settings required.

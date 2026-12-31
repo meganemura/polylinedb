@@ -8,12 +8,19 @@ type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 // check is not evidence that work finished or failed.
 export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
   if (agent.standby) {
-    if (agent.request_since != null) return { state:'waiting', label:Number(agent.request_since) <= cutoff ? '呼び出しが必要' : '依頼あり' };
+    if (agent.request_since != null) {
+      const scheduled = Number(agent.next_check) > Date.now();
+      if (Number(agent.request_since) > cutoff) return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
+      const wake = String(agent.standby);
+      if (/^オーナーのみ[：:]/u.test(wake)) return {state:'waiting',label:'オーナーが呼ぶ番'};
+      if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が対応'};
+      return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
+    }
     return { state:'idle', label:'待機中' };
   }
   if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
   if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー待ち' };
-  if (agent.blocker) return { state: 'thinking', label: '相談中' };
+  if (agent.blocker) return { state: 'thinking', label: /^部署内[：:]/u.test(String(agent.blocker)) ? '相談中' : '待ち' };
   return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '接続中' };
 }
 
@@ -28,8 +35,8 @@ export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: st
     .sort((a,b) => order.indexOf(a.display.state) - order.indexOf(b.display.state))
     .map(({name,display}) => {
       const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
-      return `<a href="${href}" data-state="${display.label}"${selected === name ? ' aria-current="page"' : ''}>
-        <span aria-hidden="true">${agentFace(name,display,24)}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
+      return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
+        <span aria-hidden="true">${agentFace(name,display,24)}</span><b><i>${escape(name.slice(0,-3))}</i>${escape(name.slice(-3))}</b><small>${display.label}</small></a>`;
     });
   return `<nav class="roster" aria-label="エージェント">${links.join('')}</nav>`;
 }
@@ -41,7 +48,7 @@ export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, pr
     return board.roles.filter(r => r.parent === parent).map(role => {
       const name = String(role.role);
       const children = departments(name);
-      return `<li><a href="${target}#dept-${encodeURIComponent(name)}">${escape(name)}</a>${children ? '<ul>'+children+'</ul>' : ''}</li>`;
+      return `<li><a href="${target}&amp;dept=${encodeURIComponent(name)}">${escape(name)}</a>${children ? '<ul>'+children+'</ul>' : ''}</li>`;
     }).join('');
   }
   const others = board.agents.some(a => !assigned.has(a.name)) ? `<li><a href="${target}#unassigned">未所属</a></li>` : '';

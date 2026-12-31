@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- See pending proposals and who is waiting for a reply. Open departments for details and organization records for history.
+
 - When the clocks turn back, you can tell the two occurrences of a deadline apart.
 
 - Board, member reports and public message times now use Japan time like the rest of the site.
