@@ -5,7 +5,7 @@ import { roster } from './roster.ts';
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
@@ -118,14 +118,14 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
           viewer = {...viewer,panelProject:scope,panel,strip:roster(await teamBoard(db,room.key),scope)};
         }
       }
-      const [reads, projects] = await Promise.all([lanesRead, projectSummaries(db, projectSummaryLimit)]);
+      const [reads, projects] = await Promise.all([lanesRead, recentProjects(db, projectSummaryLimit)]);
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));
     }
     case 'project': {
-      const [reads, issues, closed] = await Promise.all([lanesRead,
+      const [reads, issues, closed, tools] = await Promise.all([lanesRead,
         projectIssues(db, route.tool, route.project, projectIssueLimit, route.status ?? null, route.label ?? null),
-        projectClosedIssues(db, route.tool, route.project, closedLimit)]);
-      return projectPage({ tool: route.tool, project: route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
+        projectClosedIssues(db, route.tool, route.project, closedLimit), projectTools(db, route.project)]);
+      return projectPage({ tools, tool: route.tool, project: route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {

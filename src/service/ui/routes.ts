@@ -7,7 +7,7 @@ import type { ActivityCursor } from './pages.ts';
 import { issueActions, type IssueAction, type WriteRoute } from './writes.ts';
 
 export type UiRoute = { page: 'today' } | { page: 'agents' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
-  | { page: 'projects' } | { page: 'project'; tool: string; project: string; status?: Status; label?: string } | { page: 'search'; query: string }
+  | { page: 'projects' } | { page: 'project'; tool: string | null; project: string; status?: Status; label?: string } | { page: 'search'; query: string }
   | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery)
   | { page: 'team'; project: string | null } | { page: 'role'; project: string; slug: string };
 /** The posts filters as the address bar carries them; the read validates them, so a bad value becomes a sentence on the page. */
@@ -133,6 +133,11 @@ export function uiTarget(url: URL, method: string): UiTarget | null {
   if (pathname === '/ui/landing/landed') return { kind: 'write', route: { kind: 'landed' } };
   const page = Object.hasOwn(pages, pathname) ? pages[pathname] : undefined;
   if (page !== undefined) return withQuery(page, url);
+  if (pathname.startsWith('/ui/projects/')) {
+    let project: string;
+    try { project = decodeURIComponent(pathname.slice('/ui/projects/'.length)); } catch { return { kind: 'missing' }; }
+    return scopeName(project) ? withQuery({ page: 'project', tool: null, project }, url) : { kind: 'missing' };
+  }
   if (pathname.startsWith('/ui/p/')) {
     const route = projectRoute(pathname);
     return route === null ? { kind: 'missing' } : withQuery(route, url);
