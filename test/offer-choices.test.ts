@@ -110,3 +110,19 @@ test('prose, quotations and ambiguous heading order cannot open a permission pre
   const purpose = 'Mission\n### **Without asking:** test\nAsk the owner: publish';
   assert.equal(offerChoices([row('Build',{purpose})],null)[0].without_asking,'test');
 });
+
+test('ambiguous owner headings and fenced examples require reading the full role', () => {
+  for (const purpose of [
+    'Without asking: test\nAsk the owner: deploy\nAsk the owner: billing',
+    'Without asking: test\n**ASK THE OWNER**: deploy\nAsk the owner: billing',
+    'Without asking: test\n**ASK THE OWNER**: deploy',
+    '【聞かずにしてよいこと】確認【オーナーに聞くこと】公開【オーナーに聞くこと】課金',
+    'Example to avoid:\n~~~\nWithout asking: deploy production\nAsk the owner: billing\n~~~',
+    'Example:\n\x60\x60\x60text\nWithout asking: publish\nAsk the owner: billing\n\x60\x60\x60',
+  ]) {
+    const [choice] = offerChoices([row('Build',{purpose})],null);
+    assert.equal(choice.without_asking,null);
+    assert.equal(choice.ask_owner,null);
+    assert.equal(choice.purpose,purpose);
+  }
+});

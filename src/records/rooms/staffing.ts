@@ -25,14 +25,17 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
   const priority = (value: string) => value === 'high' ? 0 : value === 'low' ? 2 : 1;
   const line = (text: string | null) => text?.split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) ?? null;
   const section = (purpose: string, heading: string) => {
+    // A fenced example or duplicate decision label makes both summaries unreliable.
+    if (/(?:\x60{3,}|~{3,})/u.test(purpose)) return null;
+    if (purpose.match(/Ask\s+the\s+owner|【オーナーに聞くこと】/giu)?.length !== 1) return null;
     const start = purpose.indexOf(heading);
     if (start < 0) return null;
     const permission = heading === 'Without asking:' || heading === '【聞かずにしてよいこと】';
     if (permission) {
       const prefix = purpose.slice(purpose.lastIndexOf('\n',start) + 1,start);
       // An inline mention can narrow a preview, but must never open one.
-      if (!/^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?$/u.test(prefix)) return null;
-      if (purpose.match(/Without asking:|【聞かずにしてよいこと】/gu)?.length !== 1) return null;
+      if (!/^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*|__)?$/u.test(prefix)) return null;
+      if (purpose.match(/Without\s+asking|【聞かずにしてよいこと】/giu)?.length !== 1) return null;
       if (!/Ask the owner:|【オーナーに聞くこと】/u.test(purpose.slice(start+heading.length))) return null;
     }
     const rest = purpose.slice(start + heading.length);
