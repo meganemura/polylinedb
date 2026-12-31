@@ -1,6 +1,6 @@
 /** Lane rows and the inline forms they carry. Each form posts to a /ui write route with the field versions it observed. */
 import { ownerWaitLabels, readyLabel, type ActiveClaimIssue, type BlockedIssue, type ClaimDisplay, type Issue, type OpenAsk, type StartedIssue, type WatchedLease } from '../../records/index.ts';
-import { canDispatch, canWrite, clockTime, disclose, duration, escape, fullTime, icon, idLink, issueHref, lang, liveForm, mono,
+import { canDispatch, canWrite, clockTime, disclose, duration, escape, listTime, icon, idLink, issueHref, lang, liveForm, mono,
   person, priorityChip, secondsOf, shortProject, statusChip, timeTag, title, workflowChips, type Lane, type Viewer } from './html.ts';
 import type { QueueItem, YouItem } from './today.ts';
 
@@ -102,14 +102,14 @@ export function unblockForm(dependent: string, blocker: string, revision: number
     + '<button class="btn sm ghost danger" data-confirm="Tap again to remove">Remove blocker</button>', false);
 }
 
-export function leaseBar(acquiredAt: number, expiresAt: number, now: number): string {
+export function leaseBar(acquiredAt: number, expiresAt: number, now: number, zone?: string): string {
   if (expiresAt <= now) {
-    return `<div class="lease gone"><p>${icon('warn', true)}<b>Expired ${timeTag(expiresAt, clockTime(expiresAt))}</b><span>${duration(now - expiresAt)} ago</span></p>`
+    return `<div class="lease gone"><p>${icon('warn', true)}<b>Expired ${timeTag(expiresAt, clockTime(expiresAt, zone))}</b><span>${duration(now - expiresAt)} ago</span></p>`
       + '<progress max="100" value="100" aria-label="Lease used up"></progress></div>';
   }
   const used = Math.max(0, Math.min(100, Math.round(100 * (now - acquiredAt) / Math.max(1, expiresAt - acquiredAt))));
   const warn = expiresAt - now < 900;
-  return `<div class="lease${warn ? ' warn' : ''}"><p>${icon(warn ? 'warn' : 'clock', true)}<b>Ends ${timeTag(expiresAt, clockTime(expiresAt))}</b><span>in ${duration(expiresAt - now)}</span></p>`
+  return `<div class="lease${warn ? ' warn' : ''}"><p>${icon(warn ? 'warn' : 'clock', true)}<b>Ends ${timeTag(expiresAt, clockTime(expiresAt, zone))}</b><span>in ${duration(expiresAt - now)}</span></p>`
     + `<progress max="100" value="${used}" aria-label="Lease ${used} percent used"></progress></div>`;
 }
 
@@ -148,9 +148,9 @@ export function youRow(item: YouItem, viewer: Viewer, back = '/ui'): string {
 export function claimRow(claim: ActiveClaimIssue, viewer: Viewer, back: string, comment = true): string {
   const name = holderName(viewer, claim);
   const meta = `${dot(name)}<b>${escape(name)}</b>${mono(claim.issue.id)}${priorityChip(claim.issue.priority)}<span>${escape(shortProject(claim.issue.project))}</span>`;
-  const note = claim.lastNote === null ? '' : `<p class="quote"${lang(claim.lastNote.body)}><b>${timeTag(secondsOf(claim.lastNote.at), clockTime(secondsOf(claim.lastNote.at)))}</b> “${escape(claim.lastNote.body.replace(/\s+/g, ' ').trim())}”</p>`;
+  const note = claim.lastNote === null ? '' : `<p class="quote"${lang(claim.lastNote.body)}><b>${timeTag(secondsOf(claim.lastNote.at), clockTime(secondsOf(claim.lastNote.at), viewer.zone))}</b> “${escape(claim.lastNote.body.replace(/\s+/g, ' ').trim())}”</p>`;
   const actions = comment && canWrite(viewer) ? disclose('Comment', 'comment', commentForm(claim.issue, back), true) : '';
-  return row(claim.issue, 'agents', meta, actions, leaseBar(claim.acquiredAt, claim.expiresAt, viewer.now) + note);
+  return row(claim.issue, 'agents', meta, actions, leaseBar(claim.acquiredAt, claim.expiresAt, viewer.now, viewer.zone) + note);
 }
 
 export function readyRow(issue: Issue, viewer: Viewer, back: string): string {
@@ -176,7 +176,7 @@ export function expiredRow(started: StartedIssue | WatchedLease, viewer: Viewer,
     + (canDispatch(viewer) ? disclose('Dispatch again', 'send', dispatchForm(started.issue, back, viewer, null)) : '');
   const error = 'run' in started && started.run.state === 'errored' ? started.run.last : null;
   const reported = error === null ? '' : `<p class="sub-line">The last report was an error: ${escape(error.text)}</p>`;
-  return row(started.issue, 'stuck', meta, actions, reported + leaseBar(claim.expiresAt, claim.expiresAt, viewer.now));
+  return row(started.issue, 'stuck', meta, actions, reported + leaseBar(claim.expiresAt, claim.expiresAt, viewer.now, viewer.zone));
 }
 
 export function blockedRow(blocked: BlockedIssue, viewer: Viewer, back: string): string {
@@ -189,6 +189,6 @@ export function blockedRow(blocked: BlockedIssue, viewer: Viewer, back: string):
 /** A row for lists that only link: projects, search, stale issues. */
 export function plainRow(issue: Issue, viewer: Viewer, extra = '', showProject = false): string {
   const bits = `${mono(issue.id)}${statusChip(issue.status)}${priorityChip(issue.priority)}<span>${escape(issue.type)}</span>${showProject ? `<span>${escape(shortProject(issue.project))}</span>` : ''}${workflowChips(issue)}`;
-  const updated = `<div class="meta"><span>updated ${timeTag(secondsOf(issue.updated_at), fullTime(secondsOf(issue.updated_at)))} by ${escape(person(viewer, issue.updated_by))}</span></div>`;
+  const updated = `<div class="meta"><span>updated ${timeTag(secondsOf(issue.updated_at), listTime(secondsOf(issue.updated_at), viewer))} by ${escape(person(viewer, issue.updated_by))}</span></div>`;
   return row(issue, null, bits, '', extra + updated);
 }

@@ -1,4 +1,5 @@
 import { teamBoard, roomProject, boardProjects } from '../../records/index.ts';
+import { readZone } from './zone.ts';
 import { escape } from './html.ts';
 import { roster } from './roster.ts';
 /**
@@ -89,6 +90,11 @@ const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stu
 /** Every page reads the lanes for its tab badges, in the same parallel wave as its own reads. */
 async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
   const actor = viewer.actor;
+  // Per-request data only. A single project always wins over a query hint.
+  const selected = url.searchParams.get('project') ?? undefined;
+  const scope = 'project' in route ? route.project ?? undefined
+    : route.page === 'new' ? selected?.split('\n').at(-1) : selected;
+  if (viewer.boardAvailable && route.page !== 'issue' && scope) viewer = {...viewer,zone:await readZone(db,scope)};
   const done = doneParam(url.searchParams.get('done'));
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
   const lanesRead = lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
@@ -115,7 +121,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
           const room = await roomProject(db,scope);
           const panel = `<nav class="context-links" aria-label="プロジェクト">${names.map(name =>
             `<a href="/ui/projects?project=${encodeURIComponent(name)}"${name===scope?' aria-current="page"':''}>${escape(name)}</a>`).join('')}</nav>`;
-          viewer = {...viewer,panelProject:scope,panel,strip:roster(await teamBoard(db,room.key),scope)};
+          viewer = {...viewer,zone:viewer.zone ?? await readZone(db,scope),panelProject:scope,panel,strip:roster(await teamBoard(db,room.key),scope)};
         }
       }
       const [reads, projects] = await Promise.all([lanesRead, recentProjects(db, projectSummaryLimit)]);
@@ -159,6 +165,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
     case 'issue': {
       const [reads, view, issue, images] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id)]);
       if (view === null) return null;
+      if (viewer.boardAvailable) viewer = {...viewer,zone:await readZone(db,view.issue.project)};
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
       return issuePage(view, viewer, tabCounts(lanes), top, '', images);

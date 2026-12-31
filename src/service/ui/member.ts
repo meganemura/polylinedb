@@ -1,5 +1,5 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { escape, fullTime, timeTag } from './html.ts';
+import { escape, compactTime, timeTag } from './html.ts';
 
 export const memberStyles = `
 .member-conversation{overflow-wrap:anywhere}
@@ -23,7 +23,7 @@ export const memberStyles = `
 .member-conversation p{white-space:pre-wrap;margin:6px 0;line-height:1.65}
 `;
 
-export async function memberConversation(db: SqlExecutor, roomKey: string, project: string, name: string): Promise<string> {
+export async function memberConversation(db: SqlExecutor, roomKey: string, project: string, name: string, zone: string): Promise<string> {
   // Match Rooms: only an unaddressed delivery proves a broadcast.
   const [messages,profiles] = await db.batch([{
     sql: `SELECT m.id,m.room,m.sent_at,substr(m.body,1,160) AS body FROM room_messages m
@@ -41,7 +41,7 @@ export async function memberConversation(db: SqlExecutor, roomKey: string, proje
   const items = messages.rows.map(m => {
     const seconds = Number(m.sent_at)/1000;
     return `<li><a class="message-line speech" href="${roomLink(project,m)}"><b># ${escape(String(m.room))}</b>
-      <span>${headline(m.body)}</span><small>${timeTag(seconds,fullTime(seconds).slice(5))}</small></a></li>`;
+      <span>${headline(m.body)}</span><small>${timeTag(seconds,compactTime(seconds,zone))}</small></a></li>`;
   }).join('');
   return `<div class="member-conversation"><details class="member-group"><summary>最近の公開発言</summary>
     ${items ? '<ol>'+items+'</ol>' : '<p>表示できる公開発言はありません。</p>'}</details>

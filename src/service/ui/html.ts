@@ -19,7 +19,7 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -79,28 +79,51 @@ export function lang(text: string): string {
   return japanese.test(text) ? ' lang="ja"' : '';
 }
 
-// Workers run in UTC and Japan has no daylight saving time, so a fixed offset avoids output that differs with the runtime's ICU data.
-function jst(seconds: number): string {
-  return new Date(seconds * 1000 + 9 * 3600_000).toISOString();
+// Keep the existing deterministic JST output. Other zones use the offset at
+// the instant being shown, so a page can span two different DST offsets.
+export const zoneLabel = (zone = 'Asia/Tokyo'): string => zone === 'Asia/Tokyo' ? 'JST' : zone;
+
+function localMinute(seconds: number, zone = 'Asia/Tokyo'): string {
+  if (zone === 'Asia/Tokyo') return new Date(seconds * 1000 + 9 * 3600_000).toISOString().slice(0,16);
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(seconds * 1000).map(p => [p.type, p.value]));
+  return `${parts.year.padStart(4,'0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
-export function japanTime(iso: string): string {
+
+export function japanTime(iso: string, zone?: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
-  return `${jst(time / 1000).slice(0, 16).replace('T', ' ')} JST`;
+  return fullTime(time / 1000, zone);
 }
 export const secondsOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 // A stored time that does not parse is shown as unknown rather than failing the whole page.
-export const clockTime = (seconds: number): string => Number.isFinite(seconds) ? jst(seconds).slice(11, 16) : 'unknown time';
-export const fullTime = (seconds: number): string => Number.isFinite(seconds) ? `${jst(seconds).slice(0, 16).replace('T', ' ')} JST` : 'an unknown time';
+export const clockTime = (seconds: number, zone?: string): string => Number.isFinite(seconds) ? localMinute(seconds, zone).slice(11) : 'unknown time';
+export const fullTime = (seconds: number, zone?: string): string => Number.isFinite(seconds) ? `${localMinute(seconds, zone).replace('T', ' ')} ${zoneLabel(zone)}` : 'an unknown time';
+export function compactTime(seconds: number, zone?: string, now = Date.now() / 1000): string {
+  if (!Number.isFinite(seconds)) return 'unknown time';
+  const local = localMinute(seconds, zone);
+  const today = localMinute(now, zone);
+  if (local.slice(0, 10) === today.slice(0, 10)) return local.slice(11);
+  const start = local.slice(0, 4) === today.slice(0, 4) ? 5 : 0;
+  return local.slice(start).replace('T', ' ');
+}
+export function listTime(seconds: number, viewer: Viewer): string {
+  return zoneLabel(viewer.zone) === 'JST' ? fullTime(seconds) : compactTime(seconds, viewer.zone, viewer.now);
+}
 export function timeTag(seconds: number, text: string): string {
   if (!Number.isFinite(seconds)) return `<time>${escape(text)}</time>`;
   return `<time datetime="${new Date(seconds * 1000).toISOString()}">${escape(text)}</time>`;
 }
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export function dateLine(seconds: number): string {
-  const day = new Date(seconds * 1000 + 9 * 3600_000);
-  return `${weekdays[day.getUTCDay()]} ${day.getUTCDate()} ${months[day.getUTCMonth()]} · ${clockTime(seconds)} JST`;
+export function dateLine(seconds: number, zone?: string): string {
+  const local = localMinute(seconds, zone);
+  // Use only the calendar fields of the formatted date to get its weekday.
+  const day = new Date(local + ':00Z');
+  return `${weekdays[day.getUTCDay()]} ${day.getUTCDate()} ${months[day.getUTCMonth()]} · ${local.slice(11)} ${zoneLabel(zone)}`;
 }
 
 export function duration(seconds: number): string {
@@ -254,7 +277,7 @@ ${dark ? `<meta name="theme-color" content="${palette.dark.bg}" media="(prefers-
 }
 
 export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
-  const footer = page.footer ?? `As of ${fullTime(page.viewer.now)}. Every time on this page is JST.`;
+  const footer = page.footer ?? `As of ${escape(fullTime(page.viewer.now, page.viewer.zone))}. Every time on this page is ${escape(zoneLabel(page.viewer.zone))}.`;
   return `<!doctype html>
 <html lang="en">
 <head>

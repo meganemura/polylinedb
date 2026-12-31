@@ -343,6 +343,56 @@ function migrateRooms(sqlite: DatabaseSync) {
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  it('keeps time zones per board across aliases and DST, independent of language and stored timestamps',async t=>{
+    const {sqlite,env}=makeWorkerEnv(JSON.stringify(['access:owner',{actor:'access:member',role:'agent'},{actor:'access:viewer',role:'reader'}]));
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const [owner,agent,reader]=await Promise.all(['owner','member','viewer'].map(makeJwt));
+    const project='test/time';
+    const get=async(path:string,who=owner)=>{
+      const res=await handleRequest(new Request('https://pd.example/ui/'+path,{headers:{'cf-access-jwt-assertion':who}}),env,authenticate);
+      assert.equal(res.status,200,path);
+      return res.text();
+    };
+    const save=(timezone:string,who=owner,origin='https://pd.example')=>handleRequest(new Request('https://pd.example/ui/board?project=test%2Ftime',{
+      method:'POST',headers:{'cf-access-jwt-assertion':who,origin,'content-type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({timezone}),
+    }),env,authenticate);
+    for(const key of [project,'other']){
+      await callMcp(env,agent,'tools/call',{name:'agent_register',arguments:{project:key,session_id:randomUUID(),agent:'dev',kind:'codex',room:'general'}});
+    }
+    const {issue}=(await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'tz',request_id:randomUUID(),body:'Clock'})).json;
+    const board='board?project=test%2Ftime';
+    const detail=board+'&agent=dev';
+    assert.match(await get(detail),/JST/);
+    sqlite.exec(readFileSync(new URL('../migrations/board-timezones.sql',import.meta.url),'utf8'));
+    assert.match(await get(board),/name="timezone"/);
+    assert.doesNotMatch(await get(board,reader),/name="timezone"/);
+    const zone='America/New_York';
+    for(const who of [agent,reader])assert.equal((await save(zone,who)).status,403);
+    assert.equal((await save(zone,owner,'https://cross.example')).status,403);
+    for(const bad of ['Unknown/City','+03:00','Tokyo<script>',''])assert.equal((await save(bad)).status,400);
+    assert.equal((await save(zone)).status,303);
+    sqlite.exec("INSERT INTO board_settings VALUES ('test/time','en')");
+    const set=sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE project='test/time'");
+    set.run(Date.parse('2026-03-08T06:59:00Z'));
+    assert.match(await get(detail),/2026-03-08 01:59 America\/New_York/);
+    set.run(Date.parse('2026-03-08T07:00:00Z'));
+    assert.match(await get(detail),/2026-03-08 03:00 America\/New_York/);
+    for(const path of [board,'rooms?project=test%2Ftime','projects?project=test%2Ftime','projects/test%2Ftime','p/app/test/time','today?project=test%2Ftime','i/'+issue.id+'?project=other']){
+      assert.ok((await get(path)).includes(zone),path);
+    }
+    assert.match(await get('board?project=other&agent=dev'),/JST/);
+    assert.match(await get('today'),/JST/);
+    assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'moved'})).status,200);
+    assert.ok((await get('projects/test%2Ftime')).includes(zone));
+    assert.ok((await get('i/'+issue.id,reader)).includes(zone));
+    assert.equal((await save('Asia/Tokyo')).status,303);
+    assert.match(await get('board?project=moved&agent=dev'),/2026-03-08 16:00 JST/);
+    assert.equal(sqlite.prepare("SELECT language FROM board_settings WHERE project='test/time'").get()?.language,'en');
+    assert.equal(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project='test/time'").get()?.last_check,Date.parse('2026-03-08T07:00:00Z'));
+  });
+
   it('opens the hosted Board without displacing Today or its write receipts', async t => {
     const {sqlite,env} = makeWorkerEnv();
     t.after(()=>sqlite.close());

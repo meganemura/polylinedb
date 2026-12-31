@@ -1,3 +1,4 @@
+import { readZone } from './zone.ts';
 /**
  * The /ui write handlers. Each one reads a urlencoded form, checks the role, writes through executeOperation with the field versions the
  * form observed, and answers a 303 to a /ui path, JSON for the fixed script, or a full page: 409 with a diff when a version is stale.
@@ -101,7 +102,7 @@ function shown(field: Field, value: unknown): string {
   if (field === 'body') return `“${shortTitle(String(value), 60)}”`;
   return String(value);
 }
-const by = (viewer: Viewer, issue: Issue): string => `The last change was by ${person(viewer, issue.updated_by)} at ${fullTime(secondsOf(issue.updated_at))}.`;
+const by = (viewer: Viewer, issue: Issue): string => `The last change was by ${person(viewer, issue.updated_by)} at ${fullTime(secondsOf(issue.updated_at), viewer.zone)}.`;
 
 /** Applies `remove` and `add` to `labels`, keeping order and dropping duplicates. */
 function relabel(labels: readonly string[], remove: readonly string[], add: readonly string[]): string[] {
@@ -130,7 +131,7 @@ async function update(ctx: WriteContext, now: { issue: Issue; claim: ClaimInspec
   if (!lease) return issueOf(await run(ctx, { op: 'update', id, changes }));
   if (now.claim.state === 'active' && now.claim.lease !== null) {
     const holder = now.claim.lease.agent_label ?? person(ctx.viewer, now.claim.lease.actor);
-    throw new Refusal(409, `${holder} holds a claim on ${id} until ${fullTime(now.claim.lease.expires_at)}. Change its status after the claim ends, or ask the holder. Nothing changed.`);
+    throw new Refusal(409, `${holder} holds a claim on ${id} until ${fullTime(now.claim.lease.expires_at, ctx.viewer.boardAvailable ? await readZone(ctx.db,now.issue.project) : undefined)}. Change its status after the claim ends, or ask the holder. Nothing changed.`);
   }
   const acquired = await run(ctx, { op: 'claim_acquire', issue_id: id, incarnation: now.claim.store_incarnation, session_id: crypto.randomUUID(),
     request_id: crypto.randomUUID(), ttl: ownerLeaseSeconds, agent_label: 'pd ui' });
@@ -492,7 +493,8 @@ function partialSection(id: string, message: string, note: string, back: string)
 async function pageAnswer(ctx: WriteContext, status: number, id: string, top: string, note = ''): Promise<WriteAnswer> {
   const [view, tabs] = await Promise.all([readIssueView(ctx.db, id, ctx.viewer.actor), counts(ctx)]);
   if (view === null) return { status: 404, html: messagePage('Not found', 'This issue does not exist.', ctx.viewer, tabs) };
-  return { status, html: issuePage(view, ctx.viewer, tabs, top, note, await ctx.issueImages?.(id)) };
+  const viewer = ctx.viewer.boardAvailable ? {...ctx.viewer,zone:await readZone(ctx.db,view.issue.project)} : ctx.viewer;
+  return { status, html: issuePage(view, viewer, tabs, top, note, await ctx.issueImages?.(id)) };
 }
 
 // 409 means a stale version, and the fixed script answers it by sending the form natively for the conflict page. Any other refusal is 422.

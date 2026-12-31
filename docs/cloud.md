@@ -700,6 +700,8 @@ A change to a label therefore changes `/ui` for past updates too.
 
 ## Read and act on issues in a browser
 
+For per-project display zones, apply [board-timezones.sql](../migrations/board-timezones.sql) once after room-projects.sql before enabling saves. Older stores display JST. The table is additive and older Workers ignore it.
+
 The Worker serves HTML pages under `/ui` for a phone and a desktop browser.
 A page read never changes the store.
 The write forms post to the routes in [Write from a page](#write-from-a-page).
