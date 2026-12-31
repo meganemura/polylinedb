@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Distinguish the public unanswered list from the wider set of unfinished requests.
 - Check earlier role holders at handoff and recover already-read requests from the registered session.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.

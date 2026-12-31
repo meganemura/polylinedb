@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Distinguish the public unanswered list from the wider set of unfinished requests.
 - Check earlier role holders at handoff and recover already-read requests from the registered session.
 - Keep addressed messages visible while browsing room previews at a break.
 - Browse short room previews at a break and open only the messages that matter to your work.
