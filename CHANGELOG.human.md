@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Keep overall progress first while the owner waits for a new estimate.
+- Owners can set the top role’s mission on the board, start from the project charter and see the overall estimate first.
 - Explain how to resume the same conversation when the host omits guide options from its tool list.
 - Run the slow restore and claim renewal tests on separate machines.
 - Split slow tests between runners so that one group does not hold up the whole check.

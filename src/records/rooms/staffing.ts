@@ -1,3 +1,4 @@
+import { missionText } from './root-mission.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 
@@ -185,6 +186,7 @@ export async function runContext(db: DB, project: string, current: string, who: 
 
 export async function propose(db: DB, project: string, id: number, role: string, purpose: string,
   parent?: string, priority='normal', kind='role', mission?: string) {
+  if (!parent && kind==='role' && mission!==undefined) mission=missionText(mission);
   const [result] = await db.batch([{
     sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind)
       SELECT ?,?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
@@ -201,7 +203,8 @@ export async function propose(db: DB, project: string, id: number, role: string,
 }
 
 // Only the human board route passes null. An agent grant covers its role and every role below it.
-export async function decideJob(db: DB, project: string, who: Principal | null, job: number, approve: boolean) {
+export async function decideJob(db: DB, project: string, who: Principal | null, job: number, approve: boolean, rootMission?:string) {
+  const chosen=approve && !who && rootMission!==undefined ? missionText(rootMission) : null;
   const token = crypto.randomUUID();
   // An opening stores its own role as parent, so one walk up from parent serves both kinds.
   const chain = `WITH RECURSIVE chain(role) AS (
@@ -210,24 +213,29 @@ export async function decideJob(db: DB, project: string, who: Principal | null, 
     )`;
   const scope = [project,job,project];
   const [seen,result] = await db.batch([{
-    sql:`${chain} SELECT j.state,j.role,EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
+    sql:`${chain} SELECT j.state,j.role,j.parent,j.kind,j.mission,EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
         WHERE c.project=j.project AND c.hiring=1 AND c.actor=? AND c.session_id=?) AS authorized
       FROM staffing_jobs j WHERE j.project=? AND j.id=?`,
     params:[...scope,who?.actor ?? null,who?.session ?? null,project,job],
   },{
-    sql:`${chain} UPDATE staffing_jobs SET state=?,decision=?,reviewer=? WHERE project=? AND id=? AND state='pending'
+    sql:`${chain} UPDATE staffing_jobs SET state=?,decision=?,reviewer=?,
+      mission=CASE WHEN kind='role' AND parent IS NULL THEN coalesce(?,mission) ELSE mission END WHERE project=? AND id=? AND state='pending'
       AND (? OR EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
         WHERE c.project=staffing_jobs.project AND c.hiring=1 AND c.actor=? AND c.session_id=?))
-      AND (? OR kind='opening' OR parent IS NOT NULL OR NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
+      AND (? OR kind='opening' OR parent IS NOT NULL OR (NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?)
+        AND length(trim(coalesce(?,mission,'')))>0))
       RETURNING state,role`,
-    params:[...scope,approve?'open':'rejected',token,who?.actor ?? 'human',project,job,Number(!who),
-      who?.actor ?? null,who?.session ?? null,Number(!approve),project],
+    params:[...scope,approve?'open':'rejected',token,who?.actor ?? 'human',chosen,project,job,Number(!who),
+      who?.actor ?? null,who?.session ?? null,Number(!approve),project,chosen],
   },{
     sql:`INSERT INTO board_roles(project,role,parent,mission,purpose)
       SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
     params:[token],
   }]);
-  if (!result.rows.length) throw refused(seen.rows[0],who,job);
+  const proposal=seen.rows[0];
+  if (!result.rows.length && approve && !who && proposal?.state==='pending' && proposal.kind==='role' && proposal.parent===null && !chosen && !String(proposal.mission??'').trim())
+    throw new PolylinedbError('invalid_input','最上位のミッションを入力してください。',400);
+  if (!result.rows.length) throw refused(proposal,who,job);
   return result.rows[0];
 }
 

@@ -48,4 +48,5 @@ export type {
 } from './team/team.ts';
 export { roomTools, executeRoomTool } from './rooms/tools.ts';
 export { practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
+export { saveRootMission } from './rooms/root-mission.ts';
 export { decideJob, grantHiring } from './rooms/staffing.ts';
