@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFaceComponent, faceSvg, states } from '../src/faces/index.ts';
+import { createFaceComponent, faceSvg, faceSlots, states } from '../src/faces/index.ts';
 
 test('agent faces keep identity across seven distinct expressions even without motion or mouths', () => {
   for (const size of [16, 24, 48]) {
@@ -51,4 +51,27 @@ test('the component builds native SVG elements through the host factory', () => 
   assert.equal(tree.attrs['aria-label'], 'Nova, waiting for owner');
   assert.equal(tree.children.length, 3);
   assert.ok(faceSvg({ name: 'Nova', state: 'waiting', motion: 'off' }).includes(String(tree.attrs.className)));
+});
+
+test('registration order keeps earlier faces and exhausts every color and outline before reusing a pair',()=>{
+  const names = Array.from({length:36},(_,i)=>'agent-'+i);
+  const all = faceSlots(names);
+  for (const count of [9,20,36]) {
+    const slots = faceSlots(names.slice(0,count));
+    const backgrounds = new Set<string>();
+    for (const [name,slot] of slots) {
+      assert.equal(slot,all.get(name));
+      for (const size of [16,24]) {
+        const eyes = new Set<string>();
+        for (const state of states) {
+          const svg = faceSvg({name,slot,size,state,motion:'off'});
+          backgrounds.add(svg.split('</title>')[1].split('<g ')[0]);
+          eyes.add(svg.split('<g transform=')[1].match(/<path d="([^"]+)"/)![1]);
+        }
+        assert.equal(eyes.size,7);
+      }
+    }
+    assert.equal(backgrounds.size,count);
+  }
+  assert.throws(()=>faceSvg({name:'a',slot:-1}),RangeError);
 });

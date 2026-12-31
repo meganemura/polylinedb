@@ -84,7 +84,7 @@ export const roomTools = [
     done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
     messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
   }),
-  tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true marks room previews read. Add message to reopen one of your previews in full.', {
+  tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true returns urgent messages and replies to you in full and marks returned room copies read. Add message to reopen one of your previews in full.', {
     message:number, urgent_only: {type:'boolean'}, other: { type: 'boolean' },
   }),
   tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions. reply_to must be visible in this room. Do not blindly retry.', {

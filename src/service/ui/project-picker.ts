@@ -14,11 +14,16 @@ export async function projectDirectory(db: SqlExecutor) {
   return rows.rows.map(r=>({name:String(r.name),team:!!r.team,archived:!!r.archived}));
 }
 
-export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects') {
+export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query?:URLSearchParams) {
   const links = (archived:boolean) => projects.filter(p=>p.archived===archived).map(({name})=>
     `<a href="/ui/${tab}?project=${encodeURIComponent(name)}"${name===current?' aria-current="page"':''}>${escape(name)}</a>`).join('');
   const closed = links(true);
-  return `<details class="project-picker"><summary>プロジェクト <strong>${escape(current)}</strong></summary>
+  const action = '/ui/board?project='+encodeURIComponent(current);
+  const link = (key:string,label:string) =>
+    `<a href="${action}&amp;${key}=${key==='q'?'#glossary':'1'}"${query?.has(key)?' aria-current="page"':''}>${label}</a>`;
+  const resources = projects.some(p=>p.name===current && p.team)
+    ? `<nav class="context-links" aria-label="資料"><p>資料</p>${link('records','組織の記録')}${manage?link('capabilities','起動・呼び起こし一覧'):''}${link('q','用語集')}</nav>` : '';
+  return resources+`<details class="project-picker"><summary>プロジェクト <strong>${escape(current)}</strong></summary>
     <nav class="context-links" aria-label="プロジェクト">${links(false)}
     ${closed?`<details><summary>完了済み</summary>${closed}</details>`:''}</nav></details>`;
 }

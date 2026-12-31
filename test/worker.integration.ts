@@ -305,6 +305,8 @@ try {
 
   const pulls = await readFile(new URL('../migrations/board-pull-requests.sql', import.meta.url), 'utf8');
   await database.batch(pulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const faces = await readFile(new URL("../migrations/agent-faces.sql", import.meta.url), "utf8");
+  await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');

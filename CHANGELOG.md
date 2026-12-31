@@ -322,13 +322,24 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Bound structured response JSON to 800 bytes for ten routine checks and 9,700 bytes including startup and three inbox reads with twenty addressed messages in the two-agent fixture.
 - Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.
+- Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
+- Apply migrations/agent-faces.sql after team retirement before deploying. Backfill active identities and store a per-agent slot on registration and return.
+- Explain when an urgent message requires named recipients to interrupt work.
+- Distinguish the public unanswered list from the wider set of unfinished requests.
+- Check earlier role holders at handoff and recover already-read requests from the registered session.
+- Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
+- Wrap each reply count together with its face and name on narrow screens.
+- Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
+- Open Today, organization records, wake-up capabilities and the glossary from the sidebar. Only managers see the capabilities link.
+- Keep the department summary open when the pointer crosses a face on the way to the summary.
+- Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
+- Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
+- Keep urgent room messages, replies to the reader and help on their current blocker in full at breaks. Preserve kind, urgency and reply links on routine previews.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.
 - Name goal continuations, pushes, pull requests and long commands as check points and require corroboration before treating old presence as a stop.
 - Keep the unread receipt prerequisite in the startup guide and its contract test.
 - Move seven pd-run procedures to packaged references. Limit the entry point to 12,500 UTF-8 bytes and test its links.
-- Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
-- Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
 - Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
 - Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.
 - Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.

@@ -1,8 +1,8 @@
 import { projectDirectory, projectPicker } from './project-picker.ts';
-import { teamBoard, roomProject } from '../../records/index.ts';
+import { roomProject } from '../../records/index.ts';
 import { issueZone, readZone } from './zone.ts';
 import { escape } from './html.ts';
-import { roster } from './roster.ts';
+import { visualBoard, roster } from './roster.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
@@ -101,9 +101,23 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
   const lanesRead = lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
+  async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?]> {
+    if (!baseViewer.boardAvailable) return [await viewerRead];
+    // Issue-only stores may not have installed the optional rooms tables.
+    const [[schema],viewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
+    if (!schema.rows.length) return [viewer];
+    const directory = await projectDirectory(db);
+    const name = selected ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
+    const room = name ? await roomProject(db,name) : null;
+    if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
+    const panel = projectPicker(directory,room.current,tab,!!viewer.roomsAvailable);
+    const zone = viewer.zone ?? await readZone(db,room.current);
+    const strip = viewer.roomsAvailable ? roster(await visualBoard(db,room.key),room.current) : undefined;
+    return [{...viewer,zone,panelProject:room.current,panel,strip},directory];
+  }
   switch (route.page) {
     case 'today': {
-      const [viewer, reads, issue] = await Promise.all([viewerRead, lanesRead, doneRead]);
+      const [[viewer], reads, issue] = await Promise.all([withDirectory('today'), lanesRead, doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
     }
     case 'agents': {
@@ -123,24 +137,11 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       return activityPage(page, route.after === undefined || route.after === 'invalid' ? null : route.after, viewer, tabCounts(composeLanes(reads)));
     }
     case 'projects': {
-      let viewer = baseViewer;
-      if (viewer.boardAvailable) {
-        // Issue-only stores may not have installed the optional rooms tables.
-        const [[schema], scopedViewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
-        viewer = scopedViewer;
-        if (schema.rows.length) {
-          const [directory,groups,reads] = await Promise.all([projectDirectory(db),recentProjects(db,-1),lanesRead]);
-          const selected = url.searchParams.get('project') ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
-          const room = selected ? await roomProject(db,selected) : null;
-          if (room && directory.some(p=>p.name===room.current)) {
-            const panel = projectPicker(directory,room.current,'projects');
-            const zone = viewer.zone ?? await readZone(db,room.current);
-            viewer = {...viewer,zone,panelProject:room.current,panel,strip:viewer.roomsAvailable ? roster(await teamBoard(db,room.key),room.current) : undefined};
-          }
-          return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.map(p=>p.name));
-        }
+      const [viewer,directory] = await withDirectory('projects');
+      if (directory) {
+        const [groups,reads] = await Promise.all([recentProjects(db,-1),lanesRead]);
+        return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.map(p=>p.name));
       }
-      else viewer = await viewerRead;
       const [reads, projects] = await Promise.all([lanesRead, recentProjects(db, projectSummaryLimit)]);
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));
     }

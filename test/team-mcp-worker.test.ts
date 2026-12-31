@@ -339,7 +339,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','board-pull-requests']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','board-pull-requests','agent-faces']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -775,6 +775,9 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const waiting = await boardPage();
     assert.ok(waiting.includes("reviewer が返す依頼 1件"));
+    const replies = waiting.split('class="reply-load"')[1].split("</details>")[0];
+    assert.equal(replies.split("</summary>")[0].match(/<svg /g)?.length,2);
+    assert.match(replies,/<th><a [^>]+><svg [^>]*width="16"/);
     assert.match(waiting,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>1/);
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
@@ -1628,8 +1631,16 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(response.status,200);
       return response.text();
     };
-    for(const path of ['board','rooms','projects']){
+    for(const path of ['board','rooms','projects','today']){
       const html=await read(path,project);
+      const side=html.split('<aside class="side-panel"')[1]!.split('<details class="project-picker">')[0]!;
+      for(const link of ['records=1','capabilities=1','q=#glossary']) {
+        const href='href="/ui/board?project=test%2Fretirement&amp;'+link+'"';
+        assert.equal(side.split(href).length,2);
+        assert.equal(html.split(href).length,2);
+      }
+      assert.ok(side.includes('href="/ui/today?project=test%2Fretirement"'+(path==='today'?' aria-current="page"':'')));
+      assert.doesNotMatch(html.split('<main')[1]!,/組織の記録 →|Today · 判断と完了の操作|用語集 →/);
       const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
       assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
       assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
@@ -1649,6 +1660,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(html,/class="project-picker"/);
       assert.match(html,/projects\?project=new%2Fteam/);
       assert.match(html,/projects\?project=test%2Fretirement/);
+      assert.doesNotMatch(html,/capabilities=1/);
       assert.doesNotMatch(html,/class="roster"|href="\/ui\/rooms/);
     }
     assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);
@@ -2461,6 +2473,30 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('keeps urgent broadcasts and replies to the reader whole at breaks',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const author=await register('author'),observer=await register('observer');
+    const original=await author('send',{room:'work',body:'Can we proceed?'});
+    const stop='Stop now\nThe release is on hold';
+    const answer='Answer\nWait for approval';
+    await root('send',{room:'work',body:stop,urgency:'now'});
+    await root('send',{room:'work',body:answer,reply_to:original.message,urgency:'break'});
+    const own=await author('inbox',{other:true});
+    assert.deepEqual(own.messages.map((m:{body:string})=>m.body),[stop,answer]);
+    assert.equal(own.messages[0].urgency,'now');
+    assert.equal(own.messages[1].reply_to,original.message);
+    assert.equal(own.other,0);
+    assert.ok(own.messages.every((m:object)=>!('full_body' in m) && !('preview' in m)));
+    const copies=await observer('inbox',{other:true});
+    assert.equal(copies.messages[1].body,stop);
+    assert.equal(copies.messages[2].body,undefined);
+    assert.equal(copies.messages[2].preview,'Answer');
+    assert.equal(copies.messages[2].urgency,'break');
+    assert.equal(copies.messages[2].kind,'notice');
+    assert.equal(copies.messages[2].reply_to,original.message);
+    assert.equal(copies.messages[2].truncated,true);
+  });
+
   it('opens a room preview only through its own non-addressed read receipt',async t=>{
     const {root,register}=await retirementFixture(t);
     const dev=await register('dev'),review=await register('review'),other=await register('other');
@@ -2470,7 +2506,7 @@ describe('agent rooms over authenticated MCP', () => {
     await root('send',{room:'work',direct:true,mentions:['review'],body:'Deferred'});
     assert.deepEqual((await review('inbox',open)).messages,[]);
     const preview=await review('inbox',{other:true});
-    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',preview:'📌'.repeat(80),truncated:true}]);
+    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',kind:'request',urgency:'break',reply_to:null,preview:'📌'.repeat(80),truncated:true}]);
     assert.equal(preview.other,0);
     assert.equal(preview.next,"read");
     assert.equal((await review("inbox",open)).next,"read");

@@ -35,6 +35,7 @@ test('all entry paths verify the current session title before work', () => {
 test('pd-run keeps specialist procedures reachable on demand',()=>{
   const base=new URL('../skills/pd-run/',import.meta.url);
   const entry=readFileSync(new URL('SKILL.md',base),'utf8');
+  assert.match(entry,/urgency=now and mention each recipient/);
   for(const [name,term] of Object.entries({
     context:'removed_practices',delivery:'unstarted_seconds',discover:'next_projects_after',
     finish:'Never force-push',forum:'premise_version',staffing:'team_reorganize',transitions:'team_relief',
@@ -43,4 +44,10 @@ test('pd-run keeps specialist procedures reachable on demand',()=>{
     assert.ok(entry.includes(']('+path+')'),path);
     assert.ok(readFileSync(new URL(path,base),'utf8').includes(term),term);
   }
+});
+
+test('handoff guidance checks earlier holders and recovers already-read requests',()=>{
+  const read = (name:string)=>readFileSync(new URL('../skills/pd-run/references/'+name+'.md',import.meta.url),'utf8').replace(/\s+/g,' ');
+  assert.match(read('transitions'),/earlier holders of the same role.*Do not retire anyone on that basis/);
+  assert.match(read('delivery'),/already-read requests.*pd_run.*next_requests_after with requests_after.*id, writer, state/);
 });
