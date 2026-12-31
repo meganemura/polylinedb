@@ -1,7 +1,8 @@
+import { projectDirectory, projectPicker } from './project-picker.ts';
 import { forumChannels, forumStyles } from './forum.ts';
 import { roster } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
-import { teamBoard, boardProjects, roomProject } from '../../records/index.ts';
+import { teamBoard, roomProject } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles } from './assets.ts';
 import { compactTime, escape, pageHeadMetadata, pageHeader, timeTag, zoneLabel } from './html.ts';
@@ -37,10 +38,10 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   if (cursor !== null && (!/^[1-9][0-9]*$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))) {
     return new Response('Invalid cursor',{status:400});
   }
-  const projects = await boardProjects(db);
-  const name = params.get('project') ?? projects[0];
+  const projects = await projectDirectory(db);
+  const name = params.get('project') ?? projects.find(p=>p.team)?.name ?? projects[0]?.name;
   const project = name === undefined ? undefined : await roomProject(db,name);
-  if (project && !projects.includes(project.current)) return new Response('Unknown project',{status:404});
+  if (project && !projects.some(p=>p.name===project.current)) return new Response('Unknown project',{status:404});
   const [zone,rooms] = await Promise.all([readZone(db,project?.current),project ? db.batch([{
     sql:`SELECT m.room,count(*) AS total FROM room_messages m
       WHERE m.project=? AND ${broadcast} GROUP BY m.room ORDER BY max(m.id) DESC`,params:[project.key],
@@ -80,14 +81,12 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
       <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
-  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`;
+  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project?projectPicker(projects,project.current,'rooms'):'');
   const strip = project ? roster(await teamBoard(db,project.key),project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light">
     <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
     <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
-    <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
-      ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>
-      <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a><small>${text(zoneLabel(zone))}</small>`:''}</div>
+    <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a><small>${text(zoneLabel(zone))}</small>`:''}</div>
     <div class="room-layout">
     ${forums.content || `<h1>${selected?'# '+text(selected):'ルーム'}</h1>
     <div class="room-note">一斉配信を確認できる会話だけを新しい順に表示します。ここで読んでも既読は付きません。</div>

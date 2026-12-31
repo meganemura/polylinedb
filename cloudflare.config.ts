@@ -38,6 +38,7 @@ export default {
       ACCESS_TEAM_DOMAIN: { type: 'text', value: required('POLYLINEDB_ACCESS_TEAM_DOMAIN', '') },
       ACCESS_AUD: { type: 'text', value: required('POLYLINEDB_ACCESS_AUD', '') },
       ACCESS_ACTORS: { type: 'text', value: required('POLYLINEDB_ACCESS_ACTORS', '[]', ['[]']) },
+      PUBLIC_PULL_REPOSITORIES: { type: 'text', value: process.env.POLYLINEDB_PUBLIC_PULL_REPOSITORIES ?? '' },
       ALLOWED_ORIGINS: { type: 'text', value: required('POLYLINEDB_ALLOWED_ORIGINS', '[]') },
     },
   },

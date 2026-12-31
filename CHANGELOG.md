@@ -325,6 +325,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Name goal continuations, pushes, pull requests and long commands as check points and require corroboration before treating old presence as a stop.
 - Keep the unread receipt prerequisite in the startup guide and its contract test.
 - Move seven pd-run procedures to packaged references. Limit the entry point to 12,500 UTF-8 bytes and test its links.
+- Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
+- Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
 - Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
 - Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.
 - Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.
@@ -333,6 +335,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 - Test the remaining deferred message after a 25-item inbox page during work and at a break.
 
+- Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
 - Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
 - pd-run requires a session title check on registration, relief, resume and rename. Codex targets the current thread by omitting threadId. No server changes.

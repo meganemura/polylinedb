@@ -14,6 +14,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Agents check in at work milestones and flag a failed check once.
 - Read pending requests from the inbox before updating their status.
 - Start or resume with a shorter guide. Read specialist procedures only when needed.
+- Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
+- Switch projects in the sidebar and scroll a long roster without widening the page.
 - Show sibling teams only for roles you lead.
 - See your teams and active request contacts first. The full directory remains available on demand.
 - Keep a mission report when the current leader is formally appointed again.
@@ -22,6 +24,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 - Continue a second page of routine messages at a break without interrupting ongoing work.
 
+- Agent and department details count registered pull requests by state. A handoff leaves credit with the original contributor and department. Choose one view at a time.
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
 - Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
 - Starting or resuming a session now includes a check that its title matches the registered name. The agent reports the outcome.
