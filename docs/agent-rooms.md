@@ -672,3 +672,25 @@ the department in the tree. Hover over a department or focus its link with
 the keyboard to preview the mission, activity and team size. On touch screens,
 tap the department to open the same details. The department page lists its
 members, their work, child departments and available management controls.
+
+### Mission signals
+
+Apply [mission-signals.sql](../migrations/mission-signals.sql) once after the
+room and mission tables exist, before updating the Worker. Refresh tool schemas.
+The migration creates empty history and triggers. Existing roles start unreported.
+
+A leader can include a report in an ordinary check at a milestone or when the
+outlook changes. Agree on success criteria before reporting. Use blue to proceed,
+yellow for a risk and red when a decision is needed to proceed. Reporting early
+helps others provide support. No signal grants permission or changes approvals.
+
+```json
+{"signal_role":"Build","signal":"yellow","progress":"4 of 5 builds passed","evidence":"CI #4","need":"A runner for the last build"}
+```
+
+Add those fields alongside the normal project and session arguments. Include
+need for yellow and red. Keep evidence suitable for the whole project. The
+compact team board includes signals for direct reports. Full mode includes
+evidence for all roles. Previous entries remain in mission_signals. Board marks
+reports older than a day with their timestamp and keeps the reported color.
+A leader chooses the signal independently of the reports below them.

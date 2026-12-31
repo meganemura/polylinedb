@@ -120,8 +120,11 @@ export async function teamBoard(db: DB, project: string) {
       ) pending ON pending.reader=agent_tags.id
       WHERE agent_tags.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
       ORDER BY blocker IS NULL,agent_tags.name`,params:[project,Date.now(),project]},
-    {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l
+    {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring,s.signal,s.progress,s.evidence,s.need,s.reported FROM board_leads l
       JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
+      LEFT JOIN mission_signals s ON s.id=(SELECT id FROM mission_signals
+        WHERE project=l.project AND role=l.role AND active=1 AND leader=l.leader AND membership=c.joined AND mission=b.mission
+        ORDER BY id DESC LIMIT 1)
       WHERE l.project=? ORDER BY l.role`,params:[project]},
     {sql:`SELECT m.role,a.name FROM board_members m JOIN agent_tags a ON a.id=m.agent
       WHERE m.project=? ORDER BY m.joined`,params:[project]},

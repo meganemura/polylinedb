@@ -339,8 +339,22 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <small>${a.standby ? display.label+requestInfo(a)+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
   const department = url.searchParams.get('dept');
+  const rank = (r:Record<string,unknown>) => r.signal==='red'?0:r.signal==='yellow'?1:2;
+  function signalLabel(r:Record<string,unknown>,detail=false) {
+    if (!r.signal) return '<span class="badge">未申告</span>';
+    const at = Number(r.reported);
+    const stale = Date.now()-at>86400000;
+    const label = r.signal==='red'?'🔴 判断待ち':r.signal==='yellow'?'🟡 懸念あり':'🔵 継続';
+    const stamp = new Date(at).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const tag = `<span class="badge">${stale?'前回 · ':''}${label}</span>`;
+    if (!detail) return tag+(stale?'<small>'+stamp+'</small>':'');
+    return `<section><h2>ミッションの自己申告</h2>${tag} <small>${stamp}</small>
+      <p>達成状況　${text(r.progress)}</p><p>根拠　${text(r.evidence)}</p>
+      ${r.need?'<p>必要なこと　'+text(r.need)+'</p>':''}
+      <small>早めの申告は支援につながります。操作の承認は別途必要です。</small></section>`;
+  }
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
-    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent);
+    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>rank(a)-rank(b));
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
       .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
@@ -387,9 +401,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}">
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+        ${signalLabel(r)}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
       return `<li><article><h1>${text(r.role)}</h1>
-      <div class="detail">
+      <div class="detail">${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
       ${practices.filter(p=>p.target===r.role).map(p=>

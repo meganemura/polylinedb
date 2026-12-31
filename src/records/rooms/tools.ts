@@ -73,9 +73,10 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'Read urgent_only inbox on next=read during work. Use at_break=true to include deferred mail. Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
+  tool('check', 'At milestones or changes, leaders may add signal_role, signal (blue proceed, yellow risk, red decision needed), progress against criteria, evidence and need (required for risk or decision). Report early for help. Never grants permission. Read urgent_only inbox on next=read during work. Use at_break=true to include deferred mail. Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
     known_practices:{type:'array',maxItems:1024,uniqueItems:true,items:identity.session_id},
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
+    signal_role:line, signal:choice('blue','yellow','red'), progress:line, evidence:line, need:line,
     at_break: {type:'boolean'}, task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
     done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
     messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
@@ -119,7 +120,7 @@ type Args = PracticeEdit & {
   full?: boolean; known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
-  done_messages?: number[]; messages?: number[]; message?: number; status?: string; next_check?: number; at_break?: boolean; urgent_only?: boolean; other?: boolean; state: string; expected?: number; recipient?: string;
+  done_messages?: number[]; messages?: number[]; message?: number; status?: string; next_check?: number; signal_role?:string; signal?:string; progress?:string; evidence?:string; need?:string; at_break?: boolean; urgent_only?: boolean; other?: boolean; state: string; expected?: number; recipient?: string;
 };
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
@@ -249,12 +250,15 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'forum') return forum(db,project,current,who,id,args as unknown as Record<string,unknown>);
   if (name === 'team_board') {
     const board = await teamBoard(db, project);
+    const led = new Set(board.roles.filter(r=>r.leader===agent).map(r=>r.role));
     if (args.full) return {...board,project:current};
     return {project:current,language:board.language,
       agents:board.agents.map(({name,topic,standby,request_count,task})=>({
         name,topic,state:topic?'blocked':standby?'standby':task?'working':'idle',request_count
       })),
-      roles:board.roles.map(({role,parent,leader,joined,hiring})=>({role,parent,leader,joined,hiring})),
+      roles:board.roles.map(({role,parent,leader,joined,hiring,signal,progress,need,reported})=>({
+        role,parent,leader,joined,hiring,...(led.has(parent) && signal ? {signal,progress,need,reported} : {})
+      })),
       members:board.members,openings:board.jobs.filter(job=>job.state==='open').length,recent_comments:board.comments.length};
   }
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
@@ -289,6 +293,9 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {
+    if (args.signal_role || args.signal || args.progress || args.evidence || args.need) {
+      if (!args.signal_role || !args.signal || !args.progress || !args.evidence || (args.signal!=='blue' && !args.need)) invalid();
+    }
     if (args.done_messages && !args.finished) invalid();
     if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();

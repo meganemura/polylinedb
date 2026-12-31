@@ -337,7 +337,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1193,9 +1193,21 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(titles(await first("pd_run")).includes("Term: Web 開発"));
     await first("check",{finished:true});
     assert.equal((await second('team_role_join',{role})).leader,'dev');
+    const signal={signal_role:role,signal:'red',progress:'3件中2件',evidence:'<test>',need:'予算の判断'};
+    await second('check',{...signal,task:'rejected'},true);
+    await first('check',{...signal,need:undefined},true);
+    await first('check',signal);
+    const reports=async()=> (await root('team_board')).roles.find((r:{role:string})=>r.role===role);
+    assert.equal((await reports()).signal,'red');
+    assert.equal((await reports()).evidence,undefined);
+    assert.match(await (await page(owner,undefined,undefined,role)).text(),/根拠　&lt;test&gt;/);
+    await first('check',{...signal,signal:'blue',need:undefined});
+    assert.equal((await reports()).signal,'blue');
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,2);
     assert.equal((await first('check')).unread,0);
     const mission = 'x'.repeat(999)+'\n';
     assert.deepEqual(await root('team_role_update',{role,mission}),{...brief,mission});
+    assert.equal((await reports()).signal,undefined);
     await root('team_role_update',{role,mission});
     await first('team_role_update',{role,mission:'自分で書き換える'},true);
     const told = (await first('inbox')).messages;
@@ -2303,6 +2315,27 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
+    const {root,register,approve,sqlite,html}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await dev('team_role_join',{role:'Build'});
+    await root('team_role_update',{role:'Build',mission:'Deliver five builds'});
+    const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Build'});
+    const report={signal_role:'Build',signal:'yellow',progress:'4/5',evidence:'CI #4',need:'Runner',
+      finished:true,done_messages:[message]};
+    await dev('check',report,true);
+    assert.match(await html('Build'),/未申告/);
+    await dev('inbox');
+    await dev('check',report);
+    assert.match(await html('Build'),/🟡 懸念あり/);
+    await dev('check',{task:'Next'});
+    await dev('check',report);
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,1);
+    assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()?.task,'Next');
+    sqlite.exec('UPDATE mission_signals SET reported=reported-86400001');
+    assert.match(await html('Build'),/前回 · 🟡 懸念あり/);
+  });
   it('atomically finishes only explicit read requests and safely replays after a new task', async t => {
     const {root,register,sqlite} = await retirementFixture(t);
     const dev = await register('dev');

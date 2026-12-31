@@ -300,6 +300,8 @@ try {
   await database.batch([database.prepare(practiceSchema)]);
   const archiveSchema = await readFile(new URL("../migrations/practice-archive.sql", import.meta.url), "utf8");
   await database.batch(archiveSchema.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const signals = await readFile(new URL("../migrations/mission-signals.sql", import.meta.url), "utf8");
+  await database.batch(signals.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');

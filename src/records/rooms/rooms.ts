@@ -89,7 +89,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
-    async check(status?: string, nextCheck?: number, work: {at_break?: boolean; standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
+    async check(status?: string, nextCheck?: number, work: {signal_role?:string; signal?:string; progress?:string; evidence?:string; need?:string; at_break?: boolean; standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
       if (status !== undefined && (status.length > 160 || /[\r\n]/.test(status))) {
         throw new Error('Invalid status');
       }
@@ -104,7 +104,16 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         AND addressed=1 AND read_at IS NOT NULL AND state IN ('delivered','started','done')
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
       const stopping = scope?.repeatedWait || work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
-      const results = await db.batch([{
+      const signal = scope && work.signal_role ? {
+        sql: `INSERT INTO mission_signals(project,role,leader,membership,mission,signal,progress,evidence,need,reported)
+          SELECT l.project,l.role,l.leader,m.joined,r.mission,?,?,?,?,?
+          FROM board_leads l JOIN board_members m ON m.project=l.project AND m.role=l.role AND m.agent=l.leader
+          JOIN board_roles r ON r.project=l.project AND r.role=l.role
+          WHERE l.project=? AND l.role=? AND l.leader=? AND m.actor=? AND m.session_id=?
+          AND length(trim(r.mission))>0 AND l.leader NOT IN (SELECT agent FROM retired_agents) ${guard} RETURNING id`,
+        params:[work.signal!,work.progress!,work.evidence!,work.need ?? null,now(),scope.roomKey,work.signal_role,agent,scope.actor,scope.session,...(done ? [agent,ids,done.length] : [])],
+      } : null;
+      const results = await db.batch([...signal ? [signal] : [], {
         sql: `UPDATE agent_tags SET
           task=CASE WHEN finished THEN NULL ELSE coalesce(new_task, task) END,
           topic=CASE
@@ -115,7 +124,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           last_check=?, status=CASE WHEN ? AND substr(status,1,1)=char(10) THEN ? ELSE coalesce(?,status) END, next_check=coalesce(?,next_check)
           FROM (SELECT id AS target, ? AS finished, ? AS clear_topic, ? AS question,
             ? AS new_task, coalesce(?,task) IS NOT task AS changed FROM agent_tags WHERE id=?)
-          WHERE id=target AND id NOT IN (SELECT agent FROM retired_agents) ${guard} RETURNING id`,
+          WHERE id=target AND id NOT IN (SELECT agent FROM retired_agents) ${signal ? "AND changes()=1" : ""} ${guard} RETURNING id`,
         params: [crypto.randomUUID(),now(),Number(!!(work.task || work.blocker || work.finished)),report,report,nextCheck ?? null,Number(!!work.finished),
           Number(!!(work.finished || work.resolved)),work.blocker ?? null,work.task ?? null,work.task ?? null,agent,
           ...(done ? [agent,ids,done.length] : [])],
@@ -138,7 +147,9 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
             CASE WHEN d.state='started' AND d.expected<? THEN d.expected END ASC NULLS LAST,d.message LIMIT 1`,
         params:[agent,now()],
       }] : []]);
-      const [heartbeat,counts,,verified] = results;
+      const [heartbeat,counts,,verified] = signal ? results.slice(1) : results;
+      if (signal && !done && !results[0].rows.length)
+        throw new PolylinedbError('staffing_conflict','Signal requires a current lead session and a mission.',409);
       const state = summary(counts.rows[0], !!(stopping || work.at_break));
       const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
       const issue = scope && stopping && heartbeat.rows.length && !state.unread && !candidate ? await readyForRole(db,scope) : undefined;
