@@ -1289,7 +1289,9 @@ describe('agent rooms over authenticated MCP', () => {
     await second('help_comment',{topic,body:'late'},true);
     assert.equal((await second('team_board',{full:true})).comments.length,0);
     const extra = await first('team_role_define',{role:'経営',kind:'opening',purpose:'追加募集'});
+    assert.equal((await first('team_board')).openings,0);
     await root('team_job_review',{job:extra.id,decision:'approve'});
+    assert.equal((await first('team_board')).openings,1);
     assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
     await root('team_role_join',{role:'経営'});
     assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');

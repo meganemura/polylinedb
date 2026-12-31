@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Filter open staffing jobs by state and label the bounded help count as recent.
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.

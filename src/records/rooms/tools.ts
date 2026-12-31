@@ -255,7 +255,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         name,topic,state:topic?'blocked':standby?'standby':task?'working':'idle',request_count
       })),
       roles:board.roles.map(({role,parent,leader,joined,hiring})=>({role,parent,leader,joined,hiring})),
-      members:board.members,openings:board.jobs.length,comments:board.comments.length};
+      members:board.members,openings:board.jobs.filter(job=>job.state==='open').length,recent_comments:board.comments.length};
   }
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
   if (name === 'team_role_define') {
