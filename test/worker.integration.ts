@@ -296,6 +296,8 @@ try {
   await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reliefSchema = await readFile(new URL('../migrations/agent-relief.sql', import.meta.url), 'utf8');
   await database.batch(reliefSchema.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
+  await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
   await database.batch(forums.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
@@ -305,7 +307,7 @@ try {
     assert.equal(answer.isError, false, JSON.stringify(answer));
     return record(answer.structuredContent);
   };
-  await roomCall('dev','agent_register',{room:'review',kind:'codex'});
+  await roomCall('dev','agent_register',{room:'review',kind:'codex',model:'example',effort:'medium'});
   await roomCall('lead','agent_register',{room:'review',kind:'claude'});
   const forumIssue = record((await http({op:'create',labels:['ready'],prefix:'pd',request_id:crypto.randomUUID(),tool:'compiler',project:'parser',body:'Compare two designs'})).issue).id;
   const discuss = (action:string,args:Record<string,unknown>={})=>roomCall('dev','forum',{issue_id:forumIssue,action,...args});
@@ -314,7 +316,8 @@ try {
   const opened = await rpc('tools/call',{name:'forum',arguments:{...organizer,action:'open',issue_id:forumIssue,
     participants:['dev','lead'],moderator:'lead',first_due:Date.now()+600000,second_due:Date.now()+1200000}});
   assert.equal(opened.isError,false,JSON.stringify(opened));
-  const initial = await discuss('draft',{body:'Compare failure rates',role:'developer',model:'example',premise_version:1});
+  const initial = await discuss('draft',{body:'Compare failure rates',role:'developer',premise_version:1});
+  assert.equal(record((initial.participants as unknown[]).find(p=>record(p).name==='dev')).model,'example');
   const forumLease = await rpc('tools/call',{name:'claim_acquire',arguments:initial.claim_acquire},codex);
   assert.equal(forumLease.isError,false,JSON.stringify(forumLease));
   const turn = await discuss('read');

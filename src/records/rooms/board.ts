@@ -103,17 +103,20 @@ export async function setLanguage(db: DB, project: string, language: string) {
 export async function teamBoard(db: DB, project: string) {
   const [settings,agents,roles,members,comments,jobs,history] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
-    {sql:`SELECT name,kind,goal,last_check,next_check,task,blocker,topic,
+    {sql:`SELECT agent_tags.name,kind,goal,last_check,next_check,task,blocker,topic,report.model,report.effort,report.reported_at,
       CASE WHEN substr(status,1,1) IS NOT char(10) THEN status END AS status,
       CASE WHEN substr(status,1,1)=char(10) THEN substr(status,2) END AS standby,
       CASE WHEN substr(status,1,1)=char(10) THEN pending.request_since END AS request_since
-      FROM agent_tags LEFT JOIN (
+      FROM agent_tags LEFT JOIN agent_sessions report ON report.rowid=(
+        SELECT s.rowid FROM agent_sessions s WHERE s.project=agent_tags.project AND s.name=agent_tags.name
+          AND s.reported_at IS NOT NULL ORDER BY s.reported_at DESC,s.rowid DESC LIMIT 1
+      ) LEFT JOIN (
         SELECT d.reader,min(m.sent_at) AS request_since FROM room_messages m
         JOIN room_delivery d ON d.message=m.id
         WHERE m.project=? AND d.state='delivered' AND d.addressed=1 GROUP BY d.reader
       ) pending ON pending.reader=agent_tags.id
-      WHERE project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
-      ORDER BY blocker IS NULL,name`,params:[project,project]},
+      WHERE agent_tags.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
+      ORDER BY blocker IS NULL,agent_tags.name`,params:[project,project]},
     {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l
       JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
       WHERE l.project=? ORDER BY l.role`,params:[project]},

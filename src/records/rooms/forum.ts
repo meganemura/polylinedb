@@ -46,9 +46,11 @@ export async function forum(db: Pick<SqlExecutor,'batch'>, project:string, curre
     }]);
     if (!opened.rows.length) conflict('Use a fresh open issue, future deadlines and uniquely registered members.');
   } else if (args.action==='draft') {
-    required('role','model','body','premise_version');
+    required('role','body','premise_version');
     const [draft] = await db.batch([{
-      sql:`UPDATE forum_seats SET role=?,model=?,draft=?,premise_version=?,
+      sql:`UPDATE forum_seats SET role=?,model=coalesce(?,(
+          SELECT s.model FROM agent_sessions s WHERE s.project=? AND s.actor=forum_seats.actor AND s.session_id=forum_seats.session_id
+        )),draft=?,premise_version=?,
           premise=(SELECT body FROM issues WHERE id=forum_seats.issue_id)
         WHERE issue_id=? AND agent=? AND actor=? AND session_id=? AND draft IS NULL
           AND EXISTS(SELECT 1 FROM forum_rounds f JOIN issues i ON i.id=f.issue_id
@@ -56,7 +58,7 @@ export async function forum(db: Pick<SqlExecutor,'batch'>, project:string, curre
           AND NOT EXISTS(SELECT 1 FROM issue_claims c WHERE c.issue_id=forum_seats.issue_id
             AND c.actor=? AND c.session_id=? AND ${live})
         RETURNING agent`,
-      params:[String(args.role),String(args.model),String(args.body),Number(args.premise_version),
+      params:[String(args.role),args.model===undefined ? null : String(args.model),project,String(args.body),Number(args.premise_version),
         issue,...me,project,current,Number(args.premise_version),who.actor,who.session],
     }]);
     if (!draft.rows.length) conflict('Read the current premise. Draft once outside your claim before the first deadline.');

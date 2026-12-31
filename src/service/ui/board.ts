@@ -341,6 +341,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <header><a href="${action}">← 部署とミッション</a></header>
       <h1>${text(name)}</h1><p>${departments.join(' · ') || '部署未設定'}</p>
       <article>${person(selected,roles.some(r=>r.leader===name)?name:undefined,true)}
+      ${selected.reported_at ? `<p>自己申告 · ${utc(selected.reported_at)} · ${[
+        selected.model && 'モデル '+text(selected.model),selected.effort && 'effort '+text(selected.effort),
+      ].filter(Boolean).join(' · ')}</p>` : ''}
       ${notices(visibleAttention.filter(i=>i.member===name))}
       ${!selected.blocker?'<p>登録中の相談はありません</p>':''}
       ${pending.length?`<h2>返事を待っている依頼</h2><ul>${pending.map(requestLine).join('')}</ul>${requests.length>20?'<small>優先順に20件まで表示しています。</small>':''}`:''}</article>
