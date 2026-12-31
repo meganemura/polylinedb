@@ -1,3 +1,4 @@
+import { boardAttention } from './attention.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory, projectPicker } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
@@ -12,7 +13,7 @@ import { followProject, executeOperation, parseOperation, PolylinedbError, postH
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
-import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
+import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
@@ -122,6 +123,10 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
         const room=await roomProject(db,viewer.panelProject);
         return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
+      }
+      if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
+        const room=await roomProject(db,viewer.panelProject);
+        return decisionsPage(await boardAttention(db,room.current,room.key,null,true),viewer,room.current);
       }
       const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });

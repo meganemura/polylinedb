@@ -1,3 +1,4 @@
+import type { boardAttention } from './attention.ts';
 /** Composes each /ui page from data the entry module already read. Nothing here reads the store or writes. */
 import { attentionStates, blockerIsActive, runStates, type ActivityEvent, type ActivityPage, type Attention, type ClaimDisplay, type Comment, type Hold, type Issue,
   type IssueLink, type Item, type PostPage, type ProjectIssue, type ProjectSummary, type RoleDetail, type Status, type TeamRow, type TeamState,
@@ -17,6 +18,20 @@ const moreOn = (count: number, label: string, href: string): string => count > 0
 const limitNote = (shown: number, total: number, noun: string): string => total > shown
   ? rest(`Showing ${shown} of ${total}. More exist; narrow it in the project page.`)
   : rest(`All ${total} ${noun} shown. A page lists at most ${pageLimit}.`);
+
+export function decisionsPage(items:Awaited<ReturnType<typeof boardAttention>>,viewer:Viewer,project:string):string {
+  const cards=items.map(({id,title,question,reason,section})=>{
+    const label=question?'質問に答える':section==='decide'?'判断する':'完了を報告する';
+    return `<section><h2>${escape(id)}</h2><h3>${escape(title)}</h3>
+      ${question?'<p>'+escape(reason)+'</p>':''}
+      <a href="${issueHref(id)}#${section}">${canWrite(viewer)?label:'チケットを見る'} →</a></section>`;
+  }).join('');
+  return document({title:'判断と完了の操作一覧',viewer,tab:'today',counts:{today:items.length,stuck:0},
+    body:`<div class="outcomes" lang="ja"><h1>判断と完了の操作一覧</h1>
+      <p>${escape(project)} · ${items.length}件</p>${cards||'<p>判断・対応待ちはありません。</p>'}
+      <p><a href="/ui/today?tasks=1">全プロジェクトの操作一覧（英語）</a></p></div>`,
+    footer:'チケットを開くと、詳しい内容を確認できます。'});
+}
 
 export function todayPage(lanes: Lanes, viewer: Viewer, done: { kind: DoneKind; id: string; issue: Issue | null } | null): string {
   const you = lanes.you.slice(0, pageLimit).map(item => youRow(item, viewer)).join('');

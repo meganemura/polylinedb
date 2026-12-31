@@ -7,11 +7,12 @@ export function firstDay(now:number,zone:string|undefined,week:boolean) {
   return week ? new Date(Date.parse(day)-6*86400000).toISOString().slice(0,10) : day;
 }
 
-function evidence(value:string) {
+function evidence(value:string,issues:Set<string>) {
   return value.split(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b|\b[a-z][a-z0-9]{0,15}-[1-9]\d*(?:\.\d+)*\b)/g)
     .map((part,i)=>{
       if(i%2===0) return escape(part);
       if(part.startsWith('https:')) return `<a href="${escape(part)}">PR #${part.split('/').at(-1)}</a>`;
+      if(!issues.has(part)) return escape(part);
       return `<a href="${issueHref(part)}">${escape(part)}</a>`;
     }).join('');
 }
@@ -40,13 +41,20 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     if(fullTime(Number(row.reported)/1000,zone).slice(0,10)<start) continue;
     if(!rows.some(r=>r.progress===row.progress)) rows.push(row);
   }
+  const candidates=[...new Set([...groups.values()].flatMap(rows=>rows.flatMap(r=>
+    String(r.evidence).match(/\b[a-z][a-z0-9]{0,15}-[1-9]\d*(?:\.\d+)*\b/g) ?? [])))];
+  const issues=new Set<string>();
+  if(candidates.length){
+    const [found]=await db.batch([{sql:'SELECT id FROM issues WHERE id IN (SELECT value FROM json_each(?))',params:[JSON.stringify(candidates)]}]);
+    for(const row of found.rows) issues.add(String(row.id));
+  }
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
   const cards=[...groups].sort((a,b)=>Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
     const latest=rows[0];
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
-    const reports=rows.map(r=>`<div><h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence))}</p>
+    const reports=rows.map(r=>`<div><h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence),issues)}</p>
       <small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
     return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${status}</span></h2>
       ${reports||'<p>まだ報告なし</p>'}</section>`;

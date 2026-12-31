@@ -5,14 +5,18 @@ import { escape, zoneLabel } from './html.ts';
 
 export async function projectDirectory(db: SqlExecutor) {
   const [rows] = await db.batch([{
-    sql:`WITH names(name,team,closed,tools,unfinished,updated) AS (
-      SELECT current_name,1,NULL,NULL,0,NULL FROM room_projects
-      UNION ALL SELECT project,0,min(status='closed'),group_concat(DISTINCT tool),sum(status!='closed'),max(updated_at) FROM issues GROUP BY project
-    ) SELECT name,max(team) AS team,coalesce(min(closed),0) AS archived,max(tools) AS tools,max(unfinished) AS unfinished,max(updated) AS updated FROM names
+    sql:`WITH names(name,team,closed,tools,unfinished,updated,waiting) AS (
+      SELECT current_name,1,NULL,NULL,0,NULL,0 FROM room_projects
+      UNION ALL SELECT project,0,min(status='closed'),group_concat(DISTINCT tool),sum(status!='closed'),max(updated_at),
+        sum(status IN ('open','in_progress') AND (
+          EXISTS(SELECT 1 FROM json_each(labels_json) WHERE value IN ('owner-decision','owner-action'))
+          OR EXISTS(SELECT 1 FROM issue_items WHERE issue_id=issues.id AND kind='ask' AND state='open')))
+        FROM issues GROUP BY project
+    ) SELECT name,max(team) AS team,coalesce(min(closed),0) AS archived,max(tools) AS tools,max(unfinished) AS unfinished,max(updated) AS updated,max(waiting) AS waiting FROM names
       WHERE NOT EXISTS (SELECT 1 FROM project_moves WHERE project=name)
       GROUP BY name ORDER BY archived,name`,params:[],
   }]);
-  return rows.rows.map(r=>({name:String(r.name),team:!!r.team,archived:!!r.archived,tools:r.tools,unfinished:r.unfinished,updated:r.updated}));
+  return rows.rows.map(r=>({name:String(r.name),team:!!r.team,archived:!!r.archived,tools:r.tools,unfinished:r.unfinished,updated:r.updated,waiting:Number(r.waiting)}));
 }
 
 export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query?:URLSearchParams,settings="") {
@@ -24,7 +28,9 @@ export function projectPicker(projects:Awaited<ReturnType<typeof projectDirector
     `<a href="${action}&amp;${key}=${key==='q'?'#glossary':'1'}"${query?.has(key)?' aria-current="page"':''}>${label}</a>`;
   const resources = projects.some(p=>p.name===current && p.team)
     ? `<nav class="context-links" aria-label="資料"><p>資料</p>${link('records','組織の記録')}${manage?link('capabilities','起動・呼び起こし一覧'):''}${link('q','用語集')}</nav>` : '';
-  return '<div class="panel-bottom">'+resources+settings+`<div class="project-picker">
+  const count=projects.find(p=>p.name===current)?.waiting ?? 0;
+  const waiting=count ? `<a class="pending-link" href="/ui/today?project=${encodeURIComponent(current)}&amp;tasks=1">判断・対応待ち <b>${count}件</b></a>` : '';
+  return waiting+'<div class="panel-bottom">'+resources+settings+`<div class="project-picker">
     <button type="button" aria-haspopup="dialog" commandfor="projects-modal" command="show-modal">Projects <strong>${escape(current)}</strong></button>
     <dialog id="projects-modal" aria-label="Projects" closedby="any"><div>
       <form method="dialog"><b>Projects</b><button aria-label="閉じる" autofocus>×</button></form>
