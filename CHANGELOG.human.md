@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- The local flow report separates ready tickets by claim state and lists the oldest outstanding releases first.
 - Existing conversations can resume with their saved project and session when the client rejects the startup guide.
 - When a report omits a percentage, Outcomes shows the previous estimate and its date for the same assignment.
 - Projects shows update times in the selected time zone. Saving settings from Rooms returns to Rooms.

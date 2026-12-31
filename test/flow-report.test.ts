@@ -14,6 +14,9 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
   const db=new DatabaseSync(file);
   db.exec(`
     CREATE TABLE issues(id,project,created_at,closed_at,status,labels_json,sort_key,tool,type,priority);
+    CREATE TABLE memory_store_identity(singleton,incarnation);
+    INSERT INTO memory_store_identity VALUES(1,'current');
+    CREATE TABLE issue_claims(issue_id TEXT PRIMARY KEY,incarnation,released_at,expires_at);
     CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision);
     CREATE TABLE issue_items(issue_id,kind,state,created_at,resolved_at);
     CREATE TABLE dependencies(dependent_id,blocker_id);
@@ -39,6 +42,20 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
   assert.equal(r.first_claim_to_close.median_seconds,3500);
   assert.equal(r.ask_wait.total_issue_seconds,200);
   assert.deepEqual(r.ready_snapshot.ids,['c']);
+  assert.deepEqual(r.ready_claims.never_claimed,['c']);
+  const update=new DatabaseSync(file);
+  update.exec(`
+    INSERT INTO issues SELECT value,'test',datetime(100,'unixepoch'),NULL,'open','[]',value,'t','task',1
+      FROM json_each('["f","g","h","i","j"]');
+    INSERT INTO issue_claims VALUES
+      ('d','current',20,200),('e','current',30,300),('f','current',NULL,unixepoch()+3600),
+      ('g','current',NULL,500),('h','old',200,300),('i','current',900,1200),('j','current',700,1200);
+  `);
+  update.close();
+  assert.deepEqual(report(file,'test',200,300).ready_claims,{
+    active:['f'],never_claimed:['c'],invalidated:['h'],expired:['g'],
+    released:[{id:'j',released_at:700},{id:'i',released_at:900}],
+  });
   assert.equal(report(file,'test',200,300).release_to_reclaim.count,1);
   assert.equal(report(file,'none',100,7200).create_to_first_claim.p90_seconds,null);
   assert.throws(()=>report(file,'test',100,100));
