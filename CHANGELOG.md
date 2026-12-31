@@ -336,6 +336,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Filter open staffing jobs by state and label the bounded help count as recent.
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 - Test the remaining deferred message after a 25-item inbox page during work and at a break.
+- Point claim_acquire callers to mid-step renewal using claim_renew or the same actor’s CLI keepalive. Lease defaults and expiration rules are unchanged.
 
 - Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.

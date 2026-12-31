@@ -741,7 +741,8 @@ test('tools/list advertises the pinned inputSchema of every MCP tool and require
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'cf-access-jwt-assertion': token },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     }), env, authenticate);
-    const tools: { name: string; inputSchema: { required: string[] } }[] = (await response.json()).result.tools;
+    const tools: { name: string; description: string; inputSchema: { required: string[] } }[] = (await response.json()).result.tools;
+    assert.match(tools.find(tool=>tool.name==='claim_acquire')?.description ?? "", /renew during long steps.*claim_renew.*keepalive/i);
     assert.deepEqual(tools.find(tool => tool.name === 'claim_acquire')?.inputSchema.required, ['issue_id', 'incarnation', 'session_id', 'request_id']);
     const schemas = Object.fromEntries(tools.map(tool => [tool.name, tool.inputSchema]).sort(([left], [right]) => String(left).localeCompare(String(right))));
     assertSnapshot('mcp-input-schemas.json', JSON.stringify(schemas, null, 2) + '\n');

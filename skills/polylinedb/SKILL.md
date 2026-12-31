@@ -143,7 +143,7 @@ Use `update` to record `in_progress` with the observed status version and the pr
 An `in_progress` status does not reserve work. Release and expiry do not change it.
 
 Before expiry, use `show` to verify the active lease still matches your session and generation. Call `claim_renew` with the proof and `claim.lease.revision` as `expected_revision`.
-The TTL is at most 3600 seconds, so renew between long steps. Cloud agents renew through the MCP connector, not a CLI login with owner credentials.
+The TTL is at most 3600 seconds. Renew during long steps or split them to renew in time. Cloud agents renew through the MCP connector, not a CLI login with owner credentials.
 Report what you are doing with `claim_report`: `kind` is `working`, `blocked`, `error`, or `done`, and `text` is one line.
 It needs only the proof, not a revision, and it keeps the deadline, so it never races a renewal. It does not renew.
 Report `blocked` or `error` as soon as you stop, because the change feed records `claim_reported`, which wakes a person or agent that waits with that kind. For help on the hosted Board, separately call `check` with a public `blocker` and no private details. Clear it with `resolved: true` when resolved. Report `done` just before the handoff.

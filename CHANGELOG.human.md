@@ -25,6 +25,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Count only approved openings in team summaries.
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 - Continue a second page of routine messages at a break without interrupting ongoing work.
+- Claim instructions now explain how to keep ownership during a long check.
 
 - Agent and department details count registered pull requests by state. A handoff leaves credit with the original contributor and department. Choose one view at a time.
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.

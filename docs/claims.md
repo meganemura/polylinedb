@@ -17,6 +17,11 @@ Repository and user defaults do not store session IDs.
 
 ## Acquire and inspect
 
+After `claim_acquire`, renew **during** any step that could outlast the lease.
+Plan the first renewal before starting that step. The default lease is 300 seconds and the maximum is 3600.
+Use [keepalive](#keep-a-claim-through-long-checks) under the same CLI actor or arrange for the same MCP session to call `claim_renew` before expiry.
+Neither `check` nor `claim_report` extends the lease.
+
 Read the issue and the current store incarnation before acquiring:
 
 ```sh
@@ -321,7 +326,7 @@ The helper refuses an issue labeled `main-lock`, so lock claims stay short.
 It renews as the actor of the CLI connection, which must be the claim's actor.
 
 Cloud agents must not log the CLI in with the owner's OAuth, because that would be a different actor and a borrowed identity.
-A cloud agent renews with the MCP `claim_renew` tool between long steps, reading `claim_show` for the revision, and runs long checks as separate commands.
+A cloud agent uses MCP `claim_show` for the revision and `claim_renew` before expiry. Split long checks into shorter commands if the host cannot renew while they run.
 While a keepalive holds the lease, report progress with `claim_report`, which needs no revision.
 Use keepalive on hosts that hold their own CLI credentials.
 
