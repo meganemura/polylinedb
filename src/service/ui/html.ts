@@ -96,6 +96,26 @@ function localMinute(seconds: number, zone = 'Asia/Tokyo'): string {
   return `${parts.year.padStart(4,'0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
+// A clock can turn back by a half hour as well as a whole hour. Check
+// offsets on both sides and require a second instant with the same wall time.
+function repeatedOffset(seconds: number, zone: string | undefined, local: string): string {
+  if (!zone || zone === 'Asia/Tokyo' || zone === 'UTC' || Math.abs(seconds) > 8.64e12 - 172800) return '';
+  const minute = Math.floor(seconds / 60);
+  const wall = Date.parse(local + ':00Z') / 60000;
+  if (!Number.isFinite(wall)) return '';
+  const offset = wall - minute;
+  for (const delta of [-1440,1440]) {
+    const nearby = localMinute((minute + delta) * 60, zone);
+    const other = Date.parse(nearby + ':00Z') / 60000 - minute - delta;
+    if (Number.isFinite(other) && other !== offset && localMinute((wall - other) * 60, zone) === local) {
+      const absolute = Math.abs(offset);
+      return ' UTC' + (offset < 0 ? '-' : '+') + String(Math.floor(absolute / 60)).padStart(2,'0')
+        + ':' + String(absolute % 60).padStart(2,'0');
+    }
+  }
+  return '';
+}
+
 export function japanTime(iso: string, zone?: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
@@ -103,15 +123,24 @@ export function japanTime(iso: string, zone?: string): string {
 }
 export const secondsOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 // A stored time that does not parse is shown as unknown rather than failing the whole page.
-export const clockTime = (seconds: number, zone?: string): string => Number.isFinite(seconds) ? localMinute(seconds, zone).slice(11) : 'unknown time';
-export const fullTime = (seconds: number, zone?: string): string => Number.isFinite(seconds) ? `${localMinute(seconds, zone).replace('T', ' ')} ${zoneLabel(zone)}` : 'an unknown time';
+export function clockTime(seconds: number, zone?: string): string {
+  if (!Number.isFinite(seconds)) return 'unknown time';
+  const local = localMinute(seconds, zone);
+  return local.slice(11) + repeatedOffset(seconds, zone, local);
+}
+export function fullTime(seconds: number, zone?: string): string {
+  if (!Number.isFinite(seconds)) return 'an unknown time';
+  const local = localMinute(seconds, zone);
+  return local.replace('T', ' ') + ' ' + zoneLabel(zone) + repeatedOffset(seconds, zone, local);
+}
 export function compactTime(seconds: number, zone?: string, now = Date.now() / 1000): string {
   if (!Number.isFinite(seconds)) return 'unknown time';
   const local = localMinute(seconds, zone);
+  const suffix = repeatedOffset(seconds, zone, local);
   const today = localMinute(now, zone);
-  if (local.slice(0, 10) === today.slice(0, 10)) return local.slice(11);
+  if (local.slice(0, 10) === today.slice(0, 10)) return local.slice(11) + suffix;
   const start = local.slice(0, 4) === today.slice(0, 4) ? 5 : 0;
-  return local.slice(start).replace('T', ' ');
+  return local.slice(start).replace('T', ' ') + suffix;
 }
 export function listTime(seconds: number, viewer: Viewer): string {
   return zoneLabel(viewer.zone) === 'JST' ? fullTime(seconds) : compactTime(seconds, viewer.zone, viewer.now);

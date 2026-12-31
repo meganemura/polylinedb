@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Distinguish repeated wall-clock minutes using their UTC offsets, including half-hour clock changes. No changes to stored timestamps.
+
 - Board and member timestamps use the shared JST formatter. Stored values and tool responses are unchanged. No migration or settings required.
 
 - The member view scopes claims and owner decisions before pagination. It groups public open deliveries by direction and shows a bounded first-line title. check accepts done_messages with finished=true for 1–25 distinct read request IDs. Invalid batches return request_conflict or invalid_input. Replaying a fully completed batch leaves later work intact. Refresh tool definitions. No new schema or bindings.

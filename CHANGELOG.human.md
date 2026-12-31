@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- When the clocks turn back, you can tell the two occurrences of a deadline apart.
+
 - Board, member reports and public message times now use Japan time like the rest of the site.
 
 - Agent pages put current work, status and owner decisions first. Expand incoming or outgoing requests to open a short row in Rooms. Agents can close named requests in their normal finish report.
