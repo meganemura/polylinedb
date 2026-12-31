@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- On /mcp, available image_get, image_reserve and image_complete replace team_leader_set, team_close_role and team_return respectively. The full catalog and call permissions are unchanged. Refresh client discovery. No new bindings, schema changes or migrations.
+
 - Guard the Projects room lookup on stores without the optional room_projects table.
 
 - Hosted owners see an agent strip and tab-specific navigation for departments, rooms and projects. Board prioritizes open owner questions, owner blockers and pending staffing proposals. Unanswered public requests group pending recipients by message before the 20-message limit. No MCP, CLI, binding or schema changes.

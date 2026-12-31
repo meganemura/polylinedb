@@ -13,6 +13,12 @@ test('discovery changes neither the registry nor permissions', () => {
   assert.deepEqual(catalog(url+'?tools=anything',tools),[tools[0]]);
 });
 
+test('read-only image bindings only replace one management tool', () => {
+  const available = ['team_leader_set','team_close_role','team_return','image_list','image_get'].map(name=>({name}));
+  assert.deepEqual(catalog('https://example.org/mcp',available).map(t=>t.name),
+    ['team_close_role','team_return','image_get']);
+});
+
 test('only hidden names contribute to daily usage and no request data is stored', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(()=>db.close());
@@ -28,8 +34,11 @@ test('only hidden names contribute to daily usage and no request data is stored'
     async batch():Promise<never> { throw Error('unexpected batch'); },
   };
   for (const name of ['post','show','post','posts']) await countHidden(binding,name);
+  const images = [{name:'image_get'}];
+  await countHidden(binding,'image_get',images);
+  await countHidden(binding,'team_leader_set',images);
   const rows = db.prepare('SELECT * FROM hidden_tool_usage ORDER BY tool').all();
-  assert.deepEqual(rows.map(r=>[r.tool,r.calls]),[['post',2],['posts',1]]);
+  assert.deepEqual(rows.map(r=>[r.tool,r.calls]),[['post',2],['posts',1],['team_leader_set',1]]);
   assert.deepEqual(Object.keys(rows[0]),['day','tool','calls']);
   assert.match(String(rows[0].day),/^\d{4}-\d{2}-\d{2}$/);
   db.exec('DROP TABLE hidden_tool_usage');

@@ -2333,7 +2333,14 @@ test('image reservations bind the actor, issue and verified snapshot across retr
   }),enabled,authenticate);
   const tools = async (token:string,all=true)=>(await rpc('list-tools',{},token,all)).tools
     .map((entry:{name:string})=>entry.name).filter((n:string)=>n.startsWith('image_')).sort();
-  assert.deepEqual(await tools(owner,false),[]);
+  assert.deepEqual(await tools(owner,false),['image_complete','image_get','image_reserve']);
+  assert.deepEqual(await tools(reader,false),['image_get']);
+  const daily = (await rpc('list-tools',{},owner,false)).tools.map((entry:{name:string})=>entry.name);
+  assert.equal(daily.length,36);
+  const full = (await rpc('list-tools',{},owner)).tools.map((entry:{name:string})=>entry.name);
+  for (const name of ['team_leader_set','team_close_role','team_return','image_list']) {
+    assert.ok(!daily.includes(name) && full.includes(name));
+  }
   assert.deepEqual(await tools(reader),['image_get','image_list']);
   assert.deepEqual(await tools(owner),['image_complete','image_get','image_list','image_reserve']);
   const create = await rpc('create',{prefix:'pd',request_id:crypto.randomUUID(),tool:'tests',project:'example',body:'Review'});
@@ -2344,7 +2351,7 @@ test('image reservations bind the actor, issue and verified snapshot across retr
   for (const wrong of [{issue_id:'pd-9999'},{comment_id:crypto.randomUUID()},{size:2097153},{size:0},{mime:'text/html'},{sha256:'no'},{actor:'different'}]) {
     assert.ok((await rpc('image_reserve',{...args,...wrong})).isError);
   }
-  const reserve = async (opts:object={})=>(await rpc('image_reserve',{...args,...opts})).structuredContent;
+  const reserve = async (opts:object={})=>(await rpc('image_reserve',{...args,...opts},owner,false)).structuredContent;
   const {id,put_url} = await reserve();
   assert.equal(new URL(put_url).pathname,'/test-images/incoming/'+id);
   assert.equal(new URL(put_url).searchParams.get('X-Amz-Expires'),'300');
