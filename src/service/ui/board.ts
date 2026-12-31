@@ -254,10 +254,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     }
     return null;
   }
-  const charter=manage && current && (roles.some(r=>r.parent===null && !r.mission && r.role===url.searchParams.get('dept')) ||
+  const draft=manage && current && (roles.some(r=>r.parent===null && !r.mission && r.role===url.searchParams.get('dept')) ||
     jobs.some(j=>j.kind==='role' && j.parent===null && j.state==='pending'))
-    ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title='Project charter' ORDER BY updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
+    ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title IN ('Project mission draft','Project charter') ORDER BY title='Project mission draft' DESC,updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
   const missionField=(value:unknown)=>`<label>プロジェクトのゴール（ミッション）
+    <small>内容を確認してから保存してください。未設定の場合は共有メモの案または憲章を表示します。</small>
     <textarea name="rootMission" rows="6" maxlength="1000" required>${text(value)}</textarea></label>`;
   const openings = jobs.map(job => `<article id="job-${text(job.id)}">
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
@@ -266,7 +267,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     ${brief(job) || '<p><em>ミッション未設定</em></p>'}
     ${manage && job.state==='pending' ? `<form method="post" action="${action}">
       <input type="hidden" name="job" value="${text(job.id)}">
-      ${job.kind==='role' && job.parent===null ? missionField(charter || job.mission) : ''}
+      ${job.kind==='role' && job.parent===null ? missionField(draft || job.mission) : ''}
       <button name="decision" value="approve">募集を開始</button>
       <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
@@ -484,7 +485,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${manage && r.parent===null ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="previous" value="${text(r.mission)}">
-        ${missionField(r.mission || charter)}
+        ${missionField(r.mission || draft)}
         <button>ミッションを保存</button></form>` : ''}
       ${practices.filter(p=>p.target===r.role).map(p=>
         `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
