@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Format project picker timestamps using the current project time zone on all four tabs. After a language or time zone save from Rooms, redirect to the same project on the fixed Rooms route.
 - Prepare isolated stores before starting the four Stop hooks together. Wait for every case to settle before reporting a failure so teardown never races another case. Keep the real writer delay and per-host cursor and continuation assertions.
 - Mark prior assignments in weekly history and distinguish first estimates from missing comparison dates.
 - Add optional paired percent (integer 0–100) and target to check signals. Apply migrations/mission-distance.sql after mission-signals.sql before deployment. Refresh MCP schemas. Existing reports remain unscored.

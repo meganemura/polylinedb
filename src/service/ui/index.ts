@@ -112,8 +112,8 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     const name = selected ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
     const room = name ? await roomProject(db,name) : null;
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
-    const panel = projectPicker(directory,room.current,tab,!!viewer.roomsAvailable);
     const zone = viewer.zone ?? await readZone(db,room.current);
+    const panel = projectPicker(directory,room.current,tab,!!viewer.roomsAvailable,undefined,'',zone);
     const strip = viewer.roomsAvailable ? roster(await visualBoard(db,room.key),room.current) : undefined;
     return [{...viewer,zone,panelProject:room.current,panel,strip},directory];
   }
