@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Checks keep database operations and write arguments on the full suite even when they contain display text.
 - More display-only fixes get a short check. Full checks run unit tests in two parallel groups on every supported platform.
 - Leaders can see when their check saved a mission report without opening the board.
 - Mission reports now show the board time zone in the department tree and details.

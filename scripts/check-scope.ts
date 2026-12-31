@@ -15,17 +15,37 @@ function skeleton(path:string, source:string) {
   function visit(value:unknown,css=false) {
     if(!value || typeof value!=='object') return;
     const node=value as Record<string,unknown>;
-    if(node.type==='TaggedTemplateExpression') return;
+    // HTML can also be data for a query, request or write. Do not mask
+    // arguments to those calls. Only descend into inline map renderers.
+    if(node.type==='CallExpression'){
+      const callee=node.callee as {type?:string;computed?:boolean;object?:unknown;property?:{name?:string}};
+      if(callee.type==='MemberExpression' && !callee.computed && callee.property?.name==='join') visit(callee.object);
+      if(callee.type==='MemberExpression' && !callee.computed && callee.property?.name==='map'){
+        const [callback]=node.arguments as {type:string}[];
+        if(callback?.type==='ArrowFunctionExpression') visit(callback);
+      }
+      return;
+    }
+    if(['TaggedTemplateExpression','NewExpression','Property','AssignmentExpression',
+        'ImportDeclaration','ExportAllDeclaration'].includes(String(node.type))) return;
+    if(node.type==='IfStatement'||node.type==='ConditionalExpression'){
+      visit(node.consequent);
+      visit(node.alternate);
+      return;
+    }
     if(node.type==='VariableDeclarator'){
       const name=(node.id as {name?:string}).name;
+      if(name && /(?:sql|query|params|statement|payload|request|auth|policy)/i.test(name)) return;
       visit(node.init,!!name && /^(?:styles|css|[a-z]+Styles)$/.test(name));
       return;
     }
     if(node.type==='TemplateLiteral'||(node.type==='Literal'&&typeof node.value==='string')){
       const start=Number(node.start),end=Number(node.end);
       const raw=source.slice(start,end);
-      if(/\b(?:SELECT\b[\s\S]*?\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i.test(raw)) return;
+      if(!css && /\b(?:SELECT\b[\s\S]*?\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i.test(raw)) return;
+      if(css && /^\s*(?:select|update|delete|insert|with|replace|pragma)\s+[a-z*]/i.test(raw.slice(1))) return;
       if(css && !/\{[^{}]*:[^{}]+\}/.test(raw)) return;
+      if(!css && !/^\s*</.test(raw.slice(1))) return;
       if(!css && !/<\/?[a-z][a-z0-9]*[\s>]/i.test(raw)) return;
       if(/<\/?(?:script|style|form|input|button|select|textarea|option)\b/i.test(raw)) return;
       const ranges=node.type==='TemplateLiteral'
@@ -41,7 +61,7 @@ function skeleton(path:string, source:string) {
           .replace(/(<(?:h[1-6]|p|li|b|span|small|strong|em|div|summary|a|label|td|th|title|section|header|article|nav)(?:\s+[^<>]*)?>)[^<>]*(?=<|$)/gi,'$1\0');
         if(text!==display) edits.push({start:left,end:right,value:display});
       }
-      if(node.type==="TemplateLiteral") visit(node.expressions);
+      if(node.type==='TemplateLiteral') visit(node.expressions);
       return;
     }
     for(const child of Object.values(node)) visit(child);

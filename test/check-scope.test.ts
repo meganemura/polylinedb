@@ -9,6 +9,8 @@ const scope=(before:string,after:string,path=board)=>checkScope([path],()=>[befo
 test('classify static rendering without treating nearby words as operations',()=>{
   const label='const body = `<p>access for session_id</p>${escape(name)}`;';
   const css='const styles = `.panel>div:hover { color:red }`;';
+  const motion=css.replace(".panel>div:hover","select").replace("}","} @keyframes fade {from{opacity:0}to{opacity:1}}");
+  assert.equal(scope(css,motion),"ui");
   for(const file of ['board','rooms','project-picker','outcomes','html','glossary','panel']){
     const path='src/service/ui/'+file+'.ts';
     assert.equal(scope(label,label.replace('access','Access details'),path),'ui',file);
@@ -43,6 +45,14 @@ test('keep changes to operations and unknown files on the full matrix',()=>{
     const before='const view=`'+expr+'`;';
     assert.equal(scope(before,before.replace('one','two')),'full',expr);
   }
+  for(const source of [
+    'db.batch([{sql:"SELECT \'<p>one</p>\' AS body",params:[]}])',
+    'const args={params:["<p>one</p>"]}',
+    'saveZone(db, project, "<p>one</p>")',
+    'const sql="SELECT \'<p>one</p>\' AS body"',
+    'const payload="<p>one</p>"; write(payload)',
+    'if (access === "<p>one</p>") render()',
+  ]) assert.equal(scope(source,source.replace('one','two')),'full',source);
   assert.equal(scope(ui,''),'full');
   assert.equal(scope(ui,ui+'('),'full');
   assert.equal(checkScope([],()=>[ui,ui]),'full');

@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Preserve call arguments, object properties and conditions when comparing rendering changes. Cover SQL without FROM and distinguish CSS selectors and animation keyframes from SQL.
 - Compare parsed presentation regions against the merge base for UI checks. Split the full unit suite with Node test shards on each OS and Node pair, retaining scenarios once per pair and nightly full coverage.
 - Return saved_signal from the inserted mission row. Omit the receipt for ordinary heartbeats and completed request replays. No extra database query is needed.
 - Render mission signal timestamps with the shared board formatter. Cover the default JST clock and a daylight saving change in New York on both board views.
