@@ -2,9 +2,9 @@
 import { attentionStates, blockerIsActive, runStates, type ActivityEvent, type ActivityPage, type Attention, type ClaimDisplay, type Comment, type Hold, type Issue,
   type IssueLink, type Item, type PostPage, type ProjectIssue, type ProjectSummary, type RoleDetail, type Status, type TeamRow, type TeamState,
   type WatchedLease } from '../../records/index.ts';
-import { avatar, bodyAfterTitle, canDispatch, canWrite, clockTime, disclose, document, duration, escape, fullTime, hidden, icon, idLink, issueHref, japanTime,
+import { avatar, bodyAfterTitle, canDispatch, canWrite, clockTime, disclose, document, duration, escape, fullTime, listTime, hidden, icon, idLink, issueHref, japanTime,
   joined, labelChip, lang, lanePanel, liveForm, mono, pageHead, person, plural, priorityChip, projectHref, secondsOf, shortProject, shortTitle, statusChip,
-  statusWord, timeTag, title, whose, workflowLabels, type Lane, type TabCounts, type Viewer } from './html.ts';
+  statusWord, timeTag, title, whose, workflowLabels, zoneLabel, type Lane, type TabCounts, type Viewer } from './html.ts';
 import type { TeamView } from './reads.ts';
 import { flash, hero, sinceYesterday, type DoneKind } from './brief.ts';
 import { answerForm, blockedRow, claimRow, commentForm, decideForm, dispatchForm, dispatchLine, doneForm, expiredRow, holderName, leaseBar, plainRow,
@@ -36,13 +36,13 @@ export function todayPage(lanes: Lanes, viewer: Viewer, done: { kind: DoneKind; 
     + lanePanel({ lane: 'land', icon: 'land', heading: 'Landing', count: lanes.queue.length, more: { href: '/ui/landing', label: 'All' }, rows: queue, empty: 'No pending handoffs.', foot: queueFoot })
     + lanePanel({ lane: 'stuck', icon: 'stuck', heading: 'Stuck', count: stuckCount(lanes), more: { href: '/ui/stuck', label: 'All' }, rows: stuck, empty: 'Nothing looks stuck.',
       foot: moreOn(lanes.blockedTotal - Math.min(2, lanes.blocked.length), 'Stuck', '/ui/stuck') });
-  const since = `<section class="panel closing" aria-labelledby="h-since"><div class="panel-head"><h2 id="h-since">Since yesterday</h2><a class="more" href="/ui/activity">Feed${icon('chev', true)}</a></div>`
+  const since = `<section class="panel closing" aria-labelledby="h-since"><div class="panel-head"><h2 id="h-since">${zoneLabel(viewer.zone) === 'JST' ? 'Since yesterday' : 'Last 24 hours'}</h2><a class="more" href="/ui/activity">Feed${icon('chev', true)}</a></div>`
     + `${rest(sinceYesterday(lanes.since, viewer))}</section>`;
   const note = viewer.role === 'reader' ? `<p class="role-note">${icon('lock', true)} Signed in as a reader. This page shows what waits on the owner and has no controls.</p>` : '';
   const flashed = done === null ? '' : flash(done.kind, done.issue, done.id, lanes, viewer);
   return document({ title: 'Today', viewer, counts: tabCounts(lanes), tab: 'today',
     body: `${note}${flashed}<div class="today">${hero(lanes, viewer)}<div><div class="board">${panels}</div>${since}</div></div>`,
-    footer: `Composed by rule from the store at ${timeTag(viewer.now, `${clockTime(viewer.now)} JST`)}. Reload for a new one.` });
+    footer: `Composed by rule from the store at ${timeTag(viewer.now, `${clockTime(viewer.now, viewer.zone)} ${zoneLabel(viewer.zone)}`)}. Reload for a new one.` });
 }
 
 function staleSummary(lanes: Lanes): string {
@@ -61,7 +61,7 @@ function agentsTabs(current: 'now' | 'feed'): string {
 
 export function agentsPage(lanes: Lanes, viewer: Viewer): string {
   const locks = lanes.locks.map(lock => `<p class="role-note">${icon('lock', true)} ${escape(holderName(viewer, lock))} holds the main lock for ${escape(shortProject(lock.issue.project))} `
-    + `(${idLink(lock.issue.id)}) until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt))}, so a push to main is under way.</p>`).join('');
+    + `(${idLink(lock.issue.id)}) until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt, viewer.zone))}, so a push to main is under way.</p>`).join('');
   const claims = lanes.claims.slice(0, pageLimit);
   const holding = lanePanel({ lane: 'agents', icon: 'agents', heading: 'Holding', count: lanes.claims.length, rows: claims.map(claim => claimRow(claim, viewer, '/ui/agents')).join(''),
     empty: 'No agent holds an issue.', foot: lanes.claims.length === 0 ? '' : rest(lanes.claims.length > pageLimit ? `Showing ${pageLimit} of ${lanes.claims.length}, soonest expiry first.`
@@ -92,7 +92,7 @@ function activityRow(event: ActivityEvent, viewer: Viewer): string {
   const style = eventLanes[event.kind] ?? { lane: '', icon: 'edit' as const };
   const text = title(event.body);
   return `<li class="row${style.lane === '' ? '' : ` l-${style.lane}`}"><div class="meta"><span class="chip${style.lane === '' ? '' : ' c'}">${icon(style.icon)}${escape(words)}</span>`
-    + `${mono(event.issue_id)}<span>${escape(shortProject(event.project))}</span><span>${escape(person(viewer, event.actor))}</span><span>${timeTag(event.occurred_at, fullTime(event.occurred_at))}</span></div>`
+    + `${mono(event.issue_id)}<span>${escape(shortProject(event.project))}</span><span>${escape(person(viewer, event.actor))}</span><span>${timeTag(event.occurred_at, listTime(event.occurred_at, viewer))}</span></div>`
     + `<a class="title"${lang(text)} href="${escape(issueHref(event.issue_id))}">${escape(text)}</a></li>`;
 }
 
@@ -140,7 +140,7 @@ function postRow(post: PostPage['posts'][number], project: string | undefined, v
   const who = post.starrers.length === 0 ? '' : `<span>${escape(joined(post.starrers.map(name => person(viewer, name))))}${post.stars > post.starrers.length ? ` and ${post.stars - post.starrers.length} more` : ''}</span>`;
   return `<li class="row post" id="p-${escape(post.id)}"><div class="meta">${avatar(handle)}<b>${escape(handle)}</b>`
     + (post.via === null ? '' : `<span>via ${escape(post.via)}</span>`) + idLink(post.issue_id) + (project === undefined ? '' : `<span>${escape(shortProject(project))}</span>`)
-    + `<span>${timeTag(secondsOf(post.created_at), fullTime(secondsOf(post.created_at)))}</span>${post.reply_to === null ? '' : '<span>reply</span>'}</div>`
+    + `<span>${timeTag(secondsOf(post.created_at), listTime(secondsOf(post.created_at), viewer))}</span>${post.reply_to === null ? '' : '<span>reply</span>'}</div>`
     + `<p class="says"${lang(text)}>${escape(text)}${more}</p>`
     + `<div class="stars"><span>${post.stars} ${plural(post.stars, 'star', 'stars')}</span>${who}${toggle}</div></li>`;
 }
@@ -181,24 +181,24 @@ function stateChip(state: TeamState): string {
 }
 
 const holderOf = (viewer: Viewer, hold: Hold): string => hold.agent_label ?? person(viewer, hold.actor);
-function reportLine(hold: Hold | null): string {
+function reportLine(hold: Hold | null, viewer: Viewer): string {
   if (hold === null || hold.report === null) return '';
   const report = hold.report;
   const waiting = report.waiting_on === null ? '' : ` <span class="chip o">waits on ${escape(report.waiting_on)}</span>`;
-  const wake = report.next_wake_at === null ? '' : ` <span class="hint">Looks again ${timeTag(report.next_wake_at, fullTime(report.next_wake_at))}.</span>`;
+  const wake = report.next_wake_at === null ? '' : ` <span class="hint">Looks again ${timeTag(report.next_wake_at, listTime(report.next_wake_at, viewer))}.</span>`;
   return `<p class="sub-line"${lang(report.text)}>${escape(report.text)}${waiting}${wake}</p>`;
 }
 
 function teamRow(project: string, row: TeamRow, viewer: Viewer): string {
   const runs = runStates.filter(state => (row.runs[state] ?? 0) > 0).map(state => `<span><b>${row.runs[state]}</b>${state}</span>`).join('');
   const activity = row.last_activity === null ? '<span>No activity yet</span>'
-    : `<span>Active ${timeTag(row.last_activity, fullTime(row.last_activity))}</span>`;
+    : `<span>Active ${timeTag(row.last_activity, listTime(row.last_activity, viewer))}</span>`;
   const holder = row.holder === null ? '<span>Nobody holds it</span>'
-    : `<span>${avatar(holderOf(viewer, row.holder))}${escape(holderOf(viewer, row.holder))}</span><span>Since ${timeTag(secondsOf(row.holder.started_at), fullTime(secondsOf(row.holder.started_at)))}</span>`;
+    : `<span>${avatar(holderOf(viewer, row.holder))}${escape(holderOf(viewer, row.holder))}</span><span>Since ${timeTag(secondsOf(row.holder.started_at), listTime(secondsOf(row.holder.started_at), viewer))}</span>`;
   return `<li class="row${stateLane[row.state] === null ? '' : ` l-${stateLane[row.state]}`}" data-row>`
     + `<div class="meta">${stateChip(row.state)}<span class="mono">${escape(row.slug)}</span>${row.reports_to === null ? '' : `<span>reports to ${escape(row.reports_to)}</span>`}</div>`
     + `<a class="title"${lang(row.title)} href="${escape(roleHref(project, row.slug))}">${escape(row.title)}</a>`
-    + reportLine(row.holder)
+    + reportLine(row.holder, viewer)
     + `<div class="stat"><span><b>${row.owned.open}</b>open</span><span><b>${row.owned.in_progress}</b>in progress</span><span><b>${row.owned.claimed}</b>claimed</span>${runs}</div>`
     + `<div class="meta">${holder}${activity}</div></li>`;
 }
@@ -232,10 +232,10 @@ function holdRow(hold: Hold, viewer: Viewer): string {
   const ended = hold.ended_at === null ? null : secondsOf(hold.ended_at);
   return `<li class="row" data-row><div class="meta">${ended === null ? '<span class="chip c l-agents">Open</span>' : '<span class="chip o">Ended</span>'}`
     + `<span>${avatar(holderOf(viewer, hold))}${escape(holderOf(viewer, hold))}</span>`
-    + `<span>Started ${timeTag(started, fullTime(started))}</span>`
-    + `${ended === null ? '' : `<span>Ended ${timeTag(ended, fullTime(ended))} · ${duration(ended - started)}</span>`}</div>`
+    + `<span>Started ${timeTag(started, listTime(started, viewer))}</span>`
+    + `${ended === null ? '' : `<span>Ended ${timeTag(ended, listTime(ended, viewer))} · ${duration(ended - started)}</span>`}</div>`
     + `${hold.end_reason === null ? '' : `<p class="sub-line"${lang(hold.end_reason)}>${escape(hold.end_reason)}</p>`}`
-    + reportLine(hold) + '</li>';
+    + reportLine(hold, viewer) + '</li>';
 }
 
 export function rolePage(view: RoleDetail, viewer: Viewer, counts: TabCounts): string {
@@ -282,7 +282,7 @@ export function landingPage(lanes: Lanes, viewer: Viewer, results: string): stri
     const held = lockIssue === undefined ? undefined : lanes.locks.find(lock => lock.issue.id === lockIssue.id);
     const lock = lockIssue === undefined ? `No main-lock issue exists for ${escape(name)}.`
       : held === undefined ? `The main lock (${idLink(lockIssue.id)}) is free.`
-      : `${escape(holderName(viewer, held))} holds the main lock (${idLink(lockIssue.id)}) until ${timeTag(held.expiresAt, clockTime(held.expiresAt))}. Wait for it before you push.`;
+      : `${escape(holderName(viewer, held))} holds the main lock (${idLink(lockIssue.id)}) until ${timeTag(held.expiresAt, clockTime(held.expiresAt, viewer.zone))}. Wait for it before you push.`;
     const rows = items.map(item => queueRow(item, canWrite(viewer) ? disclose('Order', 'sliders', orderForm(item, lanes.queue), true) : '')).join('');
     const guidance = `<div class="rest"><p>${icon('lock', true)} ${lock} Verify each merge in the project before marking it landed.</p></div>`;
     const checklist = !canWrite(viewer) ? '' : `<div class="rest"><form method="post" action="/ui/landing/landed" class="landed">`
@@ -353,7 +353,7 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
     (unfinished ? active : closed).push(`<li class="row" data-row><a class="title" href="${escape(projectHref(null, project))}">${escape(title)}</a>`
       + `<div class="meta"><span>${work}</span>`
       + (waiting.has(project) ? `<span class="chip c l-you">Waiting for ${whose(viewer)}</span>` : '')
-      + `<span>Last issue update: ${timeTag(updated, fullTime(updated))}</span></div><div class="meta">${tools}</div></li>`);
+      + `<span>Last issue update: ${timeTag(updated, listTime(updated, viewer))}</span></div><div class="meta">${tools}</div></li>`);
   }
   const foot = more ? rest(`Showing the ${projects.length} most recently updated projects.`) : '';
   const archive = closed.length ? `<details class="closing"><summary>All issues closed (${closed.length})</summary><ul class="rows">${closed.join('')}</ul></details>` : '';
@@ -382,7 +382,7 @@ export function projectPage(page: { tools: string[]; tool: string | null; projec
   const rows = page.issues.map(row => {
     const notes = [
       ...(page.tool === null ? [escape(row.issue.tool)] : []),
-      ...(row.claim.state === 'active' ? [`${escape(holderName(viewer, row.claim))} until ${timeTag(row.claim.expiresAt, clockTime(row.claim.expiresAt))}`] : []),
+      ...(row.claim.state === 'active' ? [`${escape(holderName(viewer, row.claim))} until ${timeTag(row.claim.expiresAt, clockTime(row.claim.expiresAt, viewer.zone))}`] : []),
       ...(row.openBlockers > 0 ? [`${icon('link', true)} waits on ${row.openBlockers}`] : []),
     ];
     return plainRow(row.issue, viewer, notes.length === 0 ? '' : `<p class="sub-line">${notes.join(' · ')}</p>`);
@@ -391,7 +391,7 @@ export function projectPage(page: { tools: string[]; tool: string | null; projec
   const list = lanePanel({ lane: null, icon: 'projects', heading: page.status === undefined ? 'Unfinished' : statusWord(page.status), count: page.issues.length, rows,
     empty: filtered ? 'Nothing matches.' : 'Nothing is open.', foot: page.more ? rest('Showing 100. More match; narrow the filter.') : rest(`All ${page.issues.length} shown. A page lists at most 100.`) });
   const closed = lanePanel({ lane: 'land', icon: 'check', heading: 'Recently closed', count: page.closed.length, rows: page.closed.map(issue => plainRow(issue, viewer,
-    (page.tool === null ? '<p class="sub-line">' + escape(issue.tool) + '</p>' : '') + (issue.closed_at != null ? `<p class="sub-line">Closed ${timeTag(secondsOf(issue.closed_at), fullTime(secondsOf(issue.closed_at)))} by ${escape(person(viewer, issue.closed_by ?? ''))}</p>` : '<p class="sub-line">No close record; the time below is the last update.</p>'))).join(''),
+    (page.tool === null ? '<p class="sub-line">' + escape(issue.tool) + '</p>' : '') + (issue.closed_at != null ? `<p class="sub-line">Closed ${timeTag(secondsOf(issue.closed_at), listTime(secondsOf(issue.closed_at), viewer))} by ${escape(person(viewer, issue.closed_by ?? ''))}</p>` : '<p class="sub-line">No close record; the time below is the last update.</p>'))).join(''),
     empty: 'Nothing has closed yet.', foot: rest('Newest close first, at most 50. A row without a close record sorts after those with one.') });
   const target = page.tool ?? (page.tools.length === 1 ? page.tools[0] : undefined);
   const create = !canWrite(viewer) ? '' : target === undefined ? 'Choose a tool above to create an issue in this project.'
@@ -483,7 +483,7 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   const act = !closed && !decide && issue.labels.includes('owner-action');
   const active = view.blockers.filter(blocker => blockerIsActive(blocker.status));
   const done = view.blockers.filter(blocker => !blockerIsActive(blocker.status));
-  const holder = view.claim.state === 'active' ? `held by ${holderName(viewer, view.claim)} until ${clockTime(view.claim.expiresAt)}` : null;
+  const holder = view.claim.state === 'active' ? `held by ${holderName(viewer, view.claim)} until ${clockTime(view.claim.expiresAt, viewer.zone)}` : null;
   const openItems = view.items.filter(item => item.state === 'open');
   const openAsks = openItems.filter(item => item.kind === 'ask').length;
   const line = dispatchLine(issue, active.length, holder, openAsks);
@@ -510,8 +510,8 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   cards.push(`<section class="card" id="text"><h2>Text</h2><div class="prose"${lang(rest)}>${rest.trim() === '' ? '<span class="hint">No further text.</span>' : escape(rest)}</div>${edit === '' ? '' : `<div class="acts">${edit}</div>`}</section>`);
 
   const claimLine = view.claim.state === 'never_claimed' ? '<p>Not claimed.</p>'
-    : `<div class="meta"><b>${escape(holderName(viewer, view.claim))}</b><span>${view.claim.state === 'active' ? 'holds this until' : view.claim.state === 'released' ? 'released it; the lease ran to' : 'held this until'} ${timeTag(view.claim.expiresAt, fullTime(view.claim.expiresAt))}</span></div>`
-      + (view.claim.state === 'active' || view.claim.state === 'expired' ? leaseBar(view.claim.acquiredAt ?? view.claim.expiresAt, view.claim.expiresAt, viewer.now) : '');
+    : `<div class="meta"><b>${escape(holderName(viewer, view.claim))}</b><span>${view.claim.state === 'active' ? 'holds this until' : view.claim.state === 'released' ? 'released it; the lease ran to' : 'held this until'} ${timeTag(view.claim.expiresAt, fullTime(view.claim.expiresAt, viewer.zone))}</span></div>`
+      + (view.claim.state === 'active' || view.claim.state === 'expired' ? leaseBar(view.claim.acquiredAt ?? view.claim.expiresAt, view.claim.expiresAt, viewer.now, viewer.zone) : '');
   let agent = closed ? '<p class="hint">Closed. Reopen it to send it to an agent again.</p>' : `${claimLine}<p class="hint">${escape(line)}</p>`;
   if (!closed && canDispatch(viewer)) {
     const form = dispatchForm(issue, back, viewer, null, true);
@@ -563,12 +563,12 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     const own = write && comment.created_by === viewer.actor.id;
     const editForm = own ? disclose('Edit', 'edit', liveForm(`/ui/i/${id}/comment-edit`, { return: back, comment: comment.id, 'v.comment': comment.version ?? 1 },
       `<div class="field"><label for="ce-${escape(comment.id)}">Comment</label><textarea id="ce-${escape(comment.id)}" name="body" rows="3">${escape(comment.body)}</textarea></div><button class="btn sm">Save comment</button>`, false), true) : '';
-    const edited = typeof comment.updated_at === 'string' ? `<span>edited ${timeTag(secondsOf(comment.updated_at), fullTime(secondsOf(comment.updated_at)))}</span>` : '';
+    const edited = typeof comment.updated_at === 'string' ? `<span>edited ${timeTag(secondsOf(comment.updated_at), fullTime(secondsOf(comment.updated_at), viewer.zone))}</span>` : '';
     // The persona and the stars are attribution; the bold name stays the actor that wrote the comment.
     const voice = (typeof comment.handle === 'string' ? `<span>as ${escape(comment.handle)}</span>` : '')
       + (comment.stars === undefined || comment.stars === 0 ? '' : `<span>${comment.stars} ${comment.stars === 1 ? 'star' : 'stars'}</span>`);
     return `<li${anchor} class="l-${comment.created_by === viewer.actor.id ? 'you' : 'agents'}"><div class="by"><b>${escape(person(viewer, comment.created_by))}</b>`
-      + `<span>${timeTag(secondsOf(comment.created_at), fullTime(secondsOf(comment.created_at)))}</span>${voice}${edited}</div><div class="prose"${lang(comment.body)}>${escape(comment.body)}</div>${editForm}</li>`;
+      + `<span>${timeTag(secondsOf(comment.created_at), fullTime(secondsOf(comment.created_at), viewer.zone))}</span>${voice}${edited}</div><div class="prose"${lang(comment.body)}>${escape(comment.body)}</div>${editForm}</li>`;
   }).join('');
   cards.push(`<section class="card" id="comments"><h2>Comments <span class="count">${view.comments.length}</span></h2>${comments === '' ? '<p class="hint">No comments yet.</p>' : `<ol class="tl">${comments}</ol>`}`
     + `<div id="comment">${write ? commentForm(issue, back, true) : ''}</div></section>`);
@@ -606,8 +606,8 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   const updated = secondsOf(issue.updated_at);
   aside.push(`<section class="card" id="details"><h2>Details</h2><dl class="kv"><dt>Status</dt><dd>${statusChip(issue.status)}</dd><dt>Priority</dt><dd>P${issue.priority}</dd>`
     + `<dt>Type</dt><dd>${escape(issue.type)}</dd><dt>Tool</dt><dd>${escape(issue.tool)}</dd><dt>Project</dt><dd><a href="${escape(projectHref(issue.tool, issue.project))}">${escape(shortProject(issue.project))}</a></dd>`
-    + `<dt>Created</dt><dd>${timeTag(created, fullTime(created))} by ${escape(person(viewer, issue.created_by))}</dd><dt>Updated</dt><dd>${timeTag(updated, fullTime(updated))} by ${escape(person(viewer, issue.updated_by))}</dd>`
-    + (issue.closed_at != null ? `<dt>Closed</dt><dd>${escape(japanTime(issue.closed_at))}${issue.closed_by == null ? '' : ` by ${escape(person(viewer, issue.closed_by))}`}</dd>` : '') + '</dl></section>');
+    + `<dt>Created</dt><dd>${timeTag(created, fullTime(created, viewer.zone))} by ${escape(person(viewer, issue.created_by))}</dd><dt>Updated</dt><dd>${timeTag(updated, fullTime(updated, viewer.zone))} by ${escape(person(viewer, issue.updated_by))}</dd>`
+    + (issue.closed_at != null ? `<dt>Closed</dt><dd>${escape(japanTime(issue.closed_at, viewer.zone))}${issue.closed_by == null ? '' : ` by ${escape(person(viewer, issue.closed_by))}`}</dd>` : '') + '</dl></section>');
 
   let bar = '';
   if (write) {
@@ -622,7 +622,7 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     bar = `<div class="bar" role="toolbar" aria-label="Actions for ${escape(id)}">${buttons.join('')}</div>`;
   }
   const role = viewer.role === 'reader' ? `<p class="role-note">${icon('lock', true)} Signed in as a reader. This page has no controls.</p>` : '';
-  const since = decide || act || openAsks > 0 ? `<p class="since l-you">${icon('clock')}On ${whose(viewer)} since ${timeTag(created, fullTime(created))} (${duration(viewer.now - created)})</p>` : '';
+  const since = decide || act || openAsks > 0 ? `<p class="since l-you">${icon('clock')}On ${whose(viewer)} since ${timeTag(created, fullTime(created, viewer.zone))} (${duration(viewer.now - created)})</p>` : '';
   const head = `<nav class="crumbs" aria-label="Breadcrumb"><a href="${escape(projectHref(issue.tool, issue.project))}">${icon('back', true)}${escape(shortProject(issue.project))}</a>`
     + `${view.parent === null ? '' : `<a href="${escape(issueHref(view.parent.id))}">${icon('link', true)}Parent ${escape(view.parent.id)}</a>`}</nav>`
     + `<h1 class="issue-title"${lang(text)}>${escape(text)}</h1><div class="chips">${statusChip(issue.status)}${priorityChip(issue.priority)}<span class="chip o">${escape(issue.type)}</span><span class="chip o mono">${escape(id)}</span></div>`

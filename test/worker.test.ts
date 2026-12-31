@@ -1477,6 +1477,15 @@ test('ui: the issue page and an ID search start their independent reads together
     assert.ok(html.includes(`href="/ui/i/${epic}"`));
     assert.ok(panel(html, 'Blockers').includes(`href="/ui/i/${blocker}"`));
     assert.ok(detail.rounds <= 3, `${detail.rounds} rounds`);
+    sqlite.exec("CREATE TABLE room_projects(project TEXT PRIMARY KEY, current_name TEXT UNIQUE); INSERT INTO room_projects VALUES ('old','meganemura/polylinedb')");
+    sqlite.exec(readFileSync(new URL('../migrations/board-timezones.sql',import.meta.url),'utf8'));
+    sqlite.exec("INSERT INTO board_timezones VALUES ('old','America/New_York')");
+    const zoned = await counted.count(handleRequest(new Request(`https://issues.example/ui/i/${child}`, { headers: auth }), counted.env, authenticate));
+    assert.match(await zoned.response.text(),/America\/New_York/);
+    assert.ok(zoned.rounds <= 3, `${zoned.rounds} rounds with a zone`);
+    const projectPage = await counted.count(handleRequest(new Request("https://issues.example/ui/projects/meganemura%2Fpolylinedb", {headers:auth}), counted.env, authenticate));
+    assert.match(await projectPage.response.text(),/America\/New_York/);
+    assert.ok(projectPage.rounds <= 3, `${projectPage.rounds} rounds for project`);
     const search = await counted.count(handleRequest(new Request(`https://issues.example/ui/search?q=${child}`, { headers: auth }), counted.env, authenticate));
     assert.ok((await search.response.text()).includes(`href="/ui/i/${child}"`));
     assert.ok(search.rounds <= 3, `${search.rounds} rounds`);

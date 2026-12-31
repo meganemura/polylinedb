@@ -1,12 +1,13 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { bodyAfterTitle, escape, fullTime, timeTag, title } from './html.ts';
+import { bodyAfterTitle, compactTime, escape, timeTag, title } from './html.ts';
 
 type Row = Record<string,unknown>;
 const text = (value: unknown) => escape(String(value ?? ''));
 const issueLink = (id: unknown) => `<a href="/ui/i/${encodeURIComponent(String(id))}">${text(id)}</a>`;
-function when(ms: unknown) {
+function when(ms: unknown, zone: string) {
   const seconds = Number(ms)/1000;
-  return Number.isFinite(new Date((seconds+9*3600)*1000).getTime()) ? timeTag(seconds,fullTime(seconds)) : '時刻不明';
+  // Allow a full day for local offsets at either end of the JS Date range.
+  return Math.abs(seconds) <= 8.64e12 - 86400 ? timeTag(seconds,compactTime(seconds,zone)) : '時刻不明';
 }
 
 export const forumStyles = `
@@ -44,7 +45,7 @@ function phase(f: Row) {
 
 // The owner UI has no participating session. It never fetches private drafts.
 // Only a closed, project-scoped forum can supply published entry text.
-export async function forumChannels(db: SqlExecutor, project: {key:string;current:string}, selected: string | null) {
+export async function forumChannels(db: SqlExecutor, project: {key:string;current:string}, selected: string | null, zone: string) {
   const [schema] = await db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='forums'",params:[]}]);
   if (!schema.rows.length) return {nav:'',content:''};
   const [list] = await db.batch([{
@@ -115,7 +116,7 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
       <div class="byline"><span>担当　${text(f.assignee)} · ${issueLink(f.action_issue)}</span>
       <span>方針・採用条件の変更　${f.changed?'あり':'なし'}</span></div></article></div>` : ''}
     <details><summary>前提を確認する（第${text(f.body_v)}版）</summary><p>${text(bodyAfterTitle(body) || body)}</p></details>
-    <div class="byline"><span>1周目の締切　${when(f.first_due)}</span><span>2周目の締切　${when(f.second_due)}</span></div>
+    <div class="byline"><span>1周目の締切　${when(f.first_due,zone)}</span><span>2周目の締切　${when(f.second_due,zone)}</span></div>
     <h2>参加状況</h2>
     <table class="forum-grid" aria-label="参加状況"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">1周目</th><th scope="col">2周目</th></tr></thead><tbody>${rows}</tbody></table>
     ${f.conclusion===null ? '<p class="room-note">各自の意見は決着後にここで読めます。</p>' : ''}

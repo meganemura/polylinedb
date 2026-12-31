@@ -316,6 +316,30 @@ try {
   const opened = await rpc('tools/call',{name:'forum',arguments:{...organizer,action:'open',issue_id:forumIssue,
     participants:['dev','lead'],moderator:'lead',first_due:Date.now()+600000,second_due:Date.now()+1200000}});
   assert.equal(opened.isError,false,JSON.stringify(opened));
+  await database.prepare(await readFile(new URL('../migrations/board-timezones.sql', import.meta.url),'utf8')).run();
+  const changeZone = async (zone:string) => {
+    const result = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{
+      method:'POST',redirect:'manual',body:'timezone='+encodeURIComponent(zone),
+      headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},
+    });
+    assert.equal(result.status,303);
+  };
+  await changeZone('America/New_York');
+  const pageInZone = async (path:string) => {
+    const result = await runtime.dispatchFetch('http://polylinedb.test/ui/'+path,{headers:{'cf-access-jwt-assertion':owner}});
+    assert.equal(result.status,200,path);
+    return result.text();
+  };
+  const updateTime = database.prepare("UPDATE agent_tags SET last_check=? WHERE project='parser' AND name='dev'");
+  for (const [utc,local] of [['06:59','01:59'],['07:00','03:00']]) {
+    await updateTime.bind(Date.parse('2026-03-08T'+utc+':00Z')).run();
+    assert.ok((await pageInZone('board?project=parser&agent=dev')).includes('2026-03-08 '+local+' America/New_York'),local);
+  }
+  await updateTime.bind(Date.now()).run();
+  for (const path of ['i/'+forumIssue,'projects/parser','rooms?project=parser','rooms?project=parser&forum='+forumIssue]) {
+    assert.ok((await pageInZone(path)).includes('America/New_York'),path);
+  }
+  await changeZone('Asia/Tokyo');
   const initial = await discuss('draft',{body:'Compare failure rates',role:'developer',premise_version:1});
   assert.equal(record((initial.participants as unknown[]).find(p=>record(p).name==='dev')).model,'example');
   const forumLease = await rpc('tools/call',{name:'claim_acquire',arguments:initial.claim_acquire},codex);

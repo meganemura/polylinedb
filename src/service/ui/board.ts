@@ -6,10 +6,10 @@ import { glossary, glossaryStyles } from './glossary.ts';
 import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
-import { escape, fullTime, pageHeadMetadata, pageHeader, title } from './html.ts';
+import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
+import { availableZones, zoneSetting, saveZone } from './zone.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
-const boardTime = (value: unknown) => fullTime(Number(value) / 1000);
 const styles = `
 :root{color-scheme:light}
 main{overflow-wrap:anywhere}
@@ -18,7 +18,7 @@ main header,.board-row{justify-content:space-between}main header{border-bottom:1
 main a,strong{color:var(--you)}main a{text-underline-offset:3px}main a:hover{text-decoration-thickness:2px}h1{font-size:18px;margin:14px 0 6px}
 h2{font-size:18px;margin:26px 0 12px}h3,p{margin:4px 0}small,summary,section{color:var(--ink2)}summary{cursor:pointer}
 main form{max-width:100%}main select{width:auto;max-width:100%}
-main input[name=language],button{min-height:44px;max-width:100%;border:1px solid var(--edge);border-radius:var(--r2);padding:7px 12px;background:var(--surface);color:inherit;font:inherit}
+main input[name=language],main input[name=timezone],button{min-height:44px;max-width:100%;border:1px solid var(--edge);border-radius:var(--r2);padding:7px 12px;background:var(--surface);color:inherit;font:inherit}
 button{cursor:pointer;background:var(--you);border-color:transparent;color:var(--on);font-weight:700}button:hover{background:var(--ink)}
 article,.history{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px;margin:0 0 12px}
 .person>svg{vertical-align:middle;margin-right:6px}
@@ -112,7 +112,7 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
       JOIN agent_tags a ON a.id=r.member JOIN agent_tags s ON s.id=r.successor
       WHERE r.project=? ORDER BY r.offered_at DESC`,params:[project],
   }]))[0].rows : [];
-  return (role: unknown, lastOperation: number) => {
+  return (role: unknown, lastOperation: number, boardTime: (value: unknown) => string) => {
     const note = notes.rows.find(n=>n.role===role);
     const updated = Date.parse(String(note?.updated_at));
     const status = !note ? 'メモなし' : Number(note.matches)>1 ? 'メモが複数あります。内容を確認してください。'
@@ -145,7 +145,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve');
     } else if (form.has('hiring')) {
       await grantHiring(db,project,form.get('role') ?? '',Number(form.get('joined')),form.get('hiring')==='grant');
-    } else if (form.has('language')) await setLanguage(db,project,form.get('language')!);
+    } else if (form.has('timezone')) await saveZone(db,project,form.get('timezone')!);
+    else if (form.has('language')) await setLanguage(db,project,form.get('language')!);
     else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
     return new Response(null,{status:303,headers:{location:action,'cache-control':'no-store'}});
   }
@@ -173,7 +174,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
-  const [board,vocabulary,standing,attention,requests,handoff,work] = await Promise.all([
+  const [board,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
@@ -189,7 +190,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         AND (? IS NULL OR s.name=?) ORDER BY c.expires_at,i.sort_key LIMIT 51`,
       params:[project!,current,memberName,memberName],
     }]) : [],
+    zoneSetting(db,current),
   ]);
+  const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
   const openings = jobs.map(job => `<article id="job-${text(job.id)}">
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
@@ -319,7 +322,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader)).join('') : '参加者募集中'}
-      ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0)) : ''}
+      ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
       ${manage && r.joined ? `<details><summary>採用権の管理</summary><form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="joined" value="${text(r.joined)}">
@@ -335,16 +338,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   if (selected && project && current) {
     const name = String(selected.name);
     const [conversation,requests] = await Promise.all([
-      memberConversation(db,project,current,name),memberRequests(db,project,current,name,Date.now()),
+      memberConversation(db,project,current,name,zone),memberRequests(db,project,current,name,Date.now()),
     ]);
     const departments = roles.filter(r=>members.some(m=>m.name===name && m.role===r.role));
     const display = agentDisplay(selected,cutoff);
     const active = recent.has(name);
     const tasks = claims.filter(c=>c.name===name);
     const task = active && selected.task ? text(selected.task) : '';
-    const clock = selected.last_check ? boardTime(selected.last_check) : '未確認';
+    const clock = selected.last_check ? fullTime(Number(selected.last_check)/1000,zone) : '未確認';
     return boardResponse(current,manage,name,`
-      <header><a href="${action}">← 部署とミッション</a></header>
+      <header><a href="${action}">← 部署とミッション</a>${selected.last_check?'':`<small>${text(zoneLabel(zone))}</small>`}</header>
       <article class="member-overview">
         <div class="compact">${agentFace(name,display,24)}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
         <small>最終ルーム操作 ${clock}</small>
@@ -359,7 +362,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <details class="member-group"><summary>仕事と相談の詳細</summary>
           ${person(selected,roles.some(r=>r.leader===name)?name:undefined,true)}
           ${tasks.length===50 && (work[0]?.rows.length ?? 0)>50?'<small>担当中の仕事を50件まで表示しています。</small>':''}
-          ${selected.reported_at ? `<p>自己申告 · ${boardTime(selected.reported_at)} · ${[
+          ${selected.reported_at ? `<p>自己申告 · ${fullTime(Number(selected.reported_at)/1000,zone)} · ${[
             selected.model && 'モデル '+text(selected.model),selected.effort && 'effort '+text(selected.effort),
           ].filter(Boolean).join(' · ')}</p>` : ''}
         </details>
@@ -369,8 +372,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       </article>`,'',panel,strip);
   }
   return boardResponse(current,manage,'チームボード', `
-  <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
-  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
+  <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<small>${text(zoneLabel(zone))}</small><details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
+  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}
+  <p>タイムゾーン · ${text(zone)}</p>
+  ${manage && current && editable ? `<form method="post" action="${action}">
+    <input name="timezone" aria-label="タイムゾーン" required autocomplete="off" spellcheck="false" list="zones" value="${text(zone)}">
+    <datalist id="zones">${availableZones().map(z=>'<option value="'+text(z)+'"></option>').join('')}</datalist>
+    <button>保存</button></form><small>例　Asia/Tokyo、America/New_York</small>` : ''}</details></header>
   ${current ? priority : ''}
   <h1>部署といまの仕事</h1>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>

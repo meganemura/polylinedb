@@ -1,3 +1,4 @@
+import { readZone } from './zone.ts';
 /**
  * The /ui write handlers. Each one reads a urlencoded form, checks the role, writes through executeOperation with the field versions the
  * form observed, and answers a 303 to a /ui path, JSON for the fixed script, or a full page: 409 with a diff when a version is stale.
@@ -89,6 +90,7 @@ const run = (ctx: WriteContext, input: Record<string, unknown>) => executeOperat
 async function current(ctx: WriteContext, id: string): Promise<{ issue: Issue; claim: ClaimInspection }> {
   const shown = await run(ctx, { op: 'show', id });
   if (!('comments' in shown)) throw new PolylinedbError('storage_error', 'Issue is unavailable', 500);
+  if (ctx.viewer.boardAvailable) ctx.viewer = {...ctx.viewer,zone:await readZone(ctx.db,shown.issue.project)};
   return { issue: shown.issue, claim: shown.claim };
 }
 
@@ -101,7 +103,7 @@ function shown(field: Field, value: unknown): string {
   if (field === 'body') return `“${shortTitle(String(value), 60)}”`;
   return String(value);
 }
-const by = (viewer: Viewer, issue: Issue): string => `The last change was by ${person(viewer, issue.updated_by)} at ${fullTime(secondsOf(issue.updated_at))}.`;
+const by = (viewer: Viewer, issue: Issue): string => `The last change was by ${person(viewer, issue.updated_by)} at ${fullTime(secondsOf(issue.updated_at), viewer.zone)}.`;
 
 /** Applies `remove` and `add` to `labels`, keeping order and dropping duplicates. */
 function relabel(labels: readonly string[], remove: readonly string[], add: readonly string[]): string[] {
@@ -130,7 +132,7 @@ async function update(ctx: WriteContext, now: { issue: Issue; claim: ClaimInspec
   if (!lease) return issueOf(await run(ctx, { op: 'update', id, changes }));
   if (now.claim.state === 'active' && now.claim.lease !== null) {
     const holder = now.claim.lease.agent_label ?? person(ctx.viewer, now.claim.lease.actor);
-    throw new Refusal(409, `${holder} holds a claim on ${id} until ${fullTime(now.claim.lease.expires_at)}. Change its status after the claim ends, or ask the holder. Nothing changed.`);
+    throw new Refusal(409, `${holder} holds a claim on ${id} until ${fullTime(now.claim.lease.expires_at, ctx.viewer.zone)}. Change its status after the claim ends, or ask the holder. Nothing changed.`);
   }
   const acquired = await run(ctx, { op: 'claim_acquire', issue_id: id, incarnation: now.claim.store_incarnation, session_id: crypto.randomUUID(),
     request_id: crypto.randomUUID(), ttl: ownerLeaseSeconds, agent_label: 'pd ui' });
@@ -492,7 +494,8 @@ function partialSection(id: string, message: string, note: string, back: string)
 async function pageAnswer(ctx: WriteContext, status: number, id: string, top: string, note = ''): Promise<WriteAnswer> {
   const [view, tabs] = await Promise.all([readIssueView(ctx.db, id, ctx.viewer.actor), counts(ctx)]);
   if (view === null) return { status: 404, html: messagePage('Not found', 'This issue does not exist.', ctx.viewer, tabs) };
-  return { status, html: issuePage(view, ctx.viewer, tabs, top, note, await ctx.issueImages?.(id)) };
+  const viewer = ctx.viewer.boardAvailable && !ctx.viewer.zone ? {...ctx.viewer,zone:await readZone(ctx.db,view.issue.project)} : ctx.viewer;
+  return { status, html: issuePage(view, viewer, tabs, top, note, await ctx.issueImages?.(id)) };
 }
 
 // 409 means a stale version, and the fixed script answers it by sending the form natively for the conflict page. Any other refusal is 422.
@@ -520,6 +523,7 @@ function failureSentence(error: PolylinedbError): string {
 
 /** Runs one write and shapes the answer. A reader never reaches the store; the store still checks every write again. */
 export async function uiWrite(route: WriteRoute, form: URLSearchParams | 'invalid', json: boolean, ctx: WriteContext): Promise<WriteAnswer> {
+  ctx = {...ctx}; // Keep the issue clock local to this write.
   const fallback = route.kind === 'issue' ? `/ui/i/${route.id}` : route.kind === 'new' ? '/ui/new' : '/ui/landing';
   // Dispatch reads its own form and decides who may press it, so its sentences stay the dispatcher's.
   if (route.kind === 'issue' && route.action === 'dispatch') {
@@ -593,6 +597,7 @@ export async function uiWrite(route: WriteRoute, form: URLSearchParams | 'invali
       // A stale version the read did not see, because a write landed between the read and the update: show the current state as a conflict.
       if (error.code === 'conflict' && route.kind === 'issue') {
         const issue = (error.details as { issue?: Issue } | undefined)?.issue;
+        if (issue && ctx.viewer.boardAvailable && !ctx.viewer.zone) ctx.viewer = {...ctx.viewer,zone:await readZone(ctx.db,issue.project)};
         const conflict: Conflict = { rows: { saw: 'An earlier version.', now: issue === undefined ? 'A newer version.' : `${statusWord(issue.status)}, P${issue.priority}, ${labelText(issue.labels)}.`,
           change: 'Your change.', result: 'Read the page again, then decide.' }, by: issue === undefined ? '' : by(ctx.viewer, issue), again: issue === undefined ? [...form].filter(([name]) => name !== 'note') : refreshed(form, issue),
           outcome: 'Apply on the current version', note: one(form, 'note') ?? '' };

@@ -85,6 +85,8 @@ not evidence of progress. It also provides a starter line.
 
 ## Discuss a difficult decision
 
+Board managers can set a project time zone next to the language selector. Choose an IANA name such as America/New_York or UTC. A project keeps its setting across renames. Unconfigured projects and pages without a project use Asia/Tokyo. Only rendered dates change. Tool timestamps and stored deadlines stay unchanged.
+
 After the room migrations, apply [forums.sql](../migrations/forums.sql)
 once with operator approval. Refresh MCP definitions. The standard writer
 catalog includes both forum and team_job_review.

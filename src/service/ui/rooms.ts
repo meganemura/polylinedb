@@ -4,10 +4,10 @@ import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { teamBoard, boardProjects, roomProject } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles } from './assets.ts';
-import { escape, fullTime, pageHeadMetadata, pageHeader, timeTag } from './html.ts';
+import { compactTime, escape, pageHeadMetadata, pageHeader, timeTag, zoneLabel } from './html.ts';
+import { readZone } from './zone.ts';
 
 const text = (value: unknown) => escape(String(value ?? ''));
-const when = (ms: unknown) => timeTag(Number(ms)/1000,fullTime(Number(ms)/1000));
 const states: Record<string,string> = {delivered:'依頼中',started:'進行中',done:'完了',declined:'辞退'};
 
 // Direct delivery is not recorded as a separate flag. A non-addressed
@@ -41,13 +41,14 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const name = params.get('project') ?? projects[0];
   const project = name === undefined ? undefined : await roomProject(db,name);
   if (project && !projects.includes(project.current)) return new Response('Unknown project',{status:404});
-  const rooms = project ? (await db.batch([{
+  const [zone,rooms] = await Promise.all([readZone(db,project?.current),project ? db.batch([{
     sql:`SELECT m.room,count(*) AS total FROM room_messages m
       WHERE m.project=? AND ${broadcast} GROUP BY m.room ORDER BY max(m.id) DESC`,params:[project.key],
-  }]))[0].rows : [];
+  }]).then(([result])=>result.rows) : []]);
+  const when = (ms: unknown) => timeTag(Number(ms)/1000,compactTime(Number(ms)/1000,zone));
   const forum = params.get('forum');
   if (forum!==null && (params.has('room') || cursor!==null)) return new Response('Choose one channel',{status:400});
-  const forums = project ? await forumChannels(db,project,forum) : {nav:'',content:''};
+  const forums = project ? await forumChannels(db,project,forum,zone) : {nav:'',content:''};
   if (forum!==null && !forums.content) return new Response('Unknown forum',{status:404});
   const selected = forum===null ? params.get('room') ?? rooms[0]?.room : undefined;
   if (selected !== undefined && !rooms.some(r=>r.room===selected)) return new Response('Unknown room',{status:404});
@@ -86,7 +87,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
       ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>
-      <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a>`:''}</div>
+      <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a><small>${text(zoneLabel(zone))}</small>`:''}</div>
     <div class="room-layout">
     ${forums.content || `<h1>${selected?'# '+text(selected):'ルーム'}</h1>
     <div class="room-note">一斉配信を確認できる会話だけを新しい順に表示します。ここで読んでも既読は付きません。</div>

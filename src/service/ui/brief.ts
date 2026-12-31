@@ -1,7 +1,7 @@
 /** The brief on Today: a headline, a sub line, and one sentence per lane, each composed by rule from the lanes. No model runs at request time. */
 import type { ActivityCount, Issue } from '../../records/index.ts';
 import { canDispatch, canWrite, dateLine, duration, escape, hidden, icon, idLink, joined, numberWord, person, plural, sentence, shortProject,
-  shortTitle, clockTime, timeTag, whose, type Lane, type Viewer } from './html.ts';
+  shortTitle, clockTime, timeTag, fullTime, zoneLabel, whose, type Lane, type Viewer } from './html.ts';
 import type { IconName } from './assets.ts';
 import { holderName } from './rows.ts';
 import type { Lanes } from './today.ts';
@@ -29,7 +29,7 @@ function youLine(lanes: Lanes, viewer: Viewer): Line {
 function agentsLine(lanes: Lanes, viewer: Viewer): Line {
   const parts: string[] = [];
   for (const lock of lanes.locks) {
-    parts.push(`${escape(holderName(viewer, lock))} holds the main lock for ${escape(shortProject(lock.issue.project))} until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt))}, so a push to main is under way.`);
+    parts.push(`${escape(holderName(viewer, lock))} holds the main lock for ${escape(shortProject(lock.issue.project))} until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt, viewer.zone))}, so a push to main is under way.`);
   }
   if (lanes.claims.length > 0) {
     const names = [...new Set(lanes.claims.map(claim => holderName(viewer, claim)))];
@@ -81,7 +81,7 @@ export function hero(lanes: Lanes, viewer: Viewer): string {
   const sub = count === 0 ? '' : `<p class="sub">${parts.join(', ')}${oldest < 0 ? '' : `; the oldest has waited ${duration(oldest)}`}.</p>`;
   const lines = [youLine(lanes, viewer), agentsLine(lanes, viewer), landingLine(lanes), stuckLine(lanes, viewer)]
     .map(line => `<li class="l-${line.lane}"><p class="tag">${icon(line.icon)}${line.name}</p>${line.action}<p class="bt">${line.text}</p></li>`).join('');
-  return `<section class="hero" aria-labelledby="brief-h"><p class="eyebrow">${timeTag(viewer.now, dateLine(viewer.now))}</p>`
+  return `<section class="hero" aria-labelledby="brief-h"><p class="eyebrow">${timeTag(viewer.now, dateLine(viewer.now, viewer.zone))}</p>`
     + `<h1 id="brief-h">${escape(heading)}</h1>${sub}<ol class="brief">${lines}</ol></section>`;
 }
 
@@ -95,9 +95,12 @@ const nouns: Record<string, readonly [string, string]> = {
 
 /** "Since 09:12 yesterday: 14 changes. Claude made 9: 5 updates and 4 comments." */
 export function sinceYesterday(counts: readonly ActivityCount[], viewer: Viewer): string {
-  const from = timeTag(viewer.now - 86400, clockTime(viewer.now - 86400));
+  // A rolling 24 hours can begin on the same local date at a DST transition.
+  const start = viewer.now - 86400;
+  const from = zoneLabel(viewer.zone) === 'JST' ? timeTag(start, clockTime(start, viewer.zone)) + ' yesterday'
+    : timeTag(start, fullTime(start, viewer.zone));
   const total = counts.reduce((sum, row) => sum + row.events, 0);
-  if (total === 0) return `Since ${from} yesterday, nothing changed.`;
+  if (total === 0) return `Since ${from}, nothing changed.`;
   const actors = new Map<string, ActivityCount[]>();
   for (const row of counts) actors.set(row.actor, [...(actors.get(row.actor) ?? []), row]);
   const said = [...actors].map(([actor, rows]) => {
@@ -105,7 +108,7 @@ export function sinceYesterday(counts: readonly ActivityCount[], viewer: Viewer)
     const kinds = rows.map(row => { const [one, many] = nouns[row.kind] ?? [row.kind, row.kind]; return `${row.events} ${plural(row.events, one, many)}`; });
     return `${escape(person(viewer, actor))} made ${made}: ${escape(joined(kinds))}.`;
   });
-  return `Since ${from} yesterday: ${total} ${plural(total, 'change', 'changes')}. ${said.join(' ')}`;
+  return `Since ${from}: ${total} ${plural(total, 'change', 'changes')}. ${said.join(' ')}`;
 }
 
 /** The kinds a write handler may name in ?done=, with the sentence each one starts with. */
