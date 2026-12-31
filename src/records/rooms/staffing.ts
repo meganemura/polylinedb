@@ -14,7 +14,6 @@ type ChoiceRow = {
 // so a caller that already reads request and mission keeps working.
 export function offerChoices(rows: ChoiceRow[], kind: string | null) {
   const host = kind === 'antigravity' ? 'agy' : kind;
-  const textOf = (row: ChoiceRow) => `${row.request ?? ''}\n${row.purpose}`;
   const named = (text: string) => text.match(/(?:名前は|name is)\s*([a-z0-9][a-z0-9._-]{0,63})/i)?.[1] ?? null;
   const mentions = (text: string) => {
     if (!kind || !host) return false;
@@ -22,21 +21,22 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
     const suggested = named(text);
     return word(kind) || word(host) || Boolean(suggested && suggested.startsWith(`${host}-`));
   };
-  const rank = (row: ChoiceRow) => row.opening === null && !row.vacant ? 2 : mentions(textOf(row)) ? 0 : 1;
+  const rank = (row: ChoiceRow) => row.opening === null && !row.vacant ? 2 : row.opening !== null && mentions(row.request ?? "") ? 0 : 1;
   const priority = (value: string) => value === 'high' ? 0 : value === 'low' ? 2 : 1;
   const line = (text: string | null) => text?.split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) ?? null;
   const section = (purpose: string, heading: string) => {
     const start = purpose.indexOf(heading);
     if (start < 0) return null;
     const rest = purpose.slice(start + heading.length);
-    const next = rest.search(/(?:^|\n)[ \t]*(?:【|(?:Without asking|Ask the owner|Track|Boundaries|Takes over):)/);
+    // Stop before inline and Markdown headings too. Missing boundaries require reading the original.
+    const next = rest.search(/【|(?:^|\n)[ \t]*#{1,6}\s|(?:[#*]+\s*)?(?:Without asking|Ask the owner|Track|Boundaries|Takes over)\s*[:：]/iu);
+    if (next < 0 && (heading === 'Without asking:' || heading === '【聞かずにしてよいこと】')) return null;
     const body = (next < 0 ? rest : rest.slice(0, next)).trim();
     return body || null;
   };
   return [...rows].sort((a, b) => rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
     .slice(0, 3)
     .map((row, index) => {
-      const text = textOf(row);
       return {
         ...row,
         recommended: index === 0,
