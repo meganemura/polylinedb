@@ -224,15 +224,29 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     `<details class="decision"><summary><span>${text(item.question ? item.reason : item.title || item.id)}</span></summary>
       ${item.question ? '' : '<p>'+text(item.reason)+'</p>'}<a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title || item.id)} →</a></details>`);
   const waits = [];
+  const short = (value: string) => {
+    const chars = Array.from(value);
+    return text(chars.length > 40 ? chars.slice(0,40).join('')+'…' : value);
+  };
+  const requestInfo = (a: typeof agents[number]) => a.request_since == null ? '' :
+    ' · 未完了 '+Number(a.request_count)+'件 · 最も早い依頼または期限 '+boardTime(a.request_since);
+  const target = (reason: string) => {
+    const parts = /^(?:部署内[：:]\s*)?([^：:]+)[：:]\s*(.+)$/u.exec(reason);
+    const name = parts?.[1].trim();
+    return name && (agents.some(a=>a.name===name) || roles.some(r=>r.role===name)) ?
+      {label:name+' に相談中',question:parts![2]} :
+      {label:/^部署内[：:]/u.test(reason)?'部署内で待ち':'待ち',question:reason.replace(/^部署内[：:]/u,'')};
+  };
   for (const a of agents.filter(a=>consulting(a) && (memberName===null || a.name===memberName))) {
     const reason = String(a.blocker);
     if (/^オーナー確認[：:]/u.test(reason)) {
-      const question = text(reason.replace(/^オーナー確認[：:]/u,'').trim() || 'オーナーの確認が必要です');
-      decisions.push(`<details class="decision"><summary><span>${question}</span></summary>
+      const question = reason.replace(/^オーナー確認[：:]/u,'').trim() || 'オーナーの確認が必要です';
+      decisions.push(`<details class="decision"><summary><span>${short(question)}</span></summary>
+        <p>${text(question)}</p>
         <p>${who(a.name)} · オーナーの対応が必要</p></details>`);
     } else {
-      const label = /^部署内[：:]/u.test(reason) ? '部署内' : 'オーナー対応の要否は未確認';
-      waits.push(`<li><b>${who(a.name)}</b>　${text(reason.replace(/^部署内[：:]/u,''))} <small>${label}</small></li>`);
+      const {label,question} = target(reason);
+      waits.push(`<li><details><summary><b>${who(a.name)}</b> · ${text(label)} · ${short(question)}</summary><p>${text(question)}</p></details></li>`);
     }
   }
   for (const job of jobs.filter(j=>j.state==='pending' && (memberName===null || j.proposer===memberName))) {
@@ -250,7 +264,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return `<li><b>${who(r.writer)}</b>　${text(r.recipient)} の返事待ち「<a href="${link}">${text(title(String(r.body)) || '依頼を開く')}</a>」 <small>オーナー対応不要</small></li>`;
   }
   const waiting = `
-    ${waits.length ? '<details class="waits"><summary>相談中 '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : ''}
+    ${waits.length ? '<details class="waits"><summary>返答・対応待ち '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : ''}
     ${requests.length ? `<details class="waits"><summary>エージェント間の返事待ち ${Math.min(requests.length,20)}件${requests.length>20?'以上':''}</summary>
       <ul>${requests.slice(0,20).map(requestLine).join('')}</ul>
       ${requests.length>20 ? '<small>優先順に20件まで表示しています。</small>' : ''}</details>` : ''}`;
@@ -267,7 +281,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
     const face = agentFace(String(a.name), display, 24);
-    const standby = a.standby ? `<p>${display.label} · ${text(a.standby)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
+    const standby = a.standby ? `<p>${display.label}${requestInfo(a)} · ${text(a.standby)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
     if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
       ${standby}${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
@@ -277,9 +291,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
-      ${a.blocker ? `<div class="question"><em>${consulting(a) ? '相談中' : '前回の相談'}</em><p>${text(a.blocker)}</p>
+      ${a.blocker ? `<div class="question"><em>${consulting(a) ? text(display.label==='オーナー待ち' ? display.label : target(String(a.blocker)).label) : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
-      <small>${a.standby ? display.label+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
+      <small>${a.standby ? display.label+requestInfo(a)+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => r.parent === parent);
@@ -307,14 +321,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const state = [
         ...new Set(standby),
         busy.length && `取り組み中 ${busy.length}人`,
-        blocked.length && `相談中 ${blocked.length}人`,
+        blocked.length && `待ち ${blocked.length}人`,
       ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
       const lead = busy[0] ?? blocked[0] ?? people[0];
-      const task = busy[0]?.task || (blocked.length ? String(lead.blocker).replace(/^(部署内|オーナー確認)[：:]/u,'') : '');
+      const task = busy[0]?.task || (blocked.length ? target(String(lead.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
       return `<li id="dept-${text(r.role)}"><details class="node${group.length?'':' vacant'}"><summary><span class="board-row"><b>${text(r.role)}</b>
       <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
       ${lead ? `<span class="task">${agentFace(String(lead.name),agentDisplay(lead,cutoff),24)}
-        <span class="focus name">${text(lead.name)}</span><span class="focus">${text(task)}</span></span>` : ''}
+        <span class="focus name">${text(lead.name)}</span><span class="focus">${busy.length ? text(task) : short(String(task))}</span></span>` : ''}
       </summary>
       <div class="detail">
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
@@ -350,7 +364,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <header><a href="${action}">← 部署とミッション</a>${selected.last_check?'':`<small>${text(zoneLabel(zone))}</small>`}</header>
       <article class="member-overview">
         <div class="compact">${agentFace(name,display,24)}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
-        <small>最終ルーム操作 ${clock}</small>
+        <small>最終ルーム操作 ${clock}${requestInfo(selected)}</small>
         ${tasks[0]?issue(tasks[0]):''}
         <p class="current">${task || (selected.standby ? text(selected.standby) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
         <div class="flag">${requests.alerts?'依頼 · '+requests.alerts:''}</div>
@@ -391,7 +405,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ${openings ? '<details class="history"><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
   <details class="history"><summary>全体の記録</summary>
     <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
-    <small>取り組み中・相談中は15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
+    <small>取り組み中・待ちは15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
     <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
   </nav></details>
   ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}

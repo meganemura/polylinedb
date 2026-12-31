@@ -207,9 +207,11 @@ full thread with show by ID alone.
 - When a repository asks for a check by an agent that did not write the change,
   start a separate agent for it, if the host can. Do not judge your own work.
 - Keep check.task current with the issue ID and next action. Report blockers
-  publicly without secrets. On Japanese boards prefix a blocker with オーナー確認：
-  for an owner decision or 部署内： for a team-only wait. Leave it unmarked
-  if the required action is unclear. Offer help via send in the shared room. Never copy
+  publicly without secrets. Use blocker only for a stopped task that requires
+  action. On Japanese boards use オーナー確認：公開してよいですか？ for the owner
+  or 部署内：Build：どの版を試しますか？ for a named role or agent. Put later checks
+  in task. Correct a blocker_hint on the next check. Offer help via send in
+  the shared room. Never copy
   private details into a room. Check periodically,
   around long jobs and before stopping. Mark finished only after completion.
   End the turn only when the mission is met, the user stops you, or every open
@@ -308,6 +310,10 @@ handoff before closing it. Never infer completion from age, a read or a reply.
 If the whole list conflicts, inspect unfinished requests before correcting it.
 When work is finished and you are waiting to be called, use check with
 finished=true and standby describing who will wake you or when. Omit status.
+For a confirmed coordinator wake route start standby with 司令室：. Use
+オーナーのみ： only when nobody else can wake you. Otherwise use plain text.
+On review_request, compare the request with the delivered result before
+marking it done. Never ask the owner to close an agent request.
 This records intent only. Arrange the actual wake-up separately. On resume
 report your next task with check to clear standby. If standby is unavailable,
 use finished=true and explain the wake-up in status.
