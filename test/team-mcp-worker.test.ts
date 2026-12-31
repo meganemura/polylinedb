@@ -1530,8 +1530,16 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(response.status,200);
       return response.text();
     };
-    for(const path of ['board','rooms','projects']){
+    for(const path of ['board','rooms','projects','today']){
       const html=await read(path,project);
+      const side=html.split('<aside class="side-panel"')[1]!.split('<details class="project-picker">')[0]!;
+      for(const link of ['records=1','capabilities=1','q=#glossary']) {
+        const href='href="/ui/board?project=test%2Fretirement&amp;'+link+'"';
+        assert.equal(side.split(href).length,2);
+        assert.equal(html.split(href).length,2);
+      }
+      assert.ok(side.includes('href="/ui/today?project=test%2Fretirement"'+(path==='today'?' aria-current="page"':'')));
+      assert.doesNotMatch(html.split('<main')[1]!,/組織の記録 →|Today · 判断と完了の操作|用語集 →/);
       const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
       assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
       assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
@@ -1551,6 +1559,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(html,/class="project-picker"/);
       assert.match(html,/projects\?project=new%2Fteam/);
       assert.match(html,/projects\?project=test%2Fretirement/);
+      assert.doesNotMatch(html,/capabilities=1/);
       assert.doesNotMatch(html,/class="roster"|href="\/ui\/rooms/);
     }
     assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);

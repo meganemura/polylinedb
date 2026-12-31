@@ -165,7 +165,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const current = room?.current;
   if (current !== undefined && !projects.some(p=>p.name===current)) return new Response('Unknown project',{status:404});
   const action = '/ui/board?project='+encodeURIComponent(current ?? '');
-  const picker = current ? projectPicker(projects,current,'board') : '';
+  const picker = current ? projectPicker(projects,current,'board',manage,url.searchParams) : '';
   if (current && !projects.some(p=>p.name===current && p.team)) {
     if (request.method!=='GET') return new Response(null,{status:405});
     return boardResponse(current,manage,'チームボード',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
@@ -527,9 +527,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ${replySummary()}
   <h1>部署といまの仕事</h1>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
-  ${current ? `<a href="${action}&amp;records=1">組織の記録 →</a>` : ''}
   ${waiting}
-  <div class="board-row"><a href="/ui/today">Today · 判断と完了の操作</a>${manage && current ? `<a href="${action}&amp;capabilities=1">起動・呼び起こし一覧 →</a>` : ''}${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   ${unassigned.length ? '<h2 id="unassigned">部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
   ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}

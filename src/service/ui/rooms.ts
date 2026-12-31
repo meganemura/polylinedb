@@ -81,7 +81,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
       <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
-  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project?projectPicker(projects,project.current,'rooms'):'');
+  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project?projectPicker(projects,project.current,'rooms',true):'');
   const strip = project ? roster(await teamBoard(db,project.key),project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light">
     <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
