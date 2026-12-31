@@ -2619,12 +2619,18 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',{...signal,percent:0});
     assert.match(await view(),/0% · 初回/);
     const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
+    const unmeasured={...signal,target:undefined};
+    await dev("check",unmeasured);
+    assert.match(await view(),/前回の見積もり 0%（\d{4}-\d{2}-\d{2} JST）/);
+    sqlite.exec("DELETE FROM mission_signals WHERE percent IS NULL");
     await dev("check",{...signal,percent:1});
     assert.match(await view(7),/1% · 比較対象なし/);
     sqlite.exec("DELETE FROM mission_signals WHERE percent=1");
     shift(7);
     await dev('check',{...signal,percent:70});
     shift(1);
+    await dev("check",unmeasured);
+    assert.match(await view(),/前回の見積もり 70%/);
     await dev('check',{...signal,percent:42});
     assert.match(await view(),/42% · 前日比 −28pt/);
     assert.match(await view(7),/42% · 7日前比 \+42pt/);
@@ -2633,10 +2639,19 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(changed,/90% · 基準を変更/);
     assert.match(changed,/New &lt;target&gt;/);
     assert.doesNotMatch(changed,/前日比/);
+    await dev("check",unmeasured);
+    for(const days of [1,7]) {
+      const page=await view(days);
+      assert.match(page,/前回の見積もり 90%/);
+      assert.match(page,/前回の100%の基準　New &lt;target&gt;/);
+      assert.doesNotMatch(page,/前日比|7日前比/);
+    }
     await dev("check",{...signal,percent:99});
     await dev("check",{...signal,percent:100});
     assert.match(await view(),/100% · 基準を変更/);
     await root("team_role_update",{role:"Build",mission:"Different goal"});
+    await dev("check",unmeasured);
+    assert.doesNotMatch(await view(7),/前回の見積もり/);
     await dev("check",{...signal,percent:4});
     assert.match(await view(),/4% · 基準を変更/);
   });

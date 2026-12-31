@@ -730,7 +730,9 @@ work define a goal for a fixed period. If no meaningful target exists, keep
 the signal alone. Cite an observed result in evidence. Never infer a score
 from ticket or PR counts or make a separate call just to report a percentage.
 
-The outcome page shows the latest report's estimate when present. Point
+The outcome page shows the latest report's estimate when present. If omitted,
+it labels the last active estimate for the same leader, membership and mission
+with its JST date and target, without a delta. Point
 changes use the last estimate on or before the previous JST day, or seven
 days earlier for the weekly view. Older comparisons display their actual
 date. The first estimate has no delta. A changed mission or target resets
