@@ -398,5 +398,5 @@ export async function runGuide(page:string,kind?:string,known?:string) {
 export function entryUpdate(kind?:string) {
   const host = kind === 'codex' ? 'Codex' : kind === 'claude' ? 'Claude Code'
     : kind === 'grok' ? 'Grok Build' : kind === 'antigravity' ? 'Antigravity' : 'this host';
-  return 'Refresh the polylinedb plugin on '+host+' and resume /pd-run in this conversation with the saved session UUID.';
+  return 'Reconnect to pd on '+host+' first. Update the polylinedb plugin only if pd_run lists guide and known_version. Otherwise keep the current plugin. Resume /pd-run here with the same project and saved session UUID.';
 }

@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- In the server hint for legacy project calls, put MCP reconnection before the guide and known_version checks. Keep the current plugin when those fields are absent and reuse the saved session.
 - Add ready_claims to the offline flow report. Use one read transaction and the database clock to classify active, expired, invalidated, released and never-claimed tickets. Keep current releases separate from completed reclaim times.
 - Try the startup guide even with stale discovery. Limit schema fallback to the existing project and session without guide or entry. Preserve stop and access decisions.
 - Retain the last active estimate, its JST date and its target when a report omits the percentage. Require the same leader, membership and mission. Omit comparisons until the next measured report.
