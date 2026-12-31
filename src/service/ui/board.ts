@@ -73,9 +73,28 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
-.preview{display:none;font-size:13px;color:var(--ink2);line-height:1.55;margin-top:8px;padding-top:8px;border-top:1px solid var(--hair)}
+.node{position:relative;anchor-name:--node;anchor-scope:--node}
+.node:hover,.node:focus-visible{z-index:3}
+.preview,.face-name{display:none;position:absolute;z-index:4;left:0;top:100%;width:100%;padding:10px 12px;background:var(--surface);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 18px #11182724;color:var(--ink);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.preview{max-height:45dvh;overflow:auto}
+.face-chip{display:inline-flex;position:relative;align-items:center;min-width:0;max-width:100%;anchor-name:--face;anchor-scope:--face}
+.face-chip svg{pointer-events:none;flex:none}
+.face-name{top:auto;bottom:100%;width:max-content;max-width:min(230px,85vw);padding:4px 8px;pointer-events:none}
+@supports (anchor-scope:--node) and (top:anchor(bottom)){
+.preview,.face-name{position:fixed;position-try-fallbacks:flip-block}
+.preview{position-anchor:--node;width:min(anchor-size(width), 94vw);left:clamp(3vw,anchor(left),calc(97vw - min(anchor-size(width),94vw)));top:anchor(bottom)}
+.face-name{position-anchor:--face;bottom:anchor(top);left:clamp(3vw,anchor(left),calc(97vw - min(230px,85vw)))}
+}
 .node:focus-visible .preview{display:block}
-@media(hover:hover){.node:hover .preview{display:block}}
+@media(hover:hover){
+.node:hover .preview{display:block}
+.node:has(.face-chip:hover) .preview{display:none}
+.face-chip:hover .face-name{display:block}
+}
+@media(hover:none){
+.face-chip{gap:4px}
+.face-name{display:inline;position:static;background:none;border:0;box-shadow:none;padding:0;max-width:100%;min-width:0;font-size:12px}
+}
 .focus{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .working{color:var(--you);font-weight:700}
 .task{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:14px}.task svg{flex:none}
@@ -411,7 +430,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
       const faces = people.map(a => {
         const display = agentDisplay(a,cutoff);
-        return agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24);
+        const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24);
+        return `<span class="face-chip">${icon}<span class="face-name" aria-hidden="true">${text(a.name)}</span></span>`;
       }).join('');
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}">
         <span class="board-row"><b>${text(r.role)}</b>

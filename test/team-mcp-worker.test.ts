@@ -762,6 +762,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(pageHtml,/class="side-panel"/);
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
+      assert.ok(head.includes("<b>writer</b>"));
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.doesNotMatch(side,/agent=writer/);
@@ -1597,6 +1598,7 @@ describe('agent rooms over authenticated MCP', () => {
     const staffed = await html();
     assert.doesNotMatch(staffed,/node vacant/);
     assert.match(staffed,/所属 1人/);
+    assert.ok(staffed.includes('class="face-name" aria-hidden="true">z-lead</span>'));
     await approve('Build',undefined,'opening');
     const peer = await register('a-peer');
     await peer('team_role_join',{role:'Build'});
