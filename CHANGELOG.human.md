@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Project choices keep a repository list out of the goal line even with Japanese punctuation.
+
 - Start with a shared goal even when the workspace has several repositories. The assistant can show project names and goals before asking you to choose.
 
 - When the clocks turn back, you can tell the two occurrences of a deadline apart.

@@ -377,7 +377,9 @@ describe('agent rooms over authenticated MCP', () => {
     note('old','Goal: obsolete.');
     note('private','Goal: private.','Personal note');
     note('active','Goal: private. Repositories: secret/repo.','Meeting notes');
-    note('english','Goal: foo. Measure: bar. Repositories: example/service, example/web.');
+    note('english','Goal: foo. Measure: bar. Repositories: example/service, example/web. Extra note.');
+    note('fullwidth','Repositories： example/service');
+    note('inline','Goal： ship reliably Repositories： example/web');
     note('english','Goal: superseded. Repositories: old/repo.','Project charter','2026-02-01');
     note('japanese','ゴールは、待ち時間を減らす。関連リポジトリは meganemura/sigfactory、meganemura/polylinedb。');
     const changes = sqlite.prepare('SELECT total_changes() AS count');
@@ -386,6 +388,8 @@ describe('agent rooms over authenticated MCP', () => {
       {project:'active',goal:null,repositories:[]},
       {project:'current',goal:null,repositories:[]},
       {project:'english',goal:'foo.',repositories:['example/service','example/web']},
+      {project:'fullwidth',goal:null,repositories:['example/service']},
+      {project:'inline',goal:'ship reliably',repositories:['example/web']},
       {project:'issue-only',goal:null,repositories:[]},
       {project:'japanese',goal:'待ち時間を減らす。',repositories:['meganemura/sigfactory','meganemura/polylinedb']},
     ]});

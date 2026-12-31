@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Parse full-width charter field separators consistently and stop repository lists at the next sentence.
+
 - pd_run accepts session_id alone for read-only project discovery. Follow next_projects_after using projects_after. Selected projects retain the existing response. Refresh tool schemas and the pd-run skill. No added tools, bindings or migrations.
 
 - Distinguish repeated wall-clock minutes using their UTC offsets, including half-hour clock changes. No changes to stored timestamps.

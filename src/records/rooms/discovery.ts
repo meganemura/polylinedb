@@ -6,11 +6,11 @@ function preview(value: unknown) {
   const lines = body.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
   const heading = /^(?:Goal\s*[:：]|ゴール(?:は[、,]?|\s*[:：])|目的\s*[:：])\s*/iu;
   const first = lines.find(line => heading.test(line)) ?? lines[0] ?? '';
-  const sentence = first.replace(heading,'').split(/(?<=[。！？])|(?<=[.!?])\s+|\s+(?=(?:Measure|Constraint|Repositories)\s*:|関連リポジトリ)/iu)[0].trim();
-  const goal = /^(?:Repositories\s*:|関連リポジトリ)/iu.test(first) ? null : Array.from(sentence).slice(0,180).join('') || null;
+  const sentence = first.replace(heading,'').split(/(?<=[。！？])|(?<=[.!?])\s+|\s+(?=(?:Measure|Constraint|Repositories)\s*[:：]|関連リポジトリ)/iu)[0].trim();
+  const goal = /^(?:Repositories\s*[:：]|関連リポジトリ)/iu.test(first) ? null : Array.from(sentence).slice(0,180).join('') || null;
   const repositories = new Set<string>();
   // Match only an explicitly labeled repository list, never arbitrary paths in prose.
-  const list = body.match(/(?:^|[\s。])(?:Repositories\s*[:：]|関連リポジトリ(?:は|\s*[:：]))[ \t]*([^。\r\n]*)/iu)?.[1] ?? '';
+  const list = body.match(/(?:^|[\s。])(?:Repositories\s*[:：]|関連リポジトリ(?:は|\s*[:：]))[ \t]*([^。\r\n]*)/iu)?.[1]?.split(/\.\s+/u)[0] ?? '';
   for (const entry of list.split(/[、,，;；]/u)) {
     const key = entry.trim().replace(/\.$/,'').replace(/^`([^`]+)`$/,'$1');
     if (/^[a-z0-9_-]{1,64}\/[a-z0-9_.-]{1,100}$/i.test(key)) repositories.add(key);
