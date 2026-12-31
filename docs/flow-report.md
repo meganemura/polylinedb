@@ -28,3 +28,17 @@ Each file contributes only its own ready_snapshot if observed in the window.
 The series orders samples by time, merges identical observations and rejects
 conflicting observations in the same second. No observations means an empty
 series. A measured count of zero is a separate entry. No missing hours are filled.
+
+## Inspect unclaimed work
+
+`ready_claims` groups the same IDs as `ready_snapshot` in the same read
+transaction. It uses the observation time even for a historical window.
+Only `active` has a current holder. The other groups are `never_claimed`,
+`invalidated` (a different store incarnation), `expired` and `released`.
+Every group lists IDs. Released entries also include the explicit release
+time in Unix seconds, oldest first.
+
+Inspect the oldest releases for work that needs a handoff. Time since
+release can include time spent blocked, closed or awaiting verification.
+Do not add it to completed release-to-reclaim intervals. Reading an old
+backup evaluates expiration at read time.

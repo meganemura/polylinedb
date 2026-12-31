@@ -45,10 +45,31 @@ export function report(file:string, project:string, from:number, until:number, s
   const db = new DatabaseSync(file,{readOnly:true});
   try {
     db.exec('BEGIN');
+    // Anchor lease expiration to the first read of the same SQLite snapshot.
+    const clock=db.prepare('SELECT unixepoch() observed FROM memory_store_identity WHERE singleton=1').get();
+    if (!clock) throw new Error('Expected the store identity');
+    const observed=Number(clock.observed);
     const issues = db.prepare('SELECT id,unixepoch(created_at) created,unixepoch(closed_at) closed FROM issues WHERE project=? ORDER BY id').all(project);
     const ready = db.prepare(projectWorklistIds)
       .all({project,tool:null,type:null,priority:null,label:null,after:'',state:'ready',limit:-1}).map(r=>String(r.id));
-    const observed = Math.floor(Date.now()/1000);
+    const ready_claims = {
+      active:[] as string[], never_claimed:[] as string[], invalidated:[] as string[],
+      expired:[] as string[], released:[] as {id:string; released_at:number}[],
+    };
+    const leases=db.prepare(`SELECT j.value AS id, c.issue_id, c.incarnation=store.incarnation AS valid,
+        c.released_at, c.expires_at
+      FROM json_each(?) j CROSS JOIN memory_store_identity store
+      LEFT JOIN issue_claims c ON c.issue_id=j.value
+      WHERE store.singleton=1 ORDER BY j.key`);
+    for (const row of leases.iterate(JSON.stringify(ready))) {
+      const id=String(row.id);
+      if (row.issue_id===null) ready_claims.never_claimed.push(id);
+      else if (!row.valid) ready_claims.invalidated.push(id);
+      else if (row.released_at!==null) ready_claims.released.push({id,released_at:Number(row.released_at)});
+      else if (Number(row.expires_at)<=observed) ready_claims.expired.push(id);
+      else ready_claims.active.push(id);
+    }
+    ready_claims.released.sort((a,b)=>a.released_at-b.released_at || a.id.localeCompare(b.id));
     const hours = new Map<number,string[]>();
     const first:Sample[]=[], completion:Sample[]=[], reclaim:Sample[]=[], waiting:Sample[]=[];
     const inside = (time:number)=>from<=time && time<until;
@@ -90,7 +111,7 @@ export function report(file:string, project:string, from:number, until:number, s
     return {project,from,until,closed_hours,closed_per_hour:closed_hours.reduce((sum,h)=>sum+h.count,0)*3600/(until-from),
       create_to_first_claim:durations(first),first_claim_to_close:durations(completion),release_to_reclaim:durations(reclaim),
       ask_wait:{total_issue_seconds:waiting.reduce((sum,w)=>sum+w.seconds,0),...durations(waiting)},
-      ready_history,ready_snapshot:{observed,count:ready.length,ids:ready}};
+      ready_claims,ready_history,ready_snapshot:{observed,count:ready.length,ids:ready}};
   } finally { db.close(); }
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
