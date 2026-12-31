@@ -54,3 +54,10 @@ and alert the parent leader. New members do not receive old room broadcasts.
 When a request is redundant, its unique sender may use request_update with
 state withdrawn, message and recipient for one unread delivery if advertised.
 Check the receipt first. Never use another session to clear its inbox.
+
+To recover already-read requests, use pd_run with your own registered
+project and session_id. Follow next_requests_after with requests_after until
+absent. Inspect requests by id, writer, state and the first line of body.
+Keep private requests in their original audience. The board counts only
+unanswered public requests. A delivered request may already have a reply.
+Verify the original work before updating its state.

@@ -1,5 +1,11 @@
 # Relief, rename and retirement
 
+Before a handoff, check the full team_board, role history and handoff notes
+for earlier holders of the same role, including people before the outgoing
+member. After the change, verify who still holds the role and who owns any
+unfinished requests. Several members can be intentional. Report an unexpected
+remaining assignment to the role leader. Do not retire anyone on that basis.
+
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
 member or an ancestor leader may offer a single assignment via team_relief
