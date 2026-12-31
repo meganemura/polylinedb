@@ -738,6 +738,12 @@ days earlier for the weekly view. Older comparisons display their actual
 date. The first estimate has no delta. A changed mission or target resets
 the comparison. Negative changes remain visible.
 
+A check that inserts a mission report returns `saved_signal` with its ID,
+role, signal, report time in milliseconds and percentage (null if omitted).
+A normal heartbeat or replay of an already completed request omits it.
+If the receipt is missing, check the board before sending another report.
+An older server may omit the receipt or a client may omit unfamiliar fields.
+
 A leader can include a report in an ordinary check at a milestone or when the
 outlook changes. Agree on success criteria before reporting. Show 🟢 green to
 proceed, 🟡 yellow for a risk and 🔴 red when a decision is needed. The green
