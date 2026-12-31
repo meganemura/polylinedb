@@ -130,8 +130,9 @@ export async function focusedBoard(db:DB, project:string, id:number, agent:strin
   const mine = new Set(members.rows.filter(m=>m.name===agent).map(m=>m.role));
   const led = new Set(roles.rows.filter(r=>r.leader===agent).map(r=>r.role));
   const parents = new Set(roles.rows.filter(r=>mine.has(r.role) && r.parent!=null).map(r=>r.parent));
+  const ledParents = new Set(roles.rows.filter(r=>led.has(r.role) && r.parent!=null).map(r=>r.parent));
   const visible = roles.rows.filter(r=>mine.has(r.role) || parents.has(r.role) ||
-    led.has(r.parent) || (led.size>0 && parents.has(r.parent)));
+    led.has(r.parent) || ledParents.has(r.parent));
   const peers = new Set(contacts.rows.map(row=>row.name));
   peers.add(agent);
   for (const r of visible) peers.add(r.leader);

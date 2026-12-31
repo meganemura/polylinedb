@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
 - Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.
 - Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.
 - Apply migrations/mission-signals.sql before deploying. Store optional leader reports with check, show direct reports in team_board and date older signals on Board. Reset the current signal on mission or leadership changes.

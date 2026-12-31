@@ -2346,6 +2346,14 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok((await names(test)).includes('rep'));
     await test('request_update',{message,state:'done'});
     assert.deepEqual(await names(test),['builder','tester']);
+    await approve('Accounts','Sales');
+    await approve('Support','Sales');
+    await rep('team_role_join',{role:'Accounts'});
+    await build('team_role_join',{role:'Accounts'});
+    const support=await register('support');
+    await support('team_role_join',{role:'Support'});
+    assert.deepEqual(await names(build),['builder','chief','peer','rep','sales','tester']);
+    assert.ok((await names(build,true)).includes('support'));
   });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);
