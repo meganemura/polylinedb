@@ -1212,7 +1212,7 @@ describe('agent rooms over authenticated MCP', () => {
     const signal={signal_role:role,signal:'red',progress:'3件中2件',evidence:'<test>',need:'予算の判断'};
     await second('check',{...signal,task:'rejected'},true);
     await first('check',{...signal,need:undefined},true);
-    await first('check',signal);
+    assert.equal((await first('check',signal)).saved_signal.signal,'red');
     const reports=async()=> (await root('team_board')).roles.find((r:{role:string})=>r.role===role);
     assert.equal((await reports()).signal,'red');
     assert.equal((await reports()).evidence,undefined);
@@ -2616,7 +2616,8 @@ describe('agent rooms over authenticated MCP', () => {
     for(const percent of [-1,101,0.5]) await dev('check',{...signal,percent},true);
     await dev('check',{...signal},true);
     await dev('check',{...signal,target:undefined,percent:10},true);
-    await dev('check',{...signal,percent:0});
+    const measured=await dev('check',{...signal,percent:0});
+    assert.equal(measured.saved_signal.percent,0);
     assert.match(await view(),/0% · 初回/);
     const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
     const unmeasured={...signal,target:undefined};
@@ -2703,10 +2704,12 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',report,true);
     assert.match(await html('Build'),/未申告/);
     await dev('inbox');
-    await dev('check',report);
+    const result=await dev('check',report);
+    const row=sqlite.prepare('SELECT id,role,signal,reported,percent FROM mission_signals').get();
+    assert.deepEqual(result.saved_signal,{...row});
     assert.match(await html('Build'),/🟡 懸念あり/);
-    await dev('check',{task:'Next'});
-    await dev('check',report);
+    assert.ok(!('saved_signal' in await dev('check',{task:'Next'})));
+    assert.ok(!('saved_signal' in await dev('check',report)));
     assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,1);
     assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()?.task,'Next');
     sqlite.exec('UPDATE mission_signals SET reported=reported-86400001');

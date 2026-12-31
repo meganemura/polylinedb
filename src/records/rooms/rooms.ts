@@ -110,7 +110,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           FROM board_leads l JOIN board_members m ON m.project=l.project AND m.role=l.role AND m.agent=l.leader
           JOIN board_roles r ON r.project=l.project AND r.role=l.role
           WHERE l.project=? AND l.role=? AND l.leader=? AND m.actor=? AND m.session_id=?
-          AND length(trim(r.mission))>0 AND l.leader NOT IN (SELECT agent FROM retired_agents) ${guard} RETURNING id`,
+          AND length(trim(r.mission))>0 AND l.leader NOT IN (SELECT agent FROM retired_agents) ${guard} RETURNING id,role,signal,reported,percent`,
         params:[work.signal!,work.progress!,work.evidence!,work.need ?? null,now(),work.percent ?? null,work.target ?? null,scope.roomKey,work.signal_role,agent,scope.actor,scope.session,...(done ? [agent,ids,done.length] : [])],
       } : null;
       const results = await db.batch([...signal ? [signal] : [], {
@@ -150,7 +150,10 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       const [heartbeat,counts,,verified] = signal ? results.slice(1) : results;
       if (signal && !done && !results[0].rows.length)
         throw new PolylinedbError('staffing_conflict','Signal requires a current lead session and a mission.',409);
-      const state = summary(counts.rows[0], !!(stopping || work.at_break));
+      // A completed request can be replayed without inserting another report.
+      const saved = signal && results[0].rows[0];
+      const state = {...summary(counts.rows[0], !!(stopping || work.at_break)),
+        ...(saved ? {saved_signal:saved} : {})};
       const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
       const issue = scope && stopping && heartbeat.rows.length && !state.unread && !candidate ? await readyForRole(db,scope) : undefined;
       const next = candidate ? {...state,next:'work',request:candidate} : issue ? {...state,next:'work',issue} : state;
