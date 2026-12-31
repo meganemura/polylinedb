@@ -272,12 +272,13 @@ export function pageHeader(page: { strip?: string; panel?: string; project?: str
   const scope = page.project ?? page.viewer?.panelProject;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const nav = tabs.filter(({key}) => hosted
-    ? key === 'board' || (key === 'rooms' && rooms) || key === 'projects'
+    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || key === 'projects'
     : key !== 'board' && key !== 'rooms').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
-    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects')
-      ? tab.href+'?project='+encodeURIComponent(scope) : tab.href;
+    const path = hosted && tab.key === 'today' ? '/ui/today' : tab.href;
+    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
+      ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${tab.label}, ${count}` : tab.label}">${icon(tab.icon)}${tab.label}${badge}</a>`;
   }).join('');
@@ -293,7 +294,7 @@ ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${who}
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
 }
 
 export function pageHeadMetadata(title: string, dark = false): string {
