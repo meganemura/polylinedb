@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Keep a mission report when the current leader is formally appointed again.
 - Leaders can add a mission update to their usual check-in. Board shows which departments need a decision or support.
 - Count only approved openings in team summaries.
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.

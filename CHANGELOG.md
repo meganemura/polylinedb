@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.
 - Apply migrations/mission-signals.sql before deploying. Store optional leader reports with check, show direct reports in team_board and date older signals on Board. Reset the current signal on mission or leadership changes.
 - Filter open staffing jobs by state and label the bounded help count as recent.
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.

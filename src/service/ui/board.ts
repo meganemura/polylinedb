@@ -98,6 +98,7 @@ main{padding-top:10px}main header{padding-bottom:6px}
 .node{width:100%}.node{padding:11px}.node b{font-size:15px}
 }
 .badge{background:var(--land-wash);color:var(--land);border-radius:5px;padding:3px 8px;font-size:13px}
+.badge.outlook{background:var(--bg);color:var(--ink)}.badge.outlook.older{color:var(--ink2);filter:grayscale(75%)}
 
 .pre{white-space:pre-wrap}details{margin-top:10px}main form{margin:6px 0}section{margin:8px 0 14px}section b{color:var(--ink)}
 
@@ -341,12 +342,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const department = url.searchParams.get('dept');
   const rank = (r:Record<string,unknown>) => r.signal==='red'?0:r.signal==='yellow'?1:2;
   function signalLabel(r:Record<string,unknown>,detail=false) {
-    if (!r.signal) return '<span class="badge">未申告</span>';
+    if (!r.signal) return '<span class="badge outlook">未申告</span>';
     const at = Number(r.reported);
     const stale = Date.now()-at>86400000;
     const label = r.signal==='red'?'🔴 判断待ち':r.signal==='yellow'?'🟡 懸念あり':'🔵 継続';
     const stamp = new Date(at).toISOString().slice(0,16).replace('T',' ')+' UTC';
-    const tag = `<span class="badge">${stale?'前回 · ':''}${label}</span>`;
+    const tag = `<span class="badge outlook${stale?" older":""}">${stale?'前回 · ':''}${label}</span>`;
     if (!detail) return tag+(stale?'<small>'+stamp+'</small>':'');
     return `<section><h2>ミッションの自己申告</h2>${tag} <small>${stamp}</small>
       <p>達成状況　${text(r.progress)}</p><p>根拠　${text(r.evidence)}</p>

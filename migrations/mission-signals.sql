@@ -14,7 +14,9 @@ END;
 
 CREATE TRIGGER reset_signal AFTER UPDATE OF mission,selected ON board_roles
 WHEN NEW.mission IS NOT OLD.mission OR NEW.selected IS NOT OLD.selected BEGIN
-  UPDATE mission_signals SET active=0 WHERE project=OLD.project AND role=OLD.role AND active=1;
+  UPDATE mission_signals SET active=0 WHERE project=OLD.project AND role=OLD.role AND active=1
+    AND (NEW.mission IS NOT OLD.mission OR leader IS NOT (
+      SELECT leader FROM board_leads WHERE project=NEW.project AND role=NEW.role));
 END;
 
 CREATE TRIGGER leave_signal BEFORE DELETE ON board_members BEGIN

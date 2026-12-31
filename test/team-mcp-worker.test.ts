@@ -1200,7 +1200,12 @@ describe('agent rooms over authenticated MCP', () => {
     const reports=async()=> (await root('team_board')).roles.find((r:{role:string})=>r.role===role);
     assert.equal((await reports()).signal,'red');
     assert.equal((await reports()).evidence,undefined);
+    await root('team_leader_set',{role,member:'dev'});
+    assert.equal((await reports()).signal,'red');
     assert.match(await (await page(owner,undefined,undefined,role)).text(),/根拠　&lt;test&gt;/);
+    await root('team_leader_set',{role,member:'review'});
+    await root('team_leader_set',{role,member:'dev'});
+    assert.equal((await reports()).signal,undefined);
     await first('check',{...signal,signal:'blue',need:undefined});
     assert.equal((await reports()).signal,'blue');
     assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,2);
