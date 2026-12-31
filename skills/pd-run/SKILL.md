@@ -14,6 +14,13 @@ an existing owner/repo key only for an unambiguous single-repository project.
 Ask if multiple goals fit or no project is known. Never create a room by guessing. Inspect the advertised schemas. If pd_run is missing, refresh tool
 discovery and report the missing capability if it remains unavailable.
 
+To rename yourself, use agent_register with your existing agent, kind, room
+and session plus rename_to. Do not register another identity. If either name
+is shared or the destination exists, coordinate a separate retirement.
+Before team_retire, inspect requests and leadership. With explicit authority
+use pending handoff only for an existing observer, or pending decline with
+a reason to notify senders. Never mark work done to clear a retirement.
+
 For specialist operations absent from discovery, use the same server and identity at /mcp?tools=all. If pd_run says team_return, resume only an explicitly requested return with the original session. Confirm the new assignment separately.
 
 1. Reuse this conversation's project and session_id, including after a manual

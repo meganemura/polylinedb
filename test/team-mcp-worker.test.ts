@@ -335,7 +335,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -526,7 +526,15 @@ describe('agent rooms over authenticated MCP', () => {
     const ask = await callHttp(env,owner,{op:'item_add',id:requested.json.issue.id,kind:'ask',
       text:'Enable <preview>?',options:['yes','no'],recommended:'yes',request_id:randomUUID()});
     assert.equal(ask.status,200);
+    sqlite.prepare("UPDATE agent_tags SET last_check=1,task='Past task',blocker='オーナー確認：Past blocker' WHERE name='builder'").run();
     const decisions = await page();
+    assert.match(decisions,/agent=builder" data-state="状況未確認"/);
+    assert.doesNotMatch(decisions,/Past blocker|Past task/);
+    const details = await (await handleRequest(new Request('https://pd.example/ui/board?project=demo%2Fwork&agent=builder',{
+      headers:{'cf-access-jwt-assertion':owner},
+    }),env,authenticate)).text();
+    assert.match(details,/前回の報告<\/strong>　Past task/);
+    assert.match(details,/前回の相談<\/em><p>オーナー確認：Past blocker/);
     assert.match(decisions,/オーナーの判断待ち　1件/);
     assert.ok(decisions.indexOf('Enable &lt;preview') < decisions.indexOf('部署ツリー'));
     assert.match(decisions,/Enable &lt;preview&gt;\?/);
@@ -843,6 +851,11 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(html,/class="focus working">取り組み中 [0-9]+人<\/span>\s*<span class="focus">review/);
     assert.doesNotMatch(html,/採用権の管理/);
     assert.match(await (await page(owner)).text(),/<details><summary>採用権の管理/);
+    lastCheck.run(now - 900_001,project,"dev");
+    const stale = await (await page(owner)).text();
+    assert.doesNotMatch(stale,/相談中 1人|相談 [1-9]部署|再現できません/);
+    assert.match(stale,/<b>開発<\/b>\s*<span class="badge">状況未確認<\/span>/);
+    lastCheck.run(now - 900_000,project,"dev");
     await second('inbox');
     const refreshed = await (await page(viewer)).text();
     assert.match(refreshed,/取り組み中 1人/);
@@ -1071,6 +1084,87 @@ describe('agent rooms over authenticated MCP', () => {
     for (const requests_after of ['now:0','invalid:1','break:9007199254740992']) {
       await dev('pd_run',{requests_after},true);
     }
+  });
+
+  it('renames only the sole session, retaining work, membership and old addresses', async t => {
+    const {root,register,approve,board,html,other} = await retirementFixture(t);
+    const dev = await register('before-name',other);
+    await approve('Build','HQ');
+    await dev('team_role_join',{role:'Build'});
+    await dev('check',{task:'Active task'});
+    const request = {room:'work',body:'Review',kind:'request',mentions:['before-name'],direct:true};
+    const {message} = await root('send',request);
+    const change = {agent:'before-name',room:'work',kind:'codex',rename_to:'after-name'};
+    await root('agent_register',change,true);
+    await dev('agent_register',{...change,rename_to:'chief'},true);
+    await dev('agent_register',change);
+    assert.equal((await dev('agent_register',change)).agent,'after-name');
+    assert.equal((await dev('pd_run')).next,'resume');
+    assert.equal((await dev('inbox')).messages[0].id,message);
+    const current = await board();
+    assert.equal(current.agents.length,2);
+    assert.equal(current.agents.find((a:{name:string})=>a.name==='after-name').task,'Active task');
+    assert.equal(current.roles.find((r:{role:string})=>r.role==='Build').leader,'after-name');
+    assert.doesNotMatch(await html(),/before-name/);
+    await root('send',{...request,mentions:['after-name','before-name']});
+    assert.equal((await dev('inbox')).messages.length,1);
+    await dev('send',request,true);
+    await dev('agent_register',{...change,agent:'after-name',rename_to:'new-name'});
+    await dev('agent_register',change,true);
+    const next = await root('send',request);
+    await root('request_update',{message:next.message,state:'withdrawn',recipient:'before-name'});
+    assert.equal((await dev('check')).unread,0);
+    await assert.rejects(register('before-name'),/agent_conflict/);
+    await register('new-name');
+    await dev('agent_register',{...change,agent:'new-name',rename_to:'shared'},true);
+  });
+
+  it('retirement requires explicit disposition and never fabricates a read', async t => {
+    const {root,register,approve,reason} = await retirementFixture(t);
+    const dev = await register('old');
+    const peer = await register('peer');
+    await approve('Build','HQ');
+    await dev('team_role_join',{role:'Build'});
+    const {message} = await root('send',{room:'work',body:'Private task',kind:'request',mentions:['old'],direct:true});
+    const args = {member:'old',reason};
+    const denied = await peer('team_retire',{...args,pending:'decline'},true);
+    assert.equal(denied.error.details,undefined);
+    const blocked = await root('team_retire',args,true);
+    assert.deepEqual(blocked.error.details.requests,[message]);
+    await root('team_retire',{...args,pending:'handoff',successor:'peer'},true);
+    assert.equal((await peer('check')).unread,0);
+    assert.equal((await dev('check')).unread,1);
+    await root('team_retire',{...args,pending:'decline'});
+    const receipt = await root('check',{message});
+    assert.equal(receipt.seen,0);
+    assert.equal(receipt.declined,1);
+    assert.equal(receipt.unread_seconds,null);
+    const reply = (await root('inbox')).messages[0];
+    assert.equal(reply.reply_to,message);
+    assert.ok(reply.body.includes(reason));
+    await dev('team_return');
+    assert.equal((await dev('check')).unread,0);
+    assert.deepEqual((await dev('inbox')).messages,[]);
+  });
+
+  it('can pass open broadcasts to an existing observer at retirement', async t => {
+    const {root,register,approve,reason} = await retirementFixture(t);
+    const dev = await register('old');
+    const peer = await register('peer');
+    await approve('Build','HQ');
+    await dev('team_role_join',{role:'Build'});
+    const send = () => root('send',{room:'work',body:'Review',kind:'request',mentions:['old']});
+    const first = await send();
+    await peer('inbox',{other:true});
+    await dev('inbox');
+    await dev('request_update',{message:first.message,state:'started',expected:Date.now()+60000});
+    const second = await send();
+    await root('team_retire',{member:'old',reason,pending:'handoff',successor:'peer'});
+    assert.equal((await root('inbox')).messages.length,2);
+    const pending = (await peer('pd_run')).requests;
+    assert.deepEqual(pending.map((r:{id:number})=>r.id),[first.message,second.message]);
+    assert.equal((await peer('inbox')).messages.length,2);
+    for (const msg of [first,second]) await peer('request_update',{message:msg.message,state:'done'});
   });
 
   it('withdraws only one unread recipient without reading, declining or losing other deliveries', async t => {

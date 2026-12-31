@@ -3,7 +3,7 @@ import type { SqlExecutor } from '../store/sql.ts';
 
 // A null state on an addressed request is a sender withdrawal. Notices
 // and broadcast copies also have null states and must remain readable.
-const pending = "d.read_at IS NULL AND (d.addressed=0 OR m.kind='notice' OR d.state IS NOT NULL)";
+const pending = "d.read_at IS NULL AND (d.addressed=0 OR m.kind='notice' OR d.state='delivered')";
 
 export function unreadCounts(agent: number) {
   return {

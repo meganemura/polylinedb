@@ -44,6 +44,11 @@
         "maxLength": 160,
         "minLength": 1,
         "pattern": "^[^\\r\\n]+$"
+      },
+      "rename_to": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
       }
     },
     "required": [
@@ -2756,6 +2761,13 @@
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "pending": {
+        "type": "string",
+        "enum": [
+          "decline",
+          "handoff"
+        ]
       }
     },
     "required": [
