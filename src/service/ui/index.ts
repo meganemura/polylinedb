@@ -1,3 +1,4 @@
+import { boardAttention } from './attention.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory, projectPicker } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
@@ -123,10 +124,11 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         const room=await roomProject(db,viewer.panelProject);
         return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
       }
-      const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
-        return decisionsPage(composeLanes(reads),viewer,viewer.panelProject);
+        const room=await roomProject(db,viewer.panelProject);
+        return decisionsPage(await boardAttention(db,room.current,room.key,null,true),viewer,room.current);
       }
+      const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
     }
     case 'agents': {

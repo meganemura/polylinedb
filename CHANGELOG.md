@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Read pending decisions within the selected project so unrelated work cannot displace a local action.
 - Show the pending count beside team navigation, list project decisions in Japanese and link only existing issue IDs in evidence.
 - Verify the hosted outcomes page and the linked task list separately in the built Worker.
 - Hosted team views at /ui/today group current mission reports by role and board date. Pass days=7 for a week or tasks=1 for the existing action list. Preserve write receipts and local views. No migration required.

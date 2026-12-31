@@ -2,12 +2,12 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { title } from './html.ts';
 
 // Issues use the current project name. Only a live claim identifies a current member.
-export async function boardAttention(db: SqlExecutor, project: string, roomKey: string, member: string | null = null) {
+export async function boardAttention(db: SqlExecutor, project: string, roomKey: string, member: string | null = null, all=false) {
   const [result] = await db.batch([{
     sql: `WITH candidates AS (
       SELECT i.id,i.body,i.priority,i.sort_key,s.name AS member,
         (SELECT text FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open' ORDER BY n LIMIT 1) AS question,
-        (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY key LIMIT 1) AS label
+        (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY value='owner-decision' DESC LIMIT 1) AS label
       FROM issues i
       LEFT JOIN issue_claims c ON c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch()
         AND c.incarnation=(SELECT incarnation FROM memory_store_identity WHERE singleton=1)
@@ -16,12 +16,13 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
     )
     SELECT id,body,member,question,label FROM candidates
     WHERE (question IS NOT NULL OR label IS NOT NULL) AND (? IS NULL OR member=?)
-    ORDER BY priority,sort_key LIMIT 21`,
-    params: [roomKey,project,member,member],
+    ORDER BY priority,sort_key LIMIT ?`,
+    params: [roomKey,project,member,member,all?-1:21],
   }]);
   return result.rows.map(row => ({
     id: String(row.id), title: title(String(row.body)),
     question: row.question !== null,
+    section: row.question !== null ? "items" : row.label==="owner-decision" ? "decide" : "done",
     reason: row.question !== null ? String(row.question)
       : row.label === 'owner-decision' ? 'オーナーの判断待ち' : 'オーナーの対応待ち',
     member: row.member === null ? null : String(row.member),
