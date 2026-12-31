@@ -321,6 +321,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 ## Unreleased
 
 - check accepts standby (wake condition) with finished=true and no status. pd_run and team_board expose standby. The board also gives request_since for standby agents with unstarted requests. A task, blocker, new status, completion or request start clears standby. No migration or new bindings.
+- Authorized team_retire conflicts now include blocking request numbers in error.message for text-only clients. The staffing_conflict code, details.requests, permissions and schema are unchanged.
 
 - Authenticated Worker GET /ui and /ui/ redirect to Board when room tables exist. Preserve project scope and retain /ui?done receipts. Hosted /ui/inbox redirects to /ui/today. Share favicon markup across hosted views. No new schema, secrets or CLI flags.
 

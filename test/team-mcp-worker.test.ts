@@ -1445,8 +1445,15 @@ describe('agent rooms over authenticated MCP', () => {
     const args = {member:'old',reason};
     const denied = await peer('team_retire',{...args,pending:'decline'},true);
     assert.equal(denied.error.details,undefined);
-    const blocked = await root('team_retire',args,true);
-    assert.deepEqual(blocked.error.details.requests,[message]);
+    const unauthorized = await peer('team_retire',args,true);
+    assert.equal(unauthorized.error.details,undefined);
+    assert.doesNotMatch(unauthorized.error.message,/#[0-9]+/);
+    for (const caller of [root,dev]) {
+      const blocked = await caller('team_retire',args,true);
+      assert.deepEqual(blocked.error.details.requests,[message]);
+      assert.ok(blocked.error.message.includes('#'+message));
+      assert.doesNotMatch(blocked.error.message,/Private task/);
+    }
     await root('team_retire',{...args,pending:'handoff',successor:'peer'},true);
     assert.equal((await peer('check')).unread,0);
     assert.equal((await dev('check')).unread,1);
@@ -1475,6 +1482,9 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('inbox');
     await dev('request_update',{message:first.message,state:'started',expected:Date.now()+60000});
     const second = await send();
+    const blocked = await root('team_retire',{member:'old',reason},true);
+    assert.deepEqual(new Set(blocked.error.details.requests),new Set([first.message,second.message]));
+    for (const id of [first.message,second.message]) assert.ok(blocked.error.message.includes('#'+id));
     await root('team_retire',{member:'old',reason,pending:'handoff',successor:'peer'});
     assert.equal((await root('inbox')).messages.length,2);
     const pending = (await peer('pd_run')).requests;
