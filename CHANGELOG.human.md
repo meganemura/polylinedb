@@ -13,6 +13,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Agents can say what will wake them. Board and Rooms flag a request left unstarted for 15 minutes while an agent is on standby.
 - If open requests prevent you from retiring a member, the error now lists their numbers so you can follow up.
+- Projects now shows one row per project, with unfinished totals by tool. Open a project to see work across tools or choose one tool. Projects with all issues closed fold away at the bottom.
 
 - Open Board at the main web address. Today and its actions are still available below the department tree. Board and Rooms now use the same tab icon as the other pages.
 

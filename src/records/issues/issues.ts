@@ -455,7 +455,7 @@ export async function recentlyClosedIssues(db: SqlExecutor, limit: number): Prom
   return (await db.reads.all(issueQueries.recentlyClosed, { limit })).map(issueRow);
 }
 
-export async function projectClosedIssues(db: SqlExecutor, tool: string, project: string, limit: number): Promise<Issue[]> {
+export async function projectClosedIssues(db: SqlExecutor, tool: string | null, project: string, limit: number): Promise<Issue[]> {
   return (await db.reads.all(issueQueries.projectClosed, { tool, project, limit })).map(issueRow);
 }
 
@@ -573,8 +573,26 @@ function storedCount(value: number | null): number {
   return value;
 }
 
-export async function projectSummaries(db: SqlExecutor, limit: number): Promise<ProjectSummary[]> {
-  return (await db.reads.all(issueQueries.projectSummaries, { limit })).map(row => {
+export async function projectTools(db: SqlExecutor, project: string): Promise<string[]> {
+  return (await db.reads.all(issueQueries.projectTools, { project })).map(row => name(row.tool, 'tool'));
+}
+
+// The UI caps projects, not tool/project pairs. Limit distinct keys in SQL before
+// fetching the full breakdown, even when one key accounts for over 200 tools.
+export async function recentProjects(db: SqlExecutor, limit: number) {
+  const groups = new Map<string, ProjectSummary[]>();
+  for (const row of await projectSummaries(db, limit, 'projects')) {
+    const existing = groups.get(row.project);
+    if (existing) existing.push(row);
+    else groups.set(row.project, [row]);
+  }
+  return [...groups.values()];
+}
+
+export async function projectSummaries(db: SqlExecutor, limit: number, unit: 'pairs' | 'projects' = 'pairs'): Promise<ProjectSummary[]> {
+  const rows = unit === 'pairs' ? await db.reads.all(issueQueries.projectSummaries, { limit })
+    : await db.reads.all(issueQueries.recentProjectTools, { limit });
+  return rows.map(row => {
     try {
       return { tool: name(row.tool, 'tool'), project: name(row.project, 'project'), lastUpdatedAt: text(row.last_updated_at, 'last_updated_at'), counts: {
         open: storedCount(row.open_count), in_progress: storedCount(row.in_progress_count),
@@ -594,7 +612,7 @@ function clock(value: number | null): number {
   return value;
 }
 
-export async function projectIssues(db: SqlExecutor, tool: string, project: string, limit: number, status: Status | null = null, label: string | null = null): Promise<ProjectIssue[]> {
+export async function projectIssues(db: SqlExecutor, tool: string | null, project: string, limit: number, status: Status | null = null, label: string | null = null): Promise<ProjectIssue[]> {
   return (await db.reads.all(issueQueries.projectIssues, { tool, project, limit, status, label, closed: status === 'closed' ? 1 : 0 })).map(row => {
     const issue = issueRow(row);
     const openBlockers = storedCount(row.open_blockers);

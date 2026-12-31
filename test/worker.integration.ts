@@ -497,9 +497,9 @@ try {
   assert.ok(gatedHtml.includes(`href="/ui/i/${readyIssue.id}"`));
   assert.ok(gatedHtml.includes('updated <time datetime="2026-10-03T10:30:00.000Z">2026-10-03 19:30 JST</time> by Codex'));
   const projectsHtml = await (await runtime.dispatchFetch('http://polylinedb.test/ui/projects', { headers: { 'cf-access-jwt-assertion': viewer } })).text();
-  assert.deepEqual([...projectsHtml.matchAll(/href="(\/ui\/p\/[^"]+)"/g)].map(match => match[1]), ['/ui/p/compiler/gated', '/ui/p/compiler/other', '/ui/p/compiler/parser']);
+  assert.deepEqual([...projectsHtml.matchAll(/href="(\/ui\/projects\/[^"]+)"/g)].map(match => match[1]), ['/ui/projects/gated', '/ui/projects/other', '/ui/projects/parser']);
   assert.ok(projectsHtml.includes('Last issue update: <time datetime="2026-10-04T00:00:00.000Z">2026-10-04 09:00 JST</time>'));
-  const projectPage = await runtime.dispatchFetch('http://polylinedb.test/ui/p/compiler/parser', { headers: { 'cf-access-jwt-assertion': viewer } });
+  const projectPage = await runtime.dispatchFetch('http://polylinedb.test/ui/projects/parser', { headers: { 'cf-access-jwt-assertion': viewer } });
   assert.equal(projectPage.status, 200);
   const projectHtml = await projectPage.text();
   assert.ok(projectHtml.includes(`${id}`));

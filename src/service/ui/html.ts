@@ -136,7 +136,8 @@ export function avatar(handle: string): string {
 export const shortProject = (project: string): string => project.split('/').filter(Boolean).at(-1) ?? project;
 
 export const issueHref = (id: string): string => `/ui/i/${encodeURIComponent(id)}`;
-export function projectHref(tool: string, project: string): string {
+export function projectHref(tool: string | null, project: string): string {
+  if (tool === null) return '/ui/projects/' + encodeURIComponent(project);
   return `/ui/p/${encodeURIComponent(tool)}/${project.split('/').map(segment => encodeURIComponent(segment)).join('/')}`;
 }
 
