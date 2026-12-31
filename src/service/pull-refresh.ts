@@ -19,17 +19,24 @@ export async function refreshPublicPull(db: Pick<SqlExecutor,'batch'>, repositor
   const repo = String(row.repository), number = Number(row.number);
   if (!allowed.includes(repo) || !Number.isSafeInteger(number) || number<1) return;
   let state: string;
+  const failure = (reason:string,status?:number) => {
+    const event={event:'public_pull_refresh_failed',repository:repo,number,reason,status,retry};
+    console.warn(event);
+    return event;
+  };
+  let stage='network';
   try {
     const response = await request(`https://api.github.com/repos/${repo}/pulls/${number}`,{
-      headers:{Accept:'application/vnd.github+json','User-Agent':'polylinedb-board'},redirect:'error',
+      headers:{Accept:'application/vnd.github+json','User-Agent':'polylinedb-board'},redirect:'manual',
       signal:AbortSignal.timeout(8000),
     });
-    if (!response.ok) return;
+    if (!response.ok) return failure('http',response.status);
+    stage='invalid_response';
     const pull = await response.json() as {number:number;state:string;merged:boolean;draft:boolean};
     if (pull.number!==number || !['open','closed'].includes(pull.state) ||
-        typeof pull.merged!=='boolean' || typeof pull.draft!=='boolean') return;
+        typeof pull.merged!=='boolean' || typeof pull.draft!=='boolean') return failure(stage);
     state = pull.merged ? 'merged' : pull.state==='closed' ? 'closed' : pull.draft ? 'draft' : 'open';
-  } catch { return; }
+  } catch { return failure(stage); }
   await db.batch([{
     sql:'UPDATE board_pulls SET state=?,checked_at=?,next_check=? WHERE project=? AND repository=? AND number=? AND next_check=?',
     params:[state,now,now+(state==='closed'?86400_000:900_000),String(row.project),repo,number,retry],

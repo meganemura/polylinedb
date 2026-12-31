@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Check public pull requests without following redirects in Workers and report failed checks separately in the Worker log.
 - Omit plugin update prompts for paused or retired sessions. Keep guide and entry support in rollback versions after rollout.
 - The pd-run plugin now fetches current instructions from the server and reuses unchanged pages. Update the server before refreshing the plugin.
 - Explain how to keep your name when resuming a conversation if a new sign-up suggests a number like -2.

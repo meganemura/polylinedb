@@ -28,13 +28,16 @@ async function assertion(overrides: Record<string, unknown> = {}): Promise<strin
   return `${unsigned}.${Buffer.from(signature).toString('base64url')}`;
 }
 
+let publicReads=0;
 const runtime = new Miniflare({
+  unsafeTriggerHandlers: true,
   host: '127.0.0.1', cf: false, telemetry: { enabled: false },
   workers: [{
     config: {
       name: 'polylinedb-built-worker', compatibilityDate: '2026-09-25',
       manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: bundle } } },
       env: {
+        PUBLIC_PULL_REPOSITORIES: {type:'text',value:'example/parser'},
         IMAGES: { type:'r2', name:'test-images' },
         IMAGE_ACCOUNT: {type:'text',value:'a'.repeat(32)},
         IMAGE_BUCKET: {type:'text',value:'test-images'},
@@ -53,6 +56,13 @@ const runtime = new Miniflare({
       outboundService: {
         type: 'fetcher',
         handler(request: MiniflareRequest) {
+          if(request.url==='https://api.github.com/repos/example/parser/pulls/17'){
+            publicReads++;
+            if(publicReads===2) return new MiniflareResponse(null,{status:302,headers:{Location:"https://api.github.com/repos/example/parser/pulls/17"}});
+            assert.equal(request.headers.get('Authorization'),null);
+            assert.equal(request.headers.get('Cookie'),null);
+            return MiniflareResponse.json({number:17,state:'open',draft:false,merged:false});
+          }
           assert.equal(request.url, `${issuer}/cdn-cgi/access/certs`, 'Unexpected Worker egress is forbidden');
           assert.equal(request.method, 'GET');
           jwksRequests.push(request.url);
@@ -381,6 +391,16 @@ try {
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
   const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
   assert.equal(attributed.registered_name,'dev');
+  const tick=async()=>{const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled'); assert.equal(response.status,200,await response.text());};
+  await tick();
+  assert.equal(publicReads,1);
+  assert.equal(await database.prepare("SELECT state FROM board_pulls WHERE number=17").first('state'),'open');
+  await tick();
+  assert.equal(publicReads,1);
+  await database.prepare("UPDATE board_pulls SET next_check=0 WHERE number=17").run();
+  await tick();
+  assert.equal(publicReads,2);
+  assert.equal(await database.prepare("SELECT state FROM board_pulls WHERE number=17").first("state"),"open");
   const memberPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',{headers:{'cf-access-jwt-assertion':owner}});
   assert.ok((await memberPage.text()).includes('example/parser#17'));
   assert.equal((await roomCall('dev','pd_run')).next,'resume');

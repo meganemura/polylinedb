@@ -1608,7 +1608,7 @@ describe('agent rooms over authenticated MCP', () => {
     const read = async (url: RequestInfo | URL, init?:RequestInit) => {
       calls++;
       assert.equal(url,'https://api.github.com/repos/example/repo/pulls/42');
-      assert.equal(init?.redirect,'error');
+      assert.equal(init?.redirect,'manual');
       assert.equal(new Headers(init?.headers).has('Authorization'),false);
       return Response.json(result);
     };
@@ -1626,7 +1626,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(calls,4);
     assert.match(await html('Build'),/マージ済み 1件/);
     await successor(registerPull,{...input,url:'https://github.com/example/repo/pull/43'});
-    await refreshPublicPull(db,allow,async()=>new Response(null,{status:429}),now);
+    const failed=await refreshPublicPull(db,allow,async()=>new Response(null,{status:429}),now);
+    assert.equal(failed?.status,429);
+    assert.equal(failed?.reason,'http');
+    assert.equal((await refreshPublicPull(db,allow,async()=>{throw Error('offline')},now+3600001))?.reason,'network');
     const page = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=successor',{
       headers:{'cf-access-jwt-assertion':owner},
     }),env,authenticate);
