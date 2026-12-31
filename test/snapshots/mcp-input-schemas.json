@@ -159,6 +159,12 @@
         "minLength": 1,
         "pattern": "^[^\\r\\n]+$"
       },
+      "standby": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
       "finished": {
         "type": "boolean"
       },
