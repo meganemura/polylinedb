@@ -44,3 +44,19 @@ test('antigravity ranks an opening that names agy, and a missing host leaves vac
   assert.equal(japanese[0].without_asking, '自分のブランチへの push');
   assert.equal(japanese[0].ask_owner, 'リリース');
 });
+test('an empty permission section cannot include the owner decisions', () => {
+  const choices = offerChoices([
+    row('English', { purpose: 'Without asking:\n  Ask the owner:\nrelease' }),
+    row('Japanese', { purpose: '【聞かずにしてよいこと】\n【オーナーに聞くこと】\nリリース' }),
+  ], null);
+  assert.deepEqual(choices.map(choice => choice.without_asking), [null, null]);
+  assert.deepEqual(choices.map(choice => choice.ask_owner), ['release', 'リリース']);
+});
+
+test('host matches are literal and cannot displace an available role with an occupied one', () => {
+  const choices = offerChoices([
+    row('Taken', { vacant: 0, purpose: 'codex.cloud' }),
+    row('Available', { purpose: 'codex-cloud' }),
+  ], 'codex.cloud');
+  assert.deepEqual(choices.map(choice => choice.why), ['vacant', 'occupied']);
+});

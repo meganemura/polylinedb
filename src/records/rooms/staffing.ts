@@ -18,18 +18,18 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
   const named = (text: string) => text.match(/(?:名前は|name is)\s*([a-z0-9][a-z0-9._-]{0,63})/i)?.[1] ?? null;
   const mentions = (text: string) => {
     if (!kind || !host) return false;
-    const word = (value: string) => new RegExp(`(?:^|[^a-z0-9])${value}(?:$|[^a-z0-9])`, 'i').test(text);
+    const word = (value: string) => new RegExp(`(?:^|[^a-z0-9])${value.replaceAll('.', '\\.')}(?:$|[^a-z0-9])`, 'i').test(text);
     const suggested = named(text);
     return word(kind) || word(host) || Boolean(suggested && suggested.startsWith(`${host}-`));
   };
-  const rank = (row: ChoiceRow) => mentions(textOf(row)) ? 0 : row.opening !== null || row.vacant ? 1 : 2;
+  const rank = (row: ChoiceRow) => row.opening === null && !row.vacant ? 2 : mentions(textOf(row)) ? 0 : 1;
   const priority = (value: string) => value === 'high' ? 0 : value === 'low' ? 2 : 1;
   const line = (text: string | null) => text?.split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) ?? null;
   const section = (purpose: string, heading: string) => {
     const start = purpose.indexOf(heading);
     if (start < 0) return null;
-    const rest = purpose.slice(start + heading.length).replace(/^\s*/, '');
-    const next = rest.search(/\n(?:【|(?:Without asking|Ask the owner|Track|Boundaries|Takes over):)/);
+    const rest = purpose.slice(start + heading.length);
+    const next = rest.search(/(?:^|\n)[ \t]*(?:【|(?:Without asking|Ask the owner|Track|Boundaries|Takes over):)/);
     const body = (next < 0 ? rest : rest.slice(0, next)).trim();
     return body || null;
   };
@@ -42,7 +42,7 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
         recommended: index === 0,
         suggested_name: named(row.request ?? '') ?? named(row.purpose),
         ask: line(row.request ?? row.purpose),
-        why: mentions(text) ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
+        why: rank(row) === 0 ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
         mission_line: row.mission ? (row.mission.split(/(?<=[。.!?])\s*/)[0] ?? row.mission).slice(0, 180) : null,
         without_asking: section(row.purpose, '【聞かずにしてよいこと】') ?? section(row.purpose, 'Without asking:'),
         ask_owner: section(row.purpose, '【オーナーに聞くこと】') ?? section(row.purpose, 'Ask the owner:'),
