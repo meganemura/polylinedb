@@ -1,4 +1,5 @@
-import { teamBoard, roomProject, boardProjects } from '../../records/index.ts';
+import { projectDirectory, projectPicker } from './project-picker.ts';
+import { teamBoard, roomProject } from '../../records/index.ts';
 import { issueZone, readZone } from './zone.ts';
 import { escape } from './html.ts';
 import { roster } from './roster.ts';
@@ -123,17 +124,20 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     }
     case 'projects': {
       let viewer = baseViewer;
-      if (viewer.roomsAvailable) {
+      if (viewer.boardAvailable) {
         // Issue-only stores may not have installed the optional rooms tables.
         const [[schema], scopedViewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
         viewer = scopedViewer;
-        const names = schema.rows.length ? await boardProjects(db) : [];
-        const scope = url.searchParams.get('project') ?? names[0];
-        if (scope && names.includes(scope)) {
-          const [room,zone] = await Promise.all([roomProject(db,scope),viewer.zone ?? readZone(db,scope)]);
-          const panel = `<nav class="context-links" aria-label="プロジェクト">${names.map(name =>
-            `<a href="/ui/projects?project=${encodeURIComponent(name)}"${name===scope?' aria-current="page"':''}>${escape(name)}</a>`).join('')}</nav>`;
-          viewer = {...viewer,zone,panelProject:scope,panel,strip:roster(await teamBoard(db,room.key),scope)};
+        if (schema.rows.length) {
+          const [directory,groups,reads] = await Promise.all([projectDirectory(db),recentProjects(db,-1),lanesRead]);
+          const selected = url.searchParams.get('project') ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
+          const room = selected ? await roomProject(db,selected) : null;
+          if (room && directory.some(p=>p.name===room.current)) {
+            const panel = projectPicker(directory,room.current,'projects');
+            const zone = viewer.zone ?? await readZone(db,room.current);
+            viewer = {...viewer,zone,panelProject:room.current,panel,strip:viewer.roomsAvailable ? roster(await teamBoard(db,room.key),room.current) : undefined};
+          }
+          return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.map(p=>p.name));
         }
       }
       else viewer = await viewerRead;

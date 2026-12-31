@@ -38,7 +38,7 @@ export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: st
       return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
         <span aria-hidden="true">${agentFace(name,display,24)}</span><b><i>${escape(name.slice(0,-3))}</i>${escape(name.slice(-3))}</b><small>${display.label}</small></a>`;
     });
-  return `<nav class="roster" aria-label="エージェント">${links.join('')}</nav>`;
+  return `<nav class="roster" aria-label="エージェント">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {
