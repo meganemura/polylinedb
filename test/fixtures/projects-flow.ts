@@ -77,4 +77,30 @@ export async function runProjectsFlow(db: SqlExecutor): Promise<void> {
   const before = await run({ op: 'projects' });
   assert.ok(await refusal(run({ op: 'project_rename', from: 'owner/teahouse', to: 'owner/tea' })));
   assert.deepEqual(await run({ op: 'projects' }), before, 'a failed rename writes nothing');
+
+  // Interleave a rename after routing but immediately before the write batch.
+  for (const kind of ['issue','child','memory','update']) {
+    const project = 'source-'+kind, to = 'target-'+kind;
+    const createInput = {op:'create',project,prefix:'late',tool:'test',body:'late',request_id:crypto.randomUUID()};
+    const parent = kind === 'child' ? ((await run({...createInput,request_id:crypto.randomUUID(),type:'epic'})).issue as Row).id : undefined;
+    const id = kind === 'update' ? await create('outside','move') : undefined;
+    const input = kind === 'memory' ? {op:'memory_create',project,prefix:'late',request_id:crypto.randomUUID(),title:'late',body:'text'}
+      : kind === 'update' ? {op:'update',id,changes:[{field:'project',expected:1,value:project},{field:'priority',expected:1,value:4}]}
+      : parent ? {...createInput,parent} : createInput;
+    let moved = false;
+    const delayed: SqlExecutor = {...db,batch:async statements=>{
+      if (!moved) {
+        moved = true;
+        await run({op:'project_rename',from:project,to});
+      }
+      return db.batch(statements);
+    }};
+    const error = await refusal(helpers(delayed).run(input));
+    assert.ok(moved && error instanceof PolylinedbError && error.code === 'rename_conflict',kind+': '+String(error));
+    assert.deepEqual(await sql('SELECT id FROM issues WHERE project=? UNION ALL SELECT id FROM memories WHERE project=?',project,project),[]);
+    if (id) assert.deepEqual(await sql('SELECT project, priority_v FROM issues WHERE id=?',id),[{project:'outside',priority_v:1}]);
+    const retry = await run(input);
+    assert.equal(((retry.issue ?? retry.memory) as Row).project,to);
+    if (!id) assert.deepEqual(await run(input),retry);
+  }
 }

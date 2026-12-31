@@ -1,4 +1,5 @@
 // Owns issue operations and atomic SQL; transports and connection lifetimes stay outside.
+import { rejectMovedWrite } from '../store/moved-write.ts';
 import { parseIssueId, issueSortKey, parsePrefix, parseRequestId } from "../store/issue-id.ts";
 import type { Database } from 'solarsql';
 import { issueQueries } from "../store/issue-queries.ts";
@@ -232,6 +233,10 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
     params.push(change.field === 'labels' ? JSON.stringify(change.value) : change.value);
     conditions.push(`${change.field}_v = ?`, `${change.field}_v < 9007199254740991`);
     guards.push(change.expected);
+    if (change.field === 'project') {
+      conditions.push('NOT EXISTS(SELECT 1 FROM project_moves WHERE project = ?)');
+      guards.push(change.value);
+    }
     if (change.field === 'type' && change.value !== 'epic') conditions.push('NOT EXISTS(SELECT 1 FROM issues AS child WHERE child.parent_id = issues.id)');
   }
   const now = new Date().toISOString();
@@ -254,6 +259,10 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
   const decision = decideIssueUpdate({ id: issueId, status: issue.status, type: issue.type, versions: issue.versions, has_active_blockers: observed.has_active_blockers === 1, has_children: observed.has_children === 1, has_live_resources: observed.has_live_resources === 1, has_open_items: observed.has_open_items === 1,
     claim: ownershipRow.generation === null ? null : claimRow(ownershipRow), store_incarnation: ownershipRow.store_incarnation },
     { changes, force: override.force === true, resources_acknowledged: override.resources_reason !== undefined, ...(proof === undefined ? {} : { claim_proof: proof }) }, actor, ownershipRow.observed_at);
+  if (decision.accepted) {
+    const target = changes.find(change => change.field === 'project');
+    if (target && typeof target.value === 'string') await rejectMovedWrite(db,target.value);
+  }
   if (decision.accepted) throw new PolylinedbError('storage_error', 'The database rejected an update without a matching condition', 503);
   const rejection = decision.rejection;
   switch (rejection.code) {
@@ -350,9 +359,9 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
       const sortBase = operation.parent ? `${issueSortKey(operation.parent)}.` : `${operation.prefix}-`;
       const payload = JSON.stringify(parseOperation(operation));
       const now = new Date().toISOString();
-      const eligible = `NOT EXISTS(SELECT 1 FROM requests WHERE request_id = ?)${operation.parent ? " AND EXISTS(SELECT 1 FROM issues WHERE id = ? AND type = 'epic')" : ''}`
+      const eligible = `NOT EXISTS(SELECT 1 FROM project_moves WHERE project = ?) AND NOT EXISTS(SELECT 1 FROM requests WHERE request_id = ?)${operation.parent ? " AND EXISTS(SELECT 1 FROM issues WHERE id = ? AND type = 'epic')" : ''}`
         + (operation.discovered_from ? ' AND EXISTS(SELECT 1 FROM issues WHERE id = ?)' : '');
-      const gate = [operation.request_id, ...(operation.parent ? [operation.parent] : []), ...(operation.discovered_from ? [operation.discovered_from] : [])];
+      const gate = [operation.project, operation.request_id, ...(operation.parent ? [operation.parent] : []), ...(operation.discovered_from ? [operation.discovered_from] : [])];
       // The link follows the request row, which only a first, eligible creation inserts.
       const discovery: SqlStatement[] = operation.discovered_from ? [{ sql: `INSERT INTO issue_discoveries(issue_id, discovered_from)
           SELECT issue_id, ? FROM requests WHERE request_id = ? AND changes() = 1`, params: [operation.discovered_from, operation.request_id] }] : [];
@@ -398,6 +407,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
         if (!creation.accepted) throw new PolylinedbError('invalid_input', 'The parent must be an epic', 400);
       }
       if (operation.discovered_from !== undefined && rowsAt(result, read + 2 + (operation.parent ? 1 : 0)).length === 0) return notFound(operation.discovered_from);
+      await rejectMovedWrite(db,operation.project);
       throw new PolylinedbError('storage_error', 'The database rejected a creation without a matching condition', 503);
     }
     case 'show': {

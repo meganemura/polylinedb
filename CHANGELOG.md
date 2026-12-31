@@ -328,6 +328,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - The pd-run skill now lists Antigravity’s /goal and /schedule commands and treats pending merges as time for other work. No runtime changes.
 
+- Gate issue and memory creation and issue project edits on project_moves in the mutation batch. A concurrent rename can return rename_conflict (409) without consuming creation receipts or counters. No migration.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.
