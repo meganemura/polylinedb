@@ -691,8 +691,9 @@ room and mission tables exist, before updating the Worker. Refresh tool schemas.
 The migration creates empty history and triggers. Existing roles start unreported.
 
 A leader can include a report in an ordinary check at a milestone or when the
-outlook changes. Agree on success criteria before reporting. Use blue to proceed,
-yellow for a risk and red when a decision is needed to proceed. Reporting early
+outlook changes. Agree on success criteria before reporting. Show 🟢 green to
+proceed, 🟡 yellow for a risk and 🔴 red when a decision is needed. The green
+signal still uses the API value `"blue"` for compatibility. Reporting early
 helps others provide support. No signal grants permission or changes approvals.
 
 ```json

@@ -1206,6 +1206,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await reports()).signal,'red');
     assert.equal((await reports()).evidence,undefined);
     await root('team_leader_set',{role,member:'dev'});
+    assert.match(await (await page(owner)).text(),/🔴 判断待ち/);
     assert.equal((await reports()).signal,'red');
     assert.match(await (await page(owner,undefined,undefined,role)).text(),/根拠　&lt;test&gt;/);
     await root('team_leader_set',{role,member:'review'});
@@ -1213,6 +1214,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await reports()).signal,undefined);
     await first('check',{...signal,signal:'blue',need:undefined});
     assert.equal((await reports()).signal,'blue');
+    for (const dept of ["",role]) {
+      const html = await (await page(owner,undefined,undefined,dept)).text();
+      assert.match(html,/🟢 継続/);
+    }
     assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,2);
     assert.equal((await first('check')).unread,0);
     const mission = 'x'.repeat(999)+'\n';

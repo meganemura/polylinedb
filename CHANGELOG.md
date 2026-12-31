@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Show a green circle with a text label for work that can proceed. Keep the stored and API values unchanged.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
