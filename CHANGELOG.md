@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Use the shared draft only for blank missions and omit the lane color on the hosted outcomes link.
+- Prefer the latest Project mission draft memo over the charter for an empty root mission. Existing missions take precedence.
 - Preserve the root role before filtering outcome rows by date and mission.
 - Require a mission when approving a root role. Human board edits check the previous value, notify current members once and invalidate earlier signals. No new MCP authority or migration.
 - Remove the tool listing requirement from update_entry and have the start guide report the resumed agent and role.

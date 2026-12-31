@@ -1460,6 +1460,10 @@ describe('agent rooms over authenticated MCP', () => {
       title:'Project charter',body:'Ship <safely>'});
     assert.equal(charter.status,200);
     assert.match(await html('HQ'),/name="rootMission"[^>]*>Ship &lt;safely&gt;/);
+    const draft=await callHttp(env,owner,{op:"memory_create",project,prefix:"pd",request_id:randomUUID(),
+      title:"Project mission draft",body:"Reader proposal"});
+    assert.equal(draft.status,200);
+    assert.match(await html("HQ"),/name="rootMission"[^>]*>Reader proposal/);
     assert.doesNotMatch(await html('Build'),/name="rootMission"/);
     assert.equal((await post('HQ','','Ship','https://other.example')).status,403);
     assert.equal((await post('HQ','','  ')).status,400);
