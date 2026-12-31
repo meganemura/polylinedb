@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Bound the upward done keyframe and test every CSS translation for matching compression.
 
 - Group the SVG body and features for bounded CSS motion in faceSvg and createFaceComponent. Static output and motion options are unchanged.
 

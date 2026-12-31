@@ -84,6 +84,7 @@ test('body and features share bounded motion, with a separate idle blink', () =>
       assert.equal(svg.includes('>g>g{transform-origin:24px 22px;animation:pdface-blink'), state === 'idle');
       const shifts = [...svg.matchAll(/translate([XY]?)\(([-.\d]+)px(?:,([-.\d]+)px)?\) scale([XY]?)\(([.\d]+)(?:,([.\d]+))?\)/g)];
       assert.ok(shifts.length > 0);
+      assert.equal(shifts.length, svg.split("transform:translate").length - 1);
       for (const [,axis,d,e,scaleAxis,s,t] of shifts) {
         assert.equal(axis, scaleAxis);
         assert.ok(Math.abs(Number(d)) + 24 * Number(s) <= 24);

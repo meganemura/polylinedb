@@ -54,7 +54,7 @@ const expressions = {
   thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6', 3, '35%,58%{transform:translate(-1.5px,-1px) scale(.93,.95)}'],
   working: ['M14 19v7M34 19v7', 5, 'M21 32h6', 1.6, '25%{transform:translateX(-1px) scaleX(.95)}75%{transform:translateX(1px) scaleX(.95)}'],
   waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2', 2.2, '10%,30%{transform:translateY(-1.5px) scaleY(.93) scaleY(.91)}20%,40%{transform:none}'],
-  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px) scaleY(.91)}32%{transform:translateY(-2px)}48%{transform:none}'],
+  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px) scaleY(.91)}32%{transform:translateY(-2px) scaleY(.91)}48%{transform:none}'],
   error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0', 3.2, '8%,16%{transform:translateX(-1px) scaleX(.95)}12%,20%{transform:translateX(1px) scaleX(.95)}24%{transform:none}'],
   offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2', 5, '50%{transform:translateY(1.5px) scaleY(.93)}'],
 } as const;

@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Keep the completion bounce inside the icon at its highest point.
 
 - Agent icons move as a whole in all seven states, keeping the idle blink and reduced motion preferences.
 
