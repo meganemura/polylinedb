@@ -389,7 +389,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const at = Number(r.reported);
     const stale = Date.now()-at>86400000;
     const label = r.signal==='red'?'🔴 判断待ち':r.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
-    const stamp = new Date(at).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const stamp = text(fullTime(at/1000,zone));
     const tag = `<span class="badge outlook${stale?" older":""}">${stale?'前回 · ':''}${label}</span>`;
     if (!detail) return tag+(stale?'<small>'+stamp+'</small>':'');
     return `<section><h2>ミッションの自己申告</h2>${tag} <small>${stamp}</small>
