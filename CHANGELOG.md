@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Point claim_acquire callers to mid-step renewal using claim_renew or the same actor’s CLI keepalive. Lease defaults and expiration rules are unchanged.
 
 - Board groups publicly visible unanswered deliveries by sender and recipient without a 20-message cap. The records=1 view holds staffing and history. No tool or schema changes.
 - Pending new departments appear under their proposed parent without changing totals. Only owner actions have waiting priority. Future next_check values label scheduled follow-up. No migration.

@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Claim instructions now explain how to keep ownership during a long check.
 
 - See who has the most requests to answer and who is waiting. Open a name for the breakdown, or use the organization records link for proposals and history.
 - The tree distinguishes proposed and recruiting departments. Requests that agents can handle themselves no longer appear first as owner actions.
