@@ -320,7 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
-- Compare three proposed agent faces in the [animated SVG study](docs/studies/agent-expressions.svg). This preview leaves the app unchanged.
+- Compare three proposed agent faces in the [animated SVG study](studies/agent-expressions.svg). The preview stays outside the CLI package and leaves the app unchanged.
 
 - The show operation accepts comment_limit (1–25) and an optional exclusive comments_before UUID on the same issue. Pages are chronological and include next_comments_before (null at the beginning). Malformed cursors report the comments_before field. Unpaged results are unchanged.
 
