@@ -20,7 +20,9 @@ The package check installs the tarball into a temporary prefix and executes its 
 ## CI runtime and operating systems
 
 CI runs every required check on Ubuntu 24.04 and Ubuntu 26.04 with Node 24.22.1 and Node 26.12.1.
-The four jobs verify generated SQL, types, architecture boundaries, unit tests, the `/ui` latency budget, D1, the Worker, and the installed package.
+Five jobs per pair verify generated SQL, types, architecture boundaries, unit tests, the `/ui` latency budget, D1, the Worker, and the installed package.
+Node splits the same test/*.test.ts list across shards 1/2 and 2/2 for each pair.
+The first shard also runs scenarios. The release workflow still runs npm test in full.
 Explicit operating-system labels keep the verification conditions stable when GitHub changes `ubuntu-latest`.
 
 The workflow pins `actions/checkout` v7.0.1 and `actions/setup-node` v7.0.0 to full commit SHAs.
@@ -362,7 +364,12 @@ A skipped pull request run does not count. Forks use the pull request event.
 Review the diff and screenshots while CI runs. Reuse passing checks for the
 same revision. Keep independent approval separate from test execution.
 
-The small suite covers panel and glossary rendering, face drawing, their tests and changelogs only.
+The small suite covers static HTML labels and classes in known UI renderers,
+named CSS templates, face paths and colors, and accompanying tests and changelogs.
+The classifier uses the locked Vite parser on both revisions. It compares the
+source outside those display regions, preserving interpolated expressions.
+A word such as access in a label does not change the suite. Changes to
+permissions, SQL, request handling, actions or dependencies require full checks.
 It runs type checks, UI latency checks, UI and Worker tests, the Worker build
 and a local Worker integration test. The classifier compares the entire branch
 against its merge base. Imports, form changes, request handling, database calls,
