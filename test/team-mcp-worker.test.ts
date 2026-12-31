@@ -1480,6 +1480,9 @@ describe('agent rooms over authenticated MCP', () => {
     const today=await handleRequest(new Request(path.replace('/board','/today'),{
       headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
     assert.match(await today.text(),/全体 · [^]*?HQ<\/a>[^]*?35%[^]*?All ready[^]*?Build<\/a>/);
+    assert.equal((await post('HQ','Ship','New goal')).status,303);
+    const reset=await handleRequest(new Request(path.replace('/board','/today'),{headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
+    assert.match(await reset.text(),/全体 · [^]*?HQ<\/a>[^]*?まだ報告なし[^]*?Build<\/a>[^]*?60%/);
   });
   async function retirementFixture(t: import('node:test').TestContext) {
     const {sqlite,env} = makeWorkerEnv();

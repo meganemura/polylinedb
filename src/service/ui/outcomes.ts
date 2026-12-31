@@ -62,6 +62,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
       WHERE l.project=? ORDER BY l.role,s.reported DESC,s.id DESC`,
     params:[week?1:0,Date.parse(start)-86400000,(now+60)*1000,week?6:0,key],
   }]);
+  const root=result.rows.find(row=>row.top_role)?.role;
   const groups=new Map<string,Record<string,unknown>[]>();
   for(const row of result.rows){
     const role=String(row.role);
@@ -81,12 +82,12 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
-  const cards=[...groups].sort((a,b)=>Number(b[1][0]?.top_role)-Number(a[1][0]?.top_role) || Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
+  const cards=[...groups].sort((a,b)=>Number(b[0]===root)-Number(a[0]===root) || Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
     const latest=rows.find(r=>r.current_report);
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
     const reports=rows.map(r=>`<div>${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
-    return `<section><h2>${rows[0]?.top_role ? "全体 · " : ""}<a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
+    return `<section><h2>${role===root ? "全体 · " : ""}<a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
       ${reports||'<p>まだ報告なし</p>'}</section>`;
   }).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;
