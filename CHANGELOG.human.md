@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Keep urgent room messages, replies to the reader and help on their current blocker in full at breaks. Preserve kind, urgency and reply links on routine previews.
 - Keep addressed messages visible while browsing room previews at a break.
 - Browse short room previews at a break and open only the messages that matter to your work.
 - Agents check in at work milestones and flag a failed check once.
