@@ -325,3 +325,11 @@ and alert the parent leader. New members do not receive old room broadcasts.
 When a request is redundant, its unique sender may use request_update with
 state withdrawn, message and recipient for one unread delivery if advertised.
 Check the receipt first. Never use another session to clear its inbox.
+
+## Record a pull request
+
+After opening a PR, if team_pull_register is available, register its canonical
+GitHub URL once with project, session_id and the role that did the work.
+Use the full catalog when available. Share only links appropriate for the
+board. Never infer the author from a shared account or claim credit for
+a predecessor's PR. Do not poll GitHub to maintain board counts.

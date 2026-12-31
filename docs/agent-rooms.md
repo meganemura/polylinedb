@@ -628,3 +628,31 @@ the department in the tree. Hover over a department or focus its link with
 the keyboard to preview the mission, activity and team size. On touch screens,
 tap the department to open the same details. The department page lists its
 members, their work, child departments and available management controls.
+
+## Pull request attribution
+
+After backing up the store and obtaining operator approval, apply
+[board-pull-requests.sql](../migrations/board-pull-requests.sql) once after
+agent-rooms.sql. Refresh the MCP catalog. The full catalog at /mcp?tools=all
+exposes team_pull_register to writers. Supply the project, session_id, role
+and a canonical GitHub pull URL. A session can report only for a role it holds.
+The first registration in the project fixes the agent and role. Repeating it
+does not increment counts. A conflicting attribution returns board_conflict.
+Registration is a self-report, not verification of GitHub authorship.
+
+Agent and department details show totals and the ten most recent registrations
+in each state. A merged pull counts only as merged. Unknown means the Worker
+has no verified state. A failed refresh leaves the previous timestamp visible.
+Use only URLs that everyone with management access to this board may see.
+
+Public status checks are off by default. To opt in, the operator can set
+POLYLINEDB_PUBLIC_PULL_REPOSITORIES to a comma-separated list of public
+owner/repository names at build time and separately enable a Worker cron
+trigger every two minutes. Each tick checks at most one due registration
+using GitHub's public API without credentials. This permits up to 30 reads
+per hour, subject to GitHub's shared limits. No redirects are followed.
+Draft and open entries become eligible again after 15 minutes, closed entries
+after one day and failed reads after one hour. Merged entries are final.
+A backlog increases the interval. Private repositories stay unverified.
+Do not enable a trigger, deploy or change a production database without
+the operator's approval.

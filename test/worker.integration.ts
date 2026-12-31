@@ -296,6 +296,8 @@ try {
   await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reliefSchema = await readFile(new URL('../migrations/agent-relief.sql', import.meta.url), 'utf8');
   await database.batch(reliefSchema.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const pulls = await readFile(new URL('../migrations/board-pull-requests.sql', import.meta.url), 'utf8');
+  await database.batch(pulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -367,6 +369,10 @@ try {
   assert.equal(approval.status,303);
   await roomCall('lead','team_role_join',{role:'開発'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
+  assert.equal(attributed.registered_name,'dev');
+  const memberPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',{headers:{'cf-access-jwt-assertion':owner}});
+  assert.ok((await memberPage.text()).includes('example/parser#17'));
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});
   const board = await roomCall('lead','team_board');
@@ -397,7 +403,7 @@ try {
   const profile = await profilePage.text();
   assert.match(profile,/一緒に確認します/);
   assert.match(profile,/antigravity/);
-  assert.match(beforeRetirement,/開発 \/ dev<\/b>　手順を確認したい/);
+  assert.match(beforeRetirement,/開発 \/ dev<\/b> · 待ち · 手順を確認したい/);
   await roomCall('dev','agent_register',{kind:'antigravity',room:'review',rename_to:'reviewer'});
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
