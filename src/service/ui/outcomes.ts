@@ -4,7 +4,11 @@ import { document, escape, fullTime, issueHref, zoneLabel, type Viewer } from '.
 const oneDay=86400000;
 const jstDay=(ms:number)=>Math.floor((ms+9*3600000)/oneDay);
 function comparison(row:Record<string,unknown>,week:boolean) {
-  if(row.percent==null) return '';
+  if(row.percent==null) {
+    if(row.last_percent==null) return '';
+    const date=fullTime(Number(row.last_date)/1000,'Asia/Tokyo').slice(0,10);
+    return '前回の見積もり '+Number(row.last_percent)+'%（'+date+' JST）';
+  }
   const value=Number(row.percent)+'%';
   if(row.changed) return value+' · 基準を変更';
   if(row.previous==null) return value+(row.earlier_id==null?' · 初回':' · 比較対象なし');
@@ -38,7 +42,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   // Keep old reports in weekly history without presenting them as current.
   const [result]=await db.batch([{
     sql:`SELECT l.role,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
-        earlier.id AS earlier_id,
+        earlier.id AS earlier_id,earlier.percent AS last_percent,earlier.reported AS last_date,earlier.target AS last_target,
         (s.active=1 AND s.leader IS l.leader AND s.membership IS m.joined AND s.mission IS r.mission) AS current_report,
         prev.percent AS previous,prev.reported AS previous_date,
         (prev.mission<>s.mission OR prev.target<>s.target OR earlier.mission<>s.mission OR earlier.target<>s.target
@@ -55,9 +59,11 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
         WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL
           AND p.reported < (CAST((s.reported+32400000)/86400000 AS INTEGER)-?)*86400000-32400000
         ORDER BY p.reported DESC,p.id DESC LIMIT 1)
-      LEFT JOIN mission_signals earlier ON s.percent IS NOT NULL AND earlier.id=(
+      LEFT JOIN mission_signals earlier ON earlier.id=(
         SELECT p.id FROM mission_signals p
         WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL AND p.id<s.id
+          AND (s.percent IS NOT NULL OR (p.active=1 AND p.leader=s.leader AND p.membership=s.membership
+            AND p.mission=s.mission AND p.reported<=s.reported))
         ORDER BY p.reported DESC,p.id DESC LIMIT 1)
       WHERE l.project=? ORDER BY l.role,s.reported DESC,s.id DESC`,
     params:[week?1:0,Date.parse(start)-86400000,(now+60)*1000,week?6:0,key],
@@ -84,10 +90,12 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const cards=[...groups].sort((a,b)=>Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
     const latest=rows.find(r=>r.current_report);
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
+    const prior=latest && latest.percent==null && latest.last_percent!=null
+      ? '<small>前回の100%の基準　'+escape(String(latest.last_target))+'</small>' : '';
     const reports=rows.map(r=>`<div>${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
     return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
-      ${reports||'<p>まだ報告なし</p>'}</section>`;
+      ${prior}${reports||'<p>まだ報告なし</p>'}</section>`;
   }).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;
   return document({title:'成果',viewer,tab:'today',counts:{today:0,stuck:0},
