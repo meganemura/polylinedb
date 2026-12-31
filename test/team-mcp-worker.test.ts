@@ -1608,7 +1608,7 @@ describe('agent rooms over authenticated MCP', () => {
     const read = async (url: RequestInfo | URL, init?:RequestInit) => {
       calls++;
       assert.equal(url,'https://api.github.com/repos/example/repo/pulls/42');
-      assert.equal(init?.redirect,'error');
+      assert.equal(init?.redirect,'manual');
       assert.equal(new Headers(init?.headers).has('Authorization'),false);
       return Response.json(result);
     };
@@ -1626,7 +1626,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(calls,4);
     assert.match(await html('Build'),/マージ済み 1件/);
     await successor(registerPull,{...input,url:'https://github.com/example/repo/pull/43'});
-    await refreshPublicPull(db,allow,async()=>new Response(null,{status:429}),now);
+    const failed=await refreshPublicPull(db,allow,async()=>new Response(null,{status:429}),now);
+    assert.equal(failed?.status,429);
+    assert.equal(failed?.reason,'http');
+    assert.equal((await refreshPublicPull(db,allow,async()=>{throw Error('offline')},now+3600001))?.reason,'network');
     const page = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=successor',{
       headers:{'cf-access-jwt-assertion':owner},
     }),env,authenticate);
@@ -2587,6 +2590,34 @@ describe('agent rooms over authenticated MCP', () => {
     await support('team_role_join',{role:'Support'});
     assert.deepEqual(await names(build),['builder','chief','peer','rep','sales','tester']);
     assert.ok((await names(build,true)).includes('support'));
+  });
+  it('shows dated team outcomes with evidence and keeps actions accessible',async t=>{
+    const {root,register,approve,sqlite,env,owner,project}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await dev('team_role_join',{role:'Build'});
+    await root('team_role_update',{role:'Build',mission:'Ship'});
+    const view=async(query='')=>{
+      const res=await handleRequest(new Request('https://pd.example/ui/today?project='+encodeURIComponent(project)+query,
+        {headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
+      assert.equal(res.status,200);
+      return res.text();
+    };
+    assert.match(await view(),/まだ報告なし/);
+    await dev('check',{signal_role:'Build',signal:'blue',progress:'Faster <b>builds',evidence:'test-42 https://github.com/sample/test/pull/8'});
+    const current=await view();
+    assert.match(current,/成果/);
+    assert.match(current,/Faster &lt;b&gt;builds/);
+    assert.ok(current.includes('href="/ui/i/test-42"'));
+    assert.ok(current.includes('href="https://github.com/sample/test/pull/8"'));
+    assert.match(current,/🟢 継続/);
+    assert.match(current,/tasks=1/);
+    assert.match(await view('&tasks=1'),/class="today"/);
+    sqlite.exec('UPDATE mission_signals SET reported=reported-172800000');
+    assert.doesNotMatch(await view(),/Faster/);
+    assert.match(await view('&days=7'),/Faster/);
+    await root('team_role_update',{role:'Build',mission:'Different'});
+    assert.doesNotMatch(await view('&days=7'),/Faster/);
   });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);

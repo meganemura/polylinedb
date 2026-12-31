@@ -26,6 +26,16 @@ export async function panelPolicy(enabled: boolean) {
 }
 
 export const panelStyles = `
+.outcomes{max-width:780px;margin:auto;overflow-wrap:anywhere}
+.outcomes header,.outcomes h2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.outcomes nav{display:flex;padding:4px;background:var(--surface);border:1px solid var(--hair);border-radius:12px}
+.outcomes nav a{padding:9px 14px;text-decoration:none;border-radius:8px;font-weight:600}
+.outcomes nav a[aria-current]{background:var(--you-wash);color:var(--you)}
+.outcomes section{padding:22px 0;border-bottom:1px solid var(--hair)}
+.outcomes h2,.outcomes h2 a{font-size:14px;color:var(--ink2);font-weight:600}
+.outcomes h3{margin:16px 0 6px;font-size:clamp(19px,2vw,25px);line-height:1.5;letter-spacing:normal}
+.outcomes p{margin:8px 0 12px;line-height:1.65}
+.outcomes small{color:var(--ink2);font-size:13px}
 .side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}
 .side-panel>*{flex:none}
 .side-panel>.context-links{flex:0 1 auto;overflow:auto;min-height:112px}

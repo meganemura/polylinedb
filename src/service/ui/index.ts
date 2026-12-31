@@ -1,3 +1,4 @@
+import { outcomePage } from "./outcomes.ts";
 import { projectDirectory, projectPicker } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
 import { issueZone, readZone } from './zone.ts';
@@ -99,7 +100,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     ? readZone(db,scope).then(zone => ({...baseViewer,zone})) : Promise.resolve(baseViewer);
   const done = doneParam(url.searchParams.get('done'));
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
-  const lanesRead = lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
+  const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
   async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
@@ -117,32 +118,37 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   }
   switch (route.page) {
     case 'today': {
-      const [[viewer], reads, issue] = await Promise.all([withDirectory('today'), lanesRead, doneRead]);
+      const [viewer,directory] = await withDirectory('today');
+      if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
+        const room=await roomProject(db,viewer.panelProject);
+        return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
+      }
+      const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
     }
     case 'agents': {
-      const [viewer, reads] = await Promise.all([viewerRead, lanesRead]);
+      const [viewer, reads] = await Promise.all([viewerRead, lanesRead()]);
       return agentsPage(composeLanes(reads), viewer);
     }
     case 'stuck': {
-      const [viewer, reads] = await Promise.all([viewerRead, lanesRead]);
+      const [viewer, reads] = await Promise.all([viewerRead, lanesRead()]);
       return stuckPage(composeLanes(reads), viewer);
     }
     case 'landing': {
-      const [viewer, reads] = await Promise.all([viewerRead, lanesRead]);
+      const [viewer, reads] = await Promise.all([viewerRead, lanesRead()]);
       return landingPage(composeLanes(reads), viewer, landedSentence(url.searchParams));
     }
     case 'activity': {
-      const [viewer, reads, page] = await Promise.all([viewerRead, lanesRead, readActivity(db, route.after)]);
+      const [viewer, reads, page] = await Promise.all([viewerRead, lanesRead(), readActivity(db, route.after)]);
       return activityPage(page, route.after === undefined || route.after === 'invalid' ? null : route.after, viewer, tabCounts(composeLanes(reads)));
     }
     case 'projects': {
       const [viewer,directory] = await withDirectory('projects');
       if (directory) {
-        const [groups,reads] = await Promise.all([recentProjects(db,-1),lanesRead]);
+        const [groups,reads] = await Promise.all([recentProjects(db,-1),lanesRead()]);
         return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.slice().sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).map(p=>p.name));
       }
-      const [reads, projects] = await Promise.all([lanesRead, recentProjects(db, projectSummaryLimit)]);
+      const [reads, projects] = await Promise.all([lanesRead(), recentProjects(db, projectSummaryLimit)]);
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));
     }
     case 'project': {
@@ -151,38 +157,38 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         projectClosedIssues(db, route.tool, project, closedLimit), projectTools(db, project)]);
       // A rename moves all tools and keeps old names one hop from the current name.
       // Only look up a move for an empty project, not an empty filtered result.
-      const [viewer, reads, original] = await Promise.all([viewerRead, lanesRead, read(route.project)]);
+      const [viewer, reads, original] = await Promise.all([viewerRead, lanesRead(), read(route.project)]);
       const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
       const [issues, closed, tools] = moved === undefined ? original : await read(moved);
       return projectPage({ tools, tool: route.tool, project: moved ?? route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {
-      const [viewer, reads, found] = await Promise.all([viewerRead, lanesRead, searchHits(db, route.query, actor)]);
+      const [viewer, reads, found] = await Promise.all([viewerRead, lanesRead(), searchHits(db, route.query, actor)]);
       return searchPage(route.query, found.hits, found.more, found.rejected, viewer, tabCounts(composeLanes(reads)));
     }
     case 'new': {
-      const [viewer, reads, projects] = await Promise.all([viewerRead, lanesRead, projectSummaries(db, shownProjects)]);
+      const [viewer, reads, projects] = await Promise.all([viewerRead, lanesRead(), projectSummaries(db, shownProjects)]);
       const counts = tabCounts(composeLanes(reads));
       if (viewer.role === 'reader') return messagePage('New issue', 'Signed in as a reader. New issues wait on the owner.', viewer, counts);
       // The project page links here with ?project=<tool>\n<project>, the value of the project select.
       return newPage(projects, url.searchParams.get('project'), viewer, counts);
     }
     case 'posts': {
-      const [viewer, reads, posts] = await Promise.all([viewerRead, lanesRead, readPosts(db, route, actor)]);
+      const [viewer, reads, posts] = await Promise.all([viewerRead, lanesRead(), readPosts(db, route, actor)]);
       return postsPage(posts.view, posts.projectOf, viewer, tabCounts(composeLanes(reads)), postsBack(route));
     }
     case 'team': {
-      const [viewer, reads, view] = await Promise.all([viewerRead, lanesRead, readTeam(db, route.project, actor)]);
+      const [viewer, reads, view] = await Promise.all([viewerRead, lanesRead(), readTeam(db, route.project, actor)]);
       return teamPage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'role': {
-      const [viewer, reads, view] = await Promise.all([viewerRead, lanesRead, readRole(db, route.project, route.slug, actor)]);
+      const [viewer, reads, view] = await Promise.all([viewerRead, lanesRead(), readRole(db, route.project, route.slug, actor)]);
       return view === null ? null : rolePage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'issue': {
       let viewer = baseViewer;
-      const [reads, view, issue, images, zone] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id), viewer.boardAvailable ? issueZone(db,route.id) : undefined]);
+      const [reads, view, issue, images, zone] = await Promise.all([lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id), viewer.boardAvailable ? issueZone(db,route.id) : undefined]);
       if (view === null) return null;
       if (zone) viewer = {...viewer,zone};
       const lanes = composeLanes(reads);
