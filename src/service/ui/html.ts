@@ -272,7 +272,7 @@ export function pageHeader(page: { strip?: string; panel?: string; project?: str
   const scope = page.project ?? page.viewer?.panelProject;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const nav = tabs.filter(({key}) => hosted
-    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || key === 'projects'
+    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
     : key !== 'board' && key !== 'rooms').map(tab => {
     const count = tab.key === 'today' ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';

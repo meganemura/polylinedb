@@ -1,4 +1,4 @@
-import { projectDirectory, projectPicker } from './project-picker.ts';
+import { projectDirectory, projectPicker, panelSettings } from './project-picker.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { visualBoard, agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
@@ -8,7 +8,7 @@ import { practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, grant
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
-import { availableZones, zoneSetting, saveZone } from './zone.ts';
+import { zoneSetting, saveZone } from './zone.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const styles = `
@@ -166,11 +166,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const current = room?.current;
   if (current !== undefined && !projects.some(p=>p.name===current)) return new Response('Unknown project',{status:404});
   const action = '/ui/board?project='+encodeURIComponent(current ?? '');
-  const picker = current ? projectPicker(projects,current,'board',manage,url.searchParams) : '';
+  const picker = () => current ? projectPicker(projects,current,'board',manage,url.searchParams) : '';
   if (current && !projects.some(p=>p.name===current && p.team)) {
     if (request.method!=='GET') return new Response(null,{status:405});
     return boardResponse(current,manage,'チームボード',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
-      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',picker);
+      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',picker());
   }
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
@@ -192,7 +192,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const [content,board] = await Promise.all([capabilityList(db,project,current),visualBoard(db,project)]);
     return boardResponse(current,manage,'起動・呼び起こし一覧 · '+current,
       `<header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>${content}`,
-      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+picker,roster(board,current));
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+picker(),roster(board,current));
   }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
@@ -204,7 +204,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return boardResponse(current,manage,'用語集 · '+current, `
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,picker,'',false);
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,picker(),'',false);
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
@@ -358,7 +358,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
-  const panel = (manage && board && current ? departmentLinks(board,current) : '')+picker;
+  const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable)) : "";
+  const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
@@ -538,13 +539,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       </article>`,'',panel,strip);
   }
   return boardResponse(current,manage,'チームボード', `
-  <header><small>${text(zoneLabel(zone))}</small><details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
-  ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}
-  <p>タイムゾーン · ${text(zone)}</p>
-  ${manage && current && editable ? `<form method="post" action="${action}">
-    <input name="timezone" aria-label="タイムゾーン" required autocomplete="off" spellcheck="false" list="zones" value="${text(zone)}">
-    <datalist id="zones">${availableZones().map(z=>'<option value="'+text(z)+'"></option>').join('')}</datalist>
-    <button>保存</button></form><small>例　Asia/Tokyo、America/New_York</small>` : ''}</details></header>
+
   ${current ? priority : ''}
   ${replySummary()}
   <h1>部署といまの仕事</h1>
