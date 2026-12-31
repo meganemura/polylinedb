@@ -763,5 +763,6 @@ test('show pages back from the latest comments without shifting when a new one a
   const foreign = await create(first);
   await assert.rejects(execute(first, { op: 'show', id: foreign.id, comment_limit: 2, comments_before: all.comments[0].id }), /comments_before/);
   assert.throws(() => parseOperation({ op: 'show', id, comments_before: all.comments[0].id }), /comment_limit/);
+  assert.throws(() => parseOperation({ op: 'show', id, comment_limit: 2, comments_before: 'bad' }), /comments_before/);
   for (const comment_limit of [0, 26, 1.5]) assert.throws(() => parseOperation({ op: 'show', id, comment_limit }));
 });

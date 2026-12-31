@@ -143,7 +143,7 @@ export function parseOperation(value: unknown): Operation {
       if (input.comments_before !== undefined && input.comment_limit === undefined) return invalid('comments_before requires comment_limit');
       return { op, id: id(input.id), ...withLandOrder(input),
         ...(input.comment_limit === undefined ? {} : { comment_limit: integer(input.comment_limit, 'comment_limit', 1, 25) }),
-        ...(input.comments_before === undefined ? {} : { comments_before: validated(parseRequestId, input.comments_before) }) };
+        ...(input.comments_before === undefined ? {} : { comments_before: validated(value => parseRequestId(value, 'comments_before'), input.comments_before) }) };
     }
     case 'list': {
       if (input.claimed !== undefined && typeof input.claimed !== 'boolean') return invalid('claimed must be true or false when present');
