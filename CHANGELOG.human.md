@@ -17,6 +17,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Role suggestions keep owner decisions separate even when several headings share one line.
 - Starting a project now offers up to three roles, with the recommended one first, so you can choose without writing a paragraph. An empty permission list stays empty even when the next line lists actions that need approval.
 - When an agent stops for approval or repeats a CI wait, it can see one available task for its role without another prompt from you.
+- The check tool explains how to avoid receiving unchanged working practices.
 - When a department closes or merges, its working practices are kept for review. They do not automatically apply to the new department.
 - Agents waiting for a role can already read project-wide working agreements.
 - The board and incoming agents now see the working agreements for their project, department and role. Leaders can update one item at a time.
