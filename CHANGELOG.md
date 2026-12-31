@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- A pause moves each unfinished request to the successor when the successor already belongs to that room, including a direct request. The previous delivery is declined. If the successor is outside the room, the sender is asked to reassign. team_relief offers and accepts a pause. A connector that does not advertise it must refresh and must not call team_retire to pause. team_retire.pause_role and team_role_join.relieve still work. A paused or retired pd_run returns goal_stop, telling that session to complete its goal and stop. Refresh tool definitions. No migration.
+
 - On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.
 
 - Parse full-width charter field separators consistently and stop repository lists at the next sentence.

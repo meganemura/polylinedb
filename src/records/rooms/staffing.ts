@@ -69,7 +69,15 @@ export async function runContext(db: DB, project: string, current: string, who: 
           AND json_extract(r.memberships,'$[0].actor')=s.actor AND json_extract(r.memberships,'$[0].session')=s.session_id`,params,
     }]),
   ]);
-  if (tag.rows[0]?.retired) return {next:'team_return',...(paused?.rows[0]?{paused:paused.rows[0]}:{}),language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
+  if (tag.rows[0]?.retired) {
+    const pause = paused?.rows[0];
+    // A role mission stays unfinished after a pause, so the previous session
+    // needs one explicit stop. The host goal is not cleared by this response.
+    const goal_stop = pause
+      ? `This role moved to ${pause.successor}. Complete the session goal and stop. Call no other tool.`
+      : 'This registration is retired. Complete the session goal and stop. Call no other tool.';
+    return {next:'team_return',...(pause?{paused:pause}:{}),goal_stop,language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
+  }
   if (tag.rows[0]) delete tag.rows[0].retired;
   const last = requests.rows[24];
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',

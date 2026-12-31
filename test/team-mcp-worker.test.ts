@@ -118,7 +118,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
         return result.json.result.tools.map((tool: { name: string }) => tool.name) as string[];
       };
       const writer = await list(await makeJwt('alice'));
-      assert.equal(writer.length,36);
+      assert.equal(writer.length,37);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
       assert.ok(!writer.includes('dependency_owner_waits'));
@@ -133,7 +133,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       assert.deepEqual(sqlite.prepare('SELECT tool,calls FROM hidden_tool_usage').all().map(r=>[r.tool,r.calls]),[['posts',2]]);
       for (const name of ['pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update', 'show',
         'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show',
-        'forum', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_close_role',
+        'forum', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_relief', 'team_return', 'team_close_role',
         'memory_create', 'memory_update', 'dependency_worklist', 'team_job_review', 'claim_report', 'wait']) {
         assert.ok(writer.includes(name), `default MCP tools/list must advertise ${name}`);
       }
@@ -1604,13 +1604,16 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(run.recorded_work[0].claims_at_pause[0].issue_id,id);
     assert.equal((await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.state,'active');
     assert.equal(run.role_handoffs?.[0].body,prepared?'Read branch work/example':undefined);
-    assert.deepEqual(run.requests.map((r:{id:number})=>r.id),[publicTask.message]);
-    assert.doesNotMatch(JSON.stringify(await next('inbox')),/Private detail/);
+    assert.deepEqual(run.requests.map((r:{id:number})=>r.id),[publicTask.message,privateTask.message]);
+    assert.match(JSON.stringify(await next('inbox')),/Private detail/);
     assert.equal((await root('check',{message:privateTask.message})).declined,1);
+    await next('request_update',{message:privateTask.message,state:'started',expected:Date.now()+600000});
     assert.equal((await root('inbox')).messages.length,2);
     const paused = await former('pd_run');
     assert.equal(paused.paused.successor,'next');
     assert.equal(paused.next,'team_return');
+    assert.match(paused.goal_stop,/next/);
+    assert.match(paused.goal_stop,/Complete the session goal/);
     assert.equal((await board()).agents.some((a:{name:string})=>a.name==='former'),false);
     const page = await html();
     assert.match(page,/休止中 · former/);
@@ -1621,6 +1624,22 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await former('pd_run')).next,'confirm_role');
     assert.equal((await next('pd_run')).roles[0].leader,1);
     assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  });
+
+  it('offers and accepts a pause through team_relief', async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    assert.equal((await next('pd_run')).relief_offers[0].member,'former');
+    const task = await root('send',{room:'work',kind:'request',direct:true,mentions:['former'],body:'Private detail'});
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[task.message]);
+    const stopped = await former('pd_run');
+    assert.equal(stopped.paused.successor,'next');
+    assert.match(stopped.goal_stop,/next/);
   });
 
   it('renames only the sole session, retaining work, membership and old addresses', async t => {

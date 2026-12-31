@@ -9,10 +9,13 @@ type Pending = 'decline' | 'handoff';
 // member's room and name the decision maker, who may not belong to that room.
 export function resolveRequests(token: string, pending: Pending|'relief'): SqlStatement[] {
   const moving = Number(pending !== 'decline');
-  // Relief can settle a mix of direct requests and broadcasts. Only an
-  // unaddressed observer can take over a message without widening access.
+  // A pause hands the role's unfinished requests to the successor when that
+  // successor already belongs to the room. A direct body stays hidden only
+  // when the successor cannot see the room. Retirement still moves a request
+  // only when the successor already received it as a broadcast observer.
   const pause = pending==='relief';
-  const transfer = pause ? 'copy.addressed=0 AND copy.state IS NULL' : moving;
+  const successorInRoom = `EXISTS(SELECT 1 FROM room_members m WHERE m.project=d.project AND m.room=d.room AND m.agent=successor.id)`;
+  const transfer = pause ? successorInRoom : moving;
   const declinedJa = pause
     ? "' は未対応です。後任は '||r.successor||' です。必要なら再依頼してください。'"
     : "' は退任のため未対応です。'";
@@ -56,6 +59,18 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
         WHERE r.token=? AND d.state IN ('delivered','started'))`,
     params:[moving,token,token],
+  },{
+    // Insert before the old delivery is declined, while its state still names
+    // an unfinished request. The room membership foreign key requires the
+    // successor to have joined that room already.
+    sql: `INSERT INTO room_delivery(project,room,message,reader,addressed,state)
+      SELECT d.project,d.room,d.message,s.id,1,'delivered'
+      FROM agent_retirements r JOIN agent_tags s ON s.project=r.project AND s.name=r.successor
+      JOIN room_delivery d ON d.reader=r.agent
+      JOIN room_members m ON m.project=d.project AND m.room=d.room AND m.agent=s.id
+      WHERE r.token=? AND ? AND d.state IN ('delivered','started')
+        AND NOT EXISTS(SELECT 1 FROM room_delivery copy WHERE copy.reader=s.id AND copy.message=d.message)`,
+    params:[token,Number(pause)],
   },{
     sql: `UPDATE room_delivery SET state='declined',expected=NULL
       WHERE reader=(SELECT agent FROM agent_retirements WHERE token=?) AND state IN ('delivered','started')`,
