@@ -1,3 +1,4 @@
+import { panelScript, panelStyles } from './panel.ts';
 /** The stylesheet, the one fixed script, the icon sprite, and the palette of /ui. Each is the same text on every page, so the page policy allows the script by one hash. */
 
 /** Lane colors carry meaning: violet is the owner, teal the agents, green landing, red-orange stuck. docs/cloud.md records the contrast of each pair. */
@@ -23,6 +24,7 @@ function tokens(values: Readonly<Record<string, string>>): string {
 }
 
 export const styles = `
+${panelStyles}
 @media (prefers-reduced-motion:no-preference){
   @view-transition{navigation:auto}
   ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation-duration:80ms}
@@ -330,7 +332,8 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
  * A 409 answer submits the form natively, so the server renders the conflict page and typed text never goes into a URL.
  * A button with data-confirm needs a second tap within four seconds. Every form also works without this script.
  */
-export const pageScript = `(()=>{
+export const pageScript = `${panelScript}
+(()=>{
 const disarm=b=>{if(b.dataset.armed){b.innerHTML=b.dataset.armed;delete b.dataset.armed}};
 addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('button[data-confirm]');

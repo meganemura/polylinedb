@@ -313,7 +313,9 @@ try {
   const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});
   const beforeRetirement = await teamPage.text();
-  assert.match(beforeRetirement,/一緒に確認します/);
+  const profilePage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',
+    {headers:{'cf-access-jwt-assertion':owner}});
+  assert.match(await profilePage.text(),/一緒に確認します/);
   assert.match(beforeRetirement,/開発 \/ dev<\/b>　手順を確認したい/);
   await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
   assert.equal((await roomCall("dev","pd_run")).next,"team_return");

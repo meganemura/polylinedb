@@ -129,6 +129,15 @@ Do not infer the number of owner interventions from reads.
 
 ## Team board
 
+The hosted navigation lives in a left panel. On a narrow screen use the menu
+button. When a writable human selects a project on Board, the panel groups
+people by department, with leaders first. Follow the panel links to keep this
+project on Rooms and Projects. The browser remembers collapsed sections per
+project on this device when local storage is available. The links work
+without storage. Select a member for their work, current question and five
+recent public messages. Reading the page does not change receipts. The
+same broadcast rule as Rooms excludes direct messages and help threads.
+
 Open Board at `/ui/board`. A writable human can change the project language
 (default `ja`) and select another existing member as leader, including at the root.
 The language is guidance for agents in MCP instructions and registration and check

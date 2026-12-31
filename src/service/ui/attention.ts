@@ -29,13 +29,14 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
 
 // Use the Rooms audience and visibility rule. A direct message or a broadcast
 // addressed to everybody lacks an unaddressed copy and stays off the Board.
-export async function unanswered(db: SqlExecutor, roomKey: string) {
+export async function unanswered(db: SqlExecutor, roomKey: string, member: string | null = null) {
   const [result] = await db.batch([{
     sql: `SELECT m.id,m.room,substr(m.body,1,160) AS body,w.name AS writer,a.name AS recipient
       FROM room_messages m JOIN room_delivery d ON d.message=m.id
       JOIN agent_tags w ON w.id=m.writer JOIN agent_tags a ON a.id=d.reader
       WHERE m.project=? AND m.kind='request' AND m.room<>'#help'
         AND d.addressed=1 AND d.state='delivered'
+        AND (? IS NULL OR w.name=? OR a.name=?)
         AND NOT EXISTS (SELECT 1 FROM retired_agents WHERE agent IN (w.id,a.id))
         AND EXISTS (SELECT 1 FROM room_delivery copy WHERE copy.message=m.id AND copy.addressed=0)
         AND NOT EXISTS (
@@ -43,7 +44,7 @@ export async function unanswered(db: SqlExecutor, roomKey: string) {
           WHERE reply.reply_to=m.id AND reply.writer=d.reader AND back.reader=m.writer
         )
       ORDER BY m.urgency='now' DESC,m.id,a.name LIMIT 21`,
-    params:[roomKey],
+    params:[roomKey,member,member,member],
   }]);
   return result.rows;
 }
