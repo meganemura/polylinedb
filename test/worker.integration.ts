@@ -385,7 +385,7 @@ try {
   assert.ok(Array.isArray(choices.projects) && choices.projects.some(entry=>record(entry).project==='parser'));
   const startup = await rpc('tools/call',{name:'pd_run',arguments:{project:'parser',session_id:discoverySession}});
   assert.equal(record(startup.structuredContent).next,'confirm_role');
-  const job = await roomCall('lead','team_role_define',{role:'開発',purpose:'実装'});
+  const job = await roomCall('lead','team_role_define',{role:'開発',purpose:'実装',mission:'届ける'});
   const approval = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{method:'POST',headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},body:'job='+job.id+'&decision=approve',redirect:'manual'});
   assert.equal(approval.status,303);
   await roomCall('lead','team_role_join',{role:'開発'});

@@ -281,7 +281,7 @@ export function pageHeader(page: { strip?: string; panel?: string; project?: str
     const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
       ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';
-    return `<a${tab.lane === null ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
+    return `<a${tab.lane === null || (hosted && tab.key==='today') ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';

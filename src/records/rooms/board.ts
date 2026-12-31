@@ -1,3 +1,4 @@
+export { saveRootMission } from './root-mission.ts';
 export { practiceRows } from './practices.ts';
 
 export { pullHistory } from './pulls.ts';
