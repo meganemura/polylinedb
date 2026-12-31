@@ -72,3 +72,13 @@ test('guide reads are independent of rooms, scoped to page and host, and cacheab
   await assert.rejects(call({guide:'constructor'}));
   await assert.rejects(call({project:'unrelated'}));
 });
+
+test('a stale tool list still gets a guide attempt and a resume-only fallback',()=>{
+  const entry=readFileSync(new URL('../skills/pd-run/SKILL.md',import.meta.url),'utf8');
+  assert.ok(Buffer.byteLength(entry)<=950);
+  const text=entry.replace(/\s+/g,' ');
+  assert.match(text,/guide=start once even if unlisted.*schema rejects the guide/);
+  assert.match(text,/saved project and session_id via pd_run, without guide or entry/);
+  assert.match(text,/honor stops.*Never register a replacement/);
+  assert.match(text,/denied access, report and stop/);
+});

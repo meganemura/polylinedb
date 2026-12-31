@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Try the startup guide even with stale discovery. Limit schema fallback to the existing project and session without guide or entry. Preserve stop and access decisions.
 - Retain the last active estimate, its JST date and its target when a report omits the percentage. Require the same leader, membership and mission. Omit comparisons until the next measured report.
 - Format project picker timestamps using the current project time zone on all four tabs. After a language or time zone save from Rooms, redirect to the same project on the fixed Rooms route.
 - Prepare isolated stores before starting the four Stop hooks together. Wait for every case to settle before reporting a failure so teardown never races another case. Keep the real writer delay and per-host cursor and continuation assertions.
