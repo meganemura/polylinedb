@@ -248,7 +248,7 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
       if (typeof params.name !== 'string' || (params.name !== 'server_info' && !images.some(t=>t.name===params.name) && !agentTools.some(tool => tool.name === params.name) && !Object.hasOwn(operationSchemas, params.name))) return rpcError(id, -32602, 'Unknown tool.');
       if (params.arguments !== undefined && !object(params.arguments)) return rpcError(id, -32602, 'Tool arguments must be an object.');
       const args = params.arguments ?? {};
-      await countHidden(env.DB,params.name);
+      await countHidden(env.DB,params.name,images);
       try {
         if (images.some(t=>t.name===params.name)) return result(await imageCall(env,caller.actor.id,params.name,args));
         if (agentTools.some(tool => tool.name === params.name)) {
