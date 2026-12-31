@@ -761,6 +761,7 @@ Registration is a self-report, not verification of GitHub authorship.
 Agent and department details show totals and the ten most recent registrations
 in each state. A merged pull counts only as merged. Unknown means the Worker
 has no verified state. A failed refresh leaves the previous timestamp visible.
+Failed checks emit public_pull_refresh_failed with the public repository, PR number, failure category, optional HTTP status and retry time in Unix milliseconds. No response body or credentials are logged.
 Use only URLs that everyone with management access to this board may see.
 
 Public status checks are off by default. To opt in, the operator can set
