@@ -22,6 +22,9 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
   // notice and claim the successor had already finished the request.
   const successorDone = `copy.state IS 'done'`;
   const transfer = pause ? `${successorInRoom} AND NOT (${successorDone})` : moving;
+  // The successor may itself have sent the request. It now does that work, so a
+  // copy in its own inbox would ask it to answer itself. Only tell it so.
+  const own = moving ? 'request.writer=successor.id' : '0';
   const declinedJa = pause
     ? "' は未対応です。後任は '||r.successor||' です。必要なら再依頼してください。'"
     : "' は退任のため未対応です。'";
@@ -33,11 +36,13 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       SELECT r.project,d.room,'notice',r.token||':'||d.message,d.message,r.agent,
         CASE WHEN coalesce(b.language,'ja')='ja'
           THEN ${pause?"'休止処理（'":"'退任処理（'"}||a.name||'） 依頼 #'||d.message||
-            CASE WHEN ${transfer} THEN ' を '||r.successor||' に引き継ぎました。'
+            CASE WHEN ${own} THEN ' は、依頼した '||r.successor||' が後任として担当します。'
+              WHEN ${transfer} THEN ' を '||r.successor||' に引き継ぎました。'
               ${pause?`WHEN ${successorInRoom} THEN ' は後任 '||r.successor||' が対応済みです。'`:''}
               ELSE ${declinedJa} END
           ELSE ${pause?"'Pause by '":"'Retirement by '"}||a.name||': request #'||d.message||
-            CASE WHEN ${transfer} THEN ' passed to '||r.successor||'. '
+            CASE WHEN ${own} THEN ' stays with its sender '||r.successor||', who now holds the work. '
+              WHEN ${transfer} THEN ' passed to '||r.successor||'. '
               ${pause?`WHEN ${successorInRoom} THEN ' was already finished by '||r.successor||'. '`:''}
               ELSE ${declinedEn} END
         END||r.reason,r.ended,'break'
@@ -45,6 +50,7 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       JOIN agent_tags a ON a.id=r.manager LEFT JOIN board_settings b ON b.project=r.project
       LEFT JOIN agent_tags successor ON successor.project=r.project AND successor.name=r.successor
       LEFT JOIN room_delivery copy ON copy.reader=successor.id AND copy.message=d.message
+      JOIN room_messages request ON request.id=d.message
       WHERE r.token=? AND d.state IN ('delivered','started')`,
     params:[token],
   },{
@@ -58,6 +64,7 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
         JOIN agent_tags s ON s.project=r.project AND s.name=r.successor
         JOIN room_messages n ON n.send_key GLOB ?
         JOIN room_delivery d ON d.reader=s.id AND d.message=n.reply_to
+        JOIN room_messages request ON request.id=d.message AND request.writer<>s.id
         WHERE r.token=? AND ? AND d.read_at IS NOT NULL AND d.addressed=0 AND d.state IS NULL`,
     params:[token+':*',token+':*',token,moving],
   },{
@@ -65,6 +72,7 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       WHERE ? AND addressed=0 AND state IS NULL AND reader=(SELECT s.id FROM agent_retirements r JOIN agent_tags s
         ON s.project=r.project AND s.name=r.successor WHERE r.token=?)
       AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
+        JOIN room_messages request ON request.id=d.message AND request.writer<>room_delivery.reader
         WHERE r.token=? AND d.state IN ('delivered','started'))`,
     params:[moving,token,token],
   },{
@@ -76,6 +84,7 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       FROM agent_retirements r JOIN agent_tags s ON s.project=r.project AND s.name=r.successor
       JOIN room_delivery d ON d.reader=r.agent
       JOIN room_members m ON m.project=d.project AND m.room=d.room AND m.agent=s.id
+      JOIN room_messages request ON request.id=d.message AND request.writer<>s.id
       WHERE r.token=? AND ? AND d.state IN ('delivered','started')
         AND NOT EXISTS(SELECT 1 FROM room_delivery copy WHERE copy.reader=s.id AND copy.message=d.message)`,
     params:[token,Number(pause)],
@@ -90,6 +99,7 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
       AND (state IS NULL OR state NOT IN ('delivered','started','done'))
       AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
         JOIN room_members m ON m.project=d.project AND m.room=d.room AND m.agent=room_delivery.reader
+        JOIN room_messages request ON request.id=d.message AND request.writer<>room_delivery.reader
         WHERE r.token=? AND d.state IN ('delivered','started'))`,
     params:[Number(pause),token,token],
   },{
@@ -141,6 +151,8 @@ export async function retire(db: DB, project: string, who: Principal, member: st
         WHEN 'decline' THEN 0
         WHEN 'handoff' THEN NOT EXISTS(SELECT 1 FROM room_delivery copy JOIN replacement s ON copy.reader=s.id
           WHERE copy.message=d.message AND copy.addressed=0 AND copy.state IS NULL)
+          AND NOT EXISTS(SELECT 1 FROM room_messages request JOIN replacement s ON request.writer=s.id
+          WHERE request.id=d.message)
         ELSE 1 END)`;
   const args = [project,who.actor,who.session,project,project,project,member,successor ?? null,pending ?? null];
   const [result, conflict] = await db.batch([{

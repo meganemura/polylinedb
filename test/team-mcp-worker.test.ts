@@ -2146,6 +2146,35 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(notices,/対応済み|already finished/);
   });
 
+  for (const pause of [true,false]) it('never addresses the successor with a request it sent itself on '+(pause?'a pause':'retirement'), async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    const send = {room:'work',kind:'request',mentions:['former']};
+    const own = await next('send',{...send,body:'Sent by the successor'});
+    const other = await root('send',{...send,body:'Sent by the leader'});
+    if (pause) {
+      await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+      await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    } else {
+      await root('team_retire',{member:'former',reason:'Quota',pending:'handoff',successor:'next'});
+    }
+    assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[other.message]);
+    const told = (await next('inbox')).messages.filter((m:{reply_to:number})=>m.reply_to===own.message);
+    assert.equal(told.length,1);
+    assert.match(told[0].body,/後任として担当|stays with its sender/);
+    const notices = JSON.stringify(await root('inbox'));
+    assert.match(notices,/引き継ぎました|passed to/);
+    assert.doesNotMatch(notices,/後任として担当|stays with its sender/);
+    const receipt = await next('check',{message:own.message});
+    assert.equal(receipt.declined,1);
+    assert.equal(receipt.done ?? 0,0);
+    await former('team_return');
+    assert.equal((await former('pd_run')).requests?.length ?? 0,0);
+  });
+
   it('renames only the sole session, retaining work, membership and old addresses', async t => {
     const {root,register,approve,board,html,other} = await retirementFixture(t);
     const dev = await register('before-name',other);

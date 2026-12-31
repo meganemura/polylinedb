@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- On `team_relief` acceptance and `team_retire` with `pending: handoff`, a request that the successor sent is no longer addressed to the successor. The old delivery becomes `declined`, one notice tells the sender that it now holds the work, and such a request does not block the retirement. No migration.
 - `team_relief` accepts a successor that already joined the role and keeps its membership. A refused offer or acceptance now names the condition that failed.
 - Bound the upward done keyframe and test every CSS translation for matching compression.
 
