@@ -50,14 +50,63 @@ export function faceSlots(names:readonly string[]) {
 
 // Paths use a 48-unit canvas. The neutral eye centers are 20 units apart.
 const expressions = {
-  idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0', 5, '50%{transform:translateY(1px) scaleY(.95)}'],
-  thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6', 3, '35%,58%{transform:translate(-1.5px,-1px) scale(.93,.95)}'],
-  working: ['M14 19v7M34 19v7', 5, 'M21 32h6', 1.6, '25%{transform:translateX(-1px) scaleX(.95)}75%{transform:translateX(1px) scaleX(.95)}'],
-  waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2', 2.2, '10%,30%{transform:translateY(-1.5px) scaleY(.93) scaleY(.91)}20%,40%{transform:none}'],
-  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px) scaleY(.91)}32%{transform:translateY(-2px) scaleY(.91)}48%{transform:none}'],
-  error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0', 3.2, '8%,16%{transform:translateX(-1px) scaleX(.95)}12%,20%{transform:translateX(1px) scaleX(.95)}24%{transform:none}'],
-  offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2', 5, '50%{transform:translateY(1.5px) scaleY(.93)}'],
+  idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0'],
+  thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6'],
+  working: ['M14 19v7M34 19v7', 5, 'M21 32h6'],
+  waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2'],
+  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0'],
+  error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0'],
+  offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2'],
 } as const;
+
+// A gesture is one short movement, then rest. Each frame is a share of the
+// gesture, not of the loop, so the rest can differ between names.
+type Frame = readonly [at: number, transform: string];
+type Gesture = { seconds: number; body?: readonly Frame[]; gaze?: readonly Frame[] };
+// Squash and stretch keep the feet on the ground unless lift raises them.
+const pose = (x: number, y: number, lift = 0) => `translateY(${+(24 - 24 * y - lift).toFixed(2)}px) scale(${x},${y})`;
+const turn = (degrees: number, x = 0) => `translateX(${x}px) rotate(${degrees}deg)`;
+const look = (x: number, y = 0) => `${x}px ${y}px`;
+
+// Every gesture starts with a small wind-up and ends by settling back.
+const hop: Gesture = { seconds: 1, body: [[.2, pose(1.06, .84)], [.45, pose(.95, 1.03, 3.5)], [.66, pose(1.06, .88)], [.84, pose(.98, 1.03)]] };
+const rock: Gesture = { seconds: 1.4, body: [[.14, turn(3)], [.36, turn(-11, -1)], [.6, turn(8, 1)], [.8, turn(-3)]] };
+const glance: Gesture = { seconds: 2, body: [[.1, turn(1)], [.22, turn(-4)], [.42, turn(-4)], [.58, turn(4)], [.8, turn(4)]],
+  gaze: [[.1, look(.5)], [.22, look(-5)], [.42, look(-5)], [.58, look(5)], [.8, look(5)]] };
+const ponder: Gesture = { seconds: 2.2, body: [[.1, turn(-2)], [.26, turn(9, 1)], [.74, turn(9, 1)], [.88, turn(-2)]],
+  gaze: [[.26, look(2, -3)], [.74, look(2, -3)]] };
+const stretch: Gesture = { seconds: 1.3, body: [[.2, pose(1.06, .86)], [.45, pose(.88, 1.12)], [.62, pose(.88, 1.12)], [.82, pose(1.03, .95)]] };
+const gestures: Record<FaceState, { every: readonly [number, number]; moves: readonly Gesture[] }> = {
+  idle: { every: [9, 16], moves: [hop, rock, glance] },
+  thinking: { every: [9, 15], moves: [ponder, glance, rock] },
+  working: { every: [6, 11], moves: [
+    { seconds: 1.3, body: [[.12, pose(1.05, .86)], [.28, pose(.96, 1.03, 2.5)], [.42, pose(1.05, .88)], [.58, pose(.96, 1.03, 2.5)], [.74, pose(1.05, .9)], [.88, pose(.99, 1.02)]] },
+    { seconds: 1.1, body: [[.14, turn(-3)], [.32, turn(8, 2)], [.48, turn(4, 1)], [.64, turn(8, 2)], [.84, turn(-2)]] },
+    stretch,
+  ] },
+  waiting: { every: [5, 9], moves: [
+    { seconds: 1.4, body: [[.13, pose(1.07, .82)], [.3, pose(.94, 1.04, 4)], [.44, pose(1.07, .84)], [.6, pose(.94, 1.04, 4)], [.75, pose(1.06, .88)], [.88, pose(.98, 1.03)]] },
+    { seconds: 1.4, body: [[.12, turn(4)], [.26, turn(-12)], [.42, turn(12)], [.58, turn(-10)], [.74, turn(7)], [.88, turn(-2)]] },
+    stretch,
+  ] },
+  done: { every: [8, 14], moves: [hop, rock, stretch] },
+  error: { every: [7, 12], moves: [
+    { seconds: .9, body: [[.12, turn(0, -1)], [.26, turn(-3, 3.5)], [.4, turn(3, -3.5)], [.54, turn(-2, 3)], [.68, turn(2, -2)], [.84, turn(0, 1)]] },
+    { seconds: 1.6, body: [[.12, pose(.98, 1.03)], [.34, pose(1.08, .8)], [.66, pose(1.08, .8)], [.84, pose(.98, 1.03)]] },
+    rock,
+  ] },
+  offline: { every: [11, 18], moves: [
+    { seconds: 3, body: [[.45, pose(1.03, .92)], [.6, pose(1.03, .92)]] },
+    { seconds: 3, body: [[.4, turn(5)], [.65, turn(5)]] },
+    { seconds: 3, body: [[.4, pose(.98, 1.04)], [.75, pose(1.03, .94)]] },
+  ] },
+};
+
+// The share of the loop after the gesture has no frames, so the face rests.
+function keyframes(name: string, property: string, frames: readonly Frame[], share: number) {
+  const at = (value: number) => +(value * share * 100).toFixed(2) + '%';
+  return `@keyframes ${name}{0%,${at(1)},100%{${property}:none}${frames.map(([when, value]) => `${at(when)}{${property}:${value}}`).join('')}}`;
+}
 
 type Attrs = Record<string, string | number>;
 type ElementFactory<T> = (tag: string, attrs: Attrs, ...children: (T | string)[]) => T;
@@ -75,7 +124,7 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const hex = color.length === 4 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1);
   const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
   const ink = r * 299 + g * 587 + b * 114 < 126000 ? '#fff' : '#1b2436';
-  const [eyes, width, mouth, seconds, frames] = expressions[state];
+  const [eyes, width, mouth] = expressions[state];
   const title = options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state);
   const small = size < 24;
   const children = [element('title', {}, title)];
@@ -90,17 +139,35 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   if (state === "working" && variant === 2) features.push(element('path', { d: 'M10 15l8 2.5M38 15l-8 2.5', strokeWidth: 2.5 }));
   if (!small) features.push(element('path', { d: mouth, strokeWidth: 2.5 }));
   // A style inside an inline SVG shares the document cascade. Scope every
-  // animation by state, phase and mode so adjacent static faces stay still.
+  // rule and keyframe by state, phase and mode so faces never drive each other.
+  // The phase alone decides the gesture, the loop length and the start, because
+  // two names with one phase share these rules.
   const phase = hash % 997;
   const cls = `pdface-${state}-${phase}-${motion}`;
   if (motion !== 'off') {
+    const { every: [shortest, longest], moves } = gestures[state];
+    const gesture = moves[(phase * 7 >> 3) % moves.length];
+    const loop = +(shortest + (longest - shortest) * (phase * 389 % 997) / 997).toFixed(2);
+    // A hovered face answers at once. Others start somewhere in their own loop.
+    const timing = (seconds: number, start: number) =>
+      `${seconds}s ease-in-out ${motion === 'hover' ? 0 : -+(seconds * start / 997).toFixed(2)}s infinite`;
     const selector = 'svg.' + cls + (motion === 'hover' ? ':hover' : '') + '>g';
-    // A shift of d needs at least d/24 compression on that axis, even for a square.
-    const timing = `${seconds}s ease-in-out -${phase * seconds / 997}s infinite`;
-    const rule = `${selector}{transform-origin:24px 24px;animation:pdface-${state} ${timing}}` +
-      (state === 'idle' ? `${selector}>g{transform-origin:24px 22px;animation:pdface-blink ${timing}}` : '');
-    const blink = state === 'idle' ? '@keyframes pdface-blink{42%,47%{transform:none}45%{transform:scaleY(.14)}}' : '';
-    children.push(element('style', {}, `@keyframes pdface-${state}{${frames}}` + blink +
+    const start = phase * 613 % 997;
+    const share = gesture.seconds / loop;
+    const face: string[] = [], frames: string[] = [];
+    if (gesture.body) frames.push(keyframes(cls, 'transform', gesture.body, share));
+    if (gesture.gaze) {
+      frames.push(keyframes(cls + '-gaze', 'translate', gesture.gaze, share));
+      face.push(`${cls}-gaze ${timing(loop, start)}`);
+    }
+    if (state === 'idle') {
+      const blink = +(3 + phase * 271 % 997 / 250).toFixed(2);
+      frames.push(keyframes(cls + '-blink', 'transform', [[.5, 'scaleY(.14)']], .3 / blink));
+      face.push(`${cls}-blink ${timing(blink, phase)}`);
+    }
+    const rule = `${selector}{transform-origin:24px 24px;animation:${cls} ${timing(loop, start)}}` +
+      (face.length ? `${selector}>g{transform-origin:24px 22px;animation:${face.join(',')}}` : '');
+    children.push(element('style', {}, frames.join('') +
       (motion === 'always' ? rule : '@media(prefers-reduced-motion:no-preference){' + rule + '}')));
   }
   const face = element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
@@ -108,7 +175,8 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   if (motion === 'off') children.push(body, face);
   else children.push(element('g', {}, body, face));
   return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 48 48',
-    role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
+    // Gestures may leave the square by a few units. Never cut them at the edge.
+    overflow: 'visible', role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
 }
 
 function escape(value: string) {

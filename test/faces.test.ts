@@ -76,20 +76,54 @@ test('registration order keeps earlier faces and exhausts every color and outlin
   assert.throws(()=>faceSvg({name:'a',slot:-1}),RangeError);
 });
 
-test('body and features share bounded motion, with a separate idle blink', () => {
-  for (const state of states) for (const size of [16, 24, 48]) {
-    for (const slot of [0, 6, 12, 18, 24, 30]) {
-      const svg = faceSvg({name:'Nova', size, state, slot});
-      assert.match(svg, /<g><(?:rect|path) [^>]+><\/(?:rect|path)><g fill="none"/);
-      assert.equal(svg.includes('>g>g{transform-origin:24px 22px;animation:pdface-blink'), state === 'idle');
-      const shifts = [...svg.matchAll(/translate([XY]?)\(([-.\d]+)px(?:,([-.\d]+)px)?\) scale([XY]?)\(([.\d]+)(?:,([.\d]+))?\)/g)];
-      assert.ok(shifts.length > 0);
-      assert.equal(shifts.length, svg.split("transform:translate").length - 1);
-      for (const [,axis,d,e,scaleAxis,s,t] of shifts) {
-        assert.equal(axis, scaleAxis);
-        assert.ok(Math.abs(Number(d)) + 24 * Number(s) <= 24);
-        if (!axis) assert.ok(Math.abs(Number(e)) + 24 * Number(t) <= 24);
+// Read the gesture back from the CSS that a browser would run.
+function motionOf(svg: string) {
+  const cls = svg.match(/class="([^"]+)"/)![1];
+  const [,frames] = svg.match(new RegExp('@keyframes '+cls+'\\{(.*?\\})\\}'))!;
+  const [,loop,start] = svg.match(new RegExp('animation:'+cls+' ([\\d.]+)s ease-in-out -([\\d.]+)s'))!;
+  return {frames,loop:Number(loop),start:Number(start),rest:Number(frames.match(/^0%,([\d.]+)%,100%\{transform:none\}/)![1])/100};
+}
+
+test('every gesture is short, rests for most of its loop and stays near the icon', () => {
+  for (const state of states) {
+    const seen = new Set<string>();
+    for (let n=0;n<60;n++) {
+      const name = 'agent-'+n;
+      const {frames,loop,rest} = motionOf(faceSvg({name,state}));
+      assert.ok(loop*rest <= 3.05, state+' moves for '+loop*rest+'s');
+      assert.ok(rest < .3, state+' rests for '+(1-rest));
+      seen.add(frames.match(/\{transform:translate/g)!.length+frames.replace(/[\d.]+%/g,''));
+      for (const [,y,sx,sy] of frames.matchAll(/translateY\(([-.\d]+)px\) scale\(([.\d]+),([.\d]+)\)/g)) {
+        assert.ok(24*Number(sx) <= 26, 'width');
+        const top = 24+Number(y)-24*Number(sy), foot = 24+Number(y)+24*Number(sy);
+        assert.ok(top >= -6 && foot <= 48.1, state+' '+top+' '+foot);
+      }
+      for (const [,x,deg] of frames.matchAll(/translateX\(([-.\d]+)px\) rotate\(([-.\d]+)deg\)/g)) {
+        assert.ok(Math.abs(Number(x)) <= 3.5 && Math.abs(Number(deg)) <= 12);
       }
     }
+    assert.equal(seen.size, 3, state);
   }
+});
+
+test('twenty faces in one state move apart, only a few at a time', () => {
+  for (const state of states) {
+    const faces = Array.from({length:20},(_,n)=>motionOf(faceSvg({name:'agent-'+n,state})));
+    assert.ok(new Set(faces.map(f=>f.loop)).size >= 18, state);
+    let total = 0, most = 0, samples = 0;
+    for (let t=0;t<300;t+=.25) {
+      const moving = faces.filter(f=>((t+f.start)%f.loop)/f.loop < f.rest).length;
+      total += moving; most = Math.max(most,moving); samples++;
+    }
+    assert.ok(total/samples <= 5, state+' average '+total/samples);
+    assert.ok(most <= 12, state+' most '+most);
+  }
+});
+
+test('hover starts the gesture at once and one name always moves the same way', () => {
+  assert.match(faceSvg({name:'Nova',motion:'hover'}), /ease-in-out 0s infinite/);
+  assert.equal(faceSvg({name:'Nova',state:'working'}), faceSvg({name:'Nova',state:'working'}));
+  assert.match(faceSvg({name:'Nova'}), /overflow="visible"/);
+  assert.match(faceSvg({name:'Nova'}), /-blink [\d.]+s/);
+  assert.doesNotMatch(faceSvg({name:'Nova',state:'working'}), /-blink/);
 });

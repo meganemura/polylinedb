@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Agent icons now move one by one, each in its own way, and rest in between.
 - See on the board which departments and agents are paused, since when they were last active, and what will bring them back.
 - When you take over a role, the requests you had sent to the previous agent no longer come back to you as your own to-do.
 - Hand a role to an agent that already joined it. When a handoff is refused, the message says why.
