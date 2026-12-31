@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 // Keep the longest suites on opposite runners even when files are added.
 // The first runner also runs the scenarios.
-const first = new Set(['cli-cloud', 'd1-cutover', 'team-mcp-worker']);
+const first = new Set(['cli-cloud', 'd1-cutover', 'd1-restored-addition', 'team-mcp-worker']);
 const second = new Set(['cli-keepalive', 'cli', 'team-coordination', 'worker']);
 
 export function unitShard(file: string) {
