@@ -426,7 +426,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(res.status,200,path);
       return res.text();
     };
-    const save=(timezone:string,who=owner,origin='https://pd.example')=>handleRequest(new Request('https://pd.example/ui/board?project=test%2Ftime',{
+    const save=(timezone:string,who=owner,origin='https://pd.example',suffix='')=>handleRequest(new Request('https://pd.example/ui/board?project=test%2Ftime'+suffix,{
       method:'POST',headers:{'cf-access-jwt-assertion':who,origin,'content-type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({timezone}),
     }),env,authenticate);
@@ -446,7 +446,16 @@ describe('agent rooms over authenticated MCP', () => {
     for(const who of [agent,reader])assert.equal((await save(zone,who)).status,403);
     assert.equal((await save(zone,owner,'https://cross.example')).status,403);
     for(const bad of ['Unknown/City','+03:00','Tokyo<script>',''])assert.equal((await save(bad)).status,400);
-    assert.equal((await save(zone)).status,303);
+    const saved = await save(zone);
+    assert.equal(saved.status,303);
+    assert.equal(saved.headers.get('location'),'/ui/board?project=test%2Ftime');
+    assert.equal((await save(zone,owner,undefined,'&from=rooms')).headers.get('location'),'/ui/rooms?project=test%2Ftime');
+    const roomsHtml = await get('rooms?project=test%2Ftime');
+    assert.equal(roomsHtml.split('action="/ui/board?project=test%2Ftime&amp;from=rooms"').length,3);
+    for (const path of [board,'rooms','projects','today']) {
+      const html = path===board ? await get(board) : await get(path+'?project=test%2Ftime');
+      assert.match(html.split('id="projects-modal"')[1]!,/未完了 [0-9]+ · [^<]+America\/New_York/);
+    }
     const stale=await handleRequest(new Request('https://pd.example/ui/i/'+issue.id+'/priority',{
       method:'POST',headers:{'cf-access-jwt-assertion':owner,origin:'https://pd.example','content-type':'application/x-www-form-urlencoded'},
       body:'priority=1&v.priority=99',

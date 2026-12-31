@@ -166,24 +166,27 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const current = room?.current;
   if (current !== undefined && !projects.some(p=>p.name===current)) return new Response('Unknown project',{status:404});
   const action = '/ui/board?project='+encodeURIComponent(current ?? '');
-  const picker = () => current ? projectPicker(projects,current,'board',manage,url.searchParams) : '';
+  const picker = async () => current ? projectPicker(projects,current,'board',manage,url.searchParams,'',(await zoneSetting(db,current)).zone) : '';
   if (current && !projects.some(p=>p.name===current && p.team)) {
     if (request.method!=='GET') return new Response(null,{status:405});
     return boardResponse(current,manage,'チームボード',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
-      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',picker());
+      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',await picker());
   }
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
     const form = new URLSearchParams(await request.text());
+    let location = action;
     if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
       await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve');
     } else if (form.has('hiring')) {
       await grantHiring(db,project,form.get('role') ?? '',Number(form.get('joined')),form.get('hiring')==='grant');
-    } else if (form.has('timezone')) await saveZone(db,project,form.get('timezone')!);
-    else if (form.has('language')) await setLanguage(db,project,form.get('language')!);
-    else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
-    return new Response(null,{status:303,headers:{location:action,'cache-control':'no-store'}});
+    } else if (form.has('timezone') || form.has('language')) {
+      if (form.has('timezone')) await saveZone(db,project,form.get('timezone')!);
+      else await setLanguage(db,project,form.get('language')!);
+      if (url.searchParams.get('from') === 'rooms') location = '/ui/rooms?project='+encodeURIComponent(current ?? '');
+    } else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
+    return new Response(null,{status:303,headers:{location,'cache-control':'no-store'}});
   }
   if (request.method !== 'GET') return new Response(null,{status:405});
   if (url.searchParams.has('capabilities')) {
@@ -192,7 +195,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const [content,board] = await Promise.all([capabilityList(db,project,current),visualBoard(db,project)]);
     return boardResponse(current,manage,'起動・呼び起こし一覧 · '+current,
       `<header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>${content}`,
-      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+picker(),roster(board,current));
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+await picker(),roster(board,current));
   }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
@@ -204,7 +207,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return boardResponse(current,manage,'用語集 · '+current, `
       <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,picker(),'',false);
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,await picker(),'',false);
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
@@ -358,7 +361,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
-  const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable)) : "";
+  const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable),zone) : "";
   const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {

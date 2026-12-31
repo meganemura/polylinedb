@@ -82,7 +82,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
   const board = project ? await visualBoard(db,project.key) : undefined;
-  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project && board?projectPicker(projects,project.current,'rooms',true,params,panelSettings(project.current,true,board.language,zone,editable)):'');
+  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project && board?projectPicker(projects,project.current,'rooms',true,params,panelSettings(project.current,true,board.language,zone,editable,true),zone):'');
   const strip = project && board ? roster(board,project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light">
     <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>

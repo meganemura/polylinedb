@@ -1,7 +1,7 @@
 // The hosted picker and the Projects list use current public names. Room keys stay internal.
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { availableZones } from './zone.ts';
-import { escape, zoneLabel } from './html.ts';
+import { escape, japanTime, zoneLabel } from './html.ts';
 
 export async function projectDirectory(db: SqlExecutor) {
   const [rows] = await db.batch([{
@@ -19,9 +19,9 @@ export async function projectDirectory(db: SqlExecutor) {
   return rows.rows.map(r=>({name:String(r.name),team:!!r.team,archived:!!r.archived,tools:r.tools,unfinished:r.unfinished,updated:r.updated,waiting:Number(r.waiting)}));
 }
 
-export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query?:URLSearchParams,settings="") {
+export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query?:URLSearchParams,settings="",zone?:string) {
   const links = (archived:boolean) => [...projects].sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).filter(p=>p.archived===archived).map(({name,tools,unfinished,updated})=>
-    `<a href="/ui/${tab}?project=${encodeURIComponent(name)}"${name===current?' aria-current="page"':''}>${escape(name)}<small>${updated ? escape(String(tools))+" · 未完了 "+Number(unfinished)+" · "+escape(String(updated).slice(0,16).replace("T"," "))+" UTC" : "チケットなし"}</small></a>`).join('');
+    `<a href="/ui/${tab}?project=${encodeURIComponent(name)}"${name===current?' aria-current="page"':''}>${escape(name)}<small>${updated ? escape(String(tools))+" · 未完了 "+Number(unfinished)+" · "+escape(japanTime(String(updated),zone)) : "チケットなし"}</small></a>`).join('');
   const closed = links(true);
   const action = '/ui/board?project='+encodeURIComponent(current);
   const link = (key:string,label:string) =>
@@ -38,9 +38,9 @@ export function projectPicker(projects:Awaited<ReturnType<typeof projectDirector
       ${closed?'<p>完了済み</p>'+closed:''}</nav></div></dialog></div></div>`;
 }
 
-export function panelSettings(current:string,manage:boolean,language:string,zone:string,editable:boolean) {
+export function panelSettings(current:string,manage:boolean,language:string,zone:string,editable:boolean,fromRooms=false) {
   const text = escape;
-  const action = '/ui/board?project='+encodeURIComponent(current);
+  const action = '/ui/board?project='+encodeURIComponent(current)+(fromRooms?"&amp;from=rooms":"");
   return `<details class="panel-settings"><summary>設定 <small>· ${text(zoneLabel(zone))}</small></summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}
   <p>タイムゾーン · ${text(zone)}</p>
