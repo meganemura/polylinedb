@@ -12,7 +12,7 @@ import { followProject, executeOperation, parseOperation, PolylinedbError, postH
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
-import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
+import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
@@ -124,6 +124,9 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
       }
       const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
+      if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
+        return decisionsPage(composeLanes(reads),viewer,viewer.panelProject);
+      }
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
     }
     case 'agents': {

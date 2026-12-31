@@ -18,6 +18,22 @@ const limitNote = (shown: number, total: number, noun: string): string => total 
   ? rest(`Showing ${shown} of ${total}. More exist; narrow it in the project page.`)
   : rest(`All ${total} ${noun} shown. A page lists at most ${pageLimit}.`);
 
+export function decisionsPage(lanes:Lanes,viewer:Viewer,project:string):string {
+  const items=lanes.you.filter(item=>item.issue.project===project);
+  const cards=items.map(({issue,kind,asks})=>{
+    const label={answer:'質問に答える',decide:'判断する',do:'完了を報告する'}[kind];
+    const section={answer:'items',decide:'decide',do:'done'}[kind];
+    return `<section><h2>${escape(issue.id)}</h2><h3>${escape(title(issue.body))}</h3>
+      ${asks[0]?'<p>'+escape(asks[0].text)+'</p>':''}
+      <a href="${issueHref(issue.id)}#${section}">${canWrite(viewer)?label:'チケットを見る'} →</a></section>`;
+  }).join('');
+  return document({title:'判断と完了の操作一覧',viewer,tab:'today',counts:tabCounts(lanes),
+    body:`<div class="outcomes" lang="ja"><h1>判断と完了の操作一覧</h1>
+      <p>${escape(project)} · ${items.length}件</p>${cards||'<p>判断・対応待ちはありません。</p>'}
+      <p><a href="/ui/today?tasks=1">全プロジェクトの操作一覧（英語）</a></p></div>`,
+    footer:'チケットを開くと、詳しい内容を確認できます。'});
+}
+
 export function todayPage(lanes: Lanes, viewer: Viewer, done: { kind: DoneKind; id: string; issue: Issue | null } | null): string {
   const you = lanes.you.slice(0, pageLimit).map(item => youRow(item, viewer)).join('');
   const youFoot = (lanes.you.length > 0 ? '<p class="panel-note">Questions first, then decisions, then actions. Highest priority, then the longest wait.</p>' : '')

@@ -39,6 +39,7 @@ export const panelStyles = `
 .side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}
 .side-panel>*{flex:none}
 .side-panel>.context-links{flex:0 1 auto;overflow:auto;min-height:112px}
+.pending-link{display:flex;justify-content:space-between;padding:10px;border-radius:8px;background:var(--you-wash);color:var(--you);font-size:14px;text-decoration:none}
 .panel-bottom{margin-top:auto;padding-top:24px;overflow-wrap:anywhere}
 .panel-settings{padding:12px 8px;font-size:14px}
 .panel-settings summary{cursor:pointer}
