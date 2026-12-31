@@ -224,6 +224,7 @@ progress::-moz-progress-bar{background:var(--c,var(--agents));border-radius:4px}
 .issue-grid>*{min-width:0}
 .stack{display:grid;gap:16px;align-content:start}
 .card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:16px;scroll-margin:calc(var(--head-h) + 12px) 0 calc(var(--tab-h) + var(--bar-h) + 24px)}
+.attachments img{display:block;max-width:100%;max-height:60vh;margin:12px 0 4px}
 .card>h2,.card summary h2{font-size:17px;font-weight:800;margin-bottom:12px}
 .card.themed{border:2px solid var(--c);background:var(--surface)}
 .card.themed>h2{color:var(--c)}

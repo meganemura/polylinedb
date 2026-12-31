@@ -35,6 +35,11 @@ const runtime = new Miniflare({
       name: 'polylinedb-built-worker', compatibilityDate: '2026-09-25',
       manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: bundle } } },
       env: {
+        IMAGES: { type:'r2', name:'test-images' },
+        IMAGE_ACCOUNT: {type:'text',value:'a'.repeat(32)},
+        IMAGE_BUCKET: {type:'text',value:'test-images'},
+        IMAGE_ACCESS_KEY_ID: {type:'text',value:'test'},
+        IMAGE_SECRET_ACCESS_KEY: {type:'text',value:'local-only'},
         DB: { type: 'd1', name: 'polylinedb-built-worker' },
         ACCESS_TEAM_DOMAIN: { type: 'text', value: 'polylinedb-integration.cloudflareaccess.com' },
         ACCESS_AUD: { type: 'text', value: audience },
@@ -67,6 +72,8 @@ try {
   const database = await runtime.getD1Database('DB');
   await database.batch(SCHEMA_STATEMENTS.map(sql => database.prepare(sql)));
   await database.prepare(await readFile(new URL('../migrations/tool-usage.sql',import.meta.url),'utf8')).run();
+  const imageSchema = await readFile(new URL('../migrations/issue-images.sql',import.meta.url),'utf8');
+  await database.batch(imageSchema.split(';').filter(q=>q.trim()).map(q=>database.prepare(q)));
   const owner = await assertion();
   const post = (path: string, body: unknown, token: string | null = owner) => runtime.dispatchFetch(`http://polylinedb.test${path}`, {
     method: 'POST', headers: {
@@ -476,6 +483,31 @@ try {
     { status: 'closed', type: 'chore', labels_json: '["timeline"]', project: 'gated' });
   assert.equal(record((await as(codex, { op: 'post', project: 'gated', body: 'Same timeline', handle: 'builder' })).comment).issue_id, lesson.issue_id);
   assert.equal(record((await as(viewer, { op: 'post', project: 'gated', body: 'Read only', handle: 'builder' }, 403)).error).code, 'read_only_actor');
+  // Only the S3 upload transport is substituted. Exercise the actual R2
+  // binding and D1 using separate writer, reader and agent credentials.
+  const bucket = await runtime.getR2Bucket('IMAGES') as unknown as { put(key:string, bytes:Buffer|string): Promise<unknown> };
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const reservation = await rpc('tools/call',{name:'image_reserve',arguments:{
+    issue_id:id,mime:'image/png',size:png.length,sha256:createHash('sha256').update(png).digest('hex'),
+  }},codex);
+  assert.equal(reservation.isError,false);
+  const imageId = record(reservation.structuredContent).id;
+  assert.equal(typeof imageId,'string');
+  await bucket.put('incoming/'+imageId,png);
+  const finish = () => rpc('tools/call',{name:'image_complete',arguments:{id:imageId}},codex);
+  const confirmed = await finish();
+  assert.equal(confirmed.isError,false);
+  await bucket.put('incoming/'+imageId,'changed');
+  assert.deepEqual(await finish(),confirmed);
+  const attachment = await rpc('tools/call',{name:'image_get',arguments:{id:imageId}},claude);
+  assert.deepEqual(attachment.content,[{type:'image',mimeType:'image/png',data:png.toString('base64')}]);
+  const imageUrl = 'http://polylinedb.test/ui/images/'+imageId;
+  assert.equal((await runtime.dispatchFetch(imageUrl)).status,401);
+  const imageHeaders = {'cf-access-jwt-assertion':viewer};
+  const preview = await runtime.dispatchFetch(imageUrl,{headers:imageHeaders});
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()),png);
+  const issueHtml = await runtime.dispatchFetch('http://polylinedb.test/ui/i/'+id,{headers:imageHeaders});
+  assert.ok((await issueHtml.text()).includes('/ui/images/'+imageId));
   const trial = await runTeamTrial({
     forward: async (path, body) => { const response = await post(path, JSON.parse(body)); return { status: response.status, text: await response.text() }; },
     query: async (sql, ...params) => (await database.prepare(sql).bind(...params).all()).results,
@@ -493,7 +525,7 @@ try {
       'projects by latest update', '/ui Server-Timing', '/ui ETag revalidation behind Access',
       'Waiting on you lists an owner-action issue with a store-clock age',
       '/ui speculation rules prefetch behind a CSP hash', '/ui cross-document view transition',
-      'dispatch without secrets makes no egress',
+      'dispatch without secrets makes no egress', 'R2 image handoff and authenticated issue preview',
       'a team of pd command and MCP clients hands work over, back, and to replacements that share no conversation',
     ], productionOAuth: 'not verified' }) + '\n');
 } finally { await runtime.dispose(); }

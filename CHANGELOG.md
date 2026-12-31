@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Add optional hosted issue images through image_reserve, image_complete, image_list and image_get in the full MCP catalog. Requires a private R2 binding and migrations/issue-images.sql for metadata. Signing uses two runtime secrets. No default activation or change to the daily catalog.
+
 - Owners can compare current members’ launch and wake reports from the Board. Missing reports remain unknown and duplicate reports are flagged for confirmation.
 
 - Sender check(message) can include unstarted_seconds and overdue_seconds for open requests. Both are optional whole-second ages computed from existing addressed deliveries.

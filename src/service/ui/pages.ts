@@ -454,8 +454,10 @@ function itemEntry(issueId: string, item: Item, viewer: Viewer, write: boolean):
   return `<li class="l-${open ? 'you' : 'agents'}">${head}<div class="prose"${lang(item.text)}>${escape(item.text)}</div>${open ? options : ended}${form}</li>`;
 }
 
+export type IssueImage = { id: string; mime: string; size: number; comment_id: string | null };
+
 /** The issue page. `top` holds a conflict or a result above the title; `note` refills the decision note after a conflict. */
-export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, top = '', note = ''): string {
+export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, top = '', note = '', images: IssueImage[] = []): string {
   const { issue } = view;
   const id = issue.id;
   const back = `/ui/i/${id}`;
@@ -522,7 +524,25 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
       + (view.discovered.length === 0 ? '' : `<p>Found here: ${view.discovered.map(idLink).join(', ')}.</p>`) + '</section>');
   }
 
+  const linked = new Set<string>();
+  const attachments = images.filter(image => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(image.id));
+  if (attachments.length) {
+    const commentIds = new Set(view.comments.map(comment => comment.id));
+    const previews = attachments.map(({ id, mime, size, comment_id }, index) => {
+      const url = '/ui/images/' + id;
+      let link = '';
+      if (comment_id && commentIds.has(comment_id)) {
+        linked.add(comment_id);
+        link = ' · <a href="#comment-' + escape(comment_id) + '">View comment</a>';
+      }
+      return '<div><a href="' + url + '"><img loading="lazy" src="' + url + '" alt="Attachment ' + (index + 1) + '"></a>'
+        + '<span class="hint">' + escape(mime) + ' · ' + escape(String(size)) + ' bytes' + link + '</span></div>';
+    }).join('');
+    cards.push('<section class="card attachments"><h2>Images</h2>' + previews + '</section>');
+  }
+
   const comments = view.comments.map(comment => {
+    const anchor = linked.has(comment.id) ? ' id="comment-' + escape(comment.id) + '"' : '';
     const own = write && comment.created_by === viewer.actor.id;
     const editForm = own ? disclose('Edit', 'edit', liveForm(`/ui/i/${id}/comment-edit`, { return: back, comment: comment.id, 'v.comment': comment.version ?? 1 },
       `<div class="field"><label for="ce-${escape(comment.id)}">Comment</label><textarea id="ce-${escape(comment.id)}" name="body" rows="3">${escape(comment.body)}</textarea></div><button class="btn sm">Save comment</button>`, false), true) : '';
@@ -530,7 +550,7 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     // The persona and the stars are attribution; the bold name stays the actor that wrote the comment.
     const voice = (typeof comment.handle === 'string' ? `<span>as ${escape(comment.handle)}</span>` : '')
       + (comment.stars === undefined || comment.stars === 0 ? '' : `<span>${comment.stars} ${comment.stars === 1 ? 'star' : 'stars'}</span>`);
-    return `<li class="l-${comment.created_by === viewer.actor.id ? 'you' : 'agents'}"><div class="by"><b>${escape(person(viewer, comment.created_by))}</b>`
+    return `<li${anchor} class="l-${comment.created_by === viewer.actor.id ? 'you' : 'agents'}"><div class="by"><b>${escape(person(viewer, comment.created_by))}</b>`
       + `<span>${timeTag(secondsOf(comment.created_at), fullTime(secondsOf(comment.created_at)))}</span>${voice}${edited}</div><div class="prose"${lang(comment.body)}>${escape(comment.body)}</div>${editForm}</li>`;
   }).join('');
   cards.push(`<section class="card" id="comments"><h2>Comments <span class="count">${view.comments.length}</span></h2>${comments === '' ? '<p class="hint">No comments yet.</p>' : `<ol class="tl">${comments}</ol>`}`

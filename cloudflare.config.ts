@@ -15,6 +15,15 @@ function required(name: string, unconfigured: string, rejected: readonly string[
   return value;
 }
 
+// Setting neither leaves existing installations unchanged. Upload credentials
+// are runtime secrets and never part of the generated configuration.
+const bucket = process.env.POLYLINEDB_IMAGE_BUCKET;
+const images = bucket ? {
+  IMAGES: { type: 'r2', name: bucket },
+  IMAGE_BUCKET: { type: 'text', value: bucket },
+  IMAGE_ACCOUNT: { type: 'text', value: required('POLYLINEDB_IMAGE_ACCOUNT', '') },
+} : {};
+
 export default {
   worker: {
     name: process.env.POLYLINEDB_WORKER_NAME ?? 'polylinedb',
@@ -24,6 +33,7 @@ export default {
     observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
     // The two dispatch secrets are runtime Worker secrets and must not be added as text bindings.
     env: {
+      ...images,
       DB: { type: 'd1', name: process.env.POLYLINEDB_D1_NAME ?? 'polylinedb' },
       ACCESS_TEAM_DOMAIN: { type: 'text', value: required('POLYLINEDB_ACCESS_TEAM_DOMAIN', '') },
       ACCESS_AUD: { type: 'text', value: required('POLYLINEDB_ACCESS_AUD', '') },
