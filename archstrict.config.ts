@@ -43,6 +43,7 @@ export default {
     { name: "host-hooks", glob: "src/host-hooks/**", surface: "index.ts" },
     { name: "service", glob: "src/service/*.ts", surface: "index.ts" },
     { name: "service/ui", glob: "src/service/ui/**", surface: "index.ts" },
+    { name: "faces", glob: "src/faces/**", surface: "index.ts" },
     { name: "transition", glob: "src/transition/**", surface: "index.ts" },
   ],
   classify: [
@@ -72,6 +73,7 @@ export default {
     { glob: "src/service/*.ts", tags: ["capability:service", "layer:adapter", "env:worker"] },
     { glob: "src/service/ui/**", tags: ["capability:ui", "layer:adapter", "env:portable"] },
     { glob: "src/service/index.ts", tags: ["capability:service", "layer:entrypoint", "env:worker"] },
+    { glob: "src/faces/**", tags: ["capability:faces", "layer:core", "env:portable"] },
     { glob: "src/transition/**", tags: ["capability:transition", "layer:core", "env:portable"] },
   ],
   edges: {

@@ -1,0 +1,78 @@
+// One drawing for standalone SVG and host-supplied React. No DOM or runtime clock.
+export const states = ['idle', 'thinking', 'working', 'waiting', 'done', 'error', 'offline'] as const;
+export type FaceState = typeof states[number];
+export type FaceOptions = {
+  name: string;
+  size?: number;
+  colors?: readonly string[];
+  square?: boolean;
+  title?: string;
+  state?: FaceState;
+  motion?: 'auto' | 'always' | 'hover' | 'off';
+};
+
+const palette = ['#b9a5ff', '#64dac0', '#eda9d5', '#ffb66e', '#94cefb', '#f69eac'];
+// Paths use a 48-unit canvas. The neutral eye centers are 20 units apart.
+const expressions = {
+  idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0', 5, '42%,47%{transform:none}45%{transform:scaleY(.14)}'],
+  thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6', 3, '35%,58%{transform:translate(-4px,-2px)}'],
+  working: ['M14 19v7M34 19v7', 5, 'M21 32h6', 1.6, '25%{transform:translateX(-2px)}75%{transform:translateX(2px)}'],
+  waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2', 2.2, '10%,30%{transform:translateY(-3px)}20%,40%{transform:none}'],
+  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px)}32%{transform:translateY(-2px)}48%{transform:none}'],
+  error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0', 3.2, '8%,16%{transform:translateX(-2px)}12%,20%{transform:translateX(2px)}24%{transform:none}'],
+  offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2', 5, '50%{transform:translateY(2px)}'],
+} as const;
+
+type Attrs = Record<string, string | number>;
+type ElementFactory<T> = (tag: string, attrs: Attrs, ...children: (T | string)[]) => T;
+
+function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
+  const { name, size = 24, state = 'idle', motion = 'auto', colors = palette } = options;
+  if (!Number.isFinite(size) || size <= 0) throw new RangeError('Expected a positive face size');
+  if (!states.includes(state) || !['auto', 'always', 'hover', 'off'].includes(motion)) throw new TypeError('Invalid face state or motion');
+  if (!colors.length || !colors.every(c => /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c))) throw new TypeError('Expected hex colors');
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  const color = colors[hash % colors.length];
+  const hex = color.length === 4 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1);
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const ink = r * 299 + g * 587 + b * 114 < 126000 ? '#fff' : '#1b2436';
+  const [eyes, width, mouth, seconds, frames] = expressions[state];
+  const title = options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state);
+  const small = size < 24;
+  const children = [element('title', {}, title),
+    element('rect', { width: 48, height: 48, rx: options.square ? 0 : 24, fill: color })];
+  const features = [element('path', { d: eyes, strokeWidth: width })];
+  if (!small) features.push(element('path', { d: mouth, strokeWidth: 2.5 }));
+  // A style inside an inline SVG shares the document cascade. Scope every
+  // animation by state, phase and mode so adjacent static faces stay still.
+  const phase = hash % 997;
+  const cls = `pdface-${state}-${phase}-${motion}`;
+  if (motion !== 'off') {
+    const selector = 'svg.' + cls + (motion === 'hover' ? ':hover' : '') + '>g';
+    const rule = `${selector}{transform-origin:24px 22px;animation:pdface-${state} ${seconds}s ease-in-out -${phase * seconds / 997}s infinite}`;
+    children.push(element('style', {}, `@keyframes pdface-${state}{${frames}}` +
+      (motion === 'always' ? rule : '@media(prefers-reduced-motion:no-preference){' + rule + '}')));
+  }
+  children.push(element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
+    element('g', { transform: `translate(${(hash >>> 8) % 3 - 1} ${small ? 2 : 0})` }, ...features)));
+  return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 48 48',
+    role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
+}
+
+function escape(value: string) {
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '�')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+const attributes: Record<string, string> = { className: 'class', strokeWidth: 'stroke-width', strokeLinecap: 'stroke-linecap' };
+export function faceSvg(options: FaceOptions): string {
+  return draw<string>((tag, attrs, ...children) => {
+    const fields = Object.entries(attrs).map(([key, value]) => ` ${attributes[key] ?? key}="${escape(String(value))}"`).join('');
+    const content = tag === 'title' ? escape(children.join('')) : children.join('');
+    return `<${tag}${fields}>${content}</${tag}>`;
+  }, options);
+}
+
+export function createFaceComponent<T>(createElement: ElementFactory<T>) {
+  return function Face(props: FaceOptions) { return draw(createElement, props); };
+}
