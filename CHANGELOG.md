@@ -325,6 +325,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Keep the department summary open when the pointer crosses a face on the way to the summary.
 - Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
 - Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
+- Keep urgent room messages, replies to the reader and help on their current blocker in full at breaks. Preserve kind, urgency and reply links on routine previews.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.
 - Name goal continuations, pushes, pull requests and long commands as check points and require corroboration before treating old presence as a stop.

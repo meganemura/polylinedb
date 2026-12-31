@@ -14,6 +14,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Keep the department summary open when the pointer crosses a face on the way to the summary.
 - Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
 - Switch projects in the sidebar and scroll a long roster without widening the page.
+- Keep urgent room messages, replies to the reader and help on their current blocker in full at breaks. Preserve kind, urgency and reply links on routine previews.
 - Keep addressed messages visible while browsing room previews at a break.
 - Browse short room previews at a break and open only the messages that matter to your work.
 - Agents check in at work milestones and flag a failed check once.

@@ -2375,6 +2375,30 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('keeps urgent broadcasts and replies to the reader whole at breaks',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const author=await register('author'),observer=await register('observer');
+    const original=await author('send',{room:'work',body:'Can we proceed?'});
+    const stop='Stop now\nThe release is on hold';
+    const answer='Answer\nWait for approval';
+    await root('send',{room:'work',body:stop,urgency:'now'});
+    await root('send',{room:'work',body:answer,reply_to:original.message,urgency:'break'});
+    const own=await author('inbox',{other:true});
+    assert.deepEqual(own.messages.map((m:{body:string})=>m.body),[stop,answer]);
+    assert.equal(own.messages[0].urgency,'now');
+    assert.equal(own.messages[1].reply_to,original.message);
+    assert.equal(own.other,0);
+    assert.ok(own.messages.every((m:object)=>!('full_body' in m) && !('preview' in m)));
+    const copies=await observer('inbox',{other:true});
+    assert.equal(copies.messages[1].body,stop);
+    assert.equal(copies.messages[2].body,undefined);
+    assert.equal(copies.messages[2].preview,'Answer');
+    assert.equal(copies.messages[2].urgency,'break');
+    assert.equal(copies.messages[2].kind,'notice');
+    assert.equal(copies.messages[2].reply_to,original.message);
+    assert.equal(copies.messages[2].truncated,true);
+  });
+
   it('opens a room preview only through its own non-addressed read receipt',async t=>{
     const {root,register}=await retirementFixture(t);
     const dev=await register('dev'),review=await register('review'),other=await register('other');
@@ -2384,7 +2408,7 @@ describe('agent rooms over authenticated MCP', () => {
     await root('send',{room:'work',direct:true,mentions:['review'],body:'Deferred'});
     assert.deepEqual((await review('inbox',open)).messages,[]);
     const preview=await review('inbox',{other:true});
-    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',preview:'📌'.repeat(80),truncated:true}]);
+    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',kind:'request',urgency:'break',reply_to:null,preview:'📌'.repeat(80),truncated:true}]);
     assert.equal(preview.other,0);
     assert.equal(preview.next,"read");
     assert.equal((await review("inbox",open)).next,"read");
