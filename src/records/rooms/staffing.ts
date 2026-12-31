@@ -9,7 +9,9 @@ export async function runContext(db: DB, project: string, current: string, who: 
   const params = [project,who.actor,who.session];
   const [settings,tag,roles,choices,requests,proposals,moves,handoffs,offers,previous,paused] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
-    {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
+    {sql:`SELECT a.name,a.task,a.blocker,
+      CASE WHEN substr(a.status,1,1) IS NOT char(10) THEN a.status END AS status,
+      CASE WHEN substr(a.status,1,1)=char(10) THEN substr(a.status,2) END AS standby,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
     {sql:`SELECT m.role,r.mission,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
       FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN current_managers c ON c.joined=m.joined

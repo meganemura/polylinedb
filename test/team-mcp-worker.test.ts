@@ -1254,6 +1254,45 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(updated,/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
 
+  it('keeps declared standby visible and flags unanswered requests across shared rosters', async t => {
+    const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
+    const dev = await register('dev');
+    const page = async (path: string, params = {}) => {
+      const response = await handleRequest(new Request('https://pd.example/ui/'+path+'?'+new URLSearchParams({project,...params}),{
+        headers:{'cf-access-jwt-assertion':owner},
+      }),env,authenticate);
+      assert.equal(response.status,200,path);
+      return response.text();
+    };
+    const expectState = async (label: string) => {
+      for (const path of ['board','rooms','projects']) {
+        const html = await page(path);
+        assert.equal(html.match(/agent=dev" data-state="([^"]+)"/)?.[1],label,path);
+      }
+    };
+    const age = () => sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE name='dev'").run();
+    await dev('check',{finished:true,standby:'司令室から連絡'});
+    age();
+    await expectState('待機中');
+    const detail = await page('board',{agent:'dev'});
+    assert.match(detail,/司令室から連絡/);
+    assert.match(detail,/1970-01-01 00:00 UTC/);
+    const {message} = await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Review build'});
+    await expectState('依頼あり');
+    sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
+    await expectState('呼び出しが必要');
+    await dev('inbox');
+    await expectState('呼び出しが必要');
+    await dev('check',{task:'Review build'});
+    await expectState('作業中');
+    age();
+    await expectState('状況未確認');
+    await dev('check',{finished:true,standby:'司令室から連絡'});
+    await dev('request_update',{message,state:'started',expected:Date.now()+60000});
+    age();
+    await expectState('状況未確認');
+  });
+
   it('pages unfinished requests across urgency and resolution without reading them', async t => {
     const {root,register} = await retirementFixture(t);
     const dev = await register('dev');
