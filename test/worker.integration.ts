@@ -435,7 +435,10 @@ try {
   assert.equal((await as(claude, { ...starPost, op: 'unstar' })).outcome, 'already_absent');
   assert.deepEqual(await database.prepare("SELECT kind, actor FROM change_events WHERE kind IN ('starred', 'unstarred') ORDER BY seq").all().then((result: { results: unknown[] }) => result.results),
     [{ kind: 'starred', actor: 'service:claude-token' }, { kind: 'unstarred', actor: 'service:claude-token' }]);
-  const view =(token: string | null, method = 'GET') => runtime.dispatchFetch('http://polylinedb.test/ui', {
+  const home = await runtime.dispatchFetch('http://polylinedb.test/ui?project=parser',{redirect:'manual',headers:{'cf-access-jwt-assertion':viewer}});
+  assert.equal(home.status,302);
+  assert.equal(home.headers.get('location'),'/ui/board?project=parser');
+  const view =(token: string | null, method = 'GET') => runtime.dispatchFetch('http://polylinedb.test/ui/today', {
     method, headers: token === null ? {} : { 'cf-access-jwt-assertion': token },
   });
   await database.prepare('UPDATE issues SET status = ?, labels_json = ?, updated_at = ?, updated_by = ? WHERE id = ?')
@@ -467,7 +470,7 @@ try {
   assert.equal(page.headers.get('content-security-policy'), `default-src 'none'; script-src 'sha256-${rulesHash}' 'sha256-${scriptHash}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
   assert.equal(page.headers.get('cache-control')?.includes('public'), false);
   assert.match(html, /@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}/);
-  const revalidated = await runtime.dispatchFetch('http://polylinedb.test/ui', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
+  const revalidated = await runtime.dispatchFetch('http://polylinedb.test/ui/today', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
   assert.equal(revalidated.status, 304);
   assert.equal(await revalidated.text(), '');
   assert.equal(revalidated.headers.get('etag'), etag);

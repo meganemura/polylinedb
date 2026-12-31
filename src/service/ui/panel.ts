@@ -11,7 +11,7 @@ addEventListener('keydown',event=>{
 })();`;
 
 export async function panelPolicy(enabled: boolean) {
-  const base = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  const base = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
   if (!enabled) return base;
   const bytes = new TextEncoder().encode(panelScript);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));

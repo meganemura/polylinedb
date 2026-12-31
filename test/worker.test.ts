@@ -883,7 +883,7 @@ test('ui: the views of the earlier /ui move permanently, and unknown paths stay 
   const reads: string[] = [];
   const watched = { ...env, DB: { ...env.DB, prepare: (sql: string) => { reads.push(sql); return env.DB.prepare(sql); } } };
   try {
-    for (const [from, to] of [['/ui/inbox', '/ui'], ['/ui/working', '/ui/agents'], ['/ui/blocked', '/ui/stuck'], ['/ui/recent', '/ui/activity']]) {
+    for (const [from, to] of [['/ui/inbox', '/ui/today'], ['/ui/working', '/ui/agents'], ['/ui/blocked', '/ui/stuck'], ['/ui/recent', '/ui/activity']]) {
       const moved = await viewUi(watched, {}, 'GET', from);
       assert.equal(moved.status, 301, from);
       assert.equal(moved.headers.get('location'), to);

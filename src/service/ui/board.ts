@@ -5,8 +5,8 @@ import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { styles as sharedStyles, palette } from './assets.ts';
-import { escape, pageHeader, title } from './html.ts';
+import { styles as sharedStyles } from './assets.ts';
+import { escape, pageHeadMetadata, pageHeader, title } from './html.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const utc = (value: unknown) => new Date(Number(value)).toISOString().slice(0,16).replace('T',' ')+' UTC';
@@ -349,7 +349,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <h1>部署といまの仕事</h1>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
   ${waiting}
-  <div class="board-row">${manage && current ? `<a href="${action}&amp;capabilities=1">起動・呼び起こし一覧 →</a>` : ''}${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
+  <div class="board-row"><a href="/ui/today">Today · 判断と完了の操作</a>${manage && current ? `<a href="${action}&amp;capabilities=1">起動・呼び起こし一覧 →</a>` : ''}${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   ${unassigned.length ? '<h2 id="unassigned">部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
   ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
@@ -366,9 +366,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 
 async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '') {
   const html = `<!doctype html><html lang="ja" data-theme="light">
-  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="${palette.light.bg}"><meta name="robots" content="noindex">
-  <title>${text(title)} · pd</title><style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}</style></head>
+  <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}</style></head>
   <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${panel?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(!!panel)}});

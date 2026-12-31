@@ -71,7 +71,7 @@ async function htmlHeaders(): Promise<Record<string, string>> {
 
 export async function uiNotFoundResponse(caller: UiCaller, labels: ReadonlyMap<string, string>): Promise<Response> {
   const viewer = viewerOf(caller, labels);
-  return new Response(messagePage('Not found', 'This page does not exist. <a href="/ui">Go to Today</a>.', viewer, { today: 0, stuck: 0 }), { status: 404, headers: await htmlHeaders() });
+  return new Response(messagePage('Not found', viewer.boardAvailable ? 'This page does not exist. <a href="/ui">Go to Board</a>.' : 'This page does not exist. <a href="/ui">Go to Today</a>.', viewer, { today: 0, stuck: 0 }), { status: 404, headers: await htmlHeaders() });
 }
 
 async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Issue | null> {

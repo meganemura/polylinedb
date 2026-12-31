@@ -87,7 +87,7 @@ function issueTarget(pathname: string): UiTarget {
 // The views of the earlier /ui keep working as links: each moved permanently to the page that now shows the same thing.
 const movedViews: Readonly<Record<string, string>> = { '/ui/inbox': '/ui', '/ui/working': '/ui/agents', '/ui/blocked': '/ui/stuck', '/ui/recent': '/ui/activity' };
 const pages: Readonly<Record<string, UiRoute>> = {
-  '/ui': { page: 'today' }, '/ui/agents': { page: 'agents' }, '/ui/activity': { page: 'activity' }, '/ui/landing': { page: 'landing' }, '/ui/stuck': { page: 'stuck' },
+  '/ui': { page: 'today' }, '/ui/': { page: 'today' }, '/ui/today': { page: 'today' }, '/ui/agents': { page: 'agents' }, '/ui/activity': { page: 'activity' }, '/ui/landing': { page: 'landing' }, '/ui/stuck': { page: 'stuck' },
   '/ui/projects': { page: 'projects' }, '/ui/search': { page: 'search', query: '' }, '/ui/new': { page: 'new' },
   '/ui/posts': { page: 'posts', project: null, handle: '', minStars: '0', after: null },
   '/ui/team': { page: 'team', project: null },
