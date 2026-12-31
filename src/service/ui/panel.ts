@@ -1,15 +1,10 @@
-// Only the open/closed preference is stored. No tasks, conversations or membership lists.
 export const panelScript = `(()=>{
 const panel=document.querySelector('.side-panel');
 if(!panel)return;
-for(const section of panel.querySelectorAll('details[data-section]')){
-  const key='pd.section:'+JSON.stringify([panel.dataset.project,section.dataset.section]);
-  try{section.open=localStorage.getItem(key)!=='closed'}catch{}
-  section.addEventListener('toggle',()=>{
-    try{if(section.open)localStorage.removeItem(key);else localStorage.setItem(key,'closed')}catch{}
-  });
-}
 const toggle=document.getElementById('panel-toggle');
+panel.addEventListener('click',event=>{
+  if(event.target.closest('a'))toggle.checked=false
+});
 addEventListener('keydown',event=>{
   if(event.key==='Escape'&&toggle.checked){toggle.checked=false;toggle.focus()}
 });
@@ -35,7 +30,7 @@ export const panelStyles = `
 .side-panel .scope{margin:16px 10px 4px;font-size:13px;overflow-wrap:anywhere;color:var(--ink2);font-weight:700}
 .panel-toggle,.panel-label{display:none}
 @media(min-width:971px){body:has(.side-panel){padding-left:224px}
-  .top:has(.panel-toggle):not(:has(.who)){display:none}}
+  .top:has(.panel-toggle):not(:has(.who,.roster)){display:none}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
   .panel-label{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
@@ -47,17 +42,22 @@ export const panelStyles = `
 `;
 
 export const rosterStyles = `
-.roster{min-width:0;background:var(--surface);color:var(--ink);padding:6px;border-radius:var(--r2);font-size:14px;overflow-wrap:anywhere}
-.roster details{margin:0}
-.roster details details{margin-left:8px;border-left:1px solid var(--hair);padding-left:3px}
-.roster details details details details details{margin-left:0;padding-left:0;border-left:0}
-.roster summary{cursor:pointer;padding:8px 6px;font-weight:700;color:var(--ink);border-radius:8px}
-.roster summary::marker{color:var(--ink2);font-size:12px}
-.roster a{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:0 7px;min-height:44px;padding:5px 7px;border-radius:8px;text-decoration:none;color:var(--ink)}
-.roster a:hover,.roster summary:hover{background:var(--bg)}
-.roster a[aria-current]{background:var(--you-wash);box-shadow:inset 3px 0 var(--you)}
+.roster{display:flex;align-items:center;min-width:0;gap:4px;overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+.roster a{flex:none;display:grid;grid-template-columns:24px auto;align-items:center;gap:0 8px;padding:4px 10px;min-height:44px;border-radius:9px;color:var(--ink);font-size:14px;line-height:1.3;text-decoration:none}
+.roster a:focus-visible{outline-offset:-3px}
+.roster a span{grid-row:span 2}
 .roster svg{display:block}
-.roster small,.roster p{color:var(--ink2);font-size:12px}
-.roster a span:not([aria-hidden]){grid-column:2/-1;color:var(--you);font-size:12px;font-weight:700}
-.roster p{margin:4px 8px 8px}
+.roster b{max-width:15ch;overflow:hidden;text-overflow:ellipsis}
+.roster small,.context-links small{color:var(--ink2);font-size:12px}
+.roster a[data-state="オーナー待ち"] small,.roster a[data-state="相談中"] small{color:var(--you);font-weight:700}
+.top:has(.roster) .who{flex:none;max-width:30%}
+.context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
+.context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
+.context-links ul ul ul ul ul{margin-left:0;border:0}
+.context-links a{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;min-height:44px;text-decoration:none;border-radius:9px;color:var(--ink)}
+.context-links p{margin:8px 10px;color:var(--ink2)}
+.context-links a:hover,.roster a:hover{background:var(--bg)}
+.context-links a[aria-current],.roster a[aria-current]{background:var(--you-wash);color:var(--you)}
+[id^="dept-"],#unassigned{scroll-margin-top:calc(76px + env(safe-area-inset-top))}
+[id^="dept-"]:target>.node,#unassigned:target{outline:2px solid var(--you);outline-offset:2px}
 `;

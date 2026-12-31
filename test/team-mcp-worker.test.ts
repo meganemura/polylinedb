@@ -402,16 +402,27 @@ describe('agent rooms over authenticated MCP', () => {
     for (const path of ['board','rooms','projects']) {
       const pageHtml = await (await panelPage(path+'?project=test%2Frooms')).text();
       assert.match(pageHtml,/class="side-panel"/);
-      assert.match(pageHtml,/class="roster"/);
+      const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
+      assert.match(head,/class="roster"/);
+      assert.match(head,/agent=writer"/);
+      const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
+      assert.doesNotMatch(side,/agent=writer/);
+      assert.ok(side.includes('aria-label="'+({board:'部署',rooms:'ルーム',projects:'プロジェクト'}[path])+'"'));
+      if (path==='rooms') assert.match(side,/# general/);
+      if (path==='projects') assert.match(side,/project=test%2Frooms" aria-current="page">test\/rooms/);
       assert.match(pageHtml,/agent=writer"/);
     }
     const waiting = await boardPage();
+    assert.ok(waiting.indexOf('部署ツリー') < waiting.indexOf('エージェント間の返事待ち'));
+    assert.match(waiting,/<details class="waits"><summary>エージェント間の返事待ち 1件/);
     assert.match(waiting,/writer<\/b>　reviewer の返事待ち/);
     assert.match(waiting,/Review &lt;script&gt;example&lt;\/script&gt;/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
     for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
     await writer('check',{blocker:'オーナー確認：Need clarification'});
-    assert.match(await boardPage(),/Need clarification.*オーナーの対応が必要/);
+    const clarification = await boardPage();
+    assert.match(clarification,/<summary><span>Need clarification<\/span><\/summary>[^]*オーナーの対応が必要/);
+    assert.ok(clarification.indexOf('Need clarification') < clarification.indexOf('部署ツリー'));
     const topic = (await writer('team_board')).agents[0].topic;
     await reviewer('help_comment',{topic,body:'help thread only'});
 
@@ -442,9 +453,15 @@ describe('agent rooms over authenticated MCP', () => {
     await reviewer('send',{room,reply_to:message,body:'Answered',mentions:['writer']});
     assert.doesNotMatch(await boardPage(),/reviewer の返事待ち/);
     await writer('check',{resolved:true});
-    assert.match(await boardPage(),/止まっている仕事はありません/);
+    assert.match(await boardPage(),/オーナーの判断待ちはありません/);
     await reviewer('inbox');
     await reviewer('request_update',{message,state:'started',expected:Date.now()+60000});
+    await client('witness');
+    await writer('send',{...request,mentions:['reviewer','observer'],body:'One request for two people'});
+    const grouped = await boardPage();
+    assert.match(grouped,/エージェント間の返事待ち 1件/);
+    assert.match(grouped,/observer、reviewer の返事待ち/);
+    assert.equal(grouped.split('One request for two people').length,2);
     const started = await inspect();
     assert.match(started,/既読/);
     assert.match(started,/進行中/);
@@ -502,7 +519,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(html,/返事待ち|作業が停止中/);
     sqlite.prepare("UPDATE issues SET status='in_progress' WHERE id=?").run(id);
     const stopped = await page();
-    assert.match(stopped,/止まっている仕事はありません/);
+    assert.match(stopped,/オーナーの判断待ちはありません/);
     assert.doesNotMatch(stopped,/作業が停止中|担当期限|Fix &lt;parser&gt;/);
     const requested = await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,
       body:'Choose release',labels:['owner-decision'],request_id:randomUUID()});
@@ -510,9 +527,20 @@ describe('agent rooms over authenticated MCP', () => {
       text:'Enable <preview>?',options:['yes','no'],recommended:'yes',request_id:randomUUID()});
     assert.equal(ask.status,200);
     const decisions = await page();
-    assert.match(decisions,/返事待ち/);
+    assert.match(decisions,/オーナーの判断待ち　1件/);
+    assert.ok(decisions.indexOf('Enable &lt;preview') < decisions.indexOf('部署ツリー'));
     assert.match(decisions,/Enable &lt;preview&gt;\?/);
     assert.doesNotMatch(decisions,/Enable <preview>/);
+    for(let n=2;n<=20;n++) {
+      await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,
+        body:'Decision '+n,labels:['owner-decision'],request_id:randomUUID()});
+    }
+    const overflow = await start(project,session_id,'Decision beyond the limit');
+    sqlite.prepare("UPDATE issues SET labels_json='[\"owner-decision\"]' WHERE id=?").run(overflow);
+    const capped = await page();
+    assert.match(capped,/20件以上/);
+    assert.equal(capped.split('<details class="decision">').length,21);
+    assert.doesNotMatch(capped,/class="needs owner"/);
   });
 
   it('keeps sessions, unread requests and the board together across human project renames', async t => {
@@ -817,7 +845,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await (await page(owner)).text(),/<details><summary>採用権の管理/);
     await second('inbox');
     const refreshed = await (await page(viewer)).text();
-    assert.match(refreshed,/class="focus working">取り組み中 1人/);
+    assert.match(refreshed,/取り組み中 1人/);
     assert.match(refreshed,/class="focus">review &lt;changes&gt;/);
     assert.match(refreshed,/所属 2人 · 直近15分の操作 2人/);
     lastCheck.run(now - 900_001,project,"review");
@@ -1001,7 +1029,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(people[2],/^<svg [^>]*pdface-thinking-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
     await peer('check',{blocker:'オーナー確認：進めますか？'});
     const updated = await html();
-    assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="16"[^>]*pdface-waiting-/);
+    assert.ok(updated.indexOf('agent=a-peer') < updated.indexOf('agent=z-lead'));
+    assert.match(updated,/#dept-Build">Build/);
+    assert.match(updated,/id="dept-Build"/);
+    assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="24"[^>]*pdface-waiting-/);
     assert.match(updated,/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
 

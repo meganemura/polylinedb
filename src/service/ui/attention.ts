@@ -16,11 +16,12 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
     )
     SELECT id,body,member,question,label FROM candidates
     WHERE question IS NOT NULL OR label IS NOT NULL
-    ORDER BY priority,sort_key LIMIT 20`,
+    ORDER BY priority,sort_key LIMIT 21`,
     params: [roomKey,project],
   }]);
   return result.rows.map(row => ({
     id: String(row.id), title: title(String(row.body)),
+    question: row.question !== null,
     reason: row.question !== null ? String(row.question)
       : row.label === 'owner-decision' ? 'オーナーの判断待ち' : 'オーナーの対応待ち',
     member: row.member === null ? null : String(row.member),
@@ -31,7 +32,7 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
 // addressed to everybody lacks an unaddressed copy and stays off the Board.
 export async function unanswered(db: SqlExecutor, roomKey: string, member: string | null = null) {
   const [result] = await db.batch([{
-    sql: `SELECT m.id,m.room,substr(m.body,1,160) AS body,w.name AS writer,a.name AS recipient
+    sql: `SELECT m.id,m.room,substr(m.body,1,160) AS body,w.name AS writer,group_concat(a.name,'、' ORDER BY a.name) AS recipient
       FROM room_messages m JOIN room_delivery d ON d.message=m.id
       JOIN agent_tags w ON w.id=m.writer JOIN agent_tags a ON a.id=d.reader
       WHERE m.project=? AND m.kind='request' AND m.room<>'#help'
@@ -43,7 +44,8 @@ export async function unanswered(db: SqlExecutor, roomKey: string, member: strin
           SELECT 1 FROM room_messages reply JOIN room_delivery back ON back.message=reply.id
           WHERE reply.reply_to=m.id AND reply.writer=d.reader AND back.reader=m.writer
         )
-      ORDER BY m.urgency='now' DESC,m.id,a.name LIMIT 21`,
+      GROUP BY m.id
+      ORDER BY m.urgency='now' DESC,m.id LIMIT 21`,
     params:[roomKey,member,member,member],
   }]);
   return result.rows;

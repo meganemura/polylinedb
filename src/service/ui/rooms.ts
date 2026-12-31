@@ -18,10 +18,6 @@ main{overflow-wrap:anywhere}
 .room-head,.byline,.receipts,.room-head form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .room-head,.byline{justify-content:space-between}.room-head{margin-bottom:18px}
 .room-head select{width:auto;max-width:100%}.room-head form{min-width:0}
-.room-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
-.room-list a{display:flex;gap:10px;justify-content:space-between;padding:12px;border-radius:var(--r2);text-decoration:none;color:var(--ink)}
-.room-list a[aria-current]{background:var(--agents-wash);font-weight:700}
-.room-list a:hover{text-decoration:underline}
 .room-layout h1{font-size:21px;margin:0 0 6px}
 .room-note,.room-layout small,.room-layout time{color:var(--ink2);font-size:13px}
 .thread{margin:16px 0;padding:0 18px;border:1px solid var(--hair);border-radius:var(--r);background:var(--surface)}
@@ -30,7 +26,7 @@ main{overflow-wrap:anywhere}
 .receipts{font-size:13px;color:var(--ink2)}
 .receipts span{background:var(--agents-wash);border-radius:var(--r2);padding:4px 8px}
 .thread article:target{outline:2px solid var(--agents);scroll-margin-top:90px}
-@media(max-width:720px){.room-layout{display:block}.room-list{display:flex;overflow:auto;gap:4px;margin-bottom:16px}.room-list a{white-space:nowrap}.thread{padding:0 12px}}
+@media(max-width:720px){.thread{padding:0 12px}}
 `;
 
 export async function serveRooms(request: Request, db: SqlExecutor) {
@@ -78,20 +74,21 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
       <p>${text(m.body)}</p><div class="receipts">${mentions || 'ルーム全体'}　既読 ${text(m.seen)} / ${text(m.delivered)}人</div></article>`;
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
-  const panel = project ? roster(await teamBoard(db,project.key),project.current) : '';
+  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>`;
+  const strip = project ? roster(await teamBoard(db,project.key),project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="robots" content="noindex"><title>Rooms · pd</title><style>${styles}${css}${rosterStyles}</style>
-    <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,project:project?.current})}<main id="main">
+    <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
       ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>
       <button class="btn">表示</button></form><a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a>`:''}</div>
-    <div class="room-layout"><nav class="room-list" aria-label="ルーム">${nav}</nav><div>
+    <div class="room-layout">
     <h1>${selected?'# '+text(selected):'ルーム'}</h1>
     <div class="room-note">一斉配信を確認できる会話だけを新しい順に表示します。ここで読んでも既読は付きません。</div>
     ${thread?'<div class="thread">'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
     <div class="byline">${cursor && selected?`<a href="${href(selected)}">← 最新の会話</a>`:''}${older}</div>
-    </div></div></main><script>${panelScript}</script></body></html>`;
+    </div></main><script>${panelScript}</script></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(true)}});
 }

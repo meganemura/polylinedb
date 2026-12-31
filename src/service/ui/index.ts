@@ -1,4 +1,5 @@
 import { teamBoard, roomProject, boardProjects } from '../../records/index.ts';
+import { escape } from './html.ts';
 import { roster } from './roster.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
@@ -105,10 +106,15 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
       return activityPage(page, route.after === undefined || route.after === 'invalid' ? null : route.after, viewer, tabCounts(composeLanes(reads)));
     }
     case 'projects': {
-      const scope = url.searchParams.get('project');
-      if (viewer.roomsAvailable && scope && (await boardProjects(db)).includes(scope)) {
-        const room = await roomProject(db,scope);
-        viewer = {...viewer,panelProject:scope,panel:roster(await teamBoard(db,room.key),scope)};
+      if (viewer.roomsAvailable) {
+        const names = await boardProjects(db);
+        const scope = url.searchParams.get('project') ?? names[0];
+        if (scope && names.includes(scope)) {
+          const room = await roomProject(db,scope);
+          const panel = `<nav class="context-links" aria-label="プロジェクト">${names.map(name =>
+            `<a href="/ui/projects?project=${encodeURIComponent(name)}"${name===scope?' aria-current="page"':''}>${escape(name)}</a>`).join('')}</nav>`;
+          viewer = {...viewer,panelProject:scope,panel,strip:roster(await teamBoard(db,room.key),scope)};
+        }
       }
       const [reads, projects] = await Promise.all([lanesRead, projectSummaries(db, projectSummaryLimit)]);
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));
