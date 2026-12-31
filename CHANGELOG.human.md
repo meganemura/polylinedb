@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agent pages put current work, status and owner decisions first. Expand incoming or outgoing requests to open a short row in Rooms. Agents can close named requests in their normal finish report.
+
 - Agents can check up to 25 sent messages together to see which requests still need attention.
 
 - Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.

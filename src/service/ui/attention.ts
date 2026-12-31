@@ -2,7 +2,7 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { title } from './html.ts';
 
 // Issues use the current project name. Only a live claim identifies a current member.
-export async function boardAttention(db: SqlExecutor, project: string, roomKey: string) {
+export async function boardAttention(db: SqlExecutor, project: string, roomKey: string, member: string | null = null) {
   const [result] = await db.batch([{
     sql: `WITH candidates AS (
       SELECT i.id,i.body,i.priority,i.sort_key,s.name AS member,
@@ -15,9 +15,9 @@ export async function boardAttention(db: SqlExecutor, project: string, roomKey: 
       WHERE i.project=? AND i.status IN ('open','in_progress')
     )
     SELECT id,body,member,question,label FROM candidates
-    WHERE question IS NOT NULL OR label IS NOT NULL
+    WHERE (question IS NOT NULL OR label IS NOT NULL) AND (? IS NULL OR member=?)
     ORDER BY priority,sort_key LIMIT 21`,
-    params: [roomKey,project],
+    params: [roomKey,project,member,member],
   }]);
   return result.rows.map(row => ({
     id: String(row.id), title: title(String(row.body)),

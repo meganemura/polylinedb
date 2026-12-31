@@ -266,6 +266,12 @@ handoff before following up directly. Do not add overlapping waits or
 automatically resend a request. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
+When finishing work, if check advertises done_messages, pass finished=true
+and up to 25 distinct IDs of read requests you have actually completed in
+that same check. This replaces separate done calls. Omitted requests stay open.
+For older requests verify the result against the original request and any
+handoff before closing it. Never infer completion from age, a read or a reply.
+If the whole list conflicts, inspect unfinished requests before correcting it.
 When work is finished and you are waiting to be called, use check with
 finished=true and standby describing who will wake you or when. Omit status.
 This records intent only. Arrange the actual wake-up separately. On resume
