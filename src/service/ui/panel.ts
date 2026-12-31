@@ -42,14 +42,16 @@ export const panelStyles = `
 `;
 
 export const rosterStyles = `
-.roster{display:flex;align-items:center;min-width:0;gap:4px;overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
-.roster a{flex:none;display:grid;grid-template-columns:24px auto;align-items:center;gap:0 8px;padding:4px 10px;min-height:44px;border-radius:9px;color:var(--ink);font-size:14px;line-height:1.3;text-decoration:none}
+.top:has(.roster){height:auto;min-height:var(--head-h);padding-block:6px}
+.roster{display:flex;flex:1;align-items:center;flex-wrap:wrap;min-width:0;gap:3px;white-space:nowrap}
+.roster a{min-width:0;width:55px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;padding:3px 1px;min-height:46px;border-radius:9px;color:var(--ink);font-size:10px;line-height:1.25;text-decoration:none}
 .roster a:focus-visible{outline-offset:-3px}
-.roster a span{grid-row:span 2}
 .roster svg{display:block}
-.roster b{max-width:15ch;overflow:hidden;text-overflow:ellipsis}
-.roster small,.context-links small{color:var(--ink2);font-size:12px}
-.roster a[data-state="オーナー待ち"] small,.roster a[data-state="オーナーが呼ぶ番"] small{color:var(--you);font-weight:700}
+.roster b{max-width:100%;min-width:0;display:flex;justify-content:center}.roster b i{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.roster small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.context-links small{color:var(--ink2);font-size:12px}
+.roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
+@media(max-width:970px){.top:has(.roster){position:relative;align-items:flex-start;padding-inline:6px}.roster{gap:2px}.roster a{width:62px}}
 .top:has(.roster) .who{flex:none;max-width:30%}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}

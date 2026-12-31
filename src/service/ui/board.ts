@@ -61,18 +61,21 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
 .org .node.vacant{border:2px dashed var(--edge);background:transparent}
 .node.vacant .badge{background:var(--surface);color:var(--ink2);border:1px dashed var(--edge)}
-.node>summary{padding:13px 16px;display:block;list-style:none}
-.node>summary::-webkit-details-marker{display:none}
-.node>summary:hover,.node[open]>summary{background:var(--you-wash);border-radius:var(--r2)}
-.node>summary:focus-visible{border-radius:var(--r2)}
-.node b{color:var(--ink);font-size:16px;flex:1;line-height:1.35}
-.node .board-row{gap:6px}.node .board-row:after{content:"＋";color:var(--you)}.node[open] .board-row:after{content:"−"}
+.node{display:block;padding:12px 14px;text-decoration:none;color:var(--ink);scroll-margin-top:120px}
+.node:hover,.node:focus-visible,.org li:target>.node{border-color:var(--you);box-shadow:0 0 0 2px var(--you-wash)}
+.node b{font-size:16px;flex:1;line-height:1.35;overflow-wrap:anywhere}
+.node .board-row{gap:6px}
+.faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.faces svg{display:block}
+.preview{display:none;font-size:13px;color:var(--ink2);line-height:1.55;margin-top:8px;padding-top:8px;border-top:1px solid var(--hair)}
+.node:focus-visible .preview{display:block}
+@media(hover:hover){.node:hover .preview{display:block}}
 .focus{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .working{color:var(--you);font-weight:700}
 .task{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:14px}.task svg{flex:none}
 .task .name{max-width:40%;flex-shrink:0;color:var(--ink);font-weight:600}
-.node summary .badge{color:var(--ink2);background:var(--bg)}
-.node summary .blocked{color:#8a300d;background:var(--stuck-wash)}
+.node .badge{color:var(--ink2);background:var(--bg)}
+.node .blocked{color:#8a300d;background:var(--stuck-wash)}
 .org li:last-child{padding-bottom:0}
 .detail{padding:4px 16px 16px;border-top:1px solid var(--hair);font-size:14px}
 .detail p{margin:10px 0}.detail small{display:block;margin-top:8px}
@@ -81,13 +84,13 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 @media(min-width:971px) and (max-height:800px){
 main{padding-top:10px}main header{padding-bottom:6px}
 .decisions{margin:8px 0;padding-block:6px}
-.node>summary{padding-block:9px}
+.node{padding-block:9px}
 }
 @media(max-width:970px){
 .org li{display:block;width:100%;padding:0 0 10px}.org ul ul{padding:10px 0 0 19px}
 .org ul ul:before{display:none}.org li li:before{top:42px;left:-11px;width:11px}
 .org li li:after,.org li li:first-child:after{left:-11px;top:-10px}.org li li:last-child:after{bottom:calc(100% - 42px)}
-.node{width:100%}.node>summary{padding:11px}.node b{font-size:15px}
+.node{width:100%}.node{padding:11px}.node b{font-size:15px}
 }
 .badge{background:var(--land-wash);color:var(--land);border-radius:5px;padding:3px 8px;font-size:13px}
 
@@ -286,17 +289,19 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
       ${standby}${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}</div>`;
+    const profile = manage && memberName===null ? `<a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>` : "";
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const seen = a.last_check ? boardTime(a.last_check) : '未確認';
-    return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
+    return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small> ${profile}
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>${consulting(a) ? text(display.label==='オーナー待ち' ? display.label : target(String(a.blocker)).label) : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
       <small>${a.standby ? display.label+requestInfo(a)+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
+  const department = url.searchParams.get('dept');
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
-    const children = roles.filter(r => r.parent === parent);
+    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent);
     if (!children.length) return '';
     return '<ul>'+children.map(r => {
       const group = members.filter(m => m.role === r.role);
@@ -325,25 +330,42 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
       const lead = busy[0] ?? blocked[0] ?? people[0];
       const task = busy[0]?.task || (blocked.length ? target(String(lead.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
-      return `<li id="dept-${text(r.role)}"><details class="node${group.length?'':' vacant'}"><summary><span class="board-row"><b>${text(r.role)}</b>
-      <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-      ${lead ? `<span class="task">${agentFace(String(lead.name),agentDisplay(lead,cutoff),24)}
-        <span class="focus name">${text(lead.name)}</span><span class="focus">${busy.length ? text(task) : short(String(task))}</span></span>` : ''}
-      </summary>
+      const href = action+'&amp;dept='+encodeURIComponent(String(r.role));
+      const preview = `<span class="preview"><span class="focus">${text(r.mission || 'ミッション未設定')}</span>
+        <span class="focus">所属 ${group.length}人 · 直近15分の操作 ${active}人</span>
+        <span class="focus">作業中 ${busy.length}人 · 待ち ${blocked.length}人</span>
+        ${branches ? `<span class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</span>` : ''}
+        ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
+      const faces = people.map(a => {
+        const display = agentDisplay(a,cutoff);
+        return agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24);
+      }).join('');
+      if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}">
+        <span class="board-row"><b>${text(r.role)}</b>
+        <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
+        ${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+      return `<li><article><h1>${text(r.role)}</h1>
       <div class="detail">
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
-      ${people.length ? people.map(a=>person(a,r.leader)).join('') : '参加者募集中'}
+      ${people.length ? people.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
       ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
       ${manage && r.joined ? `<details><summary>採用権の管理</summary><form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="joined" value="${text(r.joined)}">
         <button name="hiring" value="${r.hiring?'revoke':'grant'}">${r.hiring?'採用権を取り消す':'採用権を委任'}</button>
         </form></details>` : r.hiring ? '<small> 採用権あり</small>' : ''}
-      ${control}</div></details>${branches}</li>`;
+      ${control}</div></article>${branches ? '<h2>下位の部署</h2><nav class="org">'+branches+'</nav>' : ''}</li>`;
     }).join('')+'</ul>';
+  }
+  if (department !== null && current) {
+    const detail = tree(undefined);
+    if (!detail) return new Response('Unknown department',{status:404});
+    return boardResponse(current,manage,department,
+      `<header><a href="${action}#dept-${encodeURIComponent(department)}">← 部署とミッション</a></header>
+      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip);
   }
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));

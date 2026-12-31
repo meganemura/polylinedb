@@ -619,3 +619,12 @@ Only a delivery to someone outside the addressed list proves that a message
 was broadcast. Private messages, all-addressed sends, messages without a
 recipient and help threads stay out of this view. The counts cover visible
 messages only. A missing message on this page says nothing about delivery.
+
+## Department navigation
+
+Open a department from the Board tree or side panel. Its URL uses the project
+and dept query parameters. Older links with a dept- fragment still highlight
+the department in the tree. Hover over a department or focus its link with
+the keyboard to preview the mission, activity and team size. On touch screens,
+tap the department to open the same details. The department page lists its
+members, their work, child departments and available management controls.
