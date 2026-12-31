@@ -2842,6 +2842,66 @@
     ],
     "additionalProperties": false
   },
+  "team_relief": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "offer",
+          "accept"
+        ]
+      },
+      "member": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "successor": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "reason": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "return_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "relieve": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "action"
+    ],
+    "additionalProperties": false
+  },
   "team_reorganize": {
     "type": "object",
     "properties": {

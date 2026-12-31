@@ -52,7 +52,7 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
 
 export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number, kind: string | null = null) {
   const params = [project,who.actor,who.session];
-  const [settings,tag,roles,choices,requests,proposals,moves,handoffs,offers,previous,paused] = await db.batch([
+  const page = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT a.name,a.task,a.blocker,a.kind,
       CASE WHEN substr(a.status,1,1) IS NOT char(10) THEN a.status END AS status,
@@ -77,6 +77,8 @@ export async function runContext(db: DB, project: string, current: string, who: 
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
     // Sessions keep the room key after a rename. Shared memory uses the
     // current project. Do not select a winner among duplicate notes.
+    // A later request page still has to say whether this session is paused.
+    // Skipping the pause row made goal_stop call a pause a retirement.
     ...(afterId ? [] : [{
       sql: `SELECT b.role,count(*) AS matches,
           CASE WHEN count(*)=1 THEN m.id END AS id,
@@ -107,15 +109,27 @@ export async function runContext(db: DB, project: string, current: string, who: 
         FROM board_members b JOIN agent_reliefs o ON o.accepted_join=b.joined
         JOIN agent_retirements r ON r.token=o.accepted_token JOIN agent_tags a ON a.id=o.member
         WHERE b.project=? AND b.actor=? AND b.session_id=? ORDER BY r.ended DESC,o.id DESC LIMIT 5`,params:[current,...params],
-    },{
-      sql:`SELECT o.role,o.reason,o.return_at,n.name AS successor FROM agent_sessions s JOIN agent_tags a USING(project,name)
-        JOIN retired_agents r ON r.agent=a.id JOIN agent_reliefs o ON o.accepted_token=r.token
-        JOIN agent_tags n ON n.id=o.successor WHERE s.project=? AND s.actor=? AND s.session_id=?
-          AND json_extract(r.memberships,'$[0].actor')=s.actor AND json_extract(r.memberships,'$[0].session')=s.session_id`,params,
     }]),
+    {sql:`SELECT o.role,o.reason,o.return_at,n.name AS successor FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      JOIN retired_agents r ON r.agent=a.id JOIN agent_reliefs o ON o.accepted_token=r.token
+      JOIN agent_tags n ON n.id=o.successor WHERE s.project=? AND s.actor=? AND s.session_id=?
+        AND json_extract(r.memberships,'$[0].actor')=s.actor AND json_extract(r.memberships,'$[0].session')=s.session_id`,params},
   ]);
-  if (tag.rows[0]?.retired) return {next:'team_return',...(paused?.rows[0]?{paused:paused.rows[0]}:{}),language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
-  const registered = typeof tag.rows[0]?.kind === 'string' ? tag.rows[0].kind : null;
+  const [settings,tag,roles,choices,requests,proposals,moves] = page;
+  const handoffs = afterId ? undefined : page[7];
+  const offers = afterId ? undefined : page[8];
+  const previous = afterId ? undefined : page[9];
+  const paused = page[page.length-1];
+  if (tag.rows[0]?.retired) {
+    const pause = paused?.rows[0];
+    // A role mission stays unfinished after a pause, so the previous session
+    // needs one explicit stop. The host goal is not cleared by this response.
+    const goal_stop = pause
+      ? `This role moved to ${pause.successor}. Complete the session goal and stop. Call no other tool.`
+      : 'This registration is retired. Complete the session goal and stop. Call no other tool.';
+    return {next:'team_return',...(pause?{paused:pause}:{}),goal_stop,language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
+  }
+  const registered = typeof tag.rows[0]?.kind === "string" ? tag.rows[0].kind : null;
   if (tag.rows[0]) { delete tag.rows[0].retired; delete tag.rows[0].kind; }
   const last = requests.rows[24];
   const offered = roles.rows.length ? choices.rows : offerChoices(choices.rows as ChoiceRow[], kind ?? registered);
