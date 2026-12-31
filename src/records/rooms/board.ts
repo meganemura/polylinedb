@@ -107,12 +107,13 @@ export async function teamBoard(db: DB, project: string) {
     {sql:`SELECT agent_tags.name,kind,goal,last_check,next_check,task,blocker,topic,report.model,report.effort,report.reported_at,
       CASE WHEN substr(status,1,1) IS NOT char(10) THEN status END AS status,
       CASE WHEN substr(status,1,1)=char(10) THEN substr(status,2) END AS standby,
-      CASE WHEN substr(status,1,1)=char(10) THEN pending.request_since END AS request_since
+      CASE WHEN substr(status,1,1)=char(10) THEN pending.request_since END AS request_since,
+      CASE WHEN substr(status,1,1)=char(10) THEN pending.request_count END AS request_count
       FROM agent_tags LEFT JOIN agent_sessions report ON report.rowid=(
         SELECT s.rowid FROM agent_sessions s WHERE s.project=agent_tags.project AND s.name=agent_tags.name
           AND s.reported_at IS NOT NULL ORDER BY s.reported_at DESC,s.rowid DESC LIMIT 1
       ) LEFT JOIN (
-        SELECT d.reader,min(CASE WHEN d.state='started' THEN d.expected ELSE m.sent_at END) AS request_since
+        SELECT d.reader,count(*) AS request_count,min(CASE WHEN d.state='started' THEN d.expected ELSE m.sent_at END) AS request_since
         FROM room_messages m JOIN room_delivery d ON d.message=m.id
         WHERE m.project=? AND d.addressed=1 AND (d.state='delivered' OR (d.state='started' AND d.expected<?))
         GROUP BY d.reader

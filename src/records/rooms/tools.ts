@@ -72,7 +72,7 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run before stopping. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_practices:{type:'array',maxItems:1024,uniqueItems:true,items:identity.session_id},
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
@@ -231,7 +231,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
 
   const [tags] = await db.batch([{
-    sql: `SELECT a.id,a.name,a.task,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
+    sql: `SELECT a.id,a.name,a.task,substr(a.status,1,1)=char(10) AS on_standby,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)`, params: [project,actor,session_id],
   }, ...(name === 'check' ? [] : [{
     // Count contact from an authenticated room session even when the action
@@ -282,9 +282,17 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
     const context = await projectContext(db,current,[focus],args.known_context);
-    const check = async () => ({
-      ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
-    });
+    const check = async () => {
+      const report = await session.check(args.status,args.next_check,args);
+      const language = tags.rows[0].language ?? 'ja';
+      const unclear = args.blocker && !/^(?:オーナー確認[：:]|部署内[：:][^：:]+[：:])\s*\S/u.test(args.blocker);
+      const reminder = args.standby && !tags.rows[0].on_standby && 'request' in report;
+      return {
+        ...report, language, ...context,
+        ...(unclear && language==='ja' ? {blocker_hint:'「部署内：相手：質問」か「オーナー確認：質問」で書き、後日の確認は task に移してください。'} : {}),
+        ...(reminder ? {review_request:report.request} : {}),
+      };
+    };
     if (message && args.messages) invalid();
     const ids = args.messages ?? (message ? [message] : []);
     if (!ids.length) return check();
