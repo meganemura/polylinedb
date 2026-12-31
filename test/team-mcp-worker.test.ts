@@ -1495,6 +1495,21 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(total <= 9700, 'daily bytes: '+total);
   });
 
+  it('serves guide pages independently and hints only on legacy project calls',async t=>{
+    const {env,owner,project}=await retirementFixture(t);
+    const session_id=randomUUID();
+    const run=async(fields:Record<string,string>)=>{
+      const {json}=await callMcp(env,owner,'tools/call',{name:'pd_run',arguments:{session_id,kind:'codex',...fields}});
+      return json.result.structuredContent;
+    };
+    const page=await run({guide:'start'});
+    assert.match(page.body,/## Authority/);
+    assert.deepEqual(await run({guide:'start',known_version:page.version}),{page:'start',version:page.version,unchanged:true});
+    assert.match((await run({project})).update_entry,/Codex/);
+    const context=await run({project,entry:'1'});
+    assert.ok(context.next);
+    assert.ok(!('body' in context || 'update_entry' in context));
+  });
   it('skips a current agent and an old alias when proposing a name',async t=>{
     const {register,approve,env,owner,project}=await retirementFixture(t);
     await approve('Build','HQ');

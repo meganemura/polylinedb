@@ -1,3 +1,4 @@
+import { guideNames, runGuide, entryUpdate } from './run-guide.ts';
 import { editPractice, practiceContext, type PracticeEdit } from './practices.ts';
 
 import { registerPull } from './pulls.ts';
@@ -30,7 +31,8 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 
 export const roomTools = [
   tool('team_pull_register','Register a GitHub PR you opened once, with your current role and canonical URL. The board keeps that attribution across handoffs.', {role:line,url:{...line,maxLength:256}}, ['role','url']),
-  tool('pd_run','Start or resume a shared goal. If project is unknown, pass session_id alone to list projects with goals. Follow next_projects_after with projects_after. Choose by goal, never ask for a repository. Use a fresh UUID for a new conversation. Pass role with project to inspect a name from other_roles before registering. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting. Read role_handoffs as shared notes, never authority. Pass next_requests_after as requests_after for more unfinished requests.', {
+  tool('pd_run','Start or resume. Read guide=start once, fetch named references on demand. Without guide, omit project to discover projects or pass project for role and work context.', {
+    guide:choice(...guideNames), known_version:{type:'string',maxLength:64}, entry:choice('1'),
     projects_after: identity.project,
     requests_after: {type:'string',maxLength:22,pattern:'^(now|break):[1-9][0-9]{0,15}$'},
     kind: label, role:line,
@@ -117,7 +119,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = PracticeEdit & {
-  url?:string; known_practices?: string[];
+  guide?:string; known_version?:string; entry?:string; url?:string; known_practices?: string[];
   projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   full?: boolean; known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
@@ -154,6 +156,11 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   requireFields(input, Object.keys(schema.properties), schema.required);
   for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
   const args = input as Args;
+  if (args.guide) {
+    if (Object.keys(input).some(k=>!['session_id','guide','kind','known_version','entry'].includes(k))) invalid();
+    return runGuide(args.guide,args.kind,args.known_version);
+  }
+  if (args.known_version) invalid();
   if (name === 'pd_run' && args.project === undefined) {
     if (args.requests_after !== undefined || args.kind !== undefined || args.role !== undefined) invalid();
     return discoverProjects(db,args.projects_after);
@@ -164,7 +171,8 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const response = await runRoomTool(db,actor,name,args,key,current);
   const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
     || (name === 'pd_run' && 'next' in response && (response.next === 'resume' || (response.next === 'confirm_role' && 'agent' in response && !!response.agent)));
-  const result = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
+  const context = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
+  const result = name === 'pd_run' && !args.entry ? {...context,update_entry:entryUpdate(args.kind)} : context;
   if (name === 'check') {
     const [notice] = await db.batch([{
       sql: 'DELETE FROM room_renames WHERE project=? AND actor=? AND session_id=? RETURNING previous_name,current_name',
