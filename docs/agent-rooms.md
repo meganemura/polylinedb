@@ -216,10 +216,12 @@ trust domains.
    counts of addressed recipients, reads and request states. A broadcast without
    mentions has zero addressed recipients.
 
-At finished=true or a blocker starting with オーナー確認：, check can return
+At finished=true or a blocker starting with オーナー確認： or オーナー確認:, check can return
 `next=work` and one `request` message ID. Unread addressed messages take
 priority. Otherwise the reminder favors unstarted requests, then urgent
-ones, then the oldest. It does not start a request or grant permission.
+ones. Within the same urgency, started requests with missed estimates come
+first, earliest missed estimate first. Message ID breaks ties.
+This reminder does not start a request or grant permission.
 Read the details in pd_run and continue authorized work before stopping.
 
 To complete incoming requests when reporting finished work, include
@@ -550,6 +552,13 @@ send and inbox. A request that reaches an authenticated member counts even if
 a later step reports a conflict. The read-only pd_run, issue comments and
 browser views do not update last_check. The board cannot infer availability,
 wake capability or whether a session has stopped from this timestamp.
+
+When someone declares standby, Board, Rooms and Projects show 依頼あり
+for outstanding unstarted requests and for started requests past their
+expected completion. The 15-minute threshold for 呼び出しが必要 counts
+from delivery for an unstarted request and from the missed estimate for
+a started request. A future estimate alone does not flag standby. These
+labels never start another agent or change the request.
 
 ## Retire a member or close a role
 

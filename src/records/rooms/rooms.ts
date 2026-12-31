@@ -71,7 +71,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         SELECT 1 FROM room_delivery WHERE reader=? AND message IN (SELECT value FROM json_each(?))
         AND addressed=1 AND read_at IS NOT NULL AND state IN ('delivered','started','done')
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
-      const stopping = work.finished || work.blocker?.trimStart().startsWith('オーナー確認：');
+      const stopping = work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
       const results = await db.batch([{
         sql: `UPDATE agent_tags SET
           task=CASE WHEN finished THEN NULL ELSE coalesce(new_task, task) END,
@@ -102,8 +102,9 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         sql: `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
           WHERE d.reader=? AND d.addressed=1 AND d.read_at IS NOT NULL
           AND d.state IN ('delivered','started') AND m.kind='request'
-          ORDER BY d.state='delivered' DESC,m.urgency='now' DESC,d.message LIMIT 1`,
-        params:[agent],
+          ORDER BY d.state='delivered' DESC,m.urgency='now' DESC,
+            CASE WHEN d.state='started' AND d.expected<? THEN d.expected END ASC NULLS LAST,d.message LIMIT 1`,
+        params:[agent,now()],
       }] : []]);
       const [heartbeat,counts,,verified] = results;
       const state = summary(counts.rows[0]);
