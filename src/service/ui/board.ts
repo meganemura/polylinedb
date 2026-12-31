@@ -29,7 +29,7 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .work-link{display:block;margin-top:4px}.work-link:focus-visible{outline-offset:0}
 .overview{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
 .reply-load{margin:10px 0;background:var(--surface);padding:4px 12px;border-radius:var(--r2);overflow-wrap:anywhere}
-.reply-load svg{vertical-align:middle;margin-right:4px}.reply-load summary{padding:9px 0;font-weight:600}.reply-load table{border-collapse:collapse;width:100%;font-size:14px}
+.reply-load summary span{display:inline-flex;margin-inline-end:6px;align-items:center;max-width:100%;vertical-align:middle}.reply-load svg{flex:none;vertical-align:middle;margin-right:4px}.reply-load summary{padding:9px 0;font-weight:600}.reply-load table{border-collapse:collapse;width:100%;font-size:14px}
 .reply-load th,.reply-load td{padding:7px 2px;text-align:right;border-bottom:1px solid var(--hair)}
 .reply-load th:first-child{text-align:left;width:38%}.reply-load small{display:block;padding:6px 0}
 .decisions{margin:14px 0 8px;background:var(--surface);border-radius:var(--r2);border-left:4px solid var(--you);padding:10px 16px}
@@ -336,7 +336,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       return (agent ? agentFace(name,agentDisplay(agent,cutoff),16,board?.slots.get(name)) : '')+text(name);
     };
     const summary=memberName===null
-      ? '返事待ち · '+identity(name)+' が返す依頼 '+top.incoming+'件 · '+identity(sender)+' が待つ返事 '+most.outgoing+'件'
+      ? '返事待ち · <span>'+identity(name)+' が返す依頼 '+top.incoming+'件</span> <span>'+identity(sender)+' が待つ返事 '+most.outgoing+'件</span>'
       : '返事待ちの内訳 · 相手別';
     return `<details class="reply-load"><summary>${summary}</summary>
       <table><thead><tr><th>${memberName===null?'担当者':'相手'}</th><th>返す依頼<br>件数・最長</th><th>返事待ち<br>件数・最長</th></tr></thead>
