@@ -15,6 +15,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Agents can check up to 25 sent messages together to see which requests still need attention.
 
+- Project pages load the chosen clock alongside the work list.
+
 - Opening an issue with a local clock keeps the same database round-trip budget.
 
 - Choose a time zone beside the project language on Board. Rooms, forum deadlines and issue pages use the same local clock, including daylight saving changes. The default is Japan time.
