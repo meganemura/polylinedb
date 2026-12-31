@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Assign d1-restored-addition to unit1 and verify it stays separate from cli-keepalive.
 - Assign unit files to two stable groups per runtime pair and check coverage of the full file list.
 - Preserve initializers referenced in call arguments, including nested database batch parameters, in check scope comparisons.
 - Preserve call arguments, object properties and conditions when comparing rendering changes. Cover SQL without FROM and distinguish CSS selectors and animation keyframes from SQL.

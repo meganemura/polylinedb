@@ -153,7 +153,7 @@ test('unit shards cover all files once and separate long suites', () => {
   const groups = [1, 2].map(shard => files.filter(file => unitShard(file) === shard));
   assert.deepEqual(groups.flat().sort(), files.sort());
   for (const pair of [['cli-cloud', 'cli-keepalive'], ['d1-cutover', 'worker'],
-    ['team-coordination', 'team-mcp-worker']]) {
+    ['team-coordination', 'team-mcp-worker'], ['cli-keepalive', 'd1-restored-addition']]) {
     const paths = pair.map(name => 'test/' + name + '.test.ts');
     assert.ok(paths.every(file => files.includes(file)));
     assert.notEqual(unitShard(paths[0]), unitShard(paths[1]));
