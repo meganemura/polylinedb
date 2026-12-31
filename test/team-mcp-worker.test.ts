@@ -910,8 +910,29 @@ describe('agent rooms over authenticated MCP', () => {
     };
     await approve('HQ');
     await root('team_role_join',{role:'HQ'});
-    return {root,register,approve,board,other,reason:'Assignment finished'};
+    const html = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
+      headers:{'cf-access-jwt-assertion':owner},
+    }),env,authenticate)).text();
+    return {root,register,approve,board,other,html,reason:'Assignment finished'};
   }
+
+  it('marks empty departments in the closed summary and lists the leader before a blocked peer', async t => {
+    const {register,approve,html} = await retirementFixture(t);
+    await approve('Build','HQ');
+    assert.match(await html(),/<details class="node vacant"><summary>[^]*?Build[^]*?担当者なし[^]*?<\/summary>/);
+    const lead = await register('z-lead');
+    await lead('team_role_join',{role:'Build'});
+    const staffed = await html();
+    assert.doesNotMatch(staffed,/node vacant/);
+    assert.match(staffed,/所属 1人/);
+    await approve('Build',undefined,'opening');
+    const peer = await register('a-peer');
+    await peer('team_role_join',{role:'Build'});
+    await peer('check',{blocker:'Waiting'});
+    const people = (await html()).split('<div class="person">').slice(1);
+    assert.match(people[1],/^<b>z-lead<\/b> <span class="badge">リーダー/);
+    assert.match(people[2],/^<b>a-peer<\/b>/);
+  });
 
   it('pages unfinished requests across urgency and resolution without reading them', async t => {
     const {root,register} = await retirementFixture(t);

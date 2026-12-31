@@ -46,6 +46,8 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org details{margin:0}
 .node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
 .org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
+.org .node.vacant{border:2px dashed var(--edge);background:transparent}
+.node.vacant .badge{background:var(--surface);color:var(--ink2);border:1px dashed var(--edge)}
 .node>summary{padding:13px 16px;display:block;list-style:none}
 .node>summary::-webkit-details-marker{display:none}
 .node>summary:hover,.node[open]>summary{background:var(--you-wash);border-radius:var(--r2)}
@@ -172,7 +174,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   function person(a: typeof agents[number],leader?: unknown) {
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const seen = a.last_check ? utc(a.last_check) : '未確認';
-    return `<div class="person"><b>${a.name===leader?'★ ':''}${text(a.name)}</b> <small>${text(a.kind)}</small>
+    return `<div class="person"><b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>相談中</em><p>${text(a.blocker)}</p>
@@ -192,7 +194,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         .map(term => `<a href="${action}&amp;q=${encodeURIComponent(term)}#glossary">${text(term)}</a>`).join(" · ");
       const active = group.filter(m => recent.has(m.name)).length;
       const names = new Set(group.map(m => m.name));
-      const people = agents.filter(a => names.has(a.name));
+      const people = agents.filter(a => names.has(a.name))
+        .sort((a,b)=>Number(b.name===r.leader)-Number(a.name===r.leader));
       const needs = attention.filter(item=>item.member && names.has(item.member));
       const replies = needs.length;
       const busy = people.filter(working);
@@ -204,10 +207,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const state = [
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `相談中 ${blocked.length}人`,
-      ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
+      ].filter(Boolean).join(' · ') || (!group.length ? '所属 0人' : active ? '直近の作業報告なし' : '状況未確認');
       const preview = String(r.mission ?? '').trim().split(/(?<=。)|(?<=\.)\s|\n/u)[0] || 'ミッション未設定';
-      return `<li><details class="node"><summary><span class="board-row"><b>${text(r.role)}</b>
-      <span class="badge">所属 ${group.length}人</span></span>
+      return `<li><details class="node${group.length?'':' vacant'}"><summary><span class="board-row"><b>${text(r.role)}</b>
+      <span class="badge">${group.length?'所属 '+group.length+'人':'担当者なし'}</span></span>
       <span class="preview">${text(preview)}</span>
       <span class="focus${busy.length?' working':''}">${state}</span>
       ${busy.length ? `<span class="focus">${text(busy[0].task)}</span>` : ''}
@@ -245,7 +248,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ${openings ? '<details class="history"><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
   <details class="history"><summary>全体の記録</summary>
     <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
-    <small>取り組み中は作業の報告と15分以内の操作がある人（相談中を除く）　★ リーダー</small><nav class="overview">
+    <small>取り組み中は作業の報告と15分以内の操作がある人（相談中を除く）</small><nav class="overview">
     <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
   </nav></details>
   ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}
