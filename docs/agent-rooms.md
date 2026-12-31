@@ -547,11 +547,13 @@ Omit the input for a full refresh after losing the cache or switching stores.
 ## Read membership and recent activity
 
 Membership counts everyone assigned to the role. The second count covers the
-last 15 minutes of authenticated room activity, including registration, check,
-send and inbox. A request that reaches an authenticated member counts even if
-a later step reports a conflict. The read-only pd_run, issue comments and
-browser views do not update last_check. The board cannot infer availability,
-wake capability or whether a session has stopped from this timestamp.
+last 15 minutes of authenticated activity, including registration, check,
+send, inbox, and a claim acquire, renew, report, release, or handoff whose
+session is registered. A request that reaches an authenticated member counts
+even if a later step reports a conflict. The read-only pd_run, claim_show,
+issue comments and browser views do not update last_check. The board cannot
+infer availability, wake capability or whether a session has stopped from
+this timestamp.
 
 When someone declares standby, Board, Rooms and Projects show 依頼あり
 for outstanding unstarted requests and for started requests past their

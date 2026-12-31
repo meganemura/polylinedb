@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- A successful claim acquire, renew, report, release, or handoff updates last_check for the registered session that made it. claim_show and a claim from an unregistered session do not. A store without room tables is unchanged. No migration.
+
 - On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.
 
 - Parse full-width charter field separators consistently and stop repository lists at the next sentence.

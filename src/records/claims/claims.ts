@@ -159,6 +159,28 @@ function duplicateReceipt(error: unknown): boolean {
 function receipt(row: Record<string, unknown>): ClaimReceipt {
   const { request_id: _, payload: __, created_at: ___, ...result } = claimRequestRow(row); return result;
 }
+// A long job that only renews or reports a claim used to leave last_check
+// untouched, so the board called a working agent unseen. The session on the
+// claim is the same conversation that registered. A store with no rooms has
+// no such session, and a claim from an unregistered session changes nothing.
+async function noteClaimPresence(db: SqlExecutor, actor: string, session_id: string): Promise<void> {
+  // The claim already committed. A store that cannot record presence still returns the receipt.
+  try {
+    const [found] = await db.batch([{ sql: "SELECT name FROM sqlite_schema WHERE type IN ('table','view') AND name IN ('agent_sessions','retired_agents')", params: [] }]);
+    const names = new Set((found?.rows ?? []).map(row => String(row.name)));
+    if (!names.has('agent_sessions') || !names.has('retired_agents')) return;
+    await db.batch([{
+      sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND (project,name) IN (
+        SELECT project,name FROM agent_sessions WHERE actor=? AND session_id=?)`,
+      params: [Date.now(), actor, session_id],
+    }]);
+  } catch { return; }
+}
+function claimSession(operation: ClaimOperation): string | null {
+  if (operation.op === 'claim_acquire') return operation.session_id;
+  if (operation.op === 'claim_show' || operation.op === 'claim_list') return null;
+  return operation.claim_proof.session_id;
+}
 export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOperation, by: string | Actor): Promise<ClaimResult> {
   const caller = asActor(by);
   const actor = caller.id;
@@ -168,7 +190,11 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
   }
   if (operation.op === 'claim_show') return { claim: await inspectClaim(db, operation.issue_id) };
   name(actor, 'actor');
-  if (operation.op === 'claim_handoff') return handoff(db, operation, actor);
+  if (operation.op === 'claim_handoff') {
+    const result = await handoff(db, operation, actor);
+    await noteClaimPresence(db, actor, operation.claim_proof.session_id);
+    return result;
+  }
   const payload = JSON.stringify(operation);
   let results;
   const issue_id = operation.op === 'claim_acquire' ? operation.issue_id : operation.claim_proof.issue_id;
@@ -181,6 +207,8 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
     if (!row) throw new PolylinedbError('storage_error', 'Committed claim receipt is unavailable', 503);
     if (decideReplay(row, actor, payload) === 'request_conflict') throw new PolylinedbError('claim_request_conflict', 'The request ID belongs to a different actor, session, or payload', 409);
     const claim_receipt = receipt(row);
+    const session = claimSession(operation);
+    if (session) await noteClaimPresence(db, actor, session);
     if (!observeBlockers) return { claim_receipt };
     return { claim_receipt, open_blockers: openBlockerIds(await db.reads.all(issueQueries.openBlockers, { issue_id })),
       open_asks: openAsksOf((await db.reads.all(issueQueries.issueItems, { issue_id })).map(itemRow)), previous_lease: await previousLease(db, claim_receipt) };
@@ -188,6 +216,8 @@ export async function executeClaimOperation(db: SqlExecutor, operation: ClaimOpe
   const row = results.at(observeBlockers ? -4 : -2)?.rows[0];
   if (row) {
     const claim_receipt = receipt(row);
+    const session = claimSession(operation);
+    if (session) await noteClaimPresence(db, actor, session);
     if (!observeBlockers) return { claim_receipt };
     return { claim_receipt, open_blockers: openBlockerIds(results.at(-2)?.rows ?? []),
       open_asks: openAsksOf((results.at(-1)?.rows ?? []).map(itemRow)), previous_lease: await previousLease(db, claim_receipt) };

@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- An agent that keeps a claim alive stays visible on the board, even when a long job does not call check.
+
 - If an agent is on standby with an overdue request, the shared roster shows when someone should follow up. The wait starts at the missed estimate.
 
 - Project choices keep a repository list out of the goal line even with Japanese punctuation.

@@ -922,6 +922,8 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const overflow = await start(project,session_id,'Decision beyond the limit');
     sqlite.prepare("UPDATE issues SET labels_json='[\"owner-decision\"]' WHERE id=?").run(overflow);
+    // The claim above is recent activity. This page still checks the stale roster from the earlier write.
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE name='builder'").run();
     const capped = await page();
     assert.match(capped,/20件以上/);
     assert.equal(capped.split('<details class="decision">').length,21);
@@ -2073,5 +2075,43 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',{finished:true,done_messages:[omitted,first],message:sent});
     assert.equal((await root('check',{message:omitted})).done,1);
     assert.equal((await root('check',{message:unread})).seen,0);
+  });
+
+  it('counts a registered claim as recent activity and leaves an unregistered claim unseen', async t => {
+    const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
+    const dev = await register('dev');
+    const session = sqlite.prepare("SELECT session_id FROM agent_sessions WHERE project=? AND name='dev'").get(project)?.session_id;
+    assert.equal(typeof session,'string');
+    const id = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Claim presence',request_id:randomUUID()})).json.issue.id;
+    const incarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.store_incarnation;
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const shown = await callHttp(env,owner,{op:'claim_show',issue_id:id});
+    assert.equal(shown.status,200);
+    assert.equal(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check,1);
+    const claimed = await callHttp(env,owner,{op:'claim_acquire',issue_id:id,session_id:session,incarnation,request_id:randomUUID(),ttl:300});
+    assert.equal(claimed.status,200);
+    const afterClaim = Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check);
+    assert.ok(afterClaim > 1);
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const proof = claimed.json.claim_receipt;
+    const reported = await callHttp(env,owner,{op:'claim_report',claim_proof:{issue_id:id,incarnation:proof.incarnation,session_id:session,generation:proof.generation},kind:'working',text:'Still measuring',request_id:randomUUID()});
+    assert.equal(reported.status,200);
+    assert.ok(Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check) > 1);
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const renewed = await callHttp(env,owner,{op:'claim_renew',claim_proof:{issue_id:id,incarnation:proof.incarnation,session_id:session,generation:proof.generation},expected_revision:reported.json.claim_receipt.revision,request_id:randomUUID(),ttl:300});
+    assert.equal(renewed.status,200);
+    assert.ok(Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check) > 1);
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const released = await callHttp(env,owner,{op:'claim_release',claim_proof:{issue_id:id,incarnation:proof.incarnation,session_id:session,generation:proof.generation},expected_revision:renewed.json.claim_receipt.revision,request_id:randomUUID()});
+    assert.equal(released.status,200);
+    assert.ok(Number(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check) > 1);
+    sqlite.prepare("UPDATE agent_tags SET last_check=1 WHERE project=? AND name='dev'").run(project);
+    const other = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Other claim',request_id:randomUUID()})).json.issue.id;
+    const otherIncarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:other})).json.claim.store_incarnation;
+    const stranger = await callHttp(env,owner,{op:'claim_acquire',issue_id:other,session_id:randomUUID(),incarnation:otherIncarnation,request_id:randomUUID(),ttl:300});
+    assert.equal(stranger.status,200);
+    assert.equal(sqlite.prepare("SELECT last_check FROM agent_tags WHERE project=? AND name='dev'").get(project)?.last_check,1);
+    await dev('check',{task:'Presence checked'});
+    await root('check');
   });
 });
