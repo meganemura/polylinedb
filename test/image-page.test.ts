@@ -51,6 +51,16 @@ test('issue images use authenticated URLs, link to comments and participate in r
   assert.equal(cached.status, 304);
   assert.equal(cached.headers.get(policy), response.headers.get(policy));
   assert.equal((await get('', '/ui')).headers.get(policy), plain.headers.get(policy));
+  const url = new URL('/ui/i/'+id+'/body','https://example.test');
+  const target = uiTarget(url,'POST');
+  assert.ok(target?.kind==='write');
+  const edit = (body:string) => serveUi(new Request(url,{method:'POST',
+    body:new URLSearchParams({return:'/ui/i/'+id,'v.body':'1',body})}),target,host);
+  assert.equal((await edit('First edit')).status,303);
+  const conflict = await edit('Concurrent edit');
+  assert.equal(conflict.status,409);
+  assert.match(conflict.headers.get(policy)!, /img-src data: 'self';/);
+  assert.ok((await conflict.text()).includes('/ui/images/'+image.id));
   host.issueImages = async () => [];
   const empty = await get(response.headers.get('etag')!);
   assert.equal(empty.status, 200);
