@@ -368,6 +368,10 @@ try {
   await roomCall('lead','team_role_join',{role:'開発'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  const available = record((await http({op:'create',labels:['ready','role:開発'],prefix:'pd',tool:'compiler',project:'parser',body:'Prepare release notes',request_id:crypto.randomUUID()})).issue);
+  const suggestion = await roomCall('dev','check',{finished:true});
+  assert.equal(suggestion.next,'work');
+  assert.equal(suggestion.issue,available.id);
   await roomCall('dev','check',{task:'検証',blocker:'手順を確認したい'});
   const board = await roomCall('lead','team_board');
   assert.ok(Array.isArray(board.agents));

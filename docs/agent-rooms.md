@@ -241,6 +241,18 @@ first, earliest missed estimate first. Message ID breaks ties.
 This reminder does not start a request or grant permission.
 Read the details in pd_run and continue authorized work before stopping.
 
+If no addressed request remains, the same check may return one issue ID
+as `next=work, issue=...`. The same hint applies on repeating an identical
+task ending in CI 待ち, 完了待ち or waiting for CI. Ordinary checks skip this
+lookup. Work must be open in the current project, explicitly marked ready,
+and labeled role: followed by a joined role in ASCII lowercase with spaces
+replaced by hyphens. For example, Build Team matches role:build-team.
+The session must itself hold that role. A shared display name is insufficient.
+Open asks, active claims, unresolved dependencies, owner waits, main-lock,
+main-wait and IDs in the current task are excluded. Priority then issue order
+break ties. Use show to verify the suggestion before claiming it. It never
+starts a session, assigns work, changes an issue or authorizes an action.
+
 To complete incoming requests when reporting finished work, include
 `{"finished":true,"done_messages":[42,57]}` in `check` alongside the project
 and session. This replaces separate `done` calls. The response echoes the IDs.

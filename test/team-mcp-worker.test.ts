@@ -2089,6 +2089,52 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await invoke(alice,'review','check')).other,0);
   });
 
+  it('suggests one available issue at a stop only for the session holding that role',async t=>{
+    const {root,register,approve,owner,env,project,sqlite}=await retirementFixture(t);
+    const member=await register('dev'), other=await register('dev');
+    await approve('Build Team','HQ');
+    await member('team_role_join',{role:'Build Team'});
+    const ready=['ready','role:build-team'];
+    async function create(labels=ready,priority=0,scope=project) {
+      const result=await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project:scope,
+        body:'Build issue',labels,priority,request_id:randomUUID()});
+      assert.equal(result.status,200);
+      return result.json.issue.id;
+    }
+    for (const label of ['owner-action','owner-decision','main-lock','main-wait']) await create([...ready,label]);
+    await create(['role:build-team']);
+    await create(['ready','role:build']);
+    await create(ready,0,'another');
+    const ask=await create();
+    assert.equal((await callHttp(env,owner,{op:'item_add',id:ask,kind:'ask',text:'Release?',
+      options:['yes','no'],recommended:'no',request_id:randomUUID()})).status,200);
+    const blocked=await create();
+    assert.equal((await callHttp(env,owner,{op:'dependency_add',dependent_id:blocked,blocker_id:ask,
+      expected_revision:1,request_id:randomUUID()})).status,200);
+    const busy=await create();
+    const incarnation=(await callHttp(env,owner,{op:'claim_show',issue_id:busy})).json.claim.store_incarnation;
+    assert.equal((await callHttp(env,owner,{op:'claim_acquire',issue_id:busy,session_id:randomUUID(),
+      incarnation,request_id:randomUUID(),ttl:300})).status,200);
+    assert.equal((await member('check',{finished:true})).next,'continue');
+    const later=await create(ready,3), first=await create(ready,1);
+    assert.equal((await member('check')).issue,undefined);
+    assert.equal((await other('check',{finished:true})).issue,undefined);
+    assert.equal((await member('check',{blocker:'オーナー確認：公開しますか？'})).issue,first);
+    const wait={task:first+' CI 待ち'};
+    assert.equal((await member('check',wait)).issue,undefined);
+    assert.equal((await member('check',wait)).issue,later);
+    assert.equal((await member('check',{finished:true,standby:'Tomorrow'})).issue,later);
+    const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Before stopping'});
+    assert.equal((await member('check',{finished:true})).next,'read');
+    await member('inbox');
+    const reminder=await member('check',{finished:true});
+    assert.equal(reminder.request,message);
+    assert.equal(reminder.issue,undefined);
+    assert.equal((await member('check',{finished:true,done_messages:[message]})).issue,first);
+    assert.equal((await member('check',{finished:true,done_messages:[message]})).issue,undefined);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims').get()?.n,1);
+  });
+
   it('suggests just one remaining addressed request at a stop without changing receipts',async t=>{
     const {root,register}=await retirementFixture(t);
     const dev=await register('dev');
