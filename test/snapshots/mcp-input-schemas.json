@@ -1589,6 +1589,12 @@
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "projects_after": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
       "requests_after": {
         "type": "string",
         "maxLength": 22,
@@ -1596,7 +1602,6 @@
       }
     },
     "required": [
-      "project",
       "session_id"
     ],
     "additionalProperties": false

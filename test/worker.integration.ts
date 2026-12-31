@@ -355,7 +355,12 @@ try {
   assert.ok(Array.isArray(received.messages));
   assert.equal(record(received.messages[0]).id,sent.message);
   assert.equal((await roomCall('lead','check',{message:sent.message})).seen,1);
-  const startup = await rpc('tools/call',{name:'pd_run',arguments:{project:'parser',session_id:crypto.randomUUID()}});
+  const discoverySession = crypto.randomUUID();
+  const listing = await rpc('tools/call',{name:'pd_run',arguments:{session_id:discoverySession}});
+  const choices = record(listing.structuredContent);
+  assert.equal(choices.next,'choose_project');
+  assert.ok(Array.isArray(choices.projects) && choices.projects.some(entry=>record(entry).project==='parser'));
+  const startup = await rpc('tools/call',{name:'pd_run',arguments:{project:'parser',session_id:discoverySession}});
   assert.equal(record(startup.structuredContent).next,'confirm_role');
   const job = await roomCall('lead','team_role_define',{role:'開発',purpose:'実装'});
   const approval = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{method:'POST',headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},body:'job='+job.id+'&decision=approve',redirect:'manual'});
