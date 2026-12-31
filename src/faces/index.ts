@@ -50,13 +50,13 @@ export function faceSlots(names:readonly string[]) {
 
 // Paths use a 48-unit canvas. The neutral eye centers are 20 units apart.
 const expressions = {
-  idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0', 5, '42%,47%{transform:none}45%{transform:scaleY(.14)}'],
-  thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6', 3, '35%,58%{transform:translate(-4px,-2px)}'],
-  working: ['M14 19v7M34 19v7', 5, 'M21 32h6', 1.6, '25%{transform:translateX(-2px)}75%{transform:translateX(2px)}'],
-  waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2', 2.2, '10%,30%{transform:translateY(-3px)}20%,40%{transform:none}'],
-  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px)}32%{transform:translateY(-2px)}48%{transform:none}'],
-  error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0', 3.2, '8%,16%{transform:translateX(-2px)}12%,20%{transform:translateX(2px)}24%{transform:none}'],
-  offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2', 5, '50%{transform:translateY(2px)}'],
+  idle: ['M14 22h.01M34 22h.01', 5.6, 'M19 31q5 4 10 0', 5, '50%{transform:translateY(1px) scaleY(.95)}'],
+  thinking: ['M17 21h.01M37 21h.01M12 14l6 -2', 4.5, 'M23 31h6', 3, '35%,58%{transform:translate(-1.5px,-1px) scale(.93,.95)}'],
+  working: ['M14 19v7M34 19v7', 5, 'M21 32h6', 1.6, '25%{transform:translateX(-1px) scaleX(.95)}75%{transform:translateX(1px) scaleX(.95)}'],
+  waiting: ['M14 14v8m0 7v.1M34 14v8m0 7v.1', 4.5, 'M23 34h2', 2.2, '10%,30%{transform:translateY(-1.5px) scaleY(.93) scaleY(.91)}20%,40%{transform:none}'],
+  done: ['M9 24q5 -10 10 0M29 24q5 -10 10 0', 3.6, 'M17 30q5 9 14 0', 3, '18%{transform:translateY(2px) scaleY(.91)}32%{transform:translateY(-2px)}48%{transform:none}'],
+  error: ['M10 18l8 8m-8 0l8 -8M30 18l8 8m-8 0l8 -8', 3.4, 'M19 34q5 -5 10 0', 3.2, '8%,16%{transform:translateX(-1px) scaleX(.95)}12%,20%{transform:translateX(1px) scaleX(.95)}24%{transform:none}'],
+  offline: ['M10 25h8m12 0h8', 3.5, 'M23 33h2', 5, '50%{transform:translateY(1.5px) scaleY(.93)}'],
 } as const;
 
 type Attrs = Record<string, string | number>;
@@ -78,8 +78,9 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const [eyes, width, mouth, seconds, frames] = expressions[state];
   const title = options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state);
   const small = size < 24;
-  const children = [element('title', {}, title),
-    outline ? element('path',{d:outline,fill:color}) : element('rect', { width: 48, height: 48, rx: options.square ? 0 : 24, fill: color })];
+  const children = [element('title', {}, title)];
+  const body =
+    outline ? element('path',{d:outline,fill:color}) : element('rect', { width: 48, height: 48, rx: options.square ? 0 : 24, fill: color });
   const variant = slot === undefined ? 0 : (hash >>> 16) % 3;
   const ring = 'M10 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M30 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0';
   // Reserve crosses, exclamation marks and closed eyes for their status.
@@ -94,12 +95,18 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const cls = `pdface-${state}-${phase}-${motion}`;
   if (motion !== 'off') {
     const selector = 'svg.' + cls + (motion === 'hover' ? ':hover' : '') + '>g';
-    const rule = `${selector}{transform-origin:24px 22px;animation:pdface-${state} ${seconds}s ease-in-out -${phase * seconds / 997}s infinite}`;
-    children.push(element('style', {}, `@keyframes pdface-${state}{${frames}}` +
+    // A shift of d needs at least d/24 compression on that axis, even for a square.
+    const timing = `${seconds}s ease-in-out -${phase * seconds / 997}s infinite`;
+    const rule = `${selector}{transform-origin:24px 24px;animation:pdface-${state} ${timing}}` +
+      (state === 'idle' ? `${selector}>g{transform-origin:24px 22px;animation:pdface-blink ${timing}}` : '');
+    const blink = state === 'idle' ? '@keyframes pdface-blink{42%,47%{transform:none}45%{transform:scaleY(.14)}}' : '';
+    children.push(element('style', {}, `@keyframes pdface-${state}{${frames}}` + blink +
       (motion === 'always' ? rule : '@media(prefers-reduced-motion:no-preference){' + rule + '}')));
   }
-  children.push(element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
-    element('g', { transform: `translate(${(hash >>> 8) % 3 - 1} ${small ? 2 : 0})` }, ...features)));
+  const face = element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
+    element('g', { transform: `translate(${(hash >>> 8) % 3 - 1} ${small ? 2 : 0})` }, ...features));
+  if (motion === 'off') children.push(body, face);
+  else children.push(element('g', {}, body, face));
   return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 48 48',
     role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
 }

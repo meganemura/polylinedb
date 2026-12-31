@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Group the SVG body and features for bounded CSS motion in faceSvg and createFaceComponent. Static output and motion options are unchanged.
+
 - check matches complete dotted issue IDs when excluding current work from ready role suggestions. No migration.
 
 - On owner blockers and repeated waits, check may suggest a ready role issue ahead of a started non-urgent request with a future estimate. Ordinary finishes retain request priority. No migration.

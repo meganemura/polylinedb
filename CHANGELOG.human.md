@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agent icons move as a whole in all seven states, keeping the idle blink and reduced motion preferences.
+
 - During waits, the next task suggestion now skips the current child ticket without hiding its parent.
 
 - While waiting for owner approval or CI, you can see another ready task even with a routine request already underway.
