@@ -1514,7 +1514,7 @@ describe('agent rooms over authenticated MCP', () => {
     const page=await run({guide:'start'});
     assert.match(page.body,/## Authority/);
     assert.deepEqual(await run({guide:'start',known_version:page.version}),{page:'start',version:page.version,unchanged:true});
-    assert.match((await run({project})).update_entry,/Codex/);
+    assert.match((await run({project})).update_entry,/^Reconnect to pd on Codex first.*Update.*only if pd_run lists guide and known_version.*keep the current plugin.*same project and saved session UUID/);
     const context=await run({project,entry:'1'});
     assert.ok(context.next);
     assert.ok(!('body' in context || 'update_entry' in context));
