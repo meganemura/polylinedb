@@ -9,6 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
 - Starting or resuming a session now includes a check that its title matches the registered name. The agent reports the outcome.
 - You can inspect any role by name before joining, even when it falls outside the first three suggestions.
 - The role picker asks you to read the original description when it cannot find the owner decisions.

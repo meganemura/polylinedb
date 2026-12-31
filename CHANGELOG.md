@@ -320,6 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
 - pd-run requires a session title check on registration, relief, resume and rename. Codex targets the current thread by omitting threadId. No server changes.
 - pd_run returns other_roles before joining. Pass role with project to inspect any exact match. Refresh the MCP schema. Mission summaries preserve version numbers.
 - Omit permission summaries when the owner section is missing. Recognize emphasized permission labels.

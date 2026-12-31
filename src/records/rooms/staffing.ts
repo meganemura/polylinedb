@@ -27,10 +27,18 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
   const section = (purpose: string, heading: string) => {
     const start = purpose.indexOf(heading);
     if (start < 0) return null;
+    const permission = heading === 'Without asking:' || heading === '【聞かずにしてよいこと】';
+    if (permission) {
+      const prefix = purpose.slice(purpose.lastIndexOf('\n',start) + 1,start);
+      // An inline mention can narrow a preview, but must never open one.
+      if (!/^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?$/u.test(prefix)) return null;
+      if (purpose.match(/Without asking:|【聞かずにしてよいこと】/gu)?.length !== 1) return null;
+      if (!/Ask the owner:|【オーナーに聞くこと】/u.test(purpose.slice(start+heading.length))) return null;
+    }
     const rest = purpose.slice(start + heading.length);
     // Stop before inline and Markdown headings too. Missing boundaries require reading the original.
     const next = rest.search(/【|(?:^|\n)[ \t]*#{1,6}\s|(?:[#*_]+\s*)?(?:Without asking|Ask the owner|Track|Boundaries|Takes over)\s*[:：]/iu);
-    if (next < 0 && (heading === 'Without asking:' || heading === '【聞かずにしてよいこと】')) return null;
+    if (next < 0 && permission) return null;
     const body = (next < 0 ? rest : rest.slice(0, next)).trim();
     return body || null;
   };

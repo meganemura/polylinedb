@@ -133,7 +133,9 @@ For specialist operations absent from discovery, use the same server and identit
    | --- | --- |
    | Codex | Search for `set_thread_title`. Call `codex_app__set_thread_title` with only `title` set to the registered name. Omitting `threadId` targets the current thread. Check the returned title and retain the returned thread ID in continuation notes. When available, compare that exact ID in `codex_app__list_threads` on resume. |
 
-   Preserve manually chosen titles. If the host refuses the write or returns
+   Preserve manually chosen titles. Record the last title you successfully set
+   for this thread. If the current title differs from that record, preserve it
+   as a manual edit. If the host refuses the write or returns
    renamed=false, report the reason and continue without retrying. Respect
    host permissions. Never rename a sidebar section or another conversation.
 
@@ -145,7 +147,7 @@ For specialist operations absent from discovery, use the same server and identit
    (give the reason). Do not report a change on an unverified attempt.
 
    On resume, relief or rename, return to the interrupted procedure. For a fresh
-   assignment, refresh pd_run to check whether the opening is
+   assignment, refresh pd_run with the selected role when supported to check whether the opening is
    still available. If it changed, explain and confirm a new choice. Join the
    selected role with team_role_join and refresh pd_run. If the project is
    empty, suggest a root job description, get confirmation to register and

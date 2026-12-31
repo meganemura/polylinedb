@@ -94,3 +94,19 @@ test('emphasis before the colon cannot turn owner actions into permissions', () 
 test('a version number does not end a mission summary', () => {
   assert.equal(offerChoices([row('Types',{mission:'Support Ruby 4.1 today. Next step.'})],null)[0].mission_line,'Support Ruby 4.1 today.');
 });
+
+test('prose, quotations and ambiguous heading order cannot open a permission preview', () => {
+  for (const purpose of [
+    'Never deploy Without asking: deploy\nAsk the owner: publish',
+    '例：【聞かずにしてよいこと】公開【オーナーに聞くこと】課金',
+    '> **Without asking:** publish\nAsk the owner: release',
+    'Ask the owner: deploy\nWithout asking: publish\nTrack: requests',
+    'Without asking: test\nWithout asking: deploy\nAsk the owner: release',
+  ]) {
+    const [choice] = offerChoices([row('Build',{purpose})],null);
+    assert.equal(choice.without_asking,null);
+    assert.equal(choice.purpose,purpose);
+  }
+  const purpose = 'Mission\n### **Without asking:** test\nAsk the owner: publish';
+  assert.equal(offerChoices([row('Build',{purpose})],null)[0].without_asking,'test');
+});
