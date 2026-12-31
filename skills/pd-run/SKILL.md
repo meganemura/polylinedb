@@ -146,8 +146,11 @@ notes, cache updates and long threads see [shared context](references/context.md
   if read. Follow next_requests_after with requests_after until absent.
   If read_at is null, retrieve the request via inbox before request_update.
   Refresh missing tools using the same identity. Continue visible work.
-- Keep check.task current with issue and next action. Check periodically,
-  around long jobs and before stopping. Claims never replace check.
+- Keep check.task to one line with issue and next action. Check on goal
+  continuation, after a push or PR, before and after long commands and
+  before stopping. Claims never replace check. If check fails, alert the
+  user once and verify contact before relying on team state. Never infer
+  a stop solely from an old check. Compare recent branch or PR activity.
   Respect stops and changes. During work read only urgent mail with
   inbox urgent_only=true when supported. At breaks use at_break=true
   when offered, drain addressed inbox pages and review relevant contacts
