@@ -720,6 +720,22 @@ Apply [mission-signals.sql](../migrations/mission-signals.sql) once after the
 room and mission tables exist, before updating the Worker. Refresh tool schemas.
 The migration creates empty history and triggers. Existing roles start unreported.
 
+Apply [mission-distance.sql](../migrations/mission-distance.sql) once after
+mission-signals.sql and before deploying the percentage fields. Older rows
+remain unscored. Refresh the MCP schema after deployment.
+
+At the same checkpoint a leader may supply an integer `percent` from 0 to
+100 and a one-line `target` defining 100%. Supply both or neither. For ongoing
+work define a goal for a fixed period. If no meaningful target exists, keep
+the signal alone. Cite an observed result in evidence. Never infer a score
+from ticket or PR counts or make a separate call just to report a percentage.
+
+The outcome page shows the latest report's estimate when present. Point
+changes use the last estimate on or before the previous JST day, or seven
+days earlier for the weekly view. Older comparisons display their actual
+date. The first estimate has no delta. A changed mission or target resets
+the comparison. Negative changes remain visible.
+
 A leader can include a report in an ordinary check at a milestone or when the
 outlook changes. Agree on success criteria before reporting. Show 🟢 green to
 proceed, 🟡 yellow for a risk and 🔴 red when a decision is needed. The green

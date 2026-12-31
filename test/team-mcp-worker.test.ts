@@ -339,7 +339,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','board-pull-requests','agent-faces']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -2591,6 +2591,46 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual(await names(build),['builder','chief','peer','rep','sales','tester']);
     assert.ok((await names(build,true)).includes('support'));
   });
+  it('compares estimates with the last eligible JST report only under the same target',async t=>{
+    const {root,register,approve,sqlite,env,owner,project}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await dev('team_role_join',{role:'Build'});
+    await root('team_role_update',{role:'Build',mission:'Reduce wait time'});
+    const signal={signal_role:'Build',signal:'blue',progress:'Shorter waits',evidence:'Observed latency',target:'Median below 1 minute'};
+    const view=async(days=1)=>{
+      const res=await handleRequest(new Request('https://pd.example/ui/today?project='+encodeURIComponent(project)+'&days='+days,
+        {headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
+      assert.equal(res.status,200);
+      return res.text();
+    };
+    for(const percent of [-1,101,0.5]) await dev('check',{...signal,percent},true);
+    await dev('check',{...signal},true);
+    await dev('check',{...signal,target:undefined,percent:10},true);
+    await dev('check',{...signal,percent:0});
+    assert.match(await view(),/0% · 初回/);
+    const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
+    await dev("check",{...signal,percent:1});
+    assert.match(await view(7),/1% · 比較対象なし/);
+    sqlite.exec("DELETE FROM mission_signals WHERE percent=1");
+    shift(7);
+    await dev('check',{...signal,percent:70});
+    shift(1);
+    await dev('check',{...signal,percent:42});
+    assert.match(await view(),/42% · 前日比 −28pt/);
+    assert.match(await view(7),/42% · 7日前比 \+42pt/);
+    await dev('check',{...signal,percent:90,target:'New <target>'});
+    const changed=await view();
+    assert.match(changed,/90% · 基準を変更/);
+    assert.match(changed,/New &lt;target&gt;/);
+    assert.doesNotMatch(changed,/前日比/);
+    await dev("check",{...signal,percent:99});
+    await dev("check",{...signal,percent:100});
+    assert.match(await view(),/100% · 基準を変更/);
+    await root("team_role_update",{role:"Build",mission:"Different goal"});
+    await dev("check",{...signal,percent:4});
+    assert.match(await view(),/4% · 基準を変更/);
+  });
   it('shows dated team outcomes with evidence and keeps actions accessible',async t=>{
     const {root,register,approve,sqlite,env,owner,project}=await retirementFixture(t);
     await approve('Build','HQ');
@@ -2622,7 +2662,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await view(),/Faster/);
     assert.match(await view('&days=7'),/Faster/);
     await root('team_role_update',{role:'Build',mission:'Different'});
-    assert.doesNotMatch(await view('&days=7'),/Faster/);
+    const historical=await view('&days=7');
+    assert.match(historical,/担当・ミッション変更前/);
+    assert.match(historical,/Faster/);
+    assert.doesNotMatch(historical,/🟢 継続/);
   });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);
