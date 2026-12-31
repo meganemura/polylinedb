@@ -32,6 +32,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       verifyUI=paths.some(p=>p==='.github/workflows/check.yml' || p==='scripts/check-scope.ts');
       if(process.env.GITHUB_EVENT_NAME==='push') scope=checkScope(paths,git(...diff,'-U0','--','src'));
     } catch {
+      verifyUI=true;
       console.warn('Cannot establish UI-only changes. Running the full suite.');
     }
   }

@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Run both suites if Git cannot identify the branch changes.
 - Exercise both test paths for workflow edits in fork pull requests as well as local pushes.
 - Build the test matrix from the branch scope and exercise both the full and UI suites when changing CI itself.
 - Limit the shorter suite to known display files. Routing and write handlers always receive full checks.
