@@ -56,7 +56,7 @@ type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' |
 
 // The caller resolves the authenticated tag once. Message input cannot override it.
 export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now = Date.now) {
-  const page = (urgentOnly:boolean) => `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
+  const page = (urgentOnly:boolean, fields = 'd.message') => `SELECT ${fields} FROM room_delivery d JOIN room_messages m ON m.id=d.message
     WHERE d.reader = ? AND d.addressed = ? AND ${pending} ${urgentOnly ? "AND "+immediate : ""} ORDER BY d.message LIMIT 25`;
   return {
     async send({ room, body, mentions, urgency, kind = 'notice', replyTo, direct = false }: Notice) {
@@ -178,20 +178,21 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
 
     async inbox(addressed = true, urgentOnly = false) {
       // Both statements see the same page inside one atomic batch.
+      const fields = 'm.id,m.room,m.topic,m.kind,m.reply_to,(SELECT name FROM agent_tags WHERE id=m.writer) AS writer,m.body,m.urgency,m.sent_at';
       const [messages, , counts] = await db.batch([{
-        sql: `SELECT m.id,m.room,m.topic,m.kind,m.reply_to,a.name AS writer,m.body,m.urgency,m.sent_at
-          FROM room_messages m JOIN agent_tags a ON a.id = m.writer
-          WHERE m.id IN (${page(urgentOnly)}) ORDER BY m.id`,
+        sql: page(urgentOnly, addressed ? fields : fields+', '+immediate+' AS full_body'),
         params: [agent, Number(addressed)],
       }, {
         sql: `UPDATE room_delivery SET read_at = ? WHERE reader = ? AND message IN (${page(urgentOnly)})`,
         params: [now(), agent, agent, Number(addressed)],
       }, unreadCounts(agent)]);
       if (!addressed) {
-        const previews = messages.rows.map(({id,room,writer,body})=>{
+        const previews = messages.rows.map(({full_body,...message})=>{
+          if (full_body) return message;
+          const {id,room,writer,body,kind,urgency,reply_to} = message;
           const line=String(body).trimStart().split(/[\r\n\u2028\u2029]/u,1)[0];
           const preview=Array.from(line).slice(0,80).join('');
-          return {id,room,writer,preview,...(preview!==body ? {truncated:true} : {})};
+          return {id,room,writer,kind,urgency,reply_to,preview,...(preview!==body ? {truncated:true} : {})};
         });
         return {messages:previews,...summary(counts.rows[0],true)};
       }

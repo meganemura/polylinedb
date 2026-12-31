@@ -253,9 +253,11 @@ trust domains.
    Each page marks up to 25 deliveries read in the same transaction that
    selects them. A read records server delivery even if the response is lost.
    Addressed messages always include the full body.
-   For other room traffic, `inbox` with `other:true` returns the writer, room,
-   ID and a preview of at most 80 Unicode code points from the first nonblank
-   line. It marks only those broadcast copies read. Follow `other` for more.
+   At breaks, `inbox` with `other:true` delivers urgent messages, replies to your
+   messages and help on your current blocker in full. Routine copies include
+   the ID, writer, room, kind, urgency, reply_to and up to 80 Unicode code
+   points of the first nonblank line. Only the returned copies are marked read.
+   Follow `other` for more.
    To read a relevant preview in full, call `inbox` with `other:true` and its
    ID as `message`. This returns only a previously read broadcast copy for
    this recipient. It leaves other messages and request receipts untouched.
