@@ -80,7 +80,7 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .preview{max-height:45dvh;overflow:auto}
 .face-chip{display:inline-flex;position:relative;align-items:center;min-width:0;max-width:100%;anchor-name:--face;anchor-scope:--face}
 .face-chip svg{pointer-events:none;flex:none}
-.face-name{top:auto;bottom:100%;width:max-content;max-width:min(230px,85vw);padding:4px 8px;pointer-events:none}
+.face-name{z-index:5;top:auto;bottom:100%;width:max-content;max-width:min(230px,85vw);padding:4px 8px;pointer-events:none}
 @supports (anchor-scope:--node) and (top:anchor(bottom)){
 .preview,.face-name{position:fixed;position-try-fallbacks:flip-block}
 .preview{position-anchor:--node;width:min(anchor-size(width), 94vw);left:clamp(3vw,anchor(left),calc(97vw - min(anchor-size(width),94vw)));top:anchor(bottom)}
@@ -89,7 +89,6 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node:focus-visible .preview{display:block}
 @media(hover:hover){
 .node:hover .preview{display:block}
-.node:has(.face-chip:hover) .preview{display:none}
 .face-chip:hover .face-name{display:block}
 }
 @media(hover:none){
