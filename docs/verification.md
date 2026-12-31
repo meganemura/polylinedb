@@ -354,3 +354,17 @@ It does not run a Durable Object, D1, or a real network.
 The repository has no projection and no reconciliation run.
 When reconciliation exists, inject a projection that still shows a released claim.
 The run must count it as a missed revocation and repair it.
+
+## Check scope
+
+For a branch in this repository, verify the push run for the exact head.
+A skipped pull request run does not count. Forks use the pull request event.
+Review the diff and screenshots while CI runs. Reuse passing checks for the
+same revision. Keep independent approval separate from test execution.
+
+The small suite covers presentation files, their tests and changelogs only.
+It runs type checks, UI latency checks, UI and Worker tests, the Worker build
+and a local Worker integration test. The classifier compares the entire branch
+against its merge base. Imports, form changes, request handling, database calls,
+uncertain diffs and release version changes use the full matrix. The full matrix
+also runs daily. This classification never authorizes deployment.

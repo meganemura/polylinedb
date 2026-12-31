@@ -1,0 +1,30 @@
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+const presentation = /^src\/(?:service\/ui|faces)\/[a-z0-9/-]+\.ts$/;
+const companion = /^(?:CHANGELOG(?:\.human)?\.md|test\/(?:faces|agent-display|team-ui|ui-clock|ui-title|image-page|local-ui|worker|team-mcp-worker)\.test\.ts)$/;
+
+// Classify the whole branch, including both sides of renames. A later CSS
+// tweak cannot downgrade earlier changes to persistence or request handling.
+export function checkScope(paths: string[], patch: string) {
+  if (!paths.some(p=>presentation.test(p)) ||
+      paths.some(p=>!presentation.test(p) && !companion.test(p))) return 'full';
+  const sensitive = /^[+-].*(?:\b(?:import|export .* from|POST|PUT|DELETE|PATCH|authorization|authenticate|fetch|origin|cookie|session_id|access|db|sql|saveZone|setLanguage)\b|<\/?form\b|\.method\b|\b(?:INSERT INTO|UPDATE .* SET|DELETE FROM)\b)/im;
+  return sensitive.test(patch) ? 'full' : 'ui';
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let scope='full';
+  if(process.env.GITHUB_EVENT_NAME==='push') {
+    const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8*1024*1024});
+    try {
+      const base=git('merge-base','origin/main','HEAD').trim();
+      const diff=['diff','--no-renames',base,'HEAD'];
+      const paths=git(...diff,'--name-only','-z').split('\0').filter(Boolean);
+      scope=checkScope(paths,git(...diff,'-U0','--','src'));
+    } catch {
+      console.warn('Cannot establish UI-only changes. Running the full suite.');
+    }
+  }
+  console.log('scope='+scope);
+}
