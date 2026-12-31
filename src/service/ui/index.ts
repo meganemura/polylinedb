@@ -107,7 +107,9 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
     }
     case 'projects': {
       if (viewer.roomsAvailable) {
-        const names = await boardProjects(db);
+        // Issue-only stores may not have installed the optional rooms tables.
+        const [schema] = await db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]);
+        const names = schema.rows.length ? await boardProjects(db) : [];
         const scope = url.searchParams.get('project') ?? names[0];
         if (scope && names.includes(scope)) {
           const room = await roomProject(db,scope);

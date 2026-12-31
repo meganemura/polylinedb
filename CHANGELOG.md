@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Guard the Projects room lookup on stores without the optional room_projects table.
+
 - Hosted owners see an agent strip and tab-specific navigation for departments, rooms and projects. Board prioritizes open owner questions, owner blockers and pending staffing proposals. Unanswered public requests group pending recipients by message before the 20-message limit. No MCP, CLI, binding or schema changes.
 
 - The first pd_run page adds role_handoffs and more_role_handoffs when project memories match assigned roles. Duplicate titles return a count without a body. No migration or new inputs.
