@@ -7,7 +7,7 @@ function comparison(row:Record<string,unknown>,week:boolean) {
   if(row.percent==null) return '';
   const value=Number(row.percent)+'%';
   if(row.changed) return value+' · 基準を変更';
-  if(row.previous==null) return value+' · 初回';
+  if(row.previous==null) return value+(row.earlier_id==null?' · 初回':' · 比較対象なし');
   const gap=jstDay(Number(row.reported))-jstDay(Number(row.previous_date));
   const delta=Number(row.percent)-Number(row.previous);
   const label=gap===(week?7:1) ? (week?'7日前比':'前日比') :
@@ -34,9 +34,11 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const {now,zone}=viewer;
   const start=firstDay(now,zone,week);
   // Fetch a bounded margin around midnight, then apply the board calendar.
-  // Keep empty roles and exclude old leaders, assignments and missions.
+  // Keep old reports in weekly history without presenting them as current.
   const [result]=await db.batch([{
     sql:`SELECT l.role,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
+        earlier.id AS earlier_id,
+        (s.active=1 AND s.leader IS l.leader AND s.membership IS m.joined AND s.mission IS r.mission) AS current_report,
         prev.percent AS previous,prev.reported AS previous_date,
         (prev.mission<>s.mission OR prev.target<>s.target OR earlier.mission<>s.mission OR earlier.target<>s.target
           OR EXISTS(SELECT 1 FROM mission_signals mid WHERE mid.project=l.project AND mid.role=l.role
@@ -45,7 +47,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
       FROM board_leads l JOIN board_roles r ON r.project=l.project AND r.role=l.role
       LEFT JOIN current_managers m ON m.project=l.project AND m.role=l.role
       LEFT JOIN mission_signals s ON s.project=l.project AND s.role=l.role
-        AND s.active=1 AND s.leader=l.leader AND s.membership=m.joined AND s.mission=r.mission
+        AND (?=1 OR (s.active=1 AND s.leader=l.leader AND s.membership=m.joined AND s.mission=r.mission))
         AND s.reported>=? AND s.reported<?
       LEFT JOIN mission_signals prev ON s.percent IS NOT NULL AND prev.id=(
         SELECT p.id FROM mission_signals p
@@ -57,7 +59,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
         WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL AND p.id<s.id
         ORDER BY p.reported DESC,p.id DESC LIMIT 1)
       WHERE l.project=? ORDER BY l.role,s.reported DESC,s.id DESC`,
-    params:[Date.parse(start)-86400000,(now+60)*1000,week?6:0,key],
+    params:[week?1:0,Date.parse(start)-86400000,(now+60)*1000,week?6:0,key],
   }]);
   const groups=new Map<string,Record<string,unknown>[]>();
   for(const row of result.rows){
@@ -66,15 +68,15 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     groups.set(role,rows);
     if(row.reported==null || rows.length>=(week?3:1)) continue;
     if(fullTime(Number(row.reported)/1000,zone).slice(0,10)<start) continue;
-    if(!rows.some(r=>r.progress===row.progress)) rows.push(row);
+    if(!rows.some(r=>r.progress===row.progress && r.current_report===row.current_report)) rows.push(row);
   }
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
   const cards=[...groups].sort((a,b)=>Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
-    const latest=rows[0];
+    const latest=rows.find(r=>r.current_report);
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
-    const reports=rows.map(r=>`<div><h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence))}</p>
+    const reports=rows.map(r=>`<div>${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence))}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
     return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
       ${reports||'<p>まだ報告なし</p>'}</section>`;

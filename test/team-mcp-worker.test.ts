@@ -2607,6 +2607,9 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',{...signal,percent:0});
     assert.match(await view(),/0% · 初回/);
     const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
+    await dev("check",{...signal,percent:1});
+    assert.match(await view(7),/1% · 比較対象なし/);
+    sqlite.exec("DELETE FROM mission_signals WHERE percent=1");
     shift(7);
     await dev('check',{...signal,percent:70});
     shift(1);
@@ -2651,7 +2654,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await view(),/Faster/);
     assert.match(await view('&days=7'),/Faster/);
     await root('team_role_update',{role:'Build',mission:'Different'});
-    assert.doesNotMatch(await view('&days=7'),/Faster/);
+    const historical=await view('&days=7');
+    assert.match(historical,/担当・ミッション変更前/);
+    assert.match(historical,/Faster/);
+    assert.doesNotMatch(historical,/🟢 継続/);
   });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);

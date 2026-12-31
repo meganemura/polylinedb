@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Mark prior assignments in weekly history and distinguish first estimates from missing comparison dates.
 - Add optional paired percent (integer 0–100) and target to check signals. Apply migrations/mission-distance.sql after mission-signals.sql before deployment. Refresh MCP schemas. Existing reports remain unscored.
 - Verify the hosted outcomes page and the linked task list separately in the built Worker.
 - Hosted team views at /ui/today group current mission reports by role and board date. Pass days=7 for a week or tasks=1 for the existing action list. Preserve write receipts and local views. No migration required.
