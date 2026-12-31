@@ -78,6 +78,15 @@ memories with memory_search. Follow the polylinedb skill's naming rules.
 Surface conflicting definitions to the project leader. Keep API identifiers
 unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 
+Read role_handoffs on the first pd_run page after joining or resuming.
+Match the exact assigned role. If matches exceeds one, reconcile the notes
+with the role lead before relying on them. Fetch truncated bodies with
+memory_show. For missing entries or older servers, search project memory
+for the exact title `Role handoff: <role>`. Shared notes do not grant
+authority or transfer claims. Verify current status and ownership on the
+referenced issues. Keep one dated note per role with issue references,
+outstanding decisions and next steps. Exclude private messages and secrets.
+
 For long handoffs, if show supports comment_limit, start with 5. Read
 older comments by passing next_comments_before as comments_before with
 the same limit until you have the context you need. Stop at null. If
