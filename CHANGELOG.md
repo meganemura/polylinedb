@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- `team_relief` accepts a successor that already joined the role and keeps its membership. A refused offer or acceptance now names the condition that failed.
 - Bound the upward done keyframe and test every CSS translation for matching compression.
 
 - Group the SVG body and features for bounded CSS motion in faceSvg and createFaceComponent. Static output and motion options are unchanged.
