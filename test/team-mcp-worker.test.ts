@@ -1681,6 +1681,38 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(notices,/引き継ぎました|passed to/);
   });
 
+  it('hands on a request the successor never received', async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    const direct = await root('send',{room:'work',kind:'request',direct:true,mentions:['former'],body:'Private detail'});
+    const open = await root('send',{room:'work',kind:'request',mentions:['former'],body:'Open review'});
+    await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[direct.message,open.message]);
+    const notices = JSON.stringify(await root('inbox'));
+    assert.match(notices,/引き継ぎました|passed to/);
+    assert.doesNotMatch(notices,/対応済み|already finished/);
+  });
+
+  it('hands on a request whose copy for the successor was withdrawn', async t => {
+    const {root,register,approve} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    const task = await root('send',{room:'work',kind:'request',mentions:['former','next'],body:'Review build'});
+    await root('request_update',{message:task.message,state:'withdrawn',recipient:'next'});
+    await former('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    assert.deepEqual((await next('pd_run')).requests.map((r:{id:number})=>r.id),[task.message]);
+    const notices = JSON.stringify(await root('inbox'));
+    assert.match(notices,/引き継ぎました|passed to/);
+    assert.doesNotMatch(notices,/対応済み|already finished/);
+  });
+
   it('renames only the sole session, retaining work, membership and old addresses', async t => {
     const {root,register,approve,board,html,other} = await retirementFixture(t);
     const dev = await register('before-name',other);

@@ -17,7 +17,10 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
   const successorInRoom = `EXISTS(SELECT 1 FROM room_members m WHERE m.project=d.project AND m.room=d.room AND m.agent=successor.id)`;
   // A successor who already finished the same request keeps that result.
   // Saying it passed would hide that the unfinished copy is gone.
-  const successorDone = `copy.state='done'`;
+  // IS, not =. A missing copy or a withdrawn copy has a null state, and
+  // null = 'done' is unknown, so NOT of that comparison would skip the handoff
+  // notice and claim the successor had already finished the request.
+  const successorDone = `copy.state IS 'done'`;
   const transfer = pause ? `${successorInRoom} AND NOT (${successorDone})` : moving;
   const declinedJa = pause
     ? "' は未対応です。後任は '||r.successor||' です。必要なら再依頼してください。'"
@@ -77,13 +80,14 @@ export function resolveRequests(token: string, pending: Pending|'relief'): SqlSt
         AND NOT EXISTS(SELECT 1 FROM room_delivery copy WHERE copy.reader=s.id AND copy.message=d.message)`,
     params:[token,Number(pause)],
   },{
-    // A declined copy is already there, so the insert above skips it. The
-    // role's unfinished request has to be visible to the successor again.
-    // A copy the successor already finished stays finished.
+    // A declined or withdrawn copy is already there, so the insert above skips
+    // it. Withdrawal leaves state null and keeps the row. The role's unfinished
+    // request has to be visible to the successor again. A copy the successor
+    // already finished stays finished. Observer copies were given a state above.
     sql: `UPDATE room_delivery SET addressed=1,state='delivered',expected=NULL,read_at=NULL
       WHERE ? AND reader=(SELECT s.id FROM agent_retirements r JOIN agent_tags s
         ON s.project=r.project AND s.name=r.successor WHERE r.token=?)
-      AND state IS NOT NULL AND state NOT IN ('delivered','started','done')
+      AND (state IS NULL OR state NOT IN ('delivered','started','done'))
       AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
         JOIN room_members m ON m.project=d.project AND m.room=d.room AND m.agent=room_delivery.reader
         WHERE r.token=? AND d.state IN ('delivered','started'))`,

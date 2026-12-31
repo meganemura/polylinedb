@@ -83,8 +83,9 @@ not evidence of progress. It also provides a starter line.
 5. An unfinished request moves to the successor when the successor already
    belongs to that room, including a direct request. The previous delivery
    is declined, so a return does not hand the same request back. A copy the
-   successor had declined is delivered again. A copy the successor already
-   finished stays finished, and the sender is told that. If the successor
+   successor had declined, or whose unread delivery was withdrawn, is
+   delivered again. A copy the successor already finished stays finished,
+   and the sender is told that. If the successor
    is not in the room, the sender receives a direct notice asking them to
    reassign. Sending to a paused recipient fails with a suggested
    successor. Confirm visibility before changing the recipient.
