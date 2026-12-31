@@ -166,9 +166,7 @@ function receipt(row: Record<string, unknown>): ClaimReceipt {
 async function noteClaimPresence(db: SqlExecutor, actor: string, session_id: string): Promise<void> {
   // The claim already committed. A store that cannot record presence still returns the receipt.
   try {
-    const [found] = await db.batch([{ sql: "SELECT name FROM sqlite_schema WHERE type IN ('table','view') AND name IN ('agent_sessions','retired_agents')", params: [] }]);
-    const names = new Set((found?.rows ?? []).map(row => String(row.name)));
-    if (!names.has('agent_sessions') || !names.has('retired_agents')) return;
+    // A schema listing reads every object in the store. The update itself fails closed when the room tables are absent.
     await db.batch([{
       sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND (project,name) IN (
         SELECT project,name FROM agent_sessions WHERE actor=? AND session_id=?)`,
