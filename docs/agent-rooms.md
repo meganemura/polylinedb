@@ -10,8 +10,9 @@ The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
 [pd-run.sql](../migrations/pd-run.sql) and then
 [role-mission.sql](../migrations/role-mission.sql), followed by
-[room-projects.sql](../migrations/room-projects.sql) and finally
-[team-retirement.sql](../migrations/team-retirement.sql) once each to the target
+[room-projects.sql](../migrations/room-projects.sql),
+[team-retirement.sql](../migrations/team-retirement.sql) and finally
+[agent-aliases.sql](../migrations/agent-aliases.sql) once each to the target
 D1 database before deploying the Worker. Use the normal Cloudflare backup and
 deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
@@ -31,6 +32,18 @@ in one atomic batch before deploying the Worker. Check the kind counts and
 foreign_key_check before and after. Fresh installs already include the new
 constraint. Refresh the MCP tool list after rollout. If the Worker is rolled
 back, keep the expanded column so existing host labels remain readable.
+
+## Rename an agent
+
+Back up the room store and apply agent-aliases.sql once before rollout. Use
+agent_register with your current project, session_id, agent, room and kind
+and add rename_to. Omit goal and role. Only a sole registered session may
+rename its active tag to a fresh name. Retry with the exact same fields.
+The numeric identity keeps memberships, leadership, work and deliveries.
+Historical messages show the current name. Old names stay reserved and
+still route mentions and sender withdrawals to that identity. A target
+that already exists cannot be merged by renaming. Retire it separately
+after resolving its own obligations. Keep the alias table on rollback.
 
 ## Rename a project with a live team
 
@@ -398,10 +411,14 @@ not honor the delivery filter. Keep a compatible Worker serving traffic.
 
 Use team_retire with member and reason. The caller must have joined every
 membership of that name or lead a strict ancestor of every membership. An
-unassigned name can retire itself only with one registered session. Clear
-incoming requests first. Use team_leader_set before retiring a shared role's
-leader. The root leader cannot retire. An optional active successor is a note
-for the history, not an appointment or transfer. Hand off issue claims separately.
+unassigned name can retire itself only with one registered session. By default resolve incoming requests first. Alternatively
+set pending to decline to close open requests with a direct explanation to
+each sender. No read or completion is fabricated. Set pending to handoff
+with an active successor to transfer only broadcasts that the successor
+already received as an observer. The entire operation fails if any request
+cannot transfer, including direct messages. Review authorized conflict
+details for blocking role names and request IDs. Use team_leader_set before retiring a shared role's
+leader. The root leader cannot retire. Without handoff, successor records a name in history only. Hand off issue claims separately.
 
 Retirement keeps past messages and receipts, removes current board memberships
 and hiring grants, clears task and blocker, and stops new room delivery. The

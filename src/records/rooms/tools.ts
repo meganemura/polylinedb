@@ -1,3 +1,4 @@
+import { renameAgent } from './rename.ts';
 import { closeRole } from './close-role.ts';
 import { retire, returnMember } from './retirement.ts';
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
@@ -31,8 +32,8 @@ export const roomTools = [
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
     source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
   },['source','destination','action','reason']),
-  tool('team_retire','End a membership across all roles after resolving requests. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. The optional successor is a historical note.',{
-    member:label,reason:line,successor:label,
+  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note.',{
+    member:label,reason:line,successor:label,pending:choice('decline','handoff'),
   },['member','reason']),
   tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
@@ -52,8 +53,8 @@ export const roomTools = [
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
-  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
-    agent: label, kind: label, room: label, role: line, goal: line,
+  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you.', {
+    agent: label, kind: label, room: label, role: line, goal: line, rename_to: label,
   }, ['agent','kind','room']),
   tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
@@ -91,7 +92,7 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
-  requests_after?: string;
+  requests_after?: string; rename_to?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
@@ -151,15 +152,19 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     return { ...run, ...await projectContext(db,current,focus) };
   }
   if (name === 'team_return') return returnMember(db,project,who);
-  if (name === 'team_retire') return retire(db,project,who,args.member,args.reason,args.successor);
+  if (name === 'team_retire') return retire(db,project,who,args.member,args.reason,args.successor,args.pending);
   if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
+    if (args.rename_to) {
+      if (args.rename_to===agent || args.role || args.goal) invalid();
+      return {project:current,...await renameAgent(db,project,who,agent,args.rename_to,kind,room)};
+    }
     // Reserve one name per session. The deferred foreign key is satisfied by
     // the tag upsert in this transaction. A conflicting retry changes nothing.
     const [, tag, , , settings] = await db.batch([{
-      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM retired_agents r JOIN agent_tags a ON a.id=r.agent WHERE a.project=? AND a.name=?) ON CONFLICT DO NOTHING',
-      params: [project,actor,session_id,agent,project,agent],
+      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM agent_aliases WHERE project=? AND name=?) AND NOT EXISTS (SELECT 1 FROM retired_agents r JOIN agent_tags a ON a.id=r.agent WHERE a.project=? AND a.name=?) ON CONFLICT DO NOTHING',
+      params: [project,actor,session_id,agent,project,agent,project,agent],
     }, {
       sql: `INSERT INTO agent_tags(project,name,kind,role,goal,last_check)
         SELECT project,name,?,?,?,? FROM agent_sessions
@@ -231,7 +236,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         min(d.read_at) FILTER (WHERE m.kind='request' AND d.state='delivered') AS awaiting_since,
         min(d.expected) FILTER (WHERE m.kind='request' AND d.state='started') AS earliest_expected,
         CAST(max(0,min(d.read_at)-m.sent_at)/1000 AS INTEGER) AS first_read_seconds,
-        CASE WHEN count(d.reader) FILTER (WHERE m.kind='notice' OR d.state IS NOT NULL)>count(d.read_at)
+        CASE WHEN count(d.reader) FILTER (WHERE d.read_at IS NULL AND (m.kind='notice' OR d.state='delivered'))>0
           THEN CAST(max(0,?-m.sent_at)/1000 AS INTEGER) END AS unread_seconds
         FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
         WHERE m.id=? AND writer=? GROUP BY m.id`, params: [now,message,id],
@@ -256,12 +261,13 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       const [removed,counts] = await db.batch([{
         sql: `UPDATE room_delivery SET state=NULL WHERE message=? AND project=? AND addressed=1
           AND state='delivered' AND read_at IS NULL
-          AND reader=(SELECT id FROM agent_tags WHERE project=? AND name=?)
+          AND reader=(SELECT id FROM agent_tags WHERE project=? AND name=?
+            UNION ALL SELECT agent FROM agent_aliases WHERE project=? AND name=?)
           AND EXISTS(SELECT 1 FROM room_messages WHERE id=? AND writer=? AND kind='request')
           AND (SELECT count(*) FROM agent_sessions WHERE project=? AND name=?)=1
           AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent=?)
           RETURNING message`,
-        params:[message!,project,project,args.recipient!,message!,id,project,agent,id],
+        params:[message!,project,project,args.recipient!,project,args.recipient!,message!,id,project,agent,id],
       },unreadCounts(id)]);
       if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
       return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
@@ -278,12 +284,16 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const names = [...new Set(args.mentions)];
   if (names.includes(agent) || ((args.direct || kind === 'request') && !names.length)) invalid();
   const [members] = await db.batch([{
-    sql: `SELECT a.id FROM agent_tags a JOIN room_members r ON r.agent=a.id
-      WHERE a.project=? AND a.id NOT IN (SELECT agent FROM retired_agents) AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
-    params: [project,room,JSON.stringify([agent,...names])],
+    sql: `WITH addresses AS (
+      SELECT name,id FROM agent_tags WHERE project=?
+      UNION ALL SELECT name,agent FROM agent_aliases WHERE project=?
+    )
+    SELECT a.id FROM addresses a JOIN room_members r ON r.agent=a.id
+      WHERE r.project=? AND a.id NOT IN (SELECT agent FROM retired_agents) AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
+    params: [project,project,project,room,JSON.stringify([agent,...names])],
   }]);
   const ids = members.rows.map(row => Number(row.id));
-  if (!ids.includes(id) || ids.length !== names.length + 1) invalid();
+  if (!ids.includes(id) || ids.length !== names.length + 1 || ids.filter(n=>n===id).length !== 1) invalid();
   if (args.reply_to) {
     const [parent] = await db.batch([{
       sql: `SELECT id FROM room_messages WHERE id=? AND project=? AND room=? AND
@@ -292,7 +302,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     }]);
     if (!parent.rows.length) invalid();
   }
-  return session.send({ room, body: args.body, mentions: ids.filter(n => n !== id),
+  return session.send({ room, body: args.body, mentions: [...new Set(ids.filter(n => n !== id))],
     urgency: args.urgency ?? 'break', kind: kind === 'request' ? 'request' : 'notice',
     replyTo: args.reply_to, direct: args.direct });
 }

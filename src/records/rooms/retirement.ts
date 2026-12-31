@@ -1,45 +1,113 @@
-import type { SqlExecutor } from '../store/sql.ts';
+import type { SqlExecutor, SqlStatement } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
+type Pending = 'decline' | 'handoff';
+
+// The archive token gates every change in this batch. Reply in the retiring
+// member's room and name the decision maker, who may not belong to that room.
+function resolveRequests(token: string, pending: Pending): SqlStatement[] {
+  const moving = Number(pending === 'handoff');
+  return [{
+    sql: `INSERT INTO room_messages(project,room,kind,send_key,reply_to,writer,body,sent_at,urgency)
+      SELECT r.project,d.room,'notice',r.token||':'||d.message,d.message,r.agent,
+        CASE WHEN coalesce(b.language,'ja')='ja'
+          THEN '退任処理（'||a.name||'） 依頼 #'||d.message||
+            CASE WHEN ? THEN ' を '||r.successor||' に引き継ぎました。' ELSE ' は退任のため未対応です。' END
+          ELSE 'Retirement by '||a.name||': request #'||d.message||
+            CASE WHEN ? THEN ' passed to '||r.successor||'. ' ELSE ' declined on retirement. ' END
+        END||r.reason,r.ended,'break'
+      FROM agent_retirements r JOIN room_delivery d ON d.reader=r.agent
+      JOIN agent_tags a ON a.id=r.manager LEFT JOIN board_settings b ON b.project=r.project
+      WHERE r.token=? AND d.state IN ('delivered','started')`,
+    params:[moving,moving,token],
+  },{
+    // An already-read broadcast stays read. Alert the successor separately
+    // in that case. An unread copy will itself arrive in the addressed inbox.
+    sql: `INSERT INTO room_delivery(project,room,message,reader,addressed)
+      SELECT n.project,n.room,n.id,m.writer,1 FROM room_messages n JOIN room_messages m ON n.reply_to=m.id
+        WHERE n.send_key GLOB ?
+      UNION ALL
+      SELECT n.project,n.room,n.id,s.id,1 FROM agent_retirements r
+        JOIN agent_tags s ON s.project=r.project AND s.name=r.successor
+        JOIN room_messages n ON n.send_key GLOB ?
+        JOIN room_delivery d ON d.reader=s.id AND d.message=n.reply_to
+        WHERE r.token=? AND ? AND d.read_at IS NOT NULL`,
+    params:[token+':*',token+':*',token,moving],
+  },{
+    sql: `UPDATE room_delivery SET addressed=1,state='delivered'
+      WHERE ? AND reader=(SELECT s.id FROM agent_retirements r JOIN agent_tags s
+        ON s.project=r.project AND s.name=r.successor WHERE r.token=?)
+      AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
+        WHERE r.token=? AND d.state IN ('delivered','started'))`,
+    params:[moving,token,token],
+  },{
+    sql: `UPDATE room_delivery SET state='declined',expected=NULL
+      WHERE reader=(SELECT agent FROM agent_retirements WHERE token=?) AND state IN ('delivered','started')`,
+    params:[token],
+  }];
+}
 
 // Display names can be shared. Only the sessions that joined the roles may
 // act for the member. For an unassigned name require a single registration.
-export async function retire(db: DB, project: string, who: Principal, member: string, reason: string, successor?: string) {
+export async function retire(db: DB, project: string, who: Principal, member: string, reason: string,
+  successor?: string, pending?: Pending) {
+  if (!reason.trim() || (pending === 'handoff' && !successor)) {
+    throw new PolylinedbError('invalid_input','Give a retirement reason and name a successor for handoff.');
+  }
   const token = crypto.randomUUID();
   const owner = 'SELECT agent FROM agent_retirements WHERE token=?';
-  const [result] = await db.batch([{
-    sql: `WITH RECURSIVE
-      caller AS (SELECT a.id,s.actor,s.session_id FROM agent_sessions s JOIN agent_tags a USING(project,name)
-        WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)),
-      managed(role) AS (
-        SELECT r.role FROM board_roles r JOIN current_managers m ON m.project=r.project AND m.role=r.parent
-          JOIN caller c ON c.actor=m.actor AND c.session_id=m.session_id WHERE r.project=?
-        UNION SELECT r.role FROM board_roles r JOIN managed d ON r.parent=d.role WHERE r.project=?),
-      target AS (SELECT * FROM agent_tags WHERE project=? AND name=?),
-      memberships AS (SELECT m.* FROM board_members m JOIN target t ON t.id=m.agent)
-      INSERT INTO agent_retirements(token,project,agent,manager,reason,successor,ended,task,blocker,topic,memberships)
-      SELECT ?,t.project,t.id,c.id,?,?,?,t.task,t.blocker,t.topic,
-        (SELECT json_group_array(json_object('role',role,'actor',actor,'session',session_id,'joined',joined)) FROM memberships)
-      FROM target t CROSS JOIN caller c
+  // Use the same authorization predicate for both the write and diagnostic
+  // query. A failed authorization never reveals request IDs or role names.
+  const scope = `WITH RECURSIVE
+    caller AS (SELECT a.id,s.actor,s.session_id FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)),
+    managed(role) AS (
+      SELECT r.role FROM board_roles r JOIN current_managers m ON m.project=r.project AND m.role=r.parent
+        JOIN caller c ON c.actor=m.actor AND c.session_id=m.session_id WHERE r.project=?
+      UNION SELECT r.role FROM board_roles r JOIN managed d ON r.parent=d.role WHERE r.project=?),
+    target AS (SELECT * FROM agent_tags WHERE project=? AND name=?),
+    memberships AS (SELECT m.* FROM board_members m JOIN target t ON t.id=m.agent),
+    authorized AS (
+      SELECT t.*,c.id AS manager FROM target t CROSS JOIN caller c
       WHERE t.id NOT IN (SELECT agent FROM retired_agents)
-        AND (? IS NULL OR EXISTS(SELECT 1 FROM agent_tags s WHERE s.project=t.project AND s.name=?
-          AND s.id<>t.id AND s.id NOT IN (SELECT agent FROM retired_agents)))
-        AND NOT EXISTS(SELECT 1 FROM room_delivery WHERE reader=t.id AND state IN ('delivered','started'))
-        AND NOT EXISTS(SELECT 1 FROM board_leads l WHERE l.project=t.project AND l.leader=t.id
-          AND (l.parent IS NULL OR EXISTS(SELECT 1 FROM board_members m
-            WHERE m.project=l.project AND m.role=l.role AND m.agent<>t.id)))
         AND CASE WHEN c.id=t.id THEN
           (EXISTS(SELECT 1 FROM memberships) OR
             (SELECT count(*) FROM agent_sessions WHERE project=t.project AND name=t.name)=1)
           AND NOT EXISTS(SELECT 1 FROM memberships WHERE actor<>c.actor OR session_id<>c.session_id)
         ELSE EXISTS(SELECT 1 FROM memberships)
-          AND NOT EXISTS(SELECT 1 FROM memberships WHERE role NOT IN (SELECT role FROM managed)) END
+          AND NOT EXISTS(SELECT 1 FROM memberships WHERE role NOT IN (SELECT role FROM managed)) END),
+    replacement AS (
+      SELECT s.id FROM agent_tags s JOIN authorized t ON t.project=s.project
+      WHERE s.name=? AND s.id<>t.id AND s.id NOT IN (SELECT agent FROM retired_agents)),
+    leaders AS (
+      SELECT l.role FROM board_leads l JOIN authorized t ON l.project=t.project AND l.leader=t.id
+      WHERE l.parent IS NULL OR EXISTS(SELECT 1 FROM board_members m
+        WHERE m.project=l.project AND m.role=l.role AND m.agent<>t.id)),
+    blocked AS (
+      SELECT d.message FROM room_delivery d JOIN authorized t ON d.reader=t.id
+      WHERE d.state IN ('delivered','started') AND CASE ?
+        WHEN 'decline' THEN 0
+        WHEN 'handoff' THEN NOT EXISTS(SELECT 1 FROM room_delivery copy JOIN replacement s ON copy.reader=s.id
+          WHERE copy.message=d.message AND copy.addressed=0 AND copy.state IS NULL)
+        ELSE 1 END)`;
+  const args = [project,who.actor,who.session,project,project,project,member,successor ?? null,pending ?? null];
+  const [result, conflict] = await db.batch([{
+    sql: `${scope}
+      INSERT INTO agent_retirements(token,project,agent,manager,reason,successor,ended,task,blocker,topic,memberships)
+      SELECT ?,t.project,t.id,t.manager,?,?,?,t.task,t.blocker,t.topic,
+        (SELECT json_group_array(json_object('role',role,'actor',actor,'session',session_id,'joined',joined)) FROM memberships)
+      FROM authorized t
+      WHERE (? IS NULL OR EXISTS(SELECT 1 FROM replacement))
+        AND NOT EXISTS(SELECT 1 FROM blocked) AND NOT EXISTS(SELECT 1 FROM leaders)
       RETURNING ended`,
-    params:[project,who.actor,who.session,project,project,project,member,token,reason,successor ?? null,
-      Date.now(),successor ?? null,successor ?? null],
+    params:[...args,token,reason,successor ?? null,Date.now(),successor ?? null],
   },{
+    sql:`${scope} SELECT (SELECT json_group_array(role) FROM leaders) AS roles,
+      (SELECT json_group_array(message) FROM blocked) AS requests FROM authorized`,
+    params:args,
+  },...(pending ? resolveRequests(token,pending) : []),{
     sql:`UPDATE board_roles SET selected=NULL WHERE selected IN (${owner})`,params:[token],
   },{
     sql:`DELETE FROM board_members WHERE agent IN (${owner})`,params:[token],
@@ -47,8 +115,12 @@ export async function retire(db: DB, project: string, who: Principal, member: st
     sql:`UPDATE agent_tags SET task=NULL,blocker=NULL,topic=NULL,status=NULL,next_check=NULL,role=NULL,goal=NULL
       WHERE id IN (${owner})`,params:[token],
   }]);
-  if (!result.rows.length) throw new PolylinedbError('staffing_conflict',
-    'Check every role, resolve incoming requests and appoint any required replacement leader before retiring.',409);
+  if (!result.rows.length) {
+    const row = conflict.rows[0];
+    throw new PolylinedbError('staffing_conflict',
+      'Check authority and successor, resolve incoming requests and appoint any required replacement leader.',409,
+      row ? {roles:JSON.parse(String(row.roles)),requests:JSON.parse(String(row.requests))} : undefined);
+  }
   return {member, successor:successor ?? null, ended:result.rows[0].ended};
 }
 

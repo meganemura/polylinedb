@@ -168,6 +168,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <button name="decision" value="reject">見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
+  const consulting = (a: typeof agents[number]) => recent.has(a.name) && !!a.blocker;
   const working = (a: typeof agents[number]) => agentDisplay(a, cutoff).state === 'working';
   const claims = (work[0]?.rows ?? []).slice(0,50);
   const assigned = new Set(members.map(m=>m.name));
@@ -186,7 +187,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     `<details class="decision"><summary><span>${text(item.question ? item.reason : item.title || item.id)}</span></summary>
       ${item.question ? '' : '<p>'+text(item.reason)+'</p>'}<a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title || item.id)} →</a></details>`);
   const waits = [];
-  for (const a of agents.filter(a=>a.blocker)) {
+  for (const a of agents.filter(consulting)) {
     const reason = String(a.blocker);
     if (/^オーナー確認[：:]/u.test(reason)) {
       const question = text(reason.replace(/^オーナー確認[：:]/u,'').trim() || 'オーナーの確認が必要です');
@@ -237,7 +238,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''} <small>${text(a.kind)}</small>
       <p><strong>${working(a) ? '取り組み中' : a.task ? '前回の報告' : '目標'}</strong>　${text(a.task || a.goal || '未共有')}</p>
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
-      ${a.blocker ? `<div class="question"><em>相談中</em><p>${text(a.blocker)}</p>
+      ${a.blocker ? `<div class="question"><em>${consulting(a) ? '相談中' : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
       <small>${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
@@ -258,7 +259,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         .sort((a,b)=>Number(b.name===r.leader)-Number(a.name===r.leader));
       const needs = visibleAttention.filter(item=>item.member && names.has(item.member));
       const busy = people.filter(working);
-      const blocked = people.filter(a => a.blocker);
+      const blocked = people.filter(consulting);
       const below = { working: 0, blocked: 0 };
       const branches = tree(r.role,below);
       totals.working += below.working + Number(busy.length > 0);
@@ -321,7 +322,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ${openings ? '<details class="history"><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
   <details class="history"><summary>全体の記録</summary>
     <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
-    <small>取り組み中は作業の報告と15分以内の操作がある人（相談中を除く）</small><nav class="overview">
+    <small>取り組み中・相談中は15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
     <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
   </nav></details>
   ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}

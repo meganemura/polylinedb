@@ -292,6 +292,8 @@ try {
   await database.batch(names.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const retirement = await readFile(new URL("../migrations/team-retirement.sql", import.meta.url), "utf8");
   await database.batch(retirement.split(";").filter(sql => sql.trim()).map(sql => database.prepare(sql)));
+  const aliases = await readFile(new URL('../migrations/agent-aliases.sql', import.meta.url), 'utf8');
+  await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
     const answer = await rpc('tools/call', { name, arguments: { project:'parser', session_id: roomSessions.get(agent), ...(name === 'agent_register' ? { agent } : {}), ...args } },
@@ -345,7 +347,14 @@ try {
   assert.match(profile,/一緒に確認します/);
   assert.match(profile,/antigravity/);
   assert.match(beforeRetirement,/開発 \/ dev<\/b>　手順を確認したい/);
-  await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
+  await roomCall('dev','agent_register',{kind:'antigravity',room:'review',rename_to:'reviewer'});
+  assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
+  await roomCall("dev","team_retire",{member:"reviewer",reason:"Finished review",pending:'decline'});
+  const summary = await roomCall('lead','check',{message:openReview.message});
+  assert.equal(summary.seen,0);
+  assert.equal(summary.declined,1);
+  assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
   assert.equal((await roomCall("dev","pd_run")).next,"team_return");
   const afterRetirement = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});

@@ -8,9 +8,11 @@ test('board and roster use explicit signals and a shared activity cutoff', () =>
   assert.equal(agentDisplay(current, 101).state, 'offline');
   assert.equal(agentDisplay({ ...current, task: '   ' }, 100).state, 'idle');
   assert.equal(agentDisplay({ ...current, blocker: '部署内：相談' }, 100).state, 'thinking');
+  assert.equal(agentDisplay({ ...current, blocker: '部署内：相談' }, 101).state, 'offline');
   assert.equal(agentDisplay({ ...current, task: 'オーナー確認：相談' }, 100).state, 'working');
   for (const blocker of ['オーナー確認：相談', 'オーナー確認:相談']) {
-    const display = agentDisplay({ ...current, blocker }, 101);
+    assert.equal(agentDisplay({ ...current, blocker }, 101).state, 'offline');
+    const display = agentDisplay({ ...current, blocker }, 100);
     assert.equal(display.state, 'waiting');
     const faces = ([16,24] as const).map(size => agentFace('member', display, size));
     const color = (svg: string) => svg.match(/<rect[^>]*fill="([^"]+)"/)![1];

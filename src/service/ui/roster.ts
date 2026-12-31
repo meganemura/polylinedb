@@ -7,9 +7,9 @@ type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 // Only an explicit owner marker calls for the owner's attention. A stale
 // check is not evidence that work finished or failed.
 export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
+  if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
   if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー待ち' };
   if (agent.blocker) return { state: 'thinking', label: '相談中' };
-  if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
   return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '待機中' };
 }
 
