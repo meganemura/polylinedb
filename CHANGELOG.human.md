@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- The four host checks for watched changes now wait in parallel to shorten the test run.
 - Mark prior assignments in weekly history and distinguish first estimates from missing comparison dates.
 - Leaders can share a percentage with a defined target. The outcomes page shows point changes against comparable daily or weekly reports.
 - Read pending decisions within the selected project so unrelated work cannot displace a local action.

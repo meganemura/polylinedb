@@ -264,11 +264,15 @@ test('follow refuses a watch marked against another store, and a watch that is n
 });
 
 test('stop turns a watched change into the continuation each host reads', async t => {
-  for (const host of ['claude', 'codex', 'cursor', 'antigravity'] as const) {
+  const hosts = ['claude', 'codex', 'cursor', 'antigravity'] as const;
+  const cases = hosts.map(host => {
     const place = fixture(t);
     run(place, ['watch', 'mark', place.watch, 'pd-1']);
     const event: JsonObject = host === 'antigravity' ? { cwd: place.cwd, hookEventName: 'Stop', continuationActive: false, fullyIdle: true }
       : host === 'cursor' ? { status: 'completed', loop_count: 0 } : { cwd: place.cwd, hook_event_name: 'Stop', stop_hook_active: false };
+    return { host, place, event };
+  });
+  const results = await Promise.allSettled(cases.map(async ({ host, place, event }) => {
     const { answer } = startStop(place, host, event, { PD_TEST_WATCH_WAIT_MS: '60000' });
     await delay(1500);
     // A second writer, as another agent on another host would be, commits while the hook waits.
@@ -283,7 +287,8 @@ test('stop turns a watched change into the continuation each host reads', async 
     const stored = readWatch(place.watch);
     assert.equal(stored?.watch.continuations, 1);
     assert.equal(stored?.watch.cursor.since, 2);
-  }
+  }));
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
 });
 
 test('stop allows a stop with no watch, without reaching any store', async t => {
