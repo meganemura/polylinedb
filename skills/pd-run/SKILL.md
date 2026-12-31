@@ -95,7 +95,9 @@ For specialist operations absent from discovery, use the same server and identit
      show a numbered list that one number answers. Each choice names the role,
      a proposed agent name, ask, and why. Prefer suggested_name. If absent,
      propose the host label and a short role abbreviation, such as codex-ax.
-     Check the board for name collisions before offering a new identity.
+     Before registration, use only names already visible in pd_run. Do not
+     call team_board until registered. If a proposed name is known to be
+     in use, propose a distinct name before confirmation.
      Before the choice, show mission_line, without_asking and ask_owner.
      If a summary is missing, read the original mission and purpose. Never
      infer permission from missing text. The full mission and purpose

@@ -60,3 +60,22 @@ test('host matches are literal and cannot displace an available role with an occ
   ], 'codex.cloud');
   assert.deepEqual(choices.map(choice => choice.why), ['vacant', 'occupied']);
 });
+
+test('permission summaries stop at inline and Markdown boundaries', () => {
+  for (const purpose of [
+    '【聞かずにしてよいこと】test【オーナーに聞くこと】release',
+    'Without asking: test Ask the owner: release',
+    'Without asking: test\n## Ask the owner: release',
+    'Without asking: test\n**Ask the owner:** release',
+  ]) {
+    assert.equal(offerChoices([row('Build',{purpose})],null)[0].without_asking,'test');
+  }
+  assert.equal(offerChoices([row('Build',{purpose:'Without asking: test and unclear instructions'})],null)[0].without_asking,null);
+});
+
+test('a host mentioned outside an opening cannot displace a high priority request', () => {
+  const choices = offerChoices([row('Empty',{purpose:'Coordinate with Codex'}),
+    row('Requested',{opening:1,request:'Review work',priority:'high'})], 'codex');
+  assert.equal(choices[0].role,'Requested');
+  assert.equal(choices[1].why,'vacant');
+});
