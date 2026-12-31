@@ -83,9 +83,10 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const variant = slot === undefined ? 0 : (hash >>> 16) % 3;
   const ring = 'M10 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M30 22a4 4 0 1 0 8 0a4 4 0 1 0 -8 0';
   // Reserve crosses, exclamation marks and closed eyes for their status.
-  const custom = state === 'working' ? [eyes,ring+'M21 13h6','M10 18l6 7M32 25l6 -7']
+  const custom = state === 'working' ? [eyes,ring+'M21 13h6','M14 24h.01M34 24h.01']
     : state === 'idle' ? [eyes,ring,'M14 19v6M34 19v6'] : [eyes];
   const features = [element('path', { d: custom[variant] ?? eyes, strokeWidth: variant===1 && custom.length>1 ? 3 : width })];
+  if (state === "working" && variant === 2) features.push(element('path', { d: 'M10 15l8 2.5M38 15l-8 2.5', strokeWidth: 2.5 }));
   if (!small) features.push(element('path', { d: mouth, strokeWidth: 2.5 }));
   // A style inside an inline SVG shares the document cascade. Scope every
   // animation by state, phase and mode so adjacent static faces stay still.

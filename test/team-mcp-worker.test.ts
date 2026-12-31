@@ -1274,7 +1274,7 @@ describe('agent rooms over authenticated MCP', () => {
     const records = await (await handleRequest(new Request("https://pd.example/ui/board?project=test%2Fboard&records=1",{headers:{"cf-access-jwt-assertion":owner}}),env,authenticate)).text();
     assert.match(records,/全体の記録/);
     assert.match(records,/15分以内の操作 [0-9]+人/);
-    assert.match(html,/<details><summary>設定<\/summary><p>チャット言語/);
+    assert.match(html,/<details class="panel-settings"><summary>設定 [^]*チャット言語/);
     assert.doesNotMatch(html,/<h1>チームボード/);
     assert.doesNotMatch(html,/登録済み/);
     assert.match(html,/返答・対応待ち 1人/);
@@ -1535,7 +1535,7 @@ describe('agent rooms over authenticated MCP', () => {
     };
     for(const path of ['board','rooms','projects','today']){
       const html=await read(path,project);
-      const side=html.split('<aside class="side-panel"')[1]!.split('<details class="project-picker">')[0]!;
+      const side=html.split('<aside class="side-panel"')[1]!.split('<div class="project-picker">')[0]!;
       for(const link of ['records=1','capabilities=1','q=#glossary']) {
         const href='href="/ui/board?project=test%2Fretirement&amp;'+link+'"';
         assert.equal(side.split(href).length,2);
@@ -1543,7 +1543,11 @@ describe('agent rooms over authenticated MCP', () => {
       }
       assert.ok(side.includes('href="/ui/today?project=test%2Fretirement"'+(path==='today'?' aria-current="page"':'')));
       assert.doesNotMatch(html.split('<main')[1]!,/組織の記録 →|Today · 判断と完了の操作|用語集 →/);
-      const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
+      const picker=html.split('<div class="project-picker">')[1]!.split('</aside>')[0]!;
+      assert.match(picker,/commandfor="projects-modal".*Projects/);
+      assert.match(picker,/<dialog id="projects-modal"/);
+      assert.doesNotMatch(side.split('aria-label="Main"')[1]!.split("</nav>")[0]!,/>Projects/);
+      if(path==="rooms" || path==="board") assert.match(side,/資料[^]*panel-settings[^]*設定 [^]*チャット言語/);
       assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
       assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
       assert.doesNotMatch(html,/old%2Fname|old\/name|<select name="project"|>表示<\/button>/);

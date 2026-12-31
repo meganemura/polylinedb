@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Move resources and settings below channels, switch projects in a dialog ordered by recent ticket activity, and give working faces softer brows and dot eyes.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Show faces beside unanswered requests and distinguish teammates with six outlines and varied eyes. The first 36 active agents have different color and outline pairs.
