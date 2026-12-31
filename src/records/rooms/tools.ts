@@ -38,7 +38,7 @@ export const roomTools = [
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
     role:line,reason:line,
   },['role','reason']),
-  tool('team_board','Read current tasks, open questions, comments and role hierarchy. Look for teammates you can help.'),
+  tool('team_board','Read current tasks, open questions, comments and role hierarchy. Look for teammates you can help. Search project memories for Agent capabilities: to find reported launch and wake options, never grants.'),
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),

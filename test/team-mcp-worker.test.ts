@@ -372,9 +372,20 @@ describe('agent rooms over authenticated MCP', () => {
       headers:{'cf-access-jwt-assertion':jwt},
     }),env,authenticate);
     const memberPath = 'board?project=test%2Frooms&agent=writer';
+    assert.match(await (await panelPage(memberPath)).text(),/起動・呼び起こし<\/h2>\s*<p>未登録/);
+    const recordCapability = async (scope:string,name:string,body:string) => {
+      const result = await callHttp(env,owner,{op:'memory_create',project:scope,prefix:'pd',request_id:randomUUID(),
+        title:'Agent capabilities: '+name,body});
+      assert.equal(result.status,200);
+    };
+    await recordCapability('other','writer','another project');
+    await recordCapability(project,'writer-two','another member');
+    await recordCapability(project,'writer','Launch <example>');
     const panelResponse = await panelPage(memberPath);
     const profile = await panelResponse.text();
     assert.match(profile,/最近の公開発言/);
+    assert.match(profile,/Launch &lt;example&gt;/);
+    assert.doesNotMatch(profile,/Launch <example>|another project|another member/);
     assert.match(profile,/Review &lt;script&gt;example&lt;\/script&gt;/);
     assert.doesNotMatch(profile,/private message|all addressed|help thread only|<script>example/);
     const fixed = profile.match(/<script>([^]*?)<\/script>/)![1];
@@ -433,6 +444,12 @@ describe('agent rooms over authenticated MCP', () => {
     await reviewer('request_update',{message,state:'done'});
     assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'delivery'})).status,200);
     assert.match(await inspect('delivery'),/完了/);
+    const renamed = 'board?project=delivery&agent=writer';
+    assert.match(await (await panelPage(renamed)).text(),/Launch &lt;example&gt;/);
+    await recordCapability('delivery','writer','second report');
+    const ambiguous = await (await panelPage(renamed)).text();
+    assert.match(ambiguous,/申告が複数/);
+    assert.doesNotMatch(ambiguous,/second report|Launch &lt;example/);
     assert.ok((await inspect("delivery")).includes('href="/ui/board?project=delivery"'));
   });
 
