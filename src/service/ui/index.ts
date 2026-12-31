@@ -9,7 +9,7 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
 import { messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
-  type ActivityCursor, type PostsView } from './pages.ts';
+  type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
@@ -51,6 +51,12 @@ export function contentSecurityPolicy(): Promise<string> {
     `default-src 'none'; script-src 'sha256-${rules}' 'sha256-${script}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
   return policy;
 }
+function allowImagePreviews(headers: Record<string,string>, html:string) {
+  if (html.includes('<img loading="lazy"')) {
+    headers['content-security-policy'] = headers['content-security-policy'].replace('img-src data:', "img-src data: 'self'");
+  }
+}
+
 async function htmlHeaders(): Promise<Record<string, string>> {
   return {
     'content-type': 'text/html; charset=utf-8',
@@ -80,7 +86,7 @@ async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Iss
 const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stuck', 'landing']);
 
 /** Every page reads the lanes for its tab badges, in the same parallel wave as its own reads. */
-async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: URL): Promise<string | null> {
+async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
   const actor = viewer.actor;
   const done = doneParam(url.searchParams.get('done'));
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
@@ -138,11 +144,11 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
       return view === null ? null : rolePage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'issue': {
-      const [reads, view, issue] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead]);
+      const [reads, view, issue, images] = await Promise.all([lanesRead, readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id)]);
       if (view === null) return null;
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
-      return issuePage(view, viewer, tabCounts(lanes), top);
+      return issuePage(view, viewer, tabCounts(lanes), top, '', images);
     }
     default: { const unreachable: never = route; return unreachable; }
   }
@@ -191,10 +197,11 @@ function revalidates(ifNoneMatch: string | null, etag: string): boolean {
   return ifNoneMatch.split(',').some(tag => tag.trim().replace(/^W\//, '') === etag);
 }
 
-export async function uiResponse(db: SqlExecutor, labels: ReadonlyMap<string, string>, route: UiRoute, caller: UiCaller, url: URL, ifNoneMatch: string | null): Promise<Response> {
+export async function uiResponse(db: SqlExecutor, labels: ReadonlyMap<string, string>, route: UiRoute, caller: UiCaller, url: URL, ifNoneMatch: string | null, issueImages?: UiHost['issueImages']): Promise<Response> {
   const viewer = viewerOf(caller, labels);
-  const [html, headers] = await Promise.all([pageHtml(db, route, viewer, url), htmlHeaders()]);
+  const [html, headers] = await Promise.all([pageHtml(db, route, viewer, url, issueImages), htmlHeaders()]);
   if (html === null) return uiNotFoundResponse(caller, labels);
+  allowImagePreviews(headers, html);
   const etag = await entityTag(html);
   const { 'content-type': _, ...revalidation } = headers;
   if (revalidates(ifNoneMatch, etag)) return new Response(null, { status: 304, headers: { ...revalidation, etag } });
@@ -203,15 +210,17 @@ export async function uiResponse(db: SqlExecutor, labels: ReadonlyMap<string, st
 
 /** Runs one /ui POST and turns its answer into a response: 303 to a /ui path, JSON for the fixed script, or a page. */
 export async function uiWriteResponse(db: SqlExecutor, labels: ReadonlyMap<string, string>, route: WriteRoute, caller: UiCaller, form: URLSearchParams | 'invalid', json: boolean,
-  dispatch: (id: string, form: URLSearchParams | 'invalid') => Promise<DispatchOutcome>): Promise<Response> {
-  const answer = await uiWrite(route, form, json, { db, viewer: viewerOf(caller, labels), dispatch });
+  dispatch: (id: string, form: URLSearchParams | 'invalid') => Promise<DispatchOutcome>, issueImages?: UiHost['issueImages']): Promise<Response> {
+  const answer = await uiWrite(route, form, json, { db, viewer: viewerOf(caller, labels), dispatch, issueImages });
   if (answer.location !== undefined) return new Response(null, { status: answer.status, headers: { location: answer.location, 'cache-control': 'no-store' } });
   if (answer.json !== undefined) return new Response(JSON.stringify(answer.json), { status: answer.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-  return new Response(answer.html ?? '', { status: answer.status, headers: { ...(await htmlHeaders()), 'cache-control': 'no-store' } });
+  const headers = await htmlHeaders();
+  allowImagePreviews(headers,answer.html ?? '');
+  return new Response(answer.html ?? '', { status: answer.status, headers: { ...headers, 'cache-control': 'no-store' } });
 }
 
 /** What a host hands /ui for one request: the store, the actor labels, who is asking, and how a Dispatch press is delivered. */
-export type UiHost = { db: SqlExecutor; labels: ReadonlyMap<string, string>; caller: UiCaller; dispatch: (id: string, form: URLSearchParams | 'invalid') => Promise<DispatchOutcome> };
+export type UiHost = { issueImages?: (issueId: string) => Promise<IssueImage[]>; db: SqlExecutor; labels: ReadonlyMap<string, string>; caller: UiCaller; dispatch: (id: string, form: URLSearchParams | 'invalid') => Promise<DispatchOutcome> };
 
 /** A /ui write accepts only a missing Origin or the request's own origin, so another site's form cannot post here. */
 export function uiWriteOriginAllowed(request: Request): boolean {
@@ -234,11 +243,11 @@ export async function serveUi(request: Request, target: Extract<UiTarget, { kind
     // Dispatch keeps its own smaller limit: its only field is a 4096-character note.
     const dispatch = target.route.kind === 'issue' && target.route.action === 'dispatch';
     const form = await readForm(request, dispatch ? 16 * 1024 : formLimitBytes);
-    return uiWriteResponse(host.db, host.labels, target.route, host.caller, form, wantsJson(request), host.dispatch);
+    return uiWriteResponse(host.db, host.labels, target.route, host.caller, form, wantsJson(request), host.dispatch, host.issueImages);
   }
   if (request.method !== 'GET') return methodNotAllowed('GET');
   if (target.kind === 'not_found_page') return uiNotFoundResponse(host.caller, host.labels);
-  return uiResponse(host.db, host.labels, target.route, host.caller, new URL(request.url), request.headers.get('if-none-match'));
+  return uiResponse(host.db, host.labels, target.route, host.caller, new URL(request.url), request.headers.get('if-none-match'), host.issueImages);
 }
 export { serveBoard } from './board.ts';
 export { serveRooms } from './rooms.ts';

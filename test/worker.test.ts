@@ -2299,3 +2299,89 @@ test('ui: an issue page opens by a key that a rename gave, and by the id it was 
     }
   } finally { sqlite.close(); }
 });
+
+test('image reservations bind the actor, issue and verified snapshot across retries', async t => {
+  const {sqlite,env} = fixture(JSON.stringify(['access:owner','access:second',{actor:'access:reader',role:'reader'}]));
+  t.after(()=>sqlite.close());
+  sqlite.exec(readFileSync(new URL('../migrations/issue-images.sql',import.meta.url),'utf8'));
+  const objects = new Map<string,Buffer>();
+  let writes = 0;
+  const enabled = {...env, IMAGE_ACCOUNT:'a'.repeat(32), IMAGE_BUCKET:'test-images', IMAGE_ACCESS_KEY_ID:'example', IMAGE_SECRET_ACCESS_KEY:'test-only',
+    IMAGES:{
+      async get(key:string) {
+        const data = objects.get(key);
+        if (!data) return null;
+        const snapshot = Uint8Array.from(data);
+        return {size:snapshot.length,body:new ReadableStream(),async arrayBuffer(){
+          if (key.startsWith('incoming/')) objects.set(key,Buffer.from('overwritten'));
+          return snapshot.buffer;
+        }};
+      },
+      async put(key:string,data:ArrayBuffer) { writes++; objects.set(key,Buffer.from(data)); },
+    }};
+  const owner = await assertion(), other = await assertion({sub:'second'}), reader = await assertion({sub:'reader'});
+  const rpc = async (name:string,args:object,token=owner,all=true) => {
+    const response = await handleRequest(new Request('https://issues.example/mcp'+(all?'?tools=all':''),{
+      method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream','cf-access-jwt-assertion':token},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,...(name==='list-tools'?{method:'tools/list'}:{method:'tools/call',params:{name,arguments:args}})}),
+    }),enabled,authenticate);
+    const body = await response.json();
+    return body.result ?? body.error;
+  };
+  const get = (id:string,token?:string)=>handleRequest(new Request('https://issues.example/ui/images/'+id,{
+    headers:token?{'cf-access-jwt-assertion':token}:{},
+  }),enabled,authenticate);
+  const tools = async (token:string,all=true)=>(await rpc('list-tools',{},token,all)).tools
+    .map((entry:{name:string})=>entry.name).filter((n:string)=>n.startsWith('image_')).sort();
+  assert.deepEqual(await tools(owner,false),[]);
+  assert.deepEqual(await tools(reader),['image_get','image_list']);
+  assert.deepEqual(await tools(owner),['image_complete','image_get','image_list','image_reserve']);
+  const create = await rpc('create',{prefix:'pd',request_id:crypto.randomUUID(),tool:'tests',project:'example',body:'Review'});
+  const issue_id = create.structuredContent.issue.id;
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>');
+  const args = {issue_id,mime:'image/svg+xml',size:svg.length,sha256:createHash('sha256').update(svg).digest('hex')};
+  assert.equal((await rpc('image_reserve',args,reader)).code,-32602);
+  for (const wrong of [{issue_id:'pd-9999'},{comment_id:crypto.randomUUID()},{size:2097153},{size:0},{mime:'text/html'},{sha256:'no'},{actor:'different'}]) {
+    assert.ok((await rpc('image_reserve',{...args,...wrong})).isError);
+  }
+  const reserve = async (opts:object={})=>(await rpc('image_reserve',{...args,...opts})).structuredContent;
+  const {id,put_url} = await reserve();
+  assert.equal(new URL(put_url).pathname,'/test-images/incoming/'+id);
+  assert.equal(new URL(put_url).searchParams.get('X-Amz-Expires'),'300');
+  assert.equal((await get(id)).status,401);
+  assert.equal((await get(id,reader)).status,404);
+  assert.deepEqual((await rpc('image_list',{issue_id},reader)).structuredContent.images,[]);
+  assert.ok((await rpc('image_get',{id})).isError);
+  assert.ok((await rpc('image_complete',{id})).isError);
+  for (const bad of [Buffer.from('wrong size'),Buffer.alloc(svg.length)]) {
+    objects.set('incoming/'+id,bad);
+    assert.equal((await rpc('image_complete',{id})).structuredContent.error.code,'image_mismatch');
+  }
+  const mismatch = await reserve({mime:'image/png'});
+  objects.set('incoming/'+mismatch.id,svg);
+  assert.equal((await rpc('image_complete',{id:mismatch.id})).structuredContent.error.code,'image_mismatch');
+  const late = await reserve();
+  sqlite.prepare('UPDATE issue_images SET expires_at=0 WHERE id=?').run(late.id);
+  objects.set('incoming/'+late.id,svg);
+  assert.equal((await rpc('image_complete',{id:late.id})).structuredContent.error.code,'image_expired');
+  objects.set('incoming/'+id,svg);
+  assert.ok((await rpc('image_complete',{id},other)).isError);
+  assert.equal(writes,0);
+  const first = await rpc('image_complete',{id});
+  assert.equal(first.structuredContent.id,id);
+  assert.deepEqual(objects.get('ready/'+id),svg);
+  assert.notDeepEqual(objects.get('incoming/'+id),svg);
+  sqlite.prepare('UPDATE issue_images SET expires_at=0 WHERE id=?').run(id);
+  assert.deepEqual(await rpc('image_complete',{id}),first);
+  assert.equal(writes,1);
+  const list = (await rpc('image_list',{issue_id},reader)).structuredContent.images;
+  assert.deepEqual(list,[{id,mime:args.mime,size:svg.length,comment_id:null}]);
+  assert.deepEqual((await rpc('image_get',{id},other)).content,[{type:'image',mimeType:args.mime,data:svg.toString('base64')}]);
+  const image = await get(id,reader);
+  assert.equal(image.headers.get('content-type'),args.mime);
+  assert.match(image.headers.get('content-security-policy')!,/sandbox/);
+  assert.equal(image.headers.get('x-content-type-options'),'nosniff');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()),svg);
+  const rows = JSON.stringify(sqlite.prepare('SELECT * FROM issue_images').all());
+  assert.doesNotMatch(rows,/X-Amz|test-only|<svg/);
+});

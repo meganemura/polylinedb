@@ -7,7 +7,7 @@ import { executeOperation, parseIssueId, parseOperation, projectSummaries, Polyl
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape, fullTime, hidden, icon, idLink, joined, person, secondsOf, shortTitle, statusWord, type DispatchOutcome, type Viewer } from './html.ts';
 import { doneKinds, type DoneKind } from './brief.ts';
-import { issuePage, messagePage, newPage, newProject, tabCounts, type FreshProject } from './pages.ts';
+import { issuePage, messagePage, newPage, newProject, tabCounts, type FreshProject, type IssueImage } from './pages.ts';
 import { readIssueView } from './reads.ts';
 import { composeLanes, readBadgeLanes } from './today.ts';
 
@@ -16,6 +16,7 @@ export const issueActions = ['decide', 'done', 'item', 'dispatch', 'comment', 'c
 export type IssueAction = typeof issueActions[number];
 export type WriteRoute = { kind: 'issue'; id: string; action: IssueAction } | { kind: 'new' } | { kind: 'landed' };
 export type WriteContext = {
+  issueImages?: (issueId: string) => Promise<IssueImage[]>;
   db: SqlExecutor;
   viewer: Viewer;
   /** Presses Dispatch for one issue. The dispatcher owns the decision and the send. */
@@ -491,7 +492,7 @@ function partialSection(id: string, message: string, note: string, back: string)
 async function pageAnswer(ctx: WriteContext, status: number, id: string, top: string, note = ''): Promise<WriteAnswer> {
   const [view, tabs] = await Promise.all([readIssueView(ctx.db, id, ctx.viewer.actor), counts(ctx)]);
   if (view === null) return { status: 404, html: messagePage('Not found', 'This issue does not exist.', ctx.viewer, tabs) };
-  return { status, html: issuePage(view, ctx.viewer, tabs, top, note) };
+  return { status, html: issuePage(view, ctx.viewer, tabs, top, note, await ctx.issueImages?.(id)) };
 }
 
 // 409 means a stale version, and the fixed script answers it by sending the form natively for the conflict page. Any other refusal is 422.

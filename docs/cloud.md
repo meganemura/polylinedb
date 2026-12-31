@@ -361,7 +361,7 @@ Check the Worker name, `DB` database name, Access domain, audience, actors, and 
 Complete this checklist before each deployment:
 
 1. Run the deployment as a dry run first. Find the dry-run flag with `cf deploy --help`. Confirm that the output shows nonempty values for `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_ACTORS`, and `ALLOWED_ORIGINS`. For `ALLOWED_ORIGINS`, the value `[]` is correct when no connector sends an Origin header.
-2. Confirm that the deployed Worker has exactly two secrets, `POLYLINEDB_DISPATCH_WEBHOOK_URL` and `POLYLINEDB_DISPATCH_WEBHOOK_KEY`, or neither. `worker.config.json` does not contain their values. They are not text bindings. Every other setting is text, and the inspection above does not show secret values.
+2. Check optional image secrets as described below. Confirm that the deployed Worker has both dispatch secrets, `POLYLINEDB_DISPATCH_WEBHOOK_URL` and `POLYLINEDB_DISPATCH_WEBHOOK_KEY`, or neither. `worker.config.json` does not contain their values. They are not text bindings. The remaining Access settings are text, and the inspection above does not show secret values.
 3. Record the current version ID outside Git with `cf workers versions get latest --worker-id "$POLYLINEDB_WORKER_NAME"`. A rollback is manual: you restore that version yourself.
 
 After approving those values, deploy:
@@ -417,9 +417,60 @@ If `cf` reports a missing platform-specific workerd binary, repair the CLI insta
 Preserve optional dependencies when installing `cf`.
 Do not change the application to bypass that installation failure.
 
+### Optional private issue images
+
+This feature is off without the IMAGES binding. Enabling it is a separate
+operator decision involving storage costs, retention, a D1 change, credentials
+and deployment. The local test substitutes the signed upload transport.
+Verify actual PUT connectivity and signing from each intended host before
+relying on it. Do not change Access or expose the bucket publicly.
+
+- After approval, use a dedicated private R2 bucket in the default jurisdiction.
+  Set an object lifecycle rule for the incoming/ prefix only, for example
+  one day. Keep ready/ objects for the agreed retention period. There is
+  no automatic deletion of ready objects or SQL reservations. Agree on
+  cleanup of expired rows, unreferenced objects and backups before rollout.
+- Apply migrations/issue-images.sql to the target D1 before binding the
+  bucket. This optional hosted table stores attachment metadata only.
+  Back up the bucket and the table together. Local issue exports do not
+  carry these objects. Do not reuse a bucket for a different database.
+- Build with POLYLINEDB_IMAGE_BUCKET and POLYLINEDB_IMAGE_ACCOUNT (the
+  account ID). Keep the existing Access configuration. This binds IMAGES
+  and sets IMAGE_BUCKET and IMAGE_ACCOUNT. Store IMAGE_ACCESS_KEY_ID and
+  IMAGE_SECRET_ACCESS_KEY as runtime secrets only, scoped to object read
+  and write on that one bucket. Never put credentials in source, text
+  bindings or build logs. Without the pair, reads remain available.
+- The full MCP catalog at /mcp?tools=all exposes image_list and image_get
+  to readers and writers, plus image_reserve and image_complete to writers
+  when signing is configured. The daily catalog is unchanged. Refresh
+  client tool definitions after activation.
+- Reserve with issue_id, optional comment_id on the same issue, mime,
+  size in bytes (1 through 2097152) and lowercase hex sha256. The response
+  contains id, put_url, content_type and expires_at (Unix milliseconds).
+  Treat the URL as a short-lived credential. Only use a client that can
+  keep it out of transcripts, logs, shell history and command lines.
+  Send the exact bytes by PUT with the returned Content-Type, without an
+  Access token. The URL is reusable for five minutes and does not enforce
+  size at upload. Oversize temporary uploads can still incur charges.
+- Call image_complete with id as the same actor before expiration. The
+  Worker checks size, SHA-256 and format before saving the verified byte
+  snapshot to a different key. Retry completion with the same ID after
+  a lost response. If expired without confirmation, reserve again.
+- Use image_list with issue_id, then image_get with id for native MCP
+  image content. Issue pages use authenticated same-origin image requests.
+  Send PNG for broad compatibility. PNG framing and CRCs are checked
+  without decoding pixels. The optional SVG subset accepts standalone
+  UTF-8 shapes and text with presentation attributes, without scripts,
+  styles, references or entities. Attach a PNG rendering separately for
+  clients without SVG support. Convert animated or complex SVG to PNG first.
+- To roll back, restore the prior approved Worker version and bindings.
+  Preserve the private objects and metadata. Already issued PUT URLs
+  can still write temporary objects until expiry. Removing both image
+  credentials disables new reservations and completion on the next request.
+
 ### Set the dispatch webhook
 
-The Worker may have exactly two runtime secrets, or neither.
+Configure both dispatch secrets or neither. Preserve any optional image credentials separately.
 `cloudflare.config.ts` does not declare them, and `worker.config.json` does not contain their values.
 A deploy with both unset succeeds.
 The issue page then shows a disabled Dispatch button and the text `Dispatch is not set up.`

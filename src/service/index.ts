@@ -1,4 +1,5 @@
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
+import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
 import { catalog, countHidden } from './tool-catalog.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
@@ -11,7 +12,7 @@ import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas,
 import type { Operation } from "../records/index.ts";
 import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts";
 
-export type Environment = AccessSettings & {
+export type Environment = AccessSettings & ImageEnvironment & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
 } & { [Name in (typeof dispatchSecretNames)[number]]?: string };
@@ -197,6 +198,7 @@ function execute(request: Request, env: Environment, operation: Operation, calle
 }
 
 async function mcp(request: Request, env: Environment, caller: Caller): Promise<Response> {
+  const images = imageTools(env,caller.access === 'write');
   const agentTools = caller.access === 'write' ? roomTools : [];
   if (!accepts(request, 'application/json') || !accepts(request, 'text/event-stream')) {
     return rpcError(null, -32600, 'Accept must include application/json and text/event-stream.', 406);
@@ -238,16 +240,17 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
     case 'ping': return result({});
     case 'tools/list':
       if (params.cursor !== undefined) return rpcError(id, -32602, 'Tool-list cursors are not supported.');
-      return result({ tools: catalog(request.url, [serverInfoTool, ...agentTools, ...Object.entries(mcpSchemas).map(([name, inputSchema]) => ({
+      return result({ tools: catalog(request.url, [serverInfoTool, ...agentTools, ...images, ...Object.entries(mcpSchemas).map(([name, inputSchema]) => ({
         name, description: descriptions[name], inputSchema,
           annotations: mcpAnnotationsFor(name),
       }))]) });
     case 'tools/call': {
-      if (typeof params.name !== 'string' || (params.name !== 'server_info' && !agentTools.some(tool => tool.name === params.name) && !Object.hasOwn(operationSchemas, params.name))) return rpcError(id, -32602, 'Unknown tool.');
+      if (typeof params.name !== 'string' || (params.name !== 'server_info' && !images.some(t=>t.name===params.name) && !agentTools.some(tool => tool.name === params.name) && !Object.hasOwn(operationSchemas, params.name))) return rpcError(id, -32602, 'Unknown tool.');
       if (params.arguments !== undefined && !object(params.arguments)) return rpcError(id, -32602, 'Tool arguments must be an object.');
       const args = params.arguments ?? {};
       await countHidden(env.DB,params.name);
       try {
+        if (images.some(t=>t.name===params.name)) return result(await imageCall(env,caller.actor.id,params.name,args));
         if (agentTools.some(tool => tool.name === params.name)) {
           const output = await executeRoomTool(d1Executor(env.DB), caller.actor.id, params.name, args);
           return result({ content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output, isError: false });
@@ -270,9 +273,10 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
   }
 }
 
-type Target = { kind: 'rooms' } | { kind: 'board' } | { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | UiTarget;
+type Target = { kind:'image'; id:string } | { kind: 'rooms' } | { kind: 'board' } | { kind: 'mcp' } | { kind: 'operations' } | { kind: 'version' } | UiTarget;
 
 function requestTarget(url: URL, method: string): Target {
+  if (method === 'GET' && url.pathname.startsWith('/ui/images/')) return {kind:'image',id:url.pathname.slice('/ui/images/'.length)};
   if (url.pathname === '/ui/rooms') return {kind:'rooms'};
   if (url.pathname === '/ui/board') return {kind:'board'};
   if (url.pathname === '/mcp') return { kind: 'mcp' };
@@ -311,6 +315,7 @@ export async function handleRequest(
     if (target.kind === 'redirect') return new Response(null, { status: 301, headers: { location: target.location, 'cache-control': 'no-store' } });
     checkOrigin(request, env, target);
     const caller = await authenticate(request, env);
+    if (target.kind === 'image') return env.IMAGES ? await imageResponse(env,target.id) : new Response(null,{status:404});
     if (target.kind === 'rooms') {
       if (caller.actor.kind !== 'human' || caller.access !== 'write') return new Response(null,{status:403});
       return await serveRooms(request,d1Executor(env.DB));
@@ -322,6 +327,7 @@ export async function handleRequest(
     }
     if (target.kind === 'ui' || target.kind === 'write' || target.kind === 'not_found_page') {
       const page = await serveUi(request, target, { db: d1Executor(env.DB), labels: actorLabels(env), caller: uiCaller(caller, dispatcher, env),
+        ...(env.IMAGES ? {issueImages:(id:string)=>issueImages(env,id)} : {}),
         dispatch: (issueId, posted) => dispatcher.press(posted, env, caller, issueId) });
       // Workers advance this clock only across I/O, so the duration is the time spent waiting on Access keys and D1.
       page.headers.set('server-timing', `worker;dur=${(performance.now() - started).toFixed(1)}`);
