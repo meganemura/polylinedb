@@ -1260,6 +1260,22 @@ describe('agent rooms over authenticated MCP', () => {
     }
   });
 
+  it('hides an offer from both sessions when its successor becomes ambiguous', async t => {
+    const {register,root,approve,other} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    await root('team_retire',{member:'former',pause_role:'Build',successor:'next',reason:'Limited quota'});
+    assert.equal((await next('pd_run')).relief_offers.length,1);
+    const duplicate = await register('next',other);
+    for (const session of [next,duplicate]) {
+      assert.equal((await session('pd_run')).relief_offers,undefined);
+      await session('team_role_join',{role:'Build',relieve:'former'},true);
+    }
+    assert.equal((await former('pd_run')).next,'resume');
+  });
+
   for (const prepared of [false,true]) it('hands off one paused role between hosts '+(prepared?'with':'without')+' a note', async t => {
     const {root,register,approve,board,html,sqlite,env,owner,project} = await retirementFixture(t);
     const former = await register('former');

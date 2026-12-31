@@ -47,8 +47,10 @@ export async function runContext(db: DB, project: string, current: string, who: 
         JOIN agent_reliefs o ON o.successor=a.id JOIN agent_tags t ON t.id=o.member
         JOIN board_roles b ON b.project=o.project AND b.role=o.role
         WHERE s.project=? AND s.actor=? AND s.session_id=? AND o.accepted_token IS NULL
+          AND (SELECT count(*) FROM agent_sessions u WHERE u.project=s.project AND u.name=s.name)=1
+          AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.agent=a.id AND m.role=o.role)
           AND o.joined IS NOT NULL AND o.offered_at>unixepoch()*1000-86400000
-        ORDER BY o.offered_at DESC LIMIT 10`,params,
+        ORDER BY o.offered_at DESC,o.id DESC LIMIT 11`,params,
     },{
       sql:`SELECT o.role,a.name AS previous_agent,r.task,r.blocker,r.ended AS paused_at,
         (SELECT json_group_array(json_object('issue_id',i.id,'title',substr(i.body,1,160),
@@ -57,7 +59,7 @@ export async function runContext(db: DB, project: string, current: string, who: 
         json_array_length(o.claim_ids)>5 AS more_claims
         FROM board_members b JOIN agent_reliefs o ON o.accepted_join=b.joined
         JOIN agent_retirements r ON r.token=o.accepted_token JOIN agent_tags a ON a.id=o.member
-        WHERE b.project=? AND b.actor=? AND b.session_id=? ORDER BY r.ended DESC LIMIT 4`,params:[current,...params],
+        WHERE b.project=? AND b.actor=? AND b.session_id=? ORDER BY r.ended DESC,o.id DESC LIMIT 5`,params:[current,...params],
     },{
       sql:`SELECT o.role,o.reason,o.return_at,n.name AS successor FROM agent_sessions s JOIN agent_tags a USING(project,name)
         JOIN retired_agents r ON r.agent=a.id JOIN agent_reliefs o ON o.accepted_token=r.token
@@ -71,8 +73,8 @@ export async function runContext(db: DB, project: string, current: string, who: 
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
-    ...(offers?.rows.length ? {relief_offers:offers.rows} : {}),
-    ...(previous?.rows.length ? {recorded_work:previous.rows.map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),
+    ...(offers?.rows.length ? {relief_offers:offers.rows.slice(0,10),more_relief_offers:offers.rows.length>10} : {}),
+    ...(previous?.rows.length ? {more_recorded_work:previous.rows.length>4,recorded_work:previous.rows.slice(0,4).map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),
     ...(handoffs?.rows.length ? {role_handoffs:handoffs.rows.slice(0,4),more_role_handoffs:handoffs.rows.length>4} : {}),
     proposals:proposals.rows,moves:moves.rows};
 }
