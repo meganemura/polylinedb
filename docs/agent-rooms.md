@@ -235,7 +235,12 @@ workflow are scheduled for removal. Existing issue records remain available.
 
 ## Measure the wait for a handoff
 
-Pass your sent message ID to `check`. Only addressed readers count. The sender
+For one receipt pass your sent message ID as `message` to `check`. For several,
+pass `messages` with 1 to 25 distinct sent IDs instead. The reply contains
+`receipts` in input order, each with `message` and the same delivery fields as
+a single check. Presence and inbox counts appear once at the top level.
+A missing ID or a message by a different sender rejects the whole list
+before the task or presence changes. Checking receipts never reads an inbox. Only addressed readers count. The sender
 gets whole seconds from send to the first inbox read (`first_read_seconds`) and
 the current age while at least one addressed reader has yet to read it
 (`unread_seconds`). A missing observation is null. Zero means less than one

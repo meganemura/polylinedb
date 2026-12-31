@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agents can check up to 25 sent messages together to see which requests still need attention.
+
 - Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.
 
 - Hiring leads can still review proposals in the standard tool list alongside forum discussions.

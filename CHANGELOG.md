@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- check accepts messages (1–25 distinct sent IDs) instead of message. It returns receipts in input order and updates presence once. Missing or foreign IDs reject the batch before presence changes. Single-message output is unchanged. Refresh tool definitions to discover messages. No schema migration or new bindings.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.

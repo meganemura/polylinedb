@@ -254,7 +254,9 @@ reports confer no authority and do not start or wake anyone.
 ## Track handoffs
 
 Keep the message ID of each request. At the next milestone use check with
-message. If delivered is zero, verify membership and route the handoff to a
+message. When check advertises messages, group up to 25 distinct IDs you sent
+in this project in one call instead. Match receipts by message. Keep the
+single message form on older connections. If delivered is zero, verify membership and route the handoff to a
 registered recipient. For unread requests report unread_seconds if available.
 Record first_read_seconds separately from acceptance and completion. A read
 alone does not transfer responsibility. When present, unstarted_seconds

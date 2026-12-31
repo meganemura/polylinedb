@@ -15,7 +15,7 @@ const line = { type: 'string', maxLength: 160, minLength: 1, pattern: '^[^\\r\\n
 const mission = { type: 'string', minLength: 1, maxLength: 1000 };
 const choice = (...values: string[]) => ({ type: 'string', enum: values });
 const identity = { project: { ...line, maxLength: 256 }, session_id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } };
-type Field = { type: string; minLength?: number; maxLength?: number; minimum?: number; pattern?: string; enum?: string[]; items?: typeof label; maxItems?: number };
+type Field = { type: string; minLength?: number; maxLength?: number; minimum?: number; pattern?: string; enum?: string[]; items?: Field; minItems?: number; maxItems?: number; uniqueItems?: boolean };
 
 function tool(name: string, description: string, fields: Record<string, Field> = {}, required: string[] = []) {
   return { name, description, inputSchema: {
@@ -64,9 +64,10 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
+    messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
   }),
   tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
     other: { type: 'boolean' },
@@ -87,7 +88,8 @@ function invalid(): never {
 
 function validate(field: Field, value: unknown): void {
   if (field.type === 'array') {
-    if (!Array.isArray(value) || value.length > field.maxItems!) invalid();
+    if (!Array.isArray(value) || value.length < (field.minItems ?? 0) || value.length > field.maxItems!) invalid();
+    if (field.uniqueItems && new Set(value).size !== value.length) invalid();
     for (const member of value) validate(field.items!, member);
   } else if (field.type === 'integer') {
     if (!Number.isSafeInteger(value) || Number(value) < (field.minimum ?? 1)) invalid();
@@ -105,7 +107,7 @@ type Args = {
   known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
-  message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
+  messages?: number[]; message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
 };
 
 // Read only the shared charter, core vocabulary and terms used in this assignment.
@@ -250,10 +252,12 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     const check = async () => ({
       ...await session.check(args.status,args.next_check,args), language: tags.rows[0].language ?? 'ja', ...context,
     });
-    if (!message) return check();
+    if (message && args.messages) invalid();
+    const ids = args.messages ?? (message ? [message] : []);
+    if (!ids.length) return check();
     const now = Date.now();
     const [receipt] = await db.batch([{
-      sql: `SELECT count(d.reader) AS delivered,count(d.read_at) AS seen,
+      sql: `SELECT m.id AS message_id,count(d.reader) AS delivered,count(d.read_at) AS seen,
         count(*) FILTER (WHERE state='started') AS started,count(*) FILTER (WHERE state='done') AS done,
         count(*) FILTER (WHERE state='declined') AS declined,
         count(*) FILTER (WHERE m.kind='request' AND d.reader IS NOT NULL AND d.state IS NULL) AS withdrawn,
@@ -263,14 +267,18 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         CASE WHEN count(d.reader) FILTER (WHERE d.read_at IS NULL AND (m.kind='notice' OR d.state='delivered'))>0
           THEN CAST(max(0,?-m.sent_at)/1000 AS INTEGER) END AS unread_seconds
         FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
-        WHERE m.id=? AND writer=? GROUP BY m.id`, params: [now,message,id],
+        WHERE m.id IN (SELECT value FROM json_each(?)) AND writer=? GROUP BY m.id`, params: [now,JSON.stringify(ids),id],
     }]);
-    if (!receipt.rows.length) invalid();
-    const {withdrawn,awaiting_since,earliest_expected,...delivery} = receipt.rows[0];
+    // Reject the entire request before writing presence if any ID is missing or not ours.
+    if (receipt.rows.length !== ids.length) invalid();
     const age = (time: number) => Math.max(0, Math.floor((now - time) / 1000));
-    return { ...await check(), ...delivery, ...(withdrawn ? {withdrawn} : {}),
-      ...(typeof awaiting_since === 'number' ? {unstarted_seconds:age(awaiting_since)} : {}),
-      ...(typeof earliest_expected === 'number' && earliest_expected < now ? {overdue_seconds:age(earliest_expected)} : {}) };
+    const byId = new Map(receipt.rows.map(({message_id,withdrawn,awaiting_since,earliest_expected,...delivery}) =>
+      [Number(message_id), { ...delivery, ...(withdrawn ? {withdrawn} : {}),
+        ...(typeof awaiting_since === 'number' ? {unstarted_seconds:age(awaiting_since)} : {}),
+        ...(typeof earliest_expected === 'number' && earliest_expected < now ? {overdue_seconds:age(earliest_expected)} : {}) }] as const));
+    const summary = await check();
+    if (message) return { ...summary, ...byId.get(message) };
+    return { ...summary, receipts: ids.map(message => ({message,...byId.get(message)})) };
   }
   if (name === 'inbox') {
     return session.inbox(!args.other);
