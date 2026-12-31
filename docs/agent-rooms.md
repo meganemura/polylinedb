@@ -573,13 +573,14 @@ issue comments and browser views do not update last_check. The board cannot
 infer availability, wake capability or whether a session has stopped from
 this timestamp.
 
-When someone declares standby, Board, Rooms and Projects show 依頼あり
+When someone declares standby, Board, Rooms and Projects show 依頼の対応待ち (次の確認で対応 for a future next_check)
 for outstanding unstarted requests and for started requests past their
 expected completion. The 15-minute threshold for older requests counts
 from delivery for an unstarted request and from the missed estimate for
 a started request. A future estimate alone does not flag standby. These
 labels never start another agent or change the request.
 An older request shows a neutral count and the earliest relevant time.
+Only an owner wake request enters the waiting group. Other requests stay behind owner decisions.
 An explicit standby prefix 司令室： or オーナーのみ： identifies the coordinator
 or the owner as the wake contact. On entry to standby, review_request may
 identify a read, unfinished request. Verify its outcome before marking it done.
@@ -621,3 +622,12 @@ Only a delivery to someone outside the addressed list proves that a message
 was broadcast. Private messages, all-addressed sends, messages without a
 recipient and help threads stay out of this view. The counts cover visible
 messages only. A missing message on this page says nothing about delivery.
+
+## Department navigation
+
+Open a department from the Board tree or side panel. Its URL uses the project
+and dept query parameters. Older links with a dept- fragment still highlight
+the department in the tree. Hover over a department or focus its link with
+the keyboard to preview the mission, activity and team size. On touch screens,
+tap the department to open the same details. The department page lists its
+members, their work, child departments and available management controls.
