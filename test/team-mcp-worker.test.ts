@@ -365,6 +365,8 @@ describe('agent rooms over authenticated MCP', () => {
     const board='board?project=test%2Ftime';
     const detail=board+'&agent=dev';
     assert.match(await get(detail),/JST/);
+    assert.doesNotMatch(await get(board),/name="timezone"/);
+    assert.equal((await save('UTC')).status,400);
     sqlite.exec(readFileSync(new URL('../migrations/board-timezones.sql',import.meta.url),'utf8'));
     assert.match(await get(board),/name="timezone"/);
     assert.doesNotMatch(await get(board,reader),/name="timezone"/);
@@ -373,6 +375,12 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await save(zone,owner,'https://cross.example')).status,403);
     for(const bad of ['Unknown/City','+03:00','Tokyo<script>',''])assert.equal((await save(bad)).status,400);
     assert.equal((await save(zone)).status,303);
+    const stale=await handleRequest(new Request('https://pd.example/ui/i/'+issue.id+'/priority',{
+      method:'POST',headers:{'cf-access-jwt-assertion':owner,origin:'https://pd.example','content-type':'application/x-www-form-urlencoded'},
+      body:'priority=1&v.priority=99',
+    }),env,authenticate);
+    assert.equal(stale.status,409);
+    assert.match(await stale.text(),/The last change was by [^<]+America\/New_York/);
     sqlite.exec("INSERT INTO board_settings VALUES ('test/time','en')");
     const set=sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE project='test/time'");
     set.run(Date.parse('2026-03-08T06:59:00Z'));

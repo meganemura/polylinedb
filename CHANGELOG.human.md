@@ -17,6 +17,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Choose a time zone beside the project language on Board. Rooms, forum deadlines and issue pages use the same local clock, including daylight saving changes. The default is Japan time.
 
+- Edit warnings use the same clock as the issue. The time zone form appears once settings can be saved.
+
 - Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.
 
 - Hiring leads can still review proposals in the standard tool list alongside forum discussions.

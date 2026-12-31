@@ -7,7 +7,7 @@ import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint,
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
-import { availableZones, readZone, saveZone } from './zone.ts';
+import { availableZones, zoneSetting, saveZone } from './zone.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const styles = `
@@ -174,7 +174,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
-  const [board,vocabulary,standing,attention,requests,handoff,work,zone] = await Promise.all([
+  const [board,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
@@ -190,7 +190,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         AND (? IS NULL OR s.name=?) ORDER BY c.expires_at,i.sort_key LIMIT 51`,
       params:[project!,current,memberName,memberName],
     }]) : [],
-    readZone(db,current),
+    zoneSetting(db,current),
   ]);
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
@@ -375,7 +375,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<small>${text(zoneLabel(zone))}</small><details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}
   <p>タイムゾーン · ${text(zone)}</p>
-  ${manage && current ? `<form method="post" action="${action}">
+  ${manage && current && editable ? `<form method="post" action="${action}">
     <input name="timezone" aria-label="タイムゾーン" required autocomplete="off" spellcheck="false" list="zones" value="${text(zone)}">
     <datalist id="zones">${availableZones().map(z=>'<option value="'+text(z)+'"></option>').join('')}</datalist>
     <button>保存</button></form><small>例　Asia/Tokyo、America/New_York</small>` : ''}</details></header>

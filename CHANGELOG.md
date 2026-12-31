@@ -328,6 +328,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Add optional board_timezones keyed by room project. Apply migrations/board-timezones.sql after room-projects.sql to enable manager saves. Project UI timestamps follow the selected zone with Asia/Tokyo as fallback. No tool or timestamp storage changes.
 
+- Check board_timezones availability before offering or accepting saves and use the project zone for issue write conflicts and claim refusals.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.
