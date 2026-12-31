@@ -350,7 +350,7 @@ try {
   await roomCall('dev','agent_register',{kind:'antigravity',room:'review',rename_to:'reviewer'});
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
-  await roomCall("lead","team_retire",{member:"reviewer",reason:"Finished review",pending:'decline'});
+  await roomCall("dev","team_retire",{member:"reviewer",reason:"Finished review",pending:'decline'});
   const summary = await roomCall('lead','check',{message:openReview.message});
   assert.equal(summary.seen,0);
   assert.equal(summary.declined,1);

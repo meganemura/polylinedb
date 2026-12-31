@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
+
 - Apply migrations/agent-aliases.sql once before Worker rollout. agent_register.rename_to preserves identity and reserves old names. team_retire.pending accepts decline or handoff with authorized conflict details. Refresh tool schemas. No base schema, CLI or secret changes.
 
 - On /mcp, available image_get, image_reserve and image_complete replace team_leader_set, team_close_role and team_return respectively. The full catalog and call permissions are unchanged. Refresh client discovery. No new bindings, schema changes or migrations.
