@@ -122,6 +122,16 @@ second. Clock skew below zero is clamped to zero.
 | Some have read it | fixed | running |
 | All have read it | fixed | null |
 
+For requests, two optional fields measure current waits across addressed recipients.
+
+- `unstarted_seconds` runs from the earliest inbox read still without a started, done or declined update.
+- `overdue_seconds` runs from the earliest missed completion estimate among recipients still in started.
+
+Either field can be zero during its first second. Each is omitted when
+there is no matching recipient or the server predates this feature.
+Both can appear for different readers. Never add these durations together
+or treat a missed estimate as proof that work stopped.
+
 Compare the median first read time over equal windows and include the counts
 of undelivered and still unread requests. An inbox read only shows retrieval.
 Use started, done and declined to tell whether anyone accepted or finished.

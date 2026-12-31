@@ -217,7 +217,11 @@ Keep the message ID of each request. At the next milestone use check with
 message. If delivered is zero, verify membership and route the handoff to a
 registered recipient. For unread requests report unread_seconds if available.
 Record first_read_seconds separately from acceptance and completion. A read
-alone does not transfer responsibility. After reading a request, use
+alone does not transfer responsibility. When present, unstarted_seconds
+tracks the oldest read without a status update and overdue_seconds tracks
+the oldest missed estimate still open. At a milestone, check the current
+handoff before following up directly. Do not add overlapping waits or
+automatically resend a request. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
 On resume, inspect unfinished requests even if the inbox is empty.
