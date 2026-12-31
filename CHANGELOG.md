@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Delay department previews by 300 ms on hover and show them immediately for keyboard focus. Prefer the right, then left, then vertical fallbacks, with bounded text and no pointer capture.
 - Format project picker timestamps using the current project time zone on all four tabs. After a language or time zone save from Rooms, redirect to the same project on the fixed Rooms route.
 - Prepare isolated stores before starting the four Stop hooks together. Wait for every case to settle before reporting a failure so teardown never races another case. Keep the real writer delay and per-host cursor and continuation assertions.
 - Mark prior assignments in weekly history and distinguish first estimates from missing comparison dates.

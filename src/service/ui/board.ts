@@ -77,18 +77,22 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node{position:relative;anchor-name:--node;anchor-scope:--node}
 .node:hover,.node:focus-visible{z-index:3}
 .preview,.face-name{display:none;position:absolute;z-index:4;left:0;top:100%;width:100%;padding:10px 12px;background:var(--surface);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 18px #11182724;color:var(--ink);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-.preview{max-height:45dvh;overflow:auto}
+.preview{pointer-events:none;top:0;left:calc(100% + 8px);width:min(290px,94vw);max-height:min(128px,96dvh);overflow:hidden}
+.preview>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .face-chip{display:inline-flex;position:relative;align-items:center;min-width:0;max-width:100%;anchor-name:--face;anchor-scope:--face}
 .face-chip svg{pointer-events:none;flex:none}
 .face-name{z-index:5;top:auto;bottom:100%;width:max-content;max-width:min(230px,85vw);padding:4px 8px;pointer-events:none}
 @supports (anchor-scope:--node) and (top:anchor(bottom)){
 .preview,.face-name{position:fixed;position-try-fallbacks:flip-block}
-.preview{position-anchor:--node;width:min(anchor-size(width), 94vw);left:clamp(3vw,anchor(left),calc(97vw - min(anchor-size(width),94vw)));top:anchor(bottom)}
+.preview{position-anchor:--node;left:calc(anchor(right) + 8px);top:clamp(2dvh,anchor(top),max(2dvh,98dvh - 128px));position-try-fallbacks:flip-inline,--preview-below,--preview-above}
+@position-try --preview-below{left:clamp(3vw,anchor(left),calc(97vw - min(290px,94vw)));top:calc(anchor(bottom) + 6px)}
+@position-try --preview-above{left:clamp(3vw,anchor(left),calc(97vw - min(290px,94vw)));top:auto;bottom:calc(anchor(top) + 6px)}
 .face-name{position-anchor:--face;bottom:anchor(top);left:clamp(3vw,anchor(left),calc(97vw - min(230px,85vw)))}
 }
 .node:focus-visible .preview{display:block}
 @media(hover:hover){
-.node:hover .preview{display:block}
+@keyframes show-preview{from{visibility:hidden}to{visibility:visible}}
+.node:hover:not(:focus-visible) .preview{display:block;animation:show-preview 0s 300ms backwards}
 .face-chip:hover .face-name{display:block}
 }
 @media(hover:none){
