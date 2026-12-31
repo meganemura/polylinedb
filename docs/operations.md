@@ -849,3 +849,13 @@ Use `pd export --historical` for read-only recovery from a canonical historical 
 See [issue prerequisites](prerequisites.md) for graph commands and ready/blocked worklists.
 See [project memory](memory.md) for memory operations and upgrade details.
 Version 1 UUID stores and configurations require an explicit rebuild; opening them does not silently migrate or overwrite data.
+
+## Compatibility after distributing the pd-run entry
+
+After the first thin entry ships, every deployment and rollback target must
+retain the pd_run guide and entry fields, including reference reads and
+known_version handling. Before switching versions, check the candidate with
+guide=start, a repeat using its version, and a project call with entry="1".
+If a rollback predates that protocol, carry the guide support onto the
+rollback candidate and verify it first. Never restart a paused or retired
+session to update its plugin.
