@@ -8,7 +8,21 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Show sibling teams only for roles you lead.
+- See your teams and active request contacts first. The full directory remains available on demand.
+- Keep a mission report when the current leader is formally appointed again.
+- Leaders can add a mission update to their usual check-in. Board shows which departments need a decision or support.
+- Count only approved openings in team summaries.
+- Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
+- Continue a second page of routine messages at a break without interrupting ongoing work.
 
+- When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
+- Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
+- Starting or resuming a session now includes a check that its title matches the registered name. The agent reports the outcome.
+- You can inspect any role by name before joining, even when it falls outside the first three suggestions.
+- The role picker asks you to read the original description when it cannot find the owner decisions.
+- Role suggestions keep owner decisions separate even when several headings share one line.
+- Starting a project now offers up to three roles, with the recommended one first, so you can choose without writing a paragraph. An empty permission list stays empty even when the next line lists actions that need approval.
 - When an agent stops for approval or repeats a CI wait, it can see one available task for its role without another prompt from you.
 - The check tool explains how to avoid receiving unchanged working practices.
 - When a department closes or merges, its working practices are kept for review. They do not automatically apply to the new department.

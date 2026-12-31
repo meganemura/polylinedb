@@ -59,8 +59,11 @@ test('check updates presence without consuming notices or exposing bodies', asyn
 test('only the returned page for this recipient is marked read', async t => {
   const { session } = setup(t);
   for (let i = 0; i < 26; i++) await session(1).send({ ...notice, mentions: [2,3], urgency: 'break' });
-  assert.equal(((await session(2).inbox()).messages).length, 25);
-  assert.deepEqual(await session(2).check(), { ...empty, unread: 1, next: 'read' });
+  const page = await session(2).inbox();
+  assert.equal(page.messages.length, 25);
+  assert.equal(page.next, "read");
+  assert.deepEqual(await session(2).check(), { ...empty, unread: 1 });
+  assert.deepEqual(await session(2).check(undefined,undefined,{at_break:true}), { ...empty, unread: 1, next: "read" });
   assert.equal(((await session(2).inbox()).messages)[0].id, 26);
   assert.deepEqual((await session(2).inbox()).messages, []);
   assert.equal((await session(3).check()).unread, 26);

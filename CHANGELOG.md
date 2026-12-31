@@ -319,7 +319,21 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
+- Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.
+- Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.
+- Apply migrations/mission-signals.sql before deploying. Store optional leader reports with check, show direct reports in team_board and date older signals on Board. Reset the current signal on mission or leadership changes.
+- Filter open staffing jobs by state and label the bounded help count as recent.
+- Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
+- Test the remaining deferred message after a 25-item inbox page during work and at a break.
 
+- Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
+- Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
+- pd-run requires a session title check on registration, relief, resume and rename. Codex targets the current thread by omitting threadId. No server changes.
+- pd_run returns other_roles before joining. Pass role with project to inspect any exact match. Refresh the MCP schema. Mission summaries preserve version numbers.
+- Omit permission summaries when the owner section is missing. Recognize emphasized permission labels.
+- Only opening requests receive host priority. Stop permission previews at inline and Markdown headings. Missing boundaries return null.
+- pd_run with no membership returns at most three role choices. The first is recommended. Optional kind ranks an opening that names that host first. Each choice adds recommended, suggested_name, ask, why, mission_line, without_asking and ask_owner. Empty permission sections return null. Occupied roles without openings rank last. Existing request and mission fields stay. Resume is unchanged. No migration.
 - check can return next=work and issue when no request takes priority at a stop or on a repeated CI wait. Match ready work by role label and session membership. No migration.
 - Apply migrations/practice-archive.sql after role-practices.sql. A BEFORE DELETE trigger on board_roles copies active practices to archived_role_practices with archived_at in Unix seconds.
 - Pass known_practices on check and discard removed_practices. Registered sessions without a role receive project practices in pd_run and check. Department and role entries still require membership.

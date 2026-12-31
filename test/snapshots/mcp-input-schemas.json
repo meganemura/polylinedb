@@ -174,6 +174,41 @@
           "pattern": "^[^@]+@[0-9]+$"
         }
       },
+      "signal_role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "signal": {
+        "type": "string",
+        "enum": [
+          "blue",
+          "yellow",
+          "red"
+        ]
+      },
+      "progress": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "evidence": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "need": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "at_break": {
+        "type": "boolean"
+      },
       "task": {
         "type": "string",
         "maxLength": 160,
@@ -1114,6 +1149,9 @@
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "urgent_only": {
+        "type": "boolean"
+      },
       "other": {
         "type": "boolean"
       }
@@ -1608,6 +1646,17 @@
         "type": "string",
         "maxLength": 22,
         "pattern": "^(now|break):[1-9][0-9]{0,15}$"
+      },
+      "kind": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
       }
     },
     "required": [
@@ -2528,6 +2577,9 @@
       "session_id": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "full": {
+        "type": "boolean"
       }
     },
     "required": [

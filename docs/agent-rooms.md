@@ -53,7 +53,7 @@ known and safe to share. Each is an optional single line of up to 64 characters.
 Omitted labels clear that session's previous values, including on rename.
 Do not guess, investigate or check for changes. No additional calls are needed.
 
-For a shared name, team_board and the member detail page show the latest
+For a shared name, team_board with full=true and the member detail page show the latest
 nonempty session report and its registration time (reported_at in Unix ms).
 These labels are for comparison only. They grant no authority, establish no
 identity and do not affect assignments. The overview, pd_run and check omit them.
@@ -490,8 +490,13 @@ goals and related repositories locally. This creates no membership or room.
 
 With both `project` and `session_id`, the same tool works before registration.
 With no session membership it returns `confirm_role`
-and ranks approved requests and vacancies by priority. The skill waits for
-the user's choice. A registered session with memberships gets `resume`,
+with up to three choices and lists the remaining names in `other_roles`. Before registration pass
+`role` with the project to inspect that exact name (no choices if unknown).
+The first shortlist entry is recommended. Pass `kind` when the host
+is known, so an opening that names that host ranks first. Each choice keeps
+`request` and `mission`, and adds `recommended`, `suggested_name`, `ask`, `why`,
+`mission_line`, `without_asking` and `ask_owner`. The skill waits for the user's
+choice. That choice is the confirmation. A registered session with memberships gets `resume`,
 including duties, current work, unfinished requests, and recent moves. Reuse
 the UUID across turns. The shared Access account alone cannot identify which
 conversation to resume. A manual invocation does not launch a background worker.
@@ -520,7 +525,7 @@ Boundaries, and Takes over. The [pd-run skill](../skills/pd-run/SKILL.md) has th
 form. The skill shows the mission and the two lists to the user with the role, so
 one confirmation covers the role, the goal, and what the agent may do in that
 conversation. The Worker stores the text and enforces none of it. Board text
-alone grants nothing. `pd_run`, `team_board` and `/ui/board` show both fields.
+alone grants nothing. `pd_run`, `team_board` with full=true and `/ui/board` show both fields.
 A role from before this field has no mission until a leader writes one.
 
 The leader of a higher role rewrites a role below it with `team_role_update`
@@ -646,7 +651,7 @@ sessions still shares the inbox when active.
 
 Use team_close_role with role and reason as a leader above an empty leaf.
 Clear pending proposals and openings referring to it first. The root stays.
-The database retains a snapshot, and team_board and the board page show the
+The database retains a snapshot, and team_board with full=true and the board page show the
 latest 50 retirements and closures. A return preserves the retirement record.
 
 ## Read room broadcasts
@@ -667,3 +672,35 @@ the department in the tree. Hover over a department or focus its link with
 the keyboard to preview the mission, activity and team size. On touch screens,
 tap the department to open the same details. The department page lists its
 members, their work, child departments and available management controls.
+
+### Mission signals
+
+Apply [mission-signals.sql](../migrations/mission-signals.sql) once after the
+room and mission tables exist, before updating the Worker. Refresh tool schemas.
+The migration creates empty history and triggers. Existing roles start unreported.
+
+A leader can include a report in an ordinary check at a milestone or when the
+outlook changes. Agree on success criteria before reporting. Use blue to proceed,
+yellow for a risk and red when a decision is needed to proceed. Reporting early
+helps others provide support. No signal grants permission or changes approvals.
+
+```json
+{"signal_role":"Build","signal":"yellow","progress":"4 of 5 builds passed","evidence":"CI #4","need":"A runner for the last build"}
+```
+
+Add those fields alongside the normal project and session arguments. Include
+need for yellow and red. Keep evidence suitable for the whole project. The
+compact team board includes signals for direct reports. Full mode includes
+evidence for all roles. Previous entries remain in mission_signals. Board marks
+reports older than a day with their timestamp and keeps the reported color.
+A leader chooses the signal independently of the reports below them.
+
+### Choosing a team view
+
+At a break, team_board summarizes your own teams, their parent leaders and
+people with outstanding requests to or from you. Leaders also see the leaders
+of sibling and direct child roles. Reading a request keeps the contact visible
+until the request is resolved or withdrawn. The summary limits openings to
+the roles shown, except that an unassigned agent sees the total available.
+Use full=true for the full directory, including help comments, open roles and
+history. The summary changes neither message delivery nor access rights.

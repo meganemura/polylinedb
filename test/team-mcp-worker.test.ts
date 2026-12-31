@@ -337,7 +337,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1121,6 +1121,11 @@ describe('agent rooms over authenticated MCP', () => {
     await first('check',{known_context:['bad']},true);
     await first('check',{known_context:Array(9).fill('item@1')},true);
     assert.deepEqual(titles(await first('check',{finished:true})),['Project charter','Core term: ロール']);
+    const shared='共通の進め方'.repeat(140)+'最後';
+    note(project,'Core term: 共通の進め方',shared);
+    const guidance=(await first('check',{known_context:known})).project_context[0];
+    assert.equal(guidance.body,shared);
+    assert.equal(guidance.truncated,0);
     await first('team_role_join',{role:'経営'},true);
     assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,303);
     await root('team_role_join',{role:'経営'});
@@ -1161,6 +1166,15 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_job_review',review,true);
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
     assert.equal((await newcomer('pd_run')).choices[0].mission,'利用者が困らない開発');
+    const startChoices = (await newcomer('pd_run',{kind:'grok'})).choices;
+    const namedRole = await newcomer('pd_run',{role:'経営'});
+    assert.deepEqual(namedRole.choices.map((r:{role:string})=>r.role),['経営']);
+    assert.ok(namedRole.other_roles.includes('開発'));
+    assert.deepEqual((await newcomer('pd_run',{role:'Missing'})).choices,[]);
+    assert.ok(startChoices.length<=3);
+    assert.equal(startChoices[0].recommended,true);
+    assert.equal(startChoices[0].why,'opening');
+    assert.equal(startChoices[0].ask,'開発とレビュー');
     const brief = {role:'開発',mission:'利用者が <毎日> 使える',purpose:'Track: 不具合 3 件\nWithout asking: 自分のブランチへの push'};
     await first('team_role_update',brief,true);
     await duplicate('team_role_update',brief,true);
@@ -1179,9 +1193,26 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(titles(await first("pd_run")).includes("Term: Web 開発"));
     await first("check",{finished:true});
     assert.equal((await second('team_role_join',{role})).leader,'dev');
+    const signal={signal_role:role,signal:'red',progress:'3件中2件',evidence:'<test>',need:'予算の判断'};
+    await second('check',{...signal,task:'rejected'},true);
+    await first('check',{...signal,need:undefined},true);
+    await first('check',signal);
+    const reports=async()=> (await root('team_board')).roles.find((r:{role:string})=>r.role===role);
+    assert.equal((await reports()).signal,'red');
+    assert.equal((await reports()).evidence,undefined);
+    await root('team_leader_set',{role,member:'dev'});
+    assert.equal((await reports()).signal,'red');
+    assert.match(await (await page(owner,undefined,undefined,role)).text(),/根拠　&lt;test&gt;/);
+    await root('team_leader_set',{role,member:'review'});
+    await root('team_leader_set',{role,member:'dev'});
+    assert.equal((await reports()).signal,undefined);
+    await first('check',{...signal,signal:'blue',need:undefined});
+    assert.equal((await reports()).signal,'blue');
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,2);
     assert.equal((await first('check')).unread,0);
     const mission = 'x'.repeat(999)+'\n';
     assert.deepEqual(await root('team_role_update',{role,mission}),{...brief,mission});
+    assert.equal((await reports()).signal,undefined);
     await root('team_role_update',{role,mission});
     await first('team_role_update',{role,mission:'自分で書き換える'},true);
     const told = (await first('inbox')).messages;
@@ -1211,11 +1242,13 @@ describe('agent rooms over authenticated MCP', () => {
     await second('team_role_join',{role:child.role});
     await root('team_leader_set',{role:child.role,member:'review'});
     await first('check',{task:'API の修正',blocker:'部署内：review：再現できません <img>'});
-    const board = await second('team_board');
+    const compact = await second('team_board');
+    assert.ok(!('mission' in compact.roles[0]) && !('history' in compact));
+    const board = await second('team_board',{full:true});
     const topic = board.agents[0].topic;
     await second('help_comment',{topic,body:'ログを確認しましたか？'});
-    assert.equal((await first('check')).unread,1);
-    assert.equal((await first('inbox')).messages[0].topic,topic);
+    assert.equal((await first('check')).next,'read');
+    assert.equal((await first('inbox',{urgent_only:true})).messages[0].topic,topic);
     const now = Date.now();
     const clock = t.mock.method(Date, "now", () => now);
     await second("check",{task:"review <changes>"});
@@ -1271,9 +1304,11 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await second('team_role_join',{role})).leader,'dev');
     await first('check',{resolved:true});
     await second('help_comment',{topic,body:'late'},true);
-    assert.equal((await second('team_board')).comments.length,0);
+    assert.equal((await second('team_board',{full:true})).comments.length,0);
     const extra = await first('team_role_define',{role:'経営',kind:'opening',purpose:'追加募集'});
+    assert.equal((await first('team_board')).openings,0);
     await root('team_job_review',{job:extra.id,decision:'approve'});
+    assert.equal((await first('team_board')).openings,1);
     assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
     await root('team_role_join',{role:'経営'});
     assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
@@ -1402,7 +1437,7 @@ describe('agent rooms over authenticated MCP', () => {
       return call;
     };
     const root = await register('chief');
-    const board = () => root('team_board');
+    const board = () => root('team_board',{full:true});
     const approve = async (role: string, parent?: string, kind = 'role') => {
       const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : {}});
       const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
@@ -1418,6 +1453,24 @@ describe('agent rooms over authenticated MCP', () => {
     }),env,authenticate)).text();
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
+  it('lets an unregistered session inspect a fourth role by name', async t => {
+    const {approve,env,owner,project} = await retirementFixture(t);
+    for (const role of ['Research','Trust','Types']) await approve(role,'HQ');
+    const session_id = randomUUID();
+    const inspect = async (role?: string) => {
+      const {json} = await callMcp(env,owner,'tools/call',{name:'pd_run',arguments:{project,session_id,role}});
+      assert.equal(json.result.isError,false);
+      return json.result.structuredContent;
+    };
+    const start = await inspect();
+    assert.equal(start.choices.length,3);
+    assert.deepEqual(start.other_roles,['HQ']);
+    const selected = await inspect('HQ');
+    assert.equal(selected.agent,null);
+    assert.equal(selected.choices[0].purpose,'HQ');
+    assert.equal(selected.choices.length,1);
+  });
+
 
   it('delivers inherited practices in order and only changes on subsequent checks', async t => {
     const {root,register,approve,html} = await retirementFixture(t);
@@ -2180,6 +2233,7 @@ describe('agent rooms over authenticated MCP', () => {
     const reply = {room:'work',reply_to:message,body:'Done',mentions:['lead']};
     await invoke(alice,'review','send',reply,true);
     const other = await invoke(bob,'dev','send',reply);
+    assert.equal((await invoke(alice,'lead','check')).next,'read');
     const presence = () => sqlite.prepare("SELECT task,last_check FROM agent_tags WHERE name='lead'").get();
     const beforeBadBatch = presence();
     await invoke(alice,'lead','check',{messages:[message,other.message],task:'must not persist'},true);
@@ -2226,6 +2280,14 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await member('check',wait)).issue,later);
     assert.equal((await member('check',{finished:true,standby:'Tomorrow'})).issue,later);
     const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Before stopping'});
+    assert.equal((await member('check')).next,'continue');
+    assert.equal((await member('check',{at_break:true})).next,'read');
+    const {message:urgent}=await root('send',{room:'work',mentions:['dev'],urgency:'now',body:'Stop'});
+    assert.equal((await member('check')).next,'read');
+    const page=await member('inbox',{urgent_only:true});
+    assert.deepEqual(page.messages.map((m:{id:number})=>m.id),[urgent]);
+    assert.equal(page.unread,1);
+    assert.equal(page.next,'continue');
     assert.equal((await member('check',{finished:true})).next,'read');
     await member('inbox');
     const reminder=await member('check',{finished:true});
@@ -2258,6 +2320,62 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('focuses team summaries on nearby roles and unfinished request contacts',async t=>{
+    const {root,register,approve}=await retirementFixture(t);
+    const build=await register('builder'),test=await register('tester'),peer=await register('peer');
+    const sales=await register('sales'),rep=await register('rep');
+    await approve('Build','HQ');
+    await approve('Sales','HQ');
+    await approve('Test','Build');
+    await build('team_role_join',{role:'Build'});
+    await sales('team_role_join',{role:'Sales'});
+    await test('team_role_join',{role:'Test'});
+    await peer('team_role_join',{role:'Build'});
+    await rep('team_role_join',{role:'Sales'});
+    const names=async (call:typeof root,full=false)=>(await call('team_board',{full})).agents.map((a:{name:string})=>a.name);
+    assert.deepEqual(await names(root),['builder','chief','sales']);
+    assert.deepEqual(await names(build),['builder','chief','peer','sales','tester']);
+    assert.deepEqual(await names(peer),['builder','chief','peer']);
+    assert.deepEqual(await names(test),['builder','tester']);
+    assert.deepEqual(await names(test,true),['builder','chief','peer','rep','sales','tester']);
+    const {message}=await rep('send',{room:'work',kind:'request',mentions:['tester'],direct:true,body:'Check'});
+    assert.deepEqual(await names(test),['builder','rep','tester']);
+    assert.deepEqual(await names(rep),['chief','rep','sales','tester']);
+    assert.deepEqual(await names(root),['builder','chief','sales']);
+    await test('inbox');
+    assert.ok((await names(test)).includes('rep'));
+    await test('request_update',{message,state:'done'});
+    assert.deepEqual(await names(test),['builder','tester']);
+    await approve('Accounts','Sales');
+    await approve('Support','Sales');
+    await rep('team_role_join',{role:'Accounts'});
+    await build('team_role_join',{role:'Accounts'});
+    const support=await register('support');
+    await support('team_role_join',{role:'Support'});
+    assert.deepEqual(await names(build),['builder','chief','peer','rep','sales','tester']);
+    assert.ok((await names(build,true)).includes('support'));
+  });
+  it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
+    const {root,register,approve,sqlite,html}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await dev('team_role_join',{role:'Build'});
+    await root('team_role_update',{role:'Build',mission:'Deliver five builds'});
+    const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Build'});
+    const report={signal_role:'Build',signal:'yellow',progress:'4/5',evidence:'CI #4',need:'Runner',
+      finished:true,done_messages:[message]};
+    await dev('check',report,true);
+    assert.match(await html('Build'),/未申告/);
+    await dev('inbox');
+    await dev('check',report);
+    assert.match(await html('Build'),/🟡 懸念あり/);
+    await dev('check',{task:'Next'});
+    await dev('check',report);
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,1);
+    assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()?.task,'Next');
+    sqlite.exec('UPDATE mission_signals SET reported=reported-86400001');
+    assert.match(await html('Build'),/前回 · 🟡 懸念あり/);
+  });
   it('atomically finishes only explicit read requests and safely replays after a new task', async t => {
     const {root,register,sqlite} = await retirementFixture(t);
     const dev = await register('dev');

@@ -5,11 +5,69 @@ type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
 const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run and check the vacancy, hierarchy and authority.',409);
 
-export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number) {
+type ChoiceRow = {
+  role: string; mission: string | null; purpose: string; parent: string | null;
+  vacant: number; opening: number | null; request: string | null; priority: string;
+};
+
+// A start offers three roles. The first is the recommendation. Existing fields stay,
+// so a caller that already reads request and mission keeps working.
+export function offerChoices(rows: ChoiceRow[], kind: string | null) {
+  const host = kind === 'antigravity' ? 'agy' : kind;
+  const named = (text: string) => text.match(/(?:名前は|name is)\s*([a-z0-9][a-z0-9._-]{0,63})/i)?.[1] ?? null;
+  const mentions = (text: string) => {
+    if (!kind || !host) return false;
+    const word = (value: string) => new RegExp(`(?:^|[^a-z0-9])${value.replaceAll('.', '\\.')}(?:$|[^a-z0-9])`, 'i').test(text);
+    const suggested = named(text);
+    return word(kind) || word(host) || Boolean(suggested && suggested.startsWith(`${host}-`));
+  };
+  const rank = (row: ChoiceRow) => row.opening === null && !row.vacant ? 2 : row.opening !== null && mentions(row.request ?? "") ? 0 : 1;
+  const priority = (value: string) => value === 'high' ? 0 : value === 'low' ? 2 : 1;
+  const line = (text: string | null) => text?.split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) ?? null;
+  const section = (purpose: string, heading: string) => {
+    // A fenced example or duplicate decision label makes both summaries unreliable.
+    if (/(?:\x60{3,}|~{3,})/u.test(purpose)) return null;
+    if (purpose.match(/Ask\s+the\s+owner|【オーナーに聞くこと】/giu)?.length !== 1) return null;
+    const start = purpose.indexOf(heading);
+    if (start < 0) return null;
+    const permission = heading === 'Without asking:' || heading === '【聞かずにしてよいこと】';
+    if (permission) {
+      const prefix = purpose.slice(purpose.lastIndexOf('\n',start) + 1,start);
+      // An inline mention can narrow a preview, but must never open one.
+      if (!/^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*|__)?$/u.test(prefix)) return null;
+      if (purpose.match(/Without\s+asking|【聞かずにしてよいこと】/giu)?.length !== 1) return null;
+      if (!/Ask the owner:|【オーナーに聞くこと】/u.test(purpose.slice(start+heading.length))) return null;
+    }
+    const rest = purpose.slice(start + heading.length);
+    // Stop before inline and Markdown headings too. Missing boundaries require reading the original.
+    const next = rest.search(/【|(?:^|\n)[ \t]*#{1,6}\s|(?:[#*_]+\s*)?(?:Without asking|Ask the owner|Track|Boundaries|Takes over)\s*[:：]/iu);
+    if (next < 0 && permission) return null;
+    const body = (next < 0 ? rest : rest.slice(0, next)).trim();
+    return body || null;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
+    .slice(0, 3)
+    .map((row, index) => {
+      const purpose = row.purpose.replace(/(Without asking|Ask the owner|Track|Boundaries|Takes over)[*_]{0,3}[ \t]*[:：][*_]{0,3}/gu, '$1:');
+      const owner = section(purpose, '【オーナーに聞くこと】') ?? section(purpose, 'Ask the owner:');
+      return {
+        ...row,
+        recommended: index === 0,
+        suggested_name: named(row.request ?? '') ?? named(row.purpose),
+        ask: line(row.request ?? row.purpose),
+        why: rank(row) === 0 ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
+        mission_line: row.mission ? (row.mission.split(/(?<=[。!?])|(?<=\.)(?!\d)\s*/)[0] ?? row.mission).slice(0, 180) : null,
+        without_asking: owner ? section(purpose, '【聞かずにしてよいこと】') ?? section(purpose, 'Without asking:') : null,
+        ask_owner: owner,
+      };
+    });
+}
+
+export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number, kind: string | null = null, role?: string) {
   const params = [project,who.actor,who.session];
   const page = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
-    {sql:`SELECT a.name,a.task,a.blocker,
+    {sql:`SELECT a.name,a.task,a.blocker,a.kind,
       CASE WHEN substr(a.status,1,1) IS NOT char(10) THEN a.status END AS status,
       CASE WHEN substr(a.status,1,1)=char(10) THEN substr(a.status,2) END AS standby,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
@@ -84,10 +142,14 @@ export async function runContext(db: DB, project: string, current: string, who: 
       : 'This registration is retired. Complete the session goal and stop. Call no other tool.';
     return {next:'team_return',...(pause?{paused:pause}:{}),goal_stop,language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
   }
-  if (tag.rows[0]) delete tag.rows[0].retired;
+  const registered = typeof tag.rows[0]?.kind === "string" ? tag.rows[0].kind : null;
+  if (tag.rows[0]) { delete tag.rows[0].retired; delete tag.rows[0].kind; }
   const last = requests.rows[24];
+  const offered = roles.rows.length ? choices.rows : offerChoices((role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role)) as ChoiceRow[], kind ?? registered);
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
-    agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
+    agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,
+    ...(!roles.rows.length ? {other_roles:choices.rows.filter(r=>!offered.some(o=>o.role===r.role)).map(r=>r.role)} : {}),
+    requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
     ...(offers?.rows.length ? {relief_offers:offers.rows.slice(0,10),more_relief_offers:offers.rows.length>10} : {}),
     ...(previous?.rows.length ? {more_recorded_work:previous.rows.length>4,recorded_work:previous.rows.slice(0,4).map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),
