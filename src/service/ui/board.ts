@@ -59,6 +59,7 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org details{margin:0}
 .node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
 .org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
+.org .node.proposed{border:2px dotted var(--agents);background:var(--agents-wash)}
 .org .node.vacant{border:2px dashed var(--edge);background:transparent}
 .node.vacant .badge{background:var(--surface);color:var(--ink2);border:1px dashed var(--edge)}
 .node{display:block;padding:12px 14px;text-decoration:none;color:var(--ink)}
@@ -197,6 +198,17 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ]);
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
+  function delegatedReviewer(job: typeof jobs[number]) {
+    let parent = job.parent;
+    const seen = new Set<unknown>();
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const manager = roles.find(r=>r.role===parent);
+      if (manager?.hiring && manager.leader) return String(manager.leader);
+      parent = manager?.parent;
+    }
+    return null;
+  }
   const openings = jobs.map(job => `<article id="job-${text(job.id)}">
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
@@ -252,9 +264,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       waits.push(`<li><details><summary><b>${who(a.name)}</b> · ${text(label)} · ${short(question)}</summary><p>${text(question)}</p></details></li>`);
     }
   }
-  for (const job of jobs.filter(j=>j.state==='pending' && (memberName===null || j.proposer===memberName))) {
+  for (const job of jobs.filter(j=>j.state==="pending" && !delegatedReviewer(j) && (memberName===null || j.proposer===memberName))) {
     decisions.push(`<details class="decision"><summary><span>${text(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか</span></summary>
-      <a href="${memberName===null?'':action}#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
+      <a href="${action}#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
   }
   const priority = decisions.length
     ? `<div class="decisions"><h2>オーナーの判断待ち　${decisions.length}件${attention.length>20?'以上':''}</h2>
@@ -302,7 +314,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const department = url.searchParams.get('dept');
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent);
-    if (!children.length) return '';
+    const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
+      .map(j=>`<li><a class="node proposed" href="${action}#job-${text(j.id)}">
+        <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
+        <span class="preview"><span class="focus">${text(j.mission || 'ミッション未設定')}</span>
+        <span>提案者 ${text(j.proposer)} · 判断待ち ${text(delegatedReviewer(j) ?? "オーナー")}</span></span></a></li>`).join('');
+    if (!children.length && !proposed) return '';
     return '<ul>'+children.map(r => {
       const group = members.filter(m => m.role === r.role);
       const control = manage && group.length > 1 ? `<details><summary>リーダーを変更</summary>
@@ -327,7 +344,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ...new Set(standby),
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `待ち ${blocked.length}人`,
-      ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');
+      ].filter(Boolean).join(' · ') || (!group.length ? (jobs.some(j=>j.role===r.role && j.state==='open') ? '募集中' : '担当者なし') : active ? '直近の作業報告なし' : '状況未確認');
       const lead = busy[0] ?? blocked[0] ?? people[0];
       const task = busy[0]?.task || (blocked.length ? target(String(lead.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
       const href = action+'&amp;dept='+encodeURIComponent(String(r.role));
@@ -358,7 +375,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <button name="hiring" value="${r.hiring?'revoke':'grant'}">${r.hiring?'採用権を取り消す':'採用権を委任'}</button>
         </form></details>` : r.hiring ? '<small> 採用権あり</small>' : ''}
       ${control}</div></article>${branches ? '<h2>下位の部署</h2><nav class="org">'+branches+'</nav>' : ''}</li>`;
-    }).join('')+'</ul>';
+    }).join('')+proposed+'</ul>';
   }
   if (department !== null && current) {
     const detail = tree(undefined);
