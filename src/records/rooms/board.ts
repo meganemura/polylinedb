@@ -111,12 +111,13 @@ export async function teamBoard(db: DB, project: string) {
         SELECT s.rowid FROM agent_sessions s WHERE s.project=agent_tags.project AND s.name=agent_tags.name
           AND s.reported_at IS NOT NULL ORDER BY s.reported_at DESC,s.rowid DESC LIMIT 1
       ) LEFT JOIN (
-        SELECT d.reader,min(m.sent_at) AS request_since FROM room_messages m
-        JOIN room_delivery d ON d.message=m.id
-        WHERE m.project=? AND d.state='delivered' AND d.addressed=1 GROUP BY d.reader
+        SELECT d.reader,min(CASE WHEN d.state='started' THEN d.expected ELSE m.sent_at END) AS request_since
+        FROM room_messages m JOIN room_delivery d ON d.message=m.id
+        WHERE m.project=? AND d.addressed=1 AND (d.state='delivered' OR (d.state='started' AND d.expected<?))
+        GROUP BY d.reader
       ) pending ON pending.reader=agent_tags.id
       WHERE agent_tags.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
-      ORDER BY blocker IS NULL,agent_tags.name`,params:[project,project]},
+      ORDER BY blocker IS NULL,agent_tags.name`,params:[project,Date.now(),project]},
     {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring FROM board_leads l
       JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
       WHERE l.project=? ORDER BY l.role`,params:[project]},

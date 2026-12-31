@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.
+
 - Parse full-width charter field separators consistently and stop repository lists at the next sentence.
 
 - pd_run accepts session_id alone for read-only project discovery. Follow next_projects_after using projects_after. Selected projects retain the existing response. Refresh tool schemas and the pd-run skill. No added tools, bindings or migrations.

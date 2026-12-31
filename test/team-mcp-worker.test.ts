@@ -1499,6 +1499,19 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('request_update',{message,state:'started',expected:Date.now()+60000});
     age();
     await expectState('状況未確認');
+
+    // Old sent_at must not turn a recently missed estimate into a long wait.
+    await dev('check',{finished:true,standby:'司令室から連絡'});
+    await expectState('待機中');
+    const estimate = sqlite.prepare("UPDATE room_delivery SET expected=? WHERE message=? AND state='started'");
+    estimate.run(Date.now()-60000,message);
+    await expectState('依頼あり');
+    estimate.run(Date.now()-16*60_000,message);
+    await expectState('呼び出しが必要');
+    await dev('check',{task:'Review again'});
+    await expectState('作業中');
+    await dev('check',{finished:true,standby:'司令室から連絡',done_messages:[message]});
+    await expectState('待機中');
   });
 
   it('pages unfinished requests across urgency and resolution without reading them', async t => {
@@ -2000,6 +2013,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await root('check',{message:first})).started,0);
     await dev('request_update',{message:first,state:'started',expected:Date.now()+60000});
     assert.equal((await dev('check',{finished:true,standby:'wake'})).request,second);
+    await dev('request_update',{message:second,state:'started',expected:Date.now()-60000});
+    assert.equal((await dev('check',{blocker:'オーナー確認: release'})).request,second);
     assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,first);
     assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,undefined);
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
