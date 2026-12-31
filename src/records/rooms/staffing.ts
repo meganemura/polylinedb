@@ -29,7 +29,7 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
     if (start < 0) return null;
     const rest = purpose.slice(start + heading.length);
     // Stop before inline and Markdown headings too. Missing boundaries require reading the original.
-    const next = rest.search(/【|(?:^|\n)[ \t]*#{1,6}\s|(?:[#*]+\s*)?(?:Without asking|Ask the owner|Track|Boundaries|Takes over)\s*[:：]/iu);
+    const next = rest.search(/【|(?:^|\n)[ \t]*#{1,6}\s|(?:[#*_]+\s*)?(?:Without asking|Ask the owner|Track|Boundaries|Takes over)\s*[:：]/iu);
     if (next < 0 && (heading === 'Without asking:' || heading === '【聞かずにしてよいこと】')) return null;
     const body = (next < 0 ? rest : rest.slice(0, next)).trim();
     return body || null;
@@ -37,6 +37,8 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
   return [...rows].sort((a, b) => rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
     .slice(0, 3)
     .map((row, index) => {
+      const purpose = row.purpose.replace(/(Without asking|Ask the owner|Track|Boundaries|Takes over)[*_]{0,3}[ \t]*[:：][*_]{0,3}/gu, '$1:');
+      const owner = section(purpose, '【オーナーに聞くこと】') ?? section(purpose, 'Ask the owner:');
       return {
         ...row,
         recommended: index === 0,
@@ -44,8 +46,8 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
         ask: line(row.request ?? row.purpose),
         why: rank(row) === 0 ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
         mission_line: row.mission ? (row.mission.split(/(?<=[。.!?])\s*/)[0] ?? row.mission).slice(0, 180) : null,
-        without_asking: section(row.purpose, '【聞かずにしてよいこと】') ?? section(row.purpose, 'Without asking:'),
-        ask_owner: section(row.purpose, '【オーナーに聞くこと】') ?? section(row.purpose, 'Ask the owner:'),
+        without_asking: owner ? section(purpose, '【聞かずにしてよいこと】') ?? section(purpose, 'Without asking:') : null,
+        ask_owner: owner,
       };
     });
 }

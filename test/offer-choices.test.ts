@@ -79,3 +79,14 @@ test('a host mentioned outside an opening cannot displace a high priority reques
   assert.equal(choices[0].role,'Requested');
   assert.equal(choices[1].why,'vacant');
 });
+
+test('emphasis before the colon cannot turn owner actions into permissions', () => {
+  for (const heading of ['**Ask the owner**:', '__Ask the owner__：', '## Ask the owner:']) {
+    const purpose = 'Without asking: test\n'+heading+' deploy\nBoundaries: other';
+    const [choice] = offerChoices([row('Build',{purpose})],null);
+    assert.equal(choice.without_asking,'test');
+    assert.equal(choice.ask_owner,'deploy');
+  }
+  const purpose = 'Without asking: test\nOwner approval required: deploy\nBoundaries: other';
+  assert.equal(offerChoices([row('Build',{purpose})],null)[0].without_asking,null);
+});
