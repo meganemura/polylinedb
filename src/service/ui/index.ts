@@ -140,7 +140,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       const [viewer,directory] = await withDirectory('projects');
       if (directory) {
         const [groups,reads] = await Promise.all([recentProjects(db,-1),lanesRead]);
-        return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.map(p=>p.name));
+        return projectsPage(groups,false,reads.attention,viewer,tabCounts(composeLanes(reads)),directory.slice().sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).map(p=>p.name));
       }
       const [reads, projects] = await Promise.all([lanesRead, recentProjects(db, projectSummaryLimit)]);
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));

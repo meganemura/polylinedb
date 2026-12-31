@@ -2,11 +2,18 @@ export const panelScript = `(()=>{
 const panel=document.querySelector('.side-panel');
 if(!panel)return;
 const toggle=document.getElementById('panel-toggle');
+const modal=panel.querySelector("#projects-modal");
+if(modal){
+  const trigger=panel.querySelector("[commandfor=projects-modal]");
+  trigger.addEventListener("click",event=>{event.preventDefault();modal.showModal()});
+  modal.addEventListener("click",event=>{if(event.target===modal)modal.close()});
+  modal.addEventListener("close",()=>trigger.focus());
+}
 panel.addEventListener('click',event=>{
   if(event.target.closest('a'))toggle.checked=false
 });
 addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&toggle.checked){toggle.checked=false;toggle.focus()}
+  if(!modal?.open&&event.key==='Escape'&&toggle.checked){toggle.checked=false;toggle.focus()}
 });
 })();`;
 
@@ -21,10 +28,26 @@ export async function panelPolicy(enabled: boolean) {
 export const panelStyles = `
 .side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}
 .side-panel>*{flex:none}
-.side-panel .project-picker{position:sticky;bottom:0;margin-top:auto;padding-bottom:36px;background:var(--surface);border-top:1px solid var(--hair);overflow-wrap:anywhere}
-.project-picker summary{padding:12px 8px;cursor:pointer;font-size:13px}
+.side-panel>.context-links{flex:0 1 auto;overflow:auto;min-height:112px}
+.panel-bottom{margin-top:auto;padding-top:24px;overflow-wrap:anywhere}
+.panel-settings{padding:12px 8px;font-size:14px}
+.panel-settings summary{cursor:pointer}
+.panel-settings small,.project-picker small{color:var(--ink2)}
+.panel-settings input,.panel-settings button,.project-picker button{max-width:100%;padding:8px;border:1px solid var(--hair);border-radius:8px;background:var(--surface);color:inherit;font:inherit}
+.panel-settings form{display:flex;gap:4px}
+.panel-settings input{min-width:0;flex:1}
+.panel-settings button{flex:none}
+.side-panel .project-picker{position:sticky;bottom:0;padding-bottom:36px;background:var(--surface);border-top:1px solid var(--hair)}
+.project-picker>button{width:100%;text-align:left;border:0;font-size:13px;padding:12px 8px;cursor:pointer}
 .project-picker strong{display:block;font-size:15px}
-.project-picker nav{max-height:45dvh;overflow:auto}
+#projects-modal{width:min(560px,94vw);max-height:85dvh;background:var(--surface);color:var(--ink);padding:0;border:1px solid var(--hair);border-radius:16px;margin:auto;box-shadow:0 20px 70px #10163433}
+#projects-modal::backdrop{background:#10163466}
+#projects-modal form{position:sticky;top:0;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--hair)}
+#projects-modal button{width:40px;font-size:18px;cursor:pointer}
+#projects-modal nav{display:grid;gap:4px;padding:10px}
+#projects-modal a{display:block;padding:12px;color:inherit;border-radius:10px;text-decoration:none;font-weight:600}
+#projects-modal small{display:block;font-size:13px;margin-top:5px;font-weight:400}
+#projects-modal a[aria-current],#projects-modal a:hover,.project-picker>button:hover{background:var(--you-wash);color:var(--you)}
 .side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 0}
 .side-panel .brand{padding-inline:8px;margin-bottom:12px}
 .side-panel .brand span{display:inline}
