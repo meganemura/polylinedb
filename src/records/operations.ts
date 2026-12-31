@@ -63,7 +63,8 @@ export function parseOperation(value: unknown): Operation {
 // A key that is not an id makes the domains refuse, so only then are the keys read and the operation run again, and the
 // current keys are read beside the operation: a caller that names ids pays no read before or after it.
 export async function executeOperation(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
-  const { operation: placed, notes } = await routeProject(db, operation);
+  const { operation: placed, notes, beforeProjectMoves } = await routeProject(db, operation);
+  if (beforeProjectMoves) db = {reads:db.reads, batch:db.batch.bind(db), beforeProjectMoves};
   // A failed read beside the operation reads the keys of the result after it instead, so it never fails a write that committed.
   // A child of a renamed parent gets its key in the write itself, which a read beside the write cannot see.
   const childKey = placed.op === 'create' && 'parent' in placed && placed.parent !== undefined;

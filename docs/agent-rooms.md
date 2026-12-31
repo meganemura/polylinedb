@@ -154,6 +154,12 @@ preserve all issue keys. A move between two boards fails with rename_conflict.
 Only the same board can reclaim a retired name. The migration refuses to combine existing
 boards with the same resolved name. Resolve those conflicts before rollout.
 
+If a rename commits after an issue creation, memory creation or project edit
+has resolved its target but before its write batch, the write can return
+`rename_conflict` (409). Check the current destination and retry a refused
+creation with its original request ID. Recheck the issue version before
+retrying an edit. This guard does not label new work or fence older Workers.
+
 The board keeps an immutable storage key. The visible name and pending session
 notices change inside the same transaction as the issue and memory move.
 Old room calls and board bookmarks keep working. The next successful check

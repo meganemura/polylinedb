@@ -27,6 +27,12 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - Antigravity users can find the goal and scheduling commands in pd-run. Agents keep working while a merge is pending.
 
+- A quick rename back still gives a retry message when the first move interrupted a save.
+
+- Older stores without project renames can still accept work before an upgrade.
+
+- A concurrent rename can no longer strand a new issue, child or memory under the retired name. A refused write can be retried at the current destination.
+
 - Before an agent stops, it can see one outstanding request to consider while waiting for a decision.
 
 - Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.
