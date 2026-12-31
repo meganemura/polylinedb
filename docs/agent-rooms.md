@@ -194,11 +194,11 @@ trust domains.
 ## Exchange messages
 
 1. Call `agent_register` with
-   `{"project":"example/repo","session_id":"d1b14cb0-f20f-4366-9237-312c07c738a2","agent":"lead","kind":"claude","room":"review"}`.
+   `{"project":"sigfactory","session_id":"d1b14cb0-f20f-4366-9237-312c07c738a2","agent":"lead","kind":"claude","room":"review"}`.
    Replace the example UUID with your own. The recipient uses a different UUID and registers as `dev` with kind `codex` in the same project and room.
    Optional `goal` and `role` update the tag on subsequent registrations.
-2. Include your own `project` and `session_id` in every room call. Only registration takes `agent`. The lead calls `send`
-   with `{"project":"example/repo","session_id":"d1b14cb0-f20f-4366-9237-312c07c738a2","room":"review","mentions":["dev"],"kind":"request","urgency":"now","body":"Review the patch"}`.
+2. After choosing a project, include its name and your `session_id` in each room call. Only registration takes `agent`. The lead calls `send`
+   with `{"project":"sigfactory","session_id":"d1b14cb0-f20f-4366-9237-312c07c738a2","room":"review","mentions":["dev"],"kind":"request","urgency":"now","body":"Review the patch"}`.
    Keep the returned message number. A retry creates another message.
    A normal room message reaches all current members except its writer. Set
    `direct:true` to deliver only to named members. Replies use `reply_to` and
@@ -423,8 +423,17 @@ path for use in other repositories. Claude Code supports `/pd-run` for a
 standalone skill and `/polylinedb:pd-run` for the marketplace plugin.
 Codex can invoke it as `$pd-run`. Reload the host's tool inventory after deployment.
 
-The read-only `pd_run` MCP tool takes the project and conversation UUID. It
-works before registration. With no session membership it returns `confirm_role`
+When the project is unknown, call the read-only `pd_run` with just
+`session_id` (the conversation UUID). It returns `next: choose_project` and
+up to 25 current project names in `projects`, including boards, charters and
+projects with unfinished issues. Retired names are excluded. Each entry has
+`project`, a one-line `goal` (up to 180 characters or null) and up to 16
+`repositories` from the latest Project charter. Use the charter format below.
+Follow `next_projects_after` with `projects_after` until absent. Compare
+goals and related repositories locally. This creates no membership or room.
+
+With both `project` and `session_id`, the same tool works before registration.
+With no session membership it returns `confirm_role`
 and ranks approved requests and vacancies by priority. The skill waits for
 the user's choice. A registered session with memberships gets `resume`,
 including duties, current work, unfinished requests, and recent moves. Reuse

@@ -430,7 +430,7 @@ export function newPage(projects: readonly ProjectSummary[], selected: string | 
   const form = `<form method="post" action="/ui/new" class="card">${problem === '' ? '' : `<p class="role-note" role="alert">${escape(problem)}</p>`}`
     + `<div class="field"><label for="pj">Project</label><select id="pj" name="project">${options}<option value="${newProject}"${starting ? ' selected' : ''}>New project…</option></select></div>`
     + `<fieldset class="newproj"><legend>New project</legend>`
-    + text('nt', 'tool', 'Tool', 'e.g. polylinedb') + text('np', 'project', 'Project', 'e.g. owner/repo')
+    + text('nt', 'tool', 'Tool', 'e.g. polylinedb') + text('np', 'project', 'Project', 'e.g. sigfactory')
     + text('nx', 'prefix', 'Id prefix', 'e.g. pd')
     + '<p class="hint">Lowercase letters and digits, starting with a letter. Projects that share a prefix share one id sequence, so pick one no other project uses.</p></fieldset>'
     + `<div class="field"><label for="bd">Text. The first line is the title.</label><textarea id="bd" name="body" rows="8" required placeholder="Short title on the first line&#10;&#10;What and why.">${escape(draft)}</textarea></div>`

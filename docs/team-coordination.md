@@ -110,25 +110,33 @@ The sender, or whoever replaced it, starts the work and offers it again when the
 
 ## Use the MCP tools
 
+A project such as `sigfactory` names a shared goal that can span repositories.
+Use the explicit or previously confirmed project name, including legacy names.
+If the project is unknown, call `pd_run` with only `session_id`. Follow
+`next_projects_after` with `projects_after` and the same session until the
+cursor is absent or null. Match the returned goals and repositories locally.
+Use a unique charter match or offer the project names and one-line goals for
+the user to choose from.
+
 The tools take the same input as the commands, with `project`, `session_id`, and `request_id` in every write.
 Make one lowercase UUID for `session_id` when the session starts and keep it. Make a new `request_id` for each call, and reuse it only to retry that call.
 
 ```jsonc
 // team_context
-{ "project": "owner/repo", "role": "reviewer" }
+{ "project": "sigfactory", "role": "reviewer" }
 // team_start: the request at the top of next
-{ "project": "owner/repo", "target": "pd-r1", "role": "reviewer", "session_id": "SESSION", "request_id": "NEW_UUID" }
+{ "project": "sigfactory", "target": "pd-r1", "role": "reviewer", "session_id": "SESSION", "request_id": "NEW_UUID" }
 // team_update
-{ "project": "owner/repo", "work_id": "pd-1.1", "role": "reviewer", "note": "Edge cases pass", "next_step": "Check 1 MB input",
+{ "project": "sigfactory", "work_id": "pd-1.1", "role": "reviewer", "note": "Edge cases pass", "next_step": "Check 1 MB input",
   "evidence": "https://ci.example/run/7", "session_id": "SESSION", "request_id": "NEW_UUID" }
 // team_ask
-{ "project": "owner/repo", "to_role": "builder", "from_role": "reviewer", "work_id": "pd-1.1", "body": "Is a lone quote an error?",
+{ "project": "sigfactory", "to_role": "builder", "from_role": "reviewer", "work_id": "pd-1.1", "body": "Is a lone quote an error?",
   "session_id": "SESSION", "request_id": "NEW_UUID" }
 // team_handoff
-{ "project": "owner/repo", "work_id": "pd-1.1", "from_role": "reviewer", "to_role": "builder", "next_step": "Cover the lone quote",
+{ "project": "sigfactory", "work_id": "pd-1.1", "from_role": "reviewer", "to_role": "builder", "next_step": "Cover the lone quote",
   "session_id": "SESSION", "request_id": "NEW_UUID" }
 // team_done: work, or a request with outcome done, decline, cancel, or return
-{ "project": "owner/repo", "target": "pd-r1", "role": "reviewer", "outcome": "return", "reason": "A lone quote is not covered",
+{ "project": "sigfactory", "target": "pd-r1", "role": "reviewer", "outcome": "return", "reason": "A lone quote is not covered",
   "session_id": "SESSION", "request_id": "NEW_UUID" }
 ```
 

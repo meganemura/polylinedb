@@ -343,6 +343,76 @@ function migrateRooms(sqlite: DatabaseSync) {
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  async function discoveryClient(env: ReturnType<typeof makeWorkerEnv>['env']) {
+    const jwt = await makeJwt('bob');
+    const session_id = randomUUID();
+    return async (args = {}, error = false) => {
+      const {json} = await callMcp(env,jwt,'tools/call',{name:'pd_run',arguments:{session_id,...args}});
+      assert.equal(json.result?.isError,error,JSON.stringify(json));
+      return json.result.structuredContent;
+    };
+  }
+
+  it('discovers current projects read-only with only the latest charter goal and repositories', async t => {
+    const {sqlite,env} = makeWorkerEnv();
+    t.after(() => sqlite.close());
+    migrateRooms(sqlite);
+    const run = await discoveryClient(env);
+    const owner = await makeJwt('alice');
+    for (const project of ['active','closed','issue-only']) {
+      const result = await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'pd',request_id:randomUUID(),body:'Private task'});
+      assert.equal(result.status,200,JSON.stringify(result.json));
+    }
+    sqlite.exec(`
+      UPDATE issues SET status='closed' WHERE project='closed';
+      INSERT INTO room_projects VALUES ('old','old'),('active','active');
+      INSERT INTO project_moves VALUES ('old','current','now','owner');
+    `);
+    const remember = sqlite.prepare(`INSERT INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by)
+      VALUES (?,?,?,?,?,1,?,'owner',?,'owner')`);
+    const note = (project:string,body:string,title='Project charter',date='2026-03-01') => {
+      const id = randomUUID();
+      remember.run(id,id,project,title,body,date,date);
+    };
+    note('old','Goal: obsolete.');
+    note('private','Goal: private.','Personal note');
+    note('active','Goal: private. Repositories: secret/repo.','Meeting notes');
+    note('english','Goal: foo. Measure: bar. Repositories: example/service, example/web. Extra note.');
+    note('fullwidth','Repositories： example/service');
+    note('inline','Goal： ship reliably Repositories： example/web');
+    note('english','Goal: superseded. Repositories: old/repo.','Project charter','2026-02-01');
+    note('japanese','ゴールは、待ち時間を減らす。関連リポジトリは meganemura/sigfactory、meganemura/polylinedb。');
+    const changes = sqlite.prepare('SELECT total_changes() AS count');
+    const before = changes.get();
+    assert.deepEqual(await run(),{next:'choose_project',projects:[
+      {project:'active',goal:null,repositories:[]},
+      {project:'current',goal:null,repositories:[]},
+      {project:'english',goal:'foo.',repositories:['example/service','example/web']},
+      {project:'fullwidth',goal:null,repositories:['example/service']},
+      {project:'inline',goal:'ship reliably',repositories:['example/web']},
+      {project:'issue-only',goal:null,repositories:[]},
+      {project:'japanese',goal:'待ち時間を減らす。',repositories:['meganemura/sigfactory','meganemura/polylinedb']},
+    ]});
+    assert.deepEqual(changes.get(),before);
+  });
+
+  it('pages pd_run discovery by project name and rejects misplaced cursors', async t => {
+    const {sqlite,env} = makeWorkerEnv();
+    t.after(() => sqlite.close());
+    migrateRooms(sqlite);
+    const run = await discoveryClient(env);
+    assert.deepEqual(await run(),{next:'choose_project',projects:[]});
+    const projects = Array.from({length:27},(_,i) => ({project:'team/'+(100+i),goal:null,repositories:[]}));
+    const board = sqlite.prepare('INSERT INTO room_projects VALUES (?,?)');
+    for (const {project} of projects.toReversed()) board.run(project,project);
+    const first = await run();
+    assert.deepEqual(first,{next:'choose_project',projects:projects.slice(0,25),next_projects_after:'team/124'});
+    const projects_after = first.next_projects_after;
+    assert.deepEqual(await run({projects_after}),{next:'choose_project',projects:projects.slice(25)});
+    await run({project:'team/100',projects_after},true);
+    await run({requests_after:'now:1'},true);
+  });
+
   it('keeps time zones per board across aliases and DST, independent of language and stored timestamps',async t=>{
     const {sqlite,env}=makeWorkerEnv(JSON.stringify(['access:owner',{actor:'access:member',role:'agent'},{actor:'access:viewer',role:'reader'}]));
     t.after(()=>sqlite.close());
