@@ -325,6 +325,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Apply migrations/mission-signals.sql before deploying. Store optional leader reports with check, show direct reports in team_board and date older signals on Board. Reset the current signal on mission or leadership changes.
 - Filter open staffing jobs by state and label the bounded help count as recent.
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
+- Test the remaining deferred message after a 25-item inbox page during work and at a break.
 
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
 - Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
