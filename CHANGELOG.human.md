@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Verify the hosted outcomes page and the linked task list separately in the built Worker.
+- Show daily and weekly team outcomes with links to evidence and keep the decision list available.
 - Limit the shorter suite to known display files. Routing and write handlers always receive full checks.
 - Run checks once per local branch update and use a smaller test set for presentation changes. Keep nightly and release checks comprehensive.
 - The pd-run plugin now fetches current instructions from the server and reuses unchanged pages. Update the server before refreshing the plugin.

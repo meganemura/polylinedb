@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Verify the hosted outcomes page and the linked task list separately in the built Worker.
+- Hosted team views at /ui/today group current mission reports by role and board date. Pass days=7 for a week or tasks=1 for the existing action list. Preserve write receipts and local views. No migration required.
 - Limit the shorter suite to known display files. Routing and write handlers always receive full checks.
 - Check local branch pushes and fork pull requests. Classify the full branch diff. Run one UI job for presentation changes and the full matrix for uncertain, sensitive, release and nightly runs. No publishing or deployment changes.
 - Add optional guide, known_version and entry fields to pd_run. Guide reads return page and version with body or unchanged. Legacy project calls receive update_entry. Deploy the Worker before distributing the small entry skill. No migration required.
