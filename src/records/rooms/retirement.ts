@@ -7,21 +7,35 @@ type Pending = 'decline' | 'handoff';
 
 // The archive token gates every change in this batch. Reply in the retiring
 // member's room and name the decision maker, who may not belong to that room.
-function resolveRequests(token: string, pending: Pending): SqlStatement[] {
-  const moving = Number(pending === 'handoff');
+export function resolveRequests(token: string, pending: Pending|'relief'): SqlStatement[] {
+  const moving = Number(pending !== 'decline');
+  // Relief can settle a mix of direct requests and broadcasts. Only an
+  // unaddressed observer can take over a message without widening access.
+  const pause = pending==='relief';
+  const transfer = pause ? 'copy.addressed=0 AND copy.state IS NULL' : moving;
+  const declinedJa = pause
+    ? "' は未対応です。後任は '||r.successor||' です。必要なら再依頼してください。'"
+    : "' は退任のため未対応です。'";
+  const declinedEn = pause
+    ? "' declined. The successor is '||r.successor||'. Reassign if still needed. '"
+    : "' declined on retirement. '";
   return [{
     sql: `INSERT INTO room_messages(project,room,kind,send_key,reply_to,writer,body,sent_at,urgency)
       SELECT r.project,d.room,'notice',r.token||':'||d.message,d.message,r.agent,
         CASE WHEN coalesce(b.language,'ja')='ja'
-          THEN '退任処理（'||a.name||'） 依頼 #'||d.message||
-            CASE WHEN ? THEN ' を '||r.successor||' に引き継ぎました。' ELSE ' は退任のため未対応です。' END
-          ELSE 'Retirement by '||a.name||': request #'||d.message||
-            CASE WHEN ? THEN ' passed to '||r.successor||'. ' ELSE ' declined on retirement. ' END
+          THEN ${pause?"'休止処理（'":"'退任処理（'"}||a.name||'） 依頼 #'||d.message||
+            CASE WHEN ${transfer} THEN ' を '||r.successor||' に引き継ぎました。'
+              ELSE ${declinedJa} END
+          ELSE ${pause?"'Pause by '":"'Retirement by '"}||a.name||': request #'||d.message||
+            CASE WHEN ${transfer} THEN ' passed to '||r.successor||'. '
+              ELSE ${declinedEn} END
         END||r.reason,r.ended,'break'
       FROM agent_retirements r JOIN room_delivery d ON d.reader=r.agent
       JOIN agent_tags a ON a.id=r.manager LEFT JOIN board_settings b ON b.project=r.project
+      LEFT JOIN agent_tags successor ON successor.project=r.project AND successor.name=r.successor
+      LEFT JOIN room_delivery copy ON copy.reader=successor.id AND copy.message=d.message
       WHERE r.token=? AND d.state IN ('delivered','started')`,
-    params:[moving,moving,token],
+    params:[token],
   },{
     // An already-read broadcast stays read. Alert the successor separately
     // in that case. An unread copy will itself arrive in the addressed inbox.
@@ -33,11 +47,11 @@ function resolveRequests(token: string, pending: Pending): SqlStatement[] {
         JOIN agent_tags s ON s.project=r.project AND s.name=r.successor
         JOIN room_messages n ON n.send_key GLOB ?
         JOIN room_delivery d ON d.reader=s.id AND d.message=n.reply_to
-        WHERE r.token=? AND ? AND d.read_at IS NOT NULL`,
+        WHERE r.token=? AND ? AND d.read_at IS NOT NULL AND d.addressed=0 AND d.state IS NULL`,
     params:[token+':*',token+':*',token,moving],
   },{
     sql: `UPDATE room_delivery SET addressed=1,state='delivered'
-      WHERE ? AND reader=(SELECT s.id FROM agent_retirements r JOIN agent_tags s
+      WHERE ? AND addressed=0 AND state IS NULL AND reader=(SELECT s.id FROM agent_retirements r JOIN agent_tags s
         ON s.project=r.project AND s.name=r.successor WHERE r.token=?)
       AND message IN (SELECT d.message FROM room_delivery d JOIN agent_retirements r ON r.agent=d.reader
         WHERE r.token=? AND d.state IN ('delivered','started'))`,

@@ -14,6 +14,14 @@ an existing owner/repo key only for an unambiguous single-repository project.
 Ask if multiple goals fit or no project is known. Never create a room by guessing. Inspect the advertised schemas. If pd_run is missing, refresh tool
 discovery and report the missing capability if it remains unavailable.
 
+At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
+failed attempts, next step and unverified work. For a quota pause, the
+member or an ancestor leader may offer a single assignment via team_retire
+with member, pause_role, successor and reason. Check relief_offers before
+joining. Only the named successor, after confirming scope, uses team_role_join
+with role and relieve set to the outgoing name. Inspect recorded_work and
+role_handoffs. Claims never transfer. A paused return requires a new assignment.
+
 To rename yourself, use agent_register with your existing agent, kind, room
 and session plus rename_to. Do not register another identity. If either name
 is shared or the destination exists, coordinate a separate retirement.

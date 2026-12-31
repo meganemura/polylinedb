@@ -335,7 +335,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','agent-relief']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1021,7 +1021,7 @@ describe('agent rooms over authenticated MCP', () => {
     const html = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
       headers:{'cf-access-jwt-assertion':owner},
     }),env,authenticate)).text();
-    return {root,register,approve,board,other,html,reason:'Assignment finished'};
+    return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
 
   it('marks empty departments in the closed summary and lists the leader before a blocked peer', async t => {
@@ -1084,6 +1084,62 @@ describe('agent rooms over authenticated MCP', () => {
     for (const requests_after of ['now:0','invalid:1','break:9007199254740992']) {
       await dev('pd_run',{requests_after},true);
     }
+  });
+
+  for (const prepared of [false,true]) it('hands off one paused role between hosts '+(prepared?'with':'without')+' a note', async t => {
+    const {root,register,approve,board,html,sqlite,env,owner,project} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    const peer = await register('peer');
+    const {session_id} = await former('agent_register',{agent:'former',room:'work',kind:'antigravity'});
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    await former('check',{task:'Inspect the build on branch work/example'});
+    const id = (await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Build issue',request_id:randomUUID()})).json.issue.id;
+    const incarnation = (await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.store_incarnation;
+    const claim = await callHttp(env,owner,{op:'claim_acquire',issue_id:id,session_id,incarnation,request_id:randomUUID(),ttl:300});
+    assert.equal(claim.status,200);
+    if (prepared) {
+      const key = randomUUID(), date = new Date().toISOString();
+      sqlite.prepare('INSERT INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by) VALUES (?,?,?,?,?,1,?,?,?,?)')
+        .run(key,key,project,'Role handoff: Build','Read branch work/example',date,'owner',date,'owner');
+    }
+    const offer = {member:'former',pause_role:'Build',successor:'next',reason:'Quota',return_at:Date.now()+600000};
+    await peer('team_retire',offer,true);
+    await (prepared ? former : root)('team_retire',offer);
+    assert.equal((await next('pd_run')).relief_offers[0].member,'former');
+    const request = {room:'work',kind:'request',mentions:['former'],body:'Review build'};
+    const publicTask = await root('send',request);
+    const privateTask = await root('send',{...request,direct:true,body:'Private detail'});
+    const accept = {role:'Build',relieve:'former'};
+    await peer('team_role_join',accept,true);
+    await next('team_role_join',accept);
+    await next('team_role_join',accept,true);
+    const run = await next('pd_run');
+    assert.equal(run.next,'resume');
+    assert.equal(run.roles[0].leader,1);
+    assert.equal(run.recorded_work[0].previous_agent,'former');
+    assert.match(run.recorded_work[0].task,/work\/example/);
+    assert.equal(run.recorded_work[0].claims_at_pause[0].issue_id,id);
+    assert.equal((await callHttp(env,owner,{op:'claim_show',issue_id:id})).json.claim.state,'active');
+    assert.equal(run.role_handoffs?.[0].body,prepared?'Read branch work/example':undefined);
+    assert.deepEqual(run.requests.map((r:{id:number})=>r.id),[publicTask.message]);
+    assert.doesNotMatch(JSON.stringify(await next('inbox')),/Private detail/);
+    assert.equal((await root('check',{message:privateTask.message})).declined,1);
+    assert.equal((await root('inbox')).messages.length,2);
+    const paused = await former('pd_run');
+    assert.equal(paused.paused.successor,'next');
+    assert.equal(paused.next,'team_return');
+    assert.equal((await board()).agents.some((a:{name:string})=>a.name==='former'),false);
+    const page = await html();
+    assert.match(page,/休止中 · former/);
+    assert.match(page,/後任用の開始文/);
+    assert.match(page,prepared?/メモあり/:/メモなし/);
+    assert.equal((await root('send',request,true)).error.details.paused[0].successor,'next');
+    await former('team_return');
+    assert.equal((await former('pd_run')).next,'confirm_role');
+    assert.equal((await next('pd_run')).roles[0].leader,1);
+    assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
   });
 
   it('renames only the sole session, retaining work, membership and old addresses', async t => {

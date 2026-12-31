@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Cover a teammate who reaches a usage limit. Confirm the new assignment, pick up their recorded work and see who is paused on Board. Returning never reclaims a role automatically.
+
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
 
 - Rename an agent without losing its assignments or unread messages. Retiring members can pass broadcast requests to an existing observer or explain a decline to senders. Old activity is marked as unconfirmed.

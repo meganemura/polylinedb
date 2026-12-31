@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Apply migrations/agent-relief.sql after agent-aliases.sql. team_retire.pause_role offers temporary coverage, team_role_join.relieve accepts it, and pd_run adds optional relief_offers, recorded_work and paused. Refresh tool definitions. No change to base schema, CLI, secrets or claim ownership.
+
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
 
 - Apply migrations/agent-aliases.sql once before Worker rollout. agent_register.rename_to preserves identity and reserves old names. team_retire.pending accepts decline or handoff with authorized conflict details. Refresh tool schemas. No base schema, CLI or secret changes.

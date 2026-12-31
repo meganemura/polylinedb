@@ -7,7 +7,7 @@ const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run a
 
 export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number) {
   const params = [project,who.actor,who.session];
-  const [settings,tag,roles,choices,requests,proposals,moves,handoffs] = await db.batch([
+  const [settings,tag,roles,choices,requests,proposals,moves,handoffs,offers,previous,paused] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
     {sql:`SELECT a.name,a.task,a.blocker,a.status,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
@@ -41,14 +41,38 @@ export async function runContext(db: DB, project: string, current: string, who: 
         WHERE b.project=? AND b.actor=? AND b.session_id=?
         GROUP BY b.role ORDER BY min(b.joined),b.role LIMIT 5`,
       params:[current,...params],
+    },{
+      sql:`SELECT o.role,t.name AS member,o.reason,o.return_at,o.offered_at,b.mission,b.purpose
+        FROM agent_sessions s JOIN agent_tags a USING(project,name)
+        JOIN agent_reliefs o ON o.successor=a.id JOIN agent_tags t ON t.id=o.member
+        JOIN board_roles b ON b.project=o.project AND b.role=o.role
+        WHERE s.project=? AND s.actor=? AND s.session_id=? AND o.accepted_token IS NULL
+          AND o.joined IS NOT NULL AND o.offered_at>unixepoch()*1000-86400000
+        ORDER BY o.offered_at DESC LIMIT 10`,params,
+    },{
+      sql:`SELECT o.role,a.name AS previous_agent,r.task,r.blocker,r.ended AS paused_at,
+        (SELECT json_group_array(json_object('issue_id',i.id,'title',substr(i.body,1,160),
+          'latest_comment',(SELECT substr(c.body,1,300) FROM comments c WHERE c.issue_id=i.id ORDER BY c.created_at DESC,c.id DESC LIMIT 1)))
+          FROM json_each(o.claim_ids) j JOIN issues i ON i.id=j.value WHERE i.project=? AND j.key<5) AS issues,
+        json_array_length(o.claim_ids)>5 AS more_claims
+        FROM board_members b JOIN agent_reliefs o ON o.accepted_join=b.joined
+        JOIN agent_retirements r ON r.token=o.accepted_token JOIN agent_tags a ON a.id=o.member
+        WHERE b.project=? AND b.actor=? AND b.session_id=? ORDER BY r.ended DESC LIMIT 4`,params:[current,...params],
+    },{
+      sql:`SELECT o.role,o.reason,o.return_at,n.name AS successor FROM agent_sessions s JOIN agent_tags a USING(project,name)
+        JOIN retired_agents r ON r.agent=a.id JOIN agent_reliefs o ON o.accepted_token=r.token
+        JOIN agent_tags n ON n.id=o.successor WHERE s.project=? AND s.actor=? AND s.session_id=?
+          AND json_extract(r.memberships,'$[0].actor')=s.actor AND json_extract(r.memberships,'$[0].session')=s.session_id`,params,
     }]),
   ]);
-  if (tag.rows[0]?.retired) return {next:'team_return',language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
+  if (tag.rows[0]?.retired) return {next:'team_return',...(paused?.rows[0]?{paused:paused.rows[0]}:{}),language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
   if (tag.rows[0]) delete tag.rows[0].retired;
   const last = requests.rows[24];
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
+    ...(offers?.rows.length ? {relief_offers:offers.rows} : {}),
+    ...(previous?.rows.length ? {recorded_work:previous.rows.map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),
     ...(handoffs?.rows.length ? {role_handoffs:handoffs.rows.slice(0,4),more_role_handoffs:handoffs.rows.length>4} : {}),
     proposals:proposals.rows,moves:moves.rows};
 }
