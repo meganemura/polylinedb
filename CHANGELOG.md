@@ -320,6 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- check may return blocker_hint on Japanese boards and review_request on entry to standby. team_board includes request_count alongside request_since. Refresh tool descriptions. No migration.
 - A pause moves each unfinished request to the successor when the successor already belongs to that room, including a direct request. The previous delivery is declined. If the successor had declined the same request, or the sender had withdrawn the successor's unread copy, that copy is delivered again. If the successor already finished it, the copy stays finished and the sender is told so. A missing copy is a handoff, not a finished request. If the successor is outside the room, the sender is asked to reassign. team_relief offers and accepts a pause. A connector that does not advertise it must refresh and must not call team_retire to pause. team_retire.pause_role and team_role_join.relieve still work. A paused or retired pd_run returns goal_stop, telling that session to complete its goal and stop, including when requests_after asks for a later page. Refresh tool definitions. No migration.
 
 - On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.

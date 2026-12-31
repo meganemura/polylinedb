@@ -49,7 +49,7 @@ export const rosterStyles = `
 .roster svg{display:block}
 .roster b{max-width:15ch;overflow:hidden;text-overflow:ellipsis}
 .roster small,.context-links small{color:var(--ink2);font-size:12px}
-.roster a[data-state="オーナー待ち"] small,.roster a[data-state="相談中"] small{color:var(--you);font-weight:700}
+.roster a[data-state="オーナー待ち"] small,.roster a[data-state="オーナーが呼ぶ番"] small{color:var(--you);font-weight:700}
 .top:has(.roster) .who{flex:none;max-width:30%}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
