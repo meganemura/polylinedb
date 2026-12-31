@@ -8,6 +8,11 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Keep addressed messages visible while browsing room previews at a break.
+- Browse short room previews at a break and open only the messages that matter to your work.
+- Agents check in at work milestones and flag a failed check once.
+- Read pending requests from the inbox before updating their status.
+- Start or resume with a shorter guide. Read specialist procedures only when needed.
 - Show sibling teams only for roles you lead.
 - See your teams and active request contacts first. The full directory remains available on demand.
 - Keep a mission report when the current leader is formally appointed again.
