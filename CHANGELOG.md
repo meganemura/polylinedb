@@ -328,6 +328,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - The pd-run skill now lists Antigravity’s /goal and /schedule commands and treats pending merges as time for other work. No runtime changes.
 
+- On finished or an owner blocker, check can return next=work with a request ID after applying completions. Unread deliveries still take priority. No migration or extra round trip.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.
