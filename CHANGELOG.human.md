@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Owners can compare current members’ launch and wake reports from the Board. Missing reports remain unknown and duplicate reports are flagged for confirmation.
+
 - Senders can see how long a read request has gone without a status update and how far an open task is past its estimated completion.
 
 - Board members and sidebar entries now share a face color and expression. Only an explicit owner request gets the attention expression. The sidebar keeps text labels and animates faces on hover.

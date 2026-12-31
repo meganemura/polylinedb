@@ -1,4 +1,4 @@
-import { memberConversation, memberStyles } from './member.ts';
+import { capabilityList, memberConversation, memberStyles } from './member.ts';
 import { agentDisplay, agentFace, roster } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
@@ -100,6 +100,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return new Response(null,{status:303,headers:{location:action,'cache-control':'no-store'}});
   }
   if (request.method !== 'GET') return new Response(null,{status:405});
+  if (url.searchParams.has('capabilities')) {
+    if (!manage) return new Response(null,{status:403});
+    if (!current || !project) return new Response('Unknown project',{status:404});
+    const [content,board] = await Promise.all([capabilityList(db,project,current),teamBoard(db,project)]);
+    return boardResponse(current,manage,'起動・呼び起こし一覧 · '+current,
+      `<header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>${content}`,
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',roster(board,current));
+  }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
     const page = Number(url.searchParams.get('page') ?? 0);
@@ -264,7 +272,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
   ${current ? waiting : ''}
-  <div class="board-row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
+  <div class="board-row"><h1>部署とミッション</h1>
+  ${manage && current ? `<a href="${action}&amp;capabilities=1">起動・呼び起こし一覧 →</a>` : ''}${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
   ${notices(otherNeeds)}
   ${attention.length===20 ? '<small>オーナーの返事待ちを優先順に20件まで表示しています。</small>' : ''}
