@@ -1219,9 +1219,12 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(tool.inputSchema.additionalProperties,false);
     }
     await invoke(alice,'lead','check',{},true);
-    for (const bad of [{kind:"unknown"}, {actor:"access:bob"}, {room:""}, {goal:"x\ny"}]) {
+    for (const bad of [{kind:""}, {kind:"-bad"}, {kind:"Bad"}, {kind:"x\ny"}, {kind:"x".repeat(65)}, {actor:"access:bob"}, {room:""}, {goal:"x\ny"}]) {
       await invoke(alice,"lead","agent_register",{ ...register,...bad },true);
     }
+    await invoke(alice,'lead','agent_register',{...register,kind:'antigravity'});
+    assert.equal(sqlite.prepare("SELECT kind FROM agent_tags WHERE name='lead' AND project=?").get(project)?.kind,'antigravity');
+    await invoke(alice,'lead','agent_register',{...register,kind:'next.host-1_2'});
     await invoke(alice,'lead','agent_register',register);
     await invoke(alice,'lead','agent_register',{ ...register,goal:'Review' });
     await invoke(alice,'review','agent_register',register);

@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- agent_register.kind now accepts the room label pattern (1–64 characters). Existing three-host stores require migrations/agent-host-label.sql in one D1 batch before Worker rollout. Fresh installs use agent-rooms.sql. Refresh MCP schemas. No base schema version, secrets, permissions or CLI changes.
+
 - The first pd_run page adds role_handoffs and more_role_handoffs when project memories match assigned roles. Duplicate titles return a count without a body. No migration or new inputs.
 
 - Retain authenticated image previews and the image policy when an issue edit returns a conflict page.

@@ -40,7 +40,8 @@ For specialist operations absent from discovery, use the same server and identit
      the role has no mission or lists yet, propose them.
    Do not register, join or claim work before the confirmation.
 4. With confirmation, register via agent_register using the same UUID, the
-   chosen name, your actual kind and the team room (default general). Reuse
+   chosen name, your host label as kind (for example antigravity, claude,
+   codex or grok) and the team room (default general). Reuse
    an existing registration. For a new name, include goal as a single public
    line of at most 160 characters summarizing the confirmed mission for the
    board. Keep the full mission for the host goal. Refresh pd_run to check whether the opening is
