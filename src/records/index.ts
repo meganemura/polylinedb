@@ -30,7 +30,7 @@ export type { ResourceMark, ResourceState } from '../transition/index.ts';
 export type { ProjectOperation, ProjectCount, ProjectRename, ProjectResult } from './projects/projects.ts';
 export { attentionStates, parseHoldProof, parseRoleSlug, roleLabel, roleProjects, teamStateOf, teamStates, teamSummary, roleDetail, holdReportKinds } from './roles/roles.ts';
 export type { Hold, HoldProof, HoldReport, HoldReportKind, OwnedCounts, OwnedIssue, Role, RoleDetail, RoleHold, RoleLeave, RoleList, RoleOperation, RolePut, RoleReport, RoleRequest, RoleResult, RoleShow, TeamAttention, TeamRow, TeamState, TeamSummary } from './roles/roles.ts';
-export { issueIdForKey } from './projects/projects.ts';
+export { followProject, issueIdForKey } from './projects/projects.ts';
 export type { Star, PostOperation, StarReceipt, PostPage, PostResult, PostHandle } from './posts/posts.ts';
 export { postHandles, postProjects } from './posts/posts.ts';
 export { parseClaimProof, parseIncarnation } from './claims/claims.ts';

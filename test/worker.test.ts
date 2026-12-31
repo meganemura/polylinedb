@@ -2304,6 +2304,30 @@ test('ui: the issue page says where an issue was found and what was found while 
   } finally { sqlite.close(); }
 });
 
+test('ui: old project bookmarks follow successive moves and keep tool, label and status filters', async t => {
+  const {sqlite,env} = fixture();
+  t.after(()=>sqlite.close());
+  const token = await assertion();
+  const get = async (path:string) => {
+    const page = await handleRequest(new Request('https://issues.example'+path,{headers:{'cf-access-jwt-assertion':token}}),env,authenticate);
+    assert.equal(page.status,200);
+    return page.text();
+  };
+  await createIssue(env,token,{tool:'parser',project:'old/name',body:'Moved work',labels:['ready']});
+  await createIssue(env,token,{tool:'other',project:'team/new',body:'Other component',labels:['ready']});
+  await createIssue(env,token,{tool:'parser',project:'team/new',body:'No marker'});
+  await operation(env,token,{op:'project_rename',from:'old/name',to:'interim'});
+  await operation(env,token,{op:'project_rename',from:'interim',to:'team/new'});
+  const all = await get('/ui/projects/old%2Fname');
+  assert.match(all,/Moved work/);
+  assert.match(all,/Other component/);
+  const filtered = await get('/ui/p/parser/old/name?label=ready&status=open');
+  assert.match(filtered,/Moved work/);
+  assert.doesNotMatch(filtered,/Other component|No marker/);
+  assert.ok(filtered.includes('/ui/projects/team%2Fnew?status=open&amp;label=ready'));
+  assert.doesNotMatch(await get('/ui/p/parser/old/name?status=closed'),/Moved work/);
+});
+
 test('ui: an issue page opens by a key that a rename gave, and by the id it was filed with', async () => {
   const { sqlite, env } = fixture();
   const token = await assertion();

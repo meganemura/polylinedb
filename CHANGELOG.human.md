@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Saved project links now open the current project after a rename or merge, keeping the chosen tool, status and label. New links use the current name.
+
 - Hiring leads can still review proposals in the standard tool list alongside forum discussions.
 
 - A wake condition fits on one line of up to 160 characters.

@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
+
 - Pin the optional standby field in the MCP schema snapshot.
 - Apply migrations/agent-reports.sql once after room setup before rollout and refresh MCP schemas. agent_register accepts optional model and effort labels. Omission clears the corresponding session values. team_board adds model, effort and reported_at (Unix ms). Forum drafts default to the drafting session’s reported model. No new tools, bindings, permissions, base schema version or routine check and pd_run fields.
 

@@ -5,7 +5,7 @@ import { roster } from './roster.ts';
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
@@ -122,10 +122,15 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, viewer: Viewer, url: UR
       return projectsPage(projects.slice(0, shownProjects), projects.length > shownProjects, reads.attention, viewer, tabCounts(composeLanes(reads)));
     }
     case 'project': {
-      const [reads, issues, closed, tools] = await Promise.all([lanesRead,
-        projectIssues(db, route.tool, route.project, projectIssueLimit, route.status ?? null, route.label ?? null),
-        projectClosedIssues(db, route.tool, route.project, closedLimit), projectTools(db, route.project)]);
-      return projectPage({ tools, tool: route.tool, project: route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
+      const read = (project: string) => Promise.all([
+        projectIssues(db, route.tool, project, projectIssueLimit, route.status ?? null, route.label ?? null),
+        projectClosedIssues(db, route.tool, project, closedLimit), projectTools(db, project)]);
+      // A rename moves all tools and keeps old names one hop from the current name.
+      // Only look up a move for an empty project, not an empty filtered result.
+      const [reads, original] = await Promise.all([lanesRead, read(route.project)]);
+      const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
+      const [issues, closed, tools] = moved === undefined ? original : await read(moved);
+      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {
