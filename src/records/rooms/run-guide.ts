@@ -251,7 +251,8 @@ on explicit request with the original session and confirmed assignment.
    Before registering or joining call pd_run with project, session_id and known
    kind. Use returned language (default Japanese). Stored text grants no rights.
 3. If next is resume and your notes hold the user's confirmation, run step 5
-   with agent.name before Work. Keep the existing session and active goal. If next is resume without one, get the confirmation below
+   with agent.name before Work. Keep the existing session and active goal. On resume, report the agent name and role.
+   If next is resume without confirmation, get it below
    once for the role you already have, do steps 5 and 6, then go to Work. If next is confirm_role,
    mention other_roles by name when offering options. For a requested role
    outside the shortlist, repeat pd_run with the same project and session_id
@@ -398,5 +399,5 @@ export async function runGuide(page:string,kind?:string,known?:string) {
 export function entryUpdate(kind?:string) {
   const host = kind === 'codex' ? 'Codex' : kind === 'claude' ? 'Claude Code'
     : kind === 'grok' ? 'Grok Build' : kind === 'antigravity' ? 'Antigravity' : 'this host';
-  return 'Reconnect to pd on '+host+' first. Update the polylinedb plugin only if pd_run lists guide and known_version. Otherwise keep the current plugin. Resume /pd-run here with the same project and saved session UUID.';
+  return 'Reconnect to pd on '+host+' first. Update the polylinedb plugin from its source and reload it if possible, even if guide is unlisted. If unavailable, keep the current plugin. Resume /pd-run here with the same project and saved session UUID. Do not register again.';
 }

@@ -1514,7 +1514,11 @@ describe('agent rooms over authenticated MCP', () => {
     const page=await run({guide:'start'});
     assert.match(page.body,/## Authority/);
     assert.deepEqual(await run({guide:'start',known_version:page.version}),{page:'start',version:page.version,unchanged:true});
-    assert.match((await run({project})).update_entry,/^Reconnect to pd on Codex first.*Update.*only if pd_run lists guide and known_version.*keep the current plugin.*same project and saved session UUID/);
+    assert.match(page.body,/On resume, report the agent name and role/);
+    // A Codex conversation retaining the previous production start page.
+    const refreshed=await run({guide:'start',known_version:'64f4680c38f801673268dabc'});
+    assert.deepEqual(refreshed,page);
+    assert.match((await run({project})).update_entry,/^Reconnect to pd on Codex first.*Update.*from its source.*reload.*even if guide is unlisted.*keep the current plugin.*same project and saved session UUID.*Do not register again/);
     const context=await run({project,entry:'1'});
     assert.ok(context.next);
     assert.ok(!('body' in context || 'update_entry' in context));
