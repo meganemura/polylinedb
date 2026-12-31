@@ -22,3 +22,7 @@ export type { IssueKey, ProjectMove } from '../store/issue-keys.ts';
 export type { IssueDiscovery } from '../store/issue-discoveries.ts';
 export type { StoredIssue, StoredComment } from '../store/issue-record.ts';
 export type { Star } from '../posts/posts.ts';
+
+// Share the worklist predicate with offline reports without exposing the whole query catalog.
+import { statements } from '../store/solarsql.generated.ts';
+export const projectWorklistIds = statements.dependencyWorklistByProject.replace('SELECT issues.*','SELECT issues.id');
