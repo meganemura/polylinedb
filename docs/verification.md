@@ -362,7 +362,7 @@ A skipped pull request run does not count. Forks use the pull request event.
 Review the diff and screenshots while CI runs. Reuse passing checks for the
 same revision. Keep independent approval separate from test execution.
 
-The small suite covers presentation files, their tests and changelogs only.
+The small suite covers panel and glossary rendering, face drawing, their tests and changelogs only.
 It runs type checks, UI latency checks, UI and Worker tests, the Worker build
 and a local Worker integration test. The classifier compares the entire branch
 against its merge base. Imports, form changes, request handling, database calls,

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const presentation = /^src\/(?:service\/ui|faces)\/[a-z0-9/-]+\.ts$/;
+const presentation = /^src\/(?:service\/ui\/(?:panel|glossary)|faces\/index)\.ts$/;
 const companion = /^(?:CHANGELOG(?:\.human)?\.md|test\/(?:faces|agent-display|team-ui|ui-clock|ui-title|image-page|local-ui|worker|team-mcp-worker)\.test\.ts)$/;
 
 // Classify the whole branch, including both sides of renames. A later CSS
@@ -9,7 +9,7 @@ const companion = /^(?:CHANGELOG(?:\.human)?\.md|test\/(?:faces|agent-display|te
 export function checkScope(paths: string[], patch: string) {
   if (!paths.some(p=>presentation.test(p)) ||
       paths.some(p=>!presentation.test(p) && !companion.test(p))) return 'full';
-  const sensitive = /^[+-].*(?:\b(?:import|export .* from|POST|PUT|DELETE|PATCH|authorization|authenticate|fetch|origin|cookie|session_id|access|db|sql|saveZone|setLanguage)\b|<\/?form\b|\.method\b|\b(?:INSERT INTO|UPDATE .* SET|DELETE FROM)\b)/im;
+  const sensitive = /^[+-].*(?:\b(?:import|export .* from|POST|PUT|DELETE|PATCH|authorization|authenticate|fetch|origin|cookie|session_id|access|db|sql|saveZone|setLanguage|panelPolicy|script-src|frame-ancestors|form-action|default-src|base-uri|crypto|liveForm|canWrite|canDispatch|Request|Response)\b|<\/?form\b|\.method\b|\b(?:INSERT INTO|UPDATE .* SET|DELETE FROM)\b)/im;
   return sensitive.test(patch) ? 'full' : 'ui';
 }
 

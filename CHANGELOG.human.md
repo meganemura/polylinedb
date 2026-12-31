@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Limit the shorter suite to known display files. Routing and write handlers always receive full checks.
 - Run checks once per local branch update and use a smaller test set for presentation changes. Keep nightly and release checks comprehensive.
 - The pd-run plugin now fetches current instructions from the server and reuses unchanged pages. Update the server before refreshing the plugin.
 - Explain how to keep your name when resuming a conversation if a new sign-up suggests a number like -2.
