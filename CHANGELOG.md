@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Mark prior assignments in weekly history and distinguish first estimates from missing comparison dates.
+- Add optional paired percent (integer 0–100) and target to check signals. Apply migrations/mission-distance.sql after mission-signals.sql before deployment. Refresh MCP schemas. Existing reports remain unscored.
 - Read pending decisions within the selected project so unrelated work cannot displace a local action.
 - Show the pending count beside team navigation, list project decisions in Japanese and link only existing issue IDs in evidence.
 - Verify the hosted outcomes page and the linked task list separately in the built Worker.
