@@ -321,6 +321,9 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 ## Unreleased
 - Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
 - Apply migrations/agent-faces.sql after team retirement before deploying. Backfill active identities and store a per-agent slot on registration and return.
+- Explain when an urgent message requires named recipients to interrupt work.
+- Distinguish the public unanswered list from the wider set of unfinished requests.
+- Check earlier role holders at handoff and recover already-read requests from the registered session.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.

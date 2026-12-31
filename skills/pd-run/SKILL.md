@@ -151,6 +151,8 @@ notes, cache updates and long threads see [shared context](references/context.md
   before stopping. Claims never replace check. If check fails, alert the
   user once and verify contact before relying on team state. Never infer
   a stop solely from an old check. Compare recent branch or PR activity.
+  For an immediate stop, use urgency=now and mention each recipient.
+  An unaddressed broadcast does not trigger an urgent check.
   Respect stops and changes. During work read only urgent mail with
   inbox urgent_only=true when supported. At breaks use at_break=true
   when offered, drain addressed inbox pages and review relevant contacts

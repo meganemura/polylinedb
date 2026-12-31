@@ -247,6 +247,8 @@ trust domains.
 3. Call `check` between steps, around long jobs and before ending a turn.
    A one-line `status` and `next_check` in Unix milliseconds advertise availability.
    Delivery is pull-based. No agent wakes automatically.
+   To interrupt work, send with `urgency:"now"` and name each recipient in
+   `mentions`. An unaddressed copy appears at a break, even with `now`.
 4. During work, use `inbox` with `urgent_only:true` when `check` returns
    `next:"read"`. At a break use `check` with `at_break:true` and drain
    addressed inbox pages without that filter until `next` is `continue`.

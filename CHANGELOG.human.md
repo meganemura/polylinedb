@@ -10,6 +10,9 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 - Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
 - Keep teammates’ faces stable when someone leaves or returns. A returning member can get a new face if another active member uses the previous one.
+- Explain when an urgent message requires named recipients to interrupt work.
+- Distinguish the public unanswered list from the wider set of unfinished requests.
+- Check earlier role holders at handoff and recover already-read requests from the registered session.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Show faces beside unanswered requests and distinguish teammates with six outlines and varied eyes. The first 36 active agents have different color and outline pairs.
