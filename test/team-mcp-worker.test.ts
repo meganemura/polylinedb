@@ -381,6 +381,13 @@ describe('agent rooms over authenticated MCP', () => {
     await recordCapability('other','writer','another project');
     await recordCapability(project,'writer-two','another member');
     await recordCapability(project,'writer','Launch <example>');
+    const directory = 'board?project=test%2Frooms&capabilities=1';
+    for (const jwt of [reader,agent]) assert.equal((await panelPage(directory,jwt)).status,403);
+    const list = await (await panelPage(directory)).text();
+    assert.match(list,/起動・呼び起こし一覧/);
+    assert.match(list,/Launch &lt;example&gt;/);
+    assert.match(list,/未登録/);
+    assert.doesNotMatch(list,/another project|another member|private message|Launch <example>/);
     const panelResponse = await panelPage(memberPath);
     const profile = await panelResponse.text();
     assert.match(profile,/最近の公開発言/);
@@ -446,7 +453,11 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await inspect('delivery'),/完了/);
     const renamed = 'board?project=delivery&agent=writer';
     assert.match(await (await panelPage(renamed)).text(),/Launch &lt;example&gt;/);
+    assert.match(await (await panelPage('board?project=delivery&capabilities=1')).text(),/Launch &lt;example&gt;/);
     await recordCapability('delivery','writer','second report');
+    const duplicates = await (await panelPage('board?project=delivery&capabilities=1')).text();
+    assert.match(duplicates,/申告が複数/);
+    assert.doesNotMatch(duplicates,/second report|Launch &lt;example/);
     const ambiguous = await (await panelPage(renamed)).text();
     assert.match(ambiguous,/申告が複数/);
     assert.doesNotMatch(ambiguous,/second report|Launch &lt;example/);

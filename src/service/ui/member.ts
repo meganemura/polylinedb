@@ -38,3 +38,31 @@ export async function memberConversation(db: SqlExecutor, roomKey: string, proje
     <h2>最近の公開発言</h2>
     ${items ? '<ol>'+items+'</ol>' : '<p>表示できる公開発言はありません。</p>'}</div>`;
 }
+
+// Read only declarations for current members. Room membership follows the
+// stable key, while memory moves to the current project name on rename.
+export async function capabilityList(db: SqlExecutor, roomKey: string, project: string): Promise<string> {
+  const [result] = await db.batch([{
+    sql: `SELECT a.name, count(m.id) AS reports,
+      CASE WHEN count(m.id)=1 THEN substr(m.body,1,501) END AS preview
+      FROM agent_tags a LEFT JOIN memories m
+        ON m.project=? AND m.title='Agent capabilities: ' || a.name
+      WHERE a.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=a.id)
+      GROUP BY a.id ORDER BY (count(m.id)=1) DESC,a.name`,
+    params:[project,roomKey],
+  }]);
+  const reported = result.rows.filter(r=>r.reports===1).length;
+  const cards = result.rows.map(row=>{
+    const name = String(row.name);
+    const href = '/ui/board?project='+encodeURIComponent(project)+'&amp;agent='+encodeURIComponent(name);
+    const preview = Array.from(String(row.preview ?? ''));
+    const report = row.reports === 0 ? '未登録' : row.reports !== 1 ? '同じ名前の申告が複数あります。本人に確認してください。'
+      : preview.slice(0,500).join('') || '記載なし';
+    return `<article><b><a href="${href}">${escape(name)}</a></b>
+      <p class="pre">${escape(report)}</p>${preview.length>500?`<a href="${href}">全文を見る</a>`:''}</article>`;
+  }).join('');
+  return `<h1>起動・呼び起こし一覧</h1>
+    <p>申告を表示できる人　${reported} / ${result.rows.length}人</p>
+    <p>起動できる種類、呼び起こせる相手、自分が起きる契機についての共有申告です。未登録は「できない」という意味ではありません。操作の許可は別に確認します。</p>
+    <div class="capabilities">${cards}</div>`;
+}

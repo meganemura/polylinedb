@@ -145,7 +145,9 @@ people or groups and wake triggers. Include the reporter, date and evidence.
 Distinguish untested capabilities from unavailable ones. Use memory_search
 and memory_show before creating or updating. On duplicates, reconcile with
 the member before relying on a report. The owner sees the shared declaration
-in member details. Reports are editable project notes, not verified identities
+in member details and can compare current members on the Board using
+`/ui/board?project=PROJECT&capabilities=1`. The list previews up to 500
+characters per person and links to the full report. Reports are editable project notes, not verified identities
 or permissions. No external call or automatic routing follows a report.
 
 ## Team board
