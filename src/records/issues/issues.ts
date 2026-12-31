@@ -1,5 +1,5 @@
 // Owns issue operations and atomic SQL; transports and connection lifetimes stay outside.
-import { moveObservation, rejectMovedWrite } from '../store/moved-write.ts';
+import { moveGuard, moveObservation, rejectMovedWrite } from '../store/moved-write.ts';
 import { parseIssueId, issueSortKey, parsePrefix, parseRequestId } from "../store/issue-id.ts";
 import type { Database } from 'solarsql';
 import { issueQueries } from "../store/issue-queries.ts";
@@ -235,7 +235,7 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
     conditions.push(`${change.field}_v = ?`, `${change.field}_v < 9007199254740991`);
     guards.push(change.expected);
     if (change.field === 'project') {
-      conditions.push('NOT EXISTS(SELECT 1 FROM project_moves WHERE project = ?)');
+      conditions.push(moveGuard(db));
       guards.push(change.value);
     }
     if (change.field === 'type' && change.value !== 'epic') conditions.push('NOT EXISTS(SELECT 1 FROM issues AS child WHERE child.parent_id = issues.id)');
@@ -249,7 +249,7 @@ async function update(db: SqlExecutor, issueId: string, changes: readonly Change
   const result = await recordingChanges(db, actor).batch([{ sql: `UPDATE issues SET ${assignments.join(', ')} WHERE ${conditions.join(' AND ')} RETURNING *`, params },
     ...reasons.map(reason => ({ sql: 'INSERT INTO comments(id,issue_id,body,created_at,created_by) SELECT ?,?,?,?,? WHERE changes() = 1', params: [crypto.randomUUID(), issueId, reason, new Date().toISOString(), actor] })),
     observation(issueId), heldClaimObservation(issueId), ...(closing ? [liveResourceNames(issueId)] : []),
-    ...(target && typeof target.value === "string" ? [moveObservation(target.value)] : [])]);
+    ...(target && typeof target.value === "string" ? [moveObservation(db,target.value)] : [])]);
   const changed = rowsAt(result, 0)[0];
   if (changed) return { issue: issueRow(changed) };
   const observed = rowsAt(result, 1 + reasons.length)[0];
@@ -358,7 +358,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
       const sortBase = operation.parent ? `${issueSortKey(operation.parent)}.` : `${operation.prefix}-`;
       const payload = JSON.stringify(parseOperation(operation));
       const now = new Date().toISOString();
-      const eligible = `NOT EXISTS(SELECT 1 FROM project_moves WHERE project = ?) AND NOT EXISTS(SELECT 1 FROM requests WHERE request_id = ?)${operation.parent ? " AND EXISTS(SELECT 1 FROM issues WHERE id = ? AND type = 'epic')" : ''}`
+      const eligible = `${moveGuard(db)} AND NOT EXISTS(SELECT 1 FROM requests WHERE request_id = ?)${operation.parent ? " AND EXISTS(SELECT 1 FROM issues WHERE id = ? AND type = 'epic')" : ''}`
         + (operation.discovered_from ? ' AND EXISTS(SELECT 1 FROM issues WHERE id = ?)' : '');
       const gate = [operation.project, operation.request_id, ...(operation.parent ? [operation.parent] : []), ...(operation.discovered_from ? [operation.discovered_from] : [])];
       // The link follows the request row, which only a first, eligible creation inserts.
@@ -391,7 +391,7 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
         { sql: 'SELECT issues.* FROM issues JOIN requests ON requests.issue_id = issues.id WHERE requests.request_id = ?', params: [operation.request_id] },
         ...(operation.parent ? [observation(operation.parent)] : []),
         ...(operation.discovered_from ? [{ sql: 'SELECT id FROM issues WHERE id = ?', params: [operation.discovered_from] }] : []),
-        moveObservation(operation.project),
+        moveObservation(db,operation.project),
       ]).catch((error: unknown) => {
         if (error instanceof Error && error.message.includes('counter_not_exhausted')) throw new PolylinedbError('counter_exhausted', 'The issue counter has reached its limit', 409);
         throw error;

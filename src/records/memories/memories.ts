@@ -1,5 +1,5 @@
 // Owns current project knowledge, its write conflicts, and bounded retrieval; hosts own invocation and identity.
-import { moveObservation, rejectMovedWrite } from '../store/moved-write.ts';
+import { moveGuard, moveObservation, rejectMovedWrite } from '../store/moved-write.ts';
 import { PolylinedbError, requireFields } from "../store/errors.ts";
 import type { SqlExecutor, SqlStatement } from "../store/sql.ts";
 import { parsePrefix, parseRequestId } from "../store/issue-id.ts";
@@ -138,14 +138,14 @@ export async function executeMemoryOperation(db: SqlExecutor, operation: MemoryO
     case 'memory_create': {
       const payload = JSON.stringify(parseMemoryOperation(operation));
       const now = new Date().toISOString();
-      const gate = 'NOT EXISTS (SELECT 1 FROM memory_requests WHERE request_id = ?) AND NOT EXISTS (SELECT 1 FROM project_moves WHERE project = ?)';
+      const gate = 'NOT EXISTS (SELECT 1 FROM memory_requests WHERE request_id = ?) AND ' + moveGuard(db);
       const result = await db.batch([
         { sql: `INSERT INTO memory_counters(prefix,last_number) SELECT ?,1 WHERE ${gate} ON CONFLICT(prefix) DO UPDATE SET last_number = last_number + 1`, params: [operation.prefix, operation.request_id, operation.project] },
         { sql: `INSERT INTO memories(id,sort_key,project,title,body,version,created_at,created_by,updated_at,updated_by) SELECT ? || last_number, ? || printf('%016d',last_number), ?,?,?,1,?,?,?,? FROM memory_counters WHERE prefix = ? AND ${gate}`, params: [`${operation.prefix}-m`, `${operation.prefix}-m`, operation.project, operation.title, operation.body, now, actor, now, actor, operation.prefix, operation.request_id, operation.project] },
         { sql: `INSERT INTO memory_requests(request_id,actor,payload,memory_id) SELECT ?,?,?,? || last_number FROM memory_counters WHERE prefix = ? AND ${gate}`, params: [operation.request_id, actor, payload, `${operation.prefix}-m`, operation.prefix, operation.request_id, operation.project] },
         { sql: 'SELECT * FROM memory_requests WHERE request_id = ?', params: [operation.request_id] },
         { sql: 'SELECT memories.* FROM memories JOIN memory_requests ON memories.id = memory_requests.memory_id WHERE request_id = ?', params: [operation.request_id] },
-        moveObservation(operation.project),
+        moveObservation(db,operation.project),
       ]).catch((error: unknown) => {
         if (error instanceof Error && error.message.includes('memory_counter_not_exhausted')) throw new PolylinedbError('counter_exhausted', 'Memory counter reached its limit', 409);
         return memoryWriteFailure(error);

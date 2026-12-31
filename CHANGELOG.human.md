@@ -19,6 +19,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - A quick rename back still gives a retry message when the first move interrupted a save.
 
+- Older stores without project renames can still accept work before an upgrade.
+
 - A concurrent rename can no longer strand a new issue, child or memory under the retired name. A refused write can be retried at the current destination.
 
 - Before an agent stops, it can see one outstanding request to consider while waiting for a decision.

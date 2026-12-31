@@ -330,6 +330,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Read rename conflicts in the mutation snapshot even when a second rename immediately reclaims the original name.
 
+- Preserve pre-v15 writes when the routing lookup confirms project_moves is absent. Other lookup errors still propagate.
+
 - Gate issue and memory creation and issue project edits on project_moves in the mutation batch. A concurrent rename can return rename_conflict (409) without consuming creation receipts or counters. No migration.
 
 - On finished or an owner blocker, check can return next=work with a request ID after applying completions. Unread deliveries still take priority. No migration or extra round trip.

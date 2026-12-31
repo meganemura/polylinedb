@@ -39,18 +39,33 @@ async function linkRows(read: () => Promise<Record<string, unknown>[]>): Promise
   }
 }
 
+async function projectRoute(db: SqlExecutor, project: string) {
+  try {
+    const [row] = await db.reads.all(issueQueries.projectMove, { project });
+    return { to: typeof row?.moved_to === 'string' ? row.moved_to : undefined, legacy: false };
+  } catch (error) {
+    if (!(error instanceof Error) || !/no such table: project_moves\b/.test(error.message)) throw error;
+    return { to: undefined, legacy: true };
+  }
+}
+
 export async function followProject(db: SqlExecutor, project: string): Promise<string | undefined> {
-  const [row] = await linkRows(() => db.reads.all(issueQueries.projectMove, { project }));
-  return typeof row?.moved_to === 'string' ? row.moved_to : undefined;
+  return (await projectRoute(db, project)).to;
 }
 
 /** Sends a moved project name to its current name, and notes the move. Only an operation that names a project reads. */
-export async function routeProject<T extends { op: string }>(db: SqlExecutor, operation: T): Promise<{ operation: T; notes: Notes }> {
+export async function routeProject<T extends { op: string }>(db: SqlExecutor, operation: T): Promise<{ operation: T; notes: Notes; beforeProjectMoves: boolean }> {
   const notes: Notes = {};
+  let beforeProjectMoves = false;
+  const resolve = async (project: string) => {
+    const route = await projectRoute(db, project);
+    beforeProjectMoves ||= route.legacy;
+    return route.to;
+  };
   let routed: Record<string, unknown> = { ...operation };
   const named = typeof routed.project === 'string' ? routed.project : operation.op === 'project_rename' && typeof routed.from === 'string' ? routed.from : undefined;
   if (named !== undefined) {
-    const to = await followProject(db, named);
+    const to = await resolve(named);
     if (to !== undefined) {
       notes.project_moved = { from: named, to };
       routed = operation.op === 'project_rename' ? { ...routed, from: to } : { ...routed, project: to };
@@ -61,13 +76,13 @@ export async function routeProject<T extends { op: string }>(db: SqlExecutor, op
       if (!change || typeof change !== 'object') return change;
       const entry = change as Record<string, unknown>;
       if (entry.field !== 'project' || typeof entry.value !== 'string') return change;
-      const to = await followProject(db, entry.value);
+      const to = await resolve(entry.value);
       if (to === undefined) return change;
       notes.project_moved = { from: entry.value, to };
       return { ...entry, value: to };
     }));
   }
-  return { operation: routed as T, notes };
+  return { operation: routed as T, notes, beforeProjectMoves };
 }
 
 /** Whether an operation can name an issue. A memory ID looks like no issue key, and these operations name no issue. */
