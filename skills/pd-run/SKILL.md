@@ -29,6 +29,17 @@ Before team_retire, inspect requests and leadership. With explicit authority
 use pending handoff only for an existing observer, or pending decline with
 a reason to notify senders. Never mark work done to clear a retirement.
 
+For an invitation to a forum, use forum read with issue_id and your existing
+project and session. Record your independent position with draft (body,
+role, model and premise_version) before claiming. Use the returned
+claim_acquire object as arguments to claim_acquire. If busy, do other work.
+Read again under the claim, then post body with round, generation, after
+and premise_version from that read. On conflict keep your text and reread.
+Pass the returned claim_release object to claim_release even if you stop.
+Notify remaining participants with send, without excerpts. In round two
+give only changes and remaining objections. See docs/agent-rooms.md for
+opening and settling. Discussion never conveys approval.
+
 For specialist operations absent from discovery, use the same server and identity at /mcp?tools=all. If pd_run says team_return, resume only an explicitly requested return with the original session. Confirm the new assignment separately.
 
 1. Reuse this conversation's project and session_id, including after a manual
@@ -168,7 +179,7 @@ full thread with show by ID alone.
 - At milestones review gaps, overload and overlapping roles. Any agent may
   submit a team_role_define proposal with priority, a mission and a job description
   in the form below. Use kind opening for additional staffing. Consult pending
-  proposals first. Only a delegated leader may use team_job_review in scope.
+  proposals first. Only a delegated leader may use team_job_review in scope via /mcp?tools=all.
   Otherwise ask the user to decide on /ui/board. A job approval never replaces the new agent's user confirmation.
 - As a superior, proactively review workloads and use team_reorganize for
   justified transfers or merges within your authority. Check recent moves and

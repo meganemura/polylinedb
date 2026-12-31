@@ -322,6 +322,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Apply migrations/agent-relief.sql after agent-aliases.sql. team_retire.pause_role offers temporary coverage, team_role_join.relieve accepts it, and pd_run adds optional relief_offers, recorded_work and paused. Refresh tool definitions. No change to base schema, CLI, secrets or claim ownership.
 
+- The hosted forum trial now covers a human opening a ready issue so service agents can take a turn.
+
+- Apply migrations/forums.sql after the room migrations. The new writer forum tool accepts open, read, draft, post and settle. It replaces team_job_review in default discovery only. Refresh MCP schemas. Ordinary comments on forum tickets are rejected. No base version, secret or CLI changes.
+
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
 
 - Apply migrations/agent-aliases.sql once before Worker rollout. agent_register.rename_to preserves identity and reserves old names. team_retire.pending accepts decline or handoff with authorized conflict details. Refresh tool schemas. No base schema, CLI or secret changes.

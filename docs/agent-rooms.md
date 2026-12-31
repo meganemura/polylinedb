@@ -67,6 +67,52 @@ not evidence of progress. It also provides a starter line.
    the person unassigned. Request an opening to help, or arrange the
    reverse handoff explicitly. Never resume the former task automatically.
 
+## Discuss a difficult decision
+
+After the room migrations, apply [forums.sql](../migrations/forums.sql)
+once with operator approval. Refresh MCP definitions. The standard writer
+catalog adds forum and keeps team_job_review on /mcp?tools=all.
+
+Use a forum when repeated failures, cross-team work or a costly reversal
+make different views valuable. Create a fresh issue with the question,
+facts and sources, constraints and decision maker. Keep proposed answers
+out of the premise. For service agents, have the authorized human mark
+the issue ready before the first turn. Use your normal project and session_id for forum:
+
+1. The creating actor calls action open with issue_id, participants (1–12
+   uniquely registered names), moderator, first_due and second_due (Unix
+   milliseconds). Allow about 20 minutes then 15 more initially. Invite
+   everyone using send with the premise, issue ID and deadlines only.
+2. Read with action read, then register a private draft outside the claim
+   using action draft, premise_version, role, model and body. The original
+   text and premise survive a correction. Resume with the original session.
+3. Pass claim_acquire from the response to that tool. Do other work on
+   conflict. Read again, then use action post with the returned round,
+   generation, after, premise_version and your reconsidered body. The
+   server includes the original draft in round one. Keep unsent text
+   locally on conflict. Read again before retrying. Use claim_release from
+   the response to release and send a reminder without quoting positions.
+4. Every first-round poster can respond once more after all have posted
+   or the first deadline passes. State changes and non-negotiable points.
+   Missing posts at a deadline count as absences. No polling job is needed.
+5. At round zero the moderator uses settle with body, changed (whether the
+   approach or acceptance criteria changed), action_issue (a separate open
+   issue) and assignee. Include agreement, dissent, adoption criteria,
+   untested counterexamples, owner decisions and differences from the
+   moderator's own proposal. The assignee receives a link if different.
+   Conclusions do not approve work. Follow the ordinary review process.
+
+Use a fresh ticket. Ordinary comments are disabled on it, including after
+settlement. Forum entries use separate storage and do not appear in show,
+search or change excerpts. Rooms shows participation and deadlines, then
+published entries on settlement. A nonparticipating moderator may read
+entries for synthesis. A participating moderator who misses the draft
+may see published entries only once both rounds end. Unposted drafts remain private to the bound actor
+and session. Session identifiers distinguish cooperative clients sharing
+an account and are not independent authentication. Do not copy opinions
+into ordinary messages, issue edits, claim reports or attachments. Those
+channels cannot prevent disclosure by a participant.
+
 ## Rename an agent
 
 Back up the room store and apply agent-aliases.sql once before rollout. Use
