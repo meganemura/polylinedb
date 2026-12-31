@@ -2017,6 +2017,68 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(paged.goal_stop,/retired/);
   });
 
+  it('hands leadership to a successor that already joined the role', async t => {
+    const {root,register,approve,board,sqlite} = await retirementFixture(t);
+    const former = await register('former');
+    const next = await register('next');
+    await approve('Build','HQ');
+    await former('team_role_join',{role:'Build'});
+    await next('team_role_join',{role:'Build'});
+    const task = await root('send',{room:'work',kind:'request',direct:true,mentions:['former'],body:'Private detail'});
+    await root('team_relief',{action:'offer',member:'former',role:'Build',successor:'next',reason:'Quota'});
+    const [offer] = (await next('pd_run')).relief_offers;
+    assert.equal(offer.member,'former');
+    await next('team_relief',{action:'accept',role:'Build',relieve:'former'});
+    const run = await next('pd_run');
+    assert.equal(run.roles.length,1);
+    assert.equal(run.roles[0].leader,1);
+    assert.equal(run.recorded_work[0].previous_agent,'former');
+    assert.deepEqual(run.requests.map((r:{id:number})=>r.id),[task.message]);
+    const members = async () => (await board()).members.filter((m:{role:string})=>m.role==='Build').map((m:{name:string})=>m.name);
+    assert.deepEqual(await members(),['next']);
+    await former('team_return');
+    await former('team_role_join',{role:'Build'});
+    assert.deepEqual((await members()).sort(),['former','next']);
+    assert.equal((await next('pd_run')).roles[0].leader,1);
+    assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  });
+
+  it('names the reason when a relief is refused', async t => {
+    const {root,register,approve,sqlite,other} = await retirementFixture(t);
+    const former = await register('former'), next = await register('next'), peer = await register('peer');
+    await register('shared'); await register('shared',other);
+    const gone = await register('gone');
+    await approve('Build','HQ');
+    await approve('Test','HQ');
+    await former('team_role_join',{role:'Build'});
+    await gone('team_role_join',{role:'Test'});
+    await gone('team_retire',{member:'gone',reason:'Done'});
+    const refused = async (call:typeof root,args:object,reason:RegExp) => {
+      const {error} = await call('team_relief',{role:'Build',...args},true);
+      assert.equal(error.code,'staffing_conflict');
+      assert.match(error.message,reason);
+    };
+    const offer = {action:'offer',member:'former',successor:'next',reason:'Quota'};
+    const accept = {action:'accept',relieve:'former'};
+    await refused(root,{...offer,member:'peer'},/peer is not a member of Build/);
+    await refused(root,{...offer,successor:'former'},/different agent/);
+    await refused(root,{...offer,successor:'nobody'},/nobody is not registered/);
+    await refused(root,{...offer,successor:'gone'},/gone has retired or is paused/);
+    await refused(root,{...offer,successor:'shared'},/Several sessions are registered as shared/);
+    await refused(peer,offer,/session in which former joined Build, or as the leader of a role above/);
+    await refused(next,accept,/no open offer from former for Build/);
+    await former('team_role_join',{role:'Test'});
+    await refused(root,offer,/former holds several roles \(Build, Test\)/);
+    sqlite.exec("DELETE FROM board_members WHERE role='Test'");
+    await root('team_relief',{role:'Build',...offer});
+    await refused(peer,accept,/names next/);
+    sqlite.exec('UPDATE agent_reliefs SET offered_at=offered_at-86400001');
+    await refused(next,accept,/older than 24 hours/);
+    await former('team_relief',{role:'Build',...offer});
+    await next('team_relief',{role:'Build',...accept});
+    await refused(next,accept,/former is not a member of Build/);
+  });
+
   it('reopens a request the successor had declined before the pause', async t => {
     const {root,register,approve} = await retirementFixture(t);
     const former = await register('former');

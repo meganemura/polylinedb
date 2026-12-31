@@ -4,10 +4,12 @@ import { resolveRequests } from './retirement.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Principal = {actor:string;session:string};
+const offerLife = 86400000;
 
 // Recheck authority, membership and the successor registration at acceptance.
 // Only the joining session can offer its own role. A different agent must lead
-// a strict ancestor. Each offer covers precisely one membership.
+// a strict ancestor. Each offer covers precisely one membership. A successor
+// that already joined the role keeps that membership when the same session did.
 const eligible = `WITH RECURSIVE ancestors(role) AS (
     SELECT parent FROM board_roles WHERE project=? AND role=?
     UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
@@ -20,7 +22,8 @@ const eligible = `WITH RECURSIVE ancestors(role) AS (
     WHERE m.project=? AND m.role=? AND t.name=? AND t.id<>s.id
       AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent IN (s.id,t.id))
       AND NOT EXISTS(SELECT 1 FROM board_members b WHERE b.agent=m.agent AND b.joined<>m.joined)
-      AND NOT EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=m.role)
+      AND NOT EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=m.role
+        AND (b.actor<>u.actor OR b.session_id<>u.session_id))
       AND (SELECT count(*) FROM agent_sessions WHERE project=s.project AND name=s.name)=1
   ), authorized AS (
     SELECT c.*,a.id AS manager,x.actor AS offered_by,x.session_id AS offered_session
@@ -32,8 +35,41 @@ const eligible = `WITH RECURSIVE ancestors(role) AS (
           WHERE l.project=c.project AND l.actor=x.actor AND l.session_id=x.session_id))
   )`;
 
-const conflict = () => new PolylinedbError('staffing_conflict',
-  'Check the single assignment, offering session and unique successor. Accept a current offer as the named successor.',409);
+// Runs only after a refusal, so an accepted change pays nothing for the reason.
+// Everything named here is already on the board that the caller can read.
+async function conflict(db:DB,project:string,who:Principal,member:string,role:string,
+  successor:string,action:'offer'|'accept',now:number) {
+  const [roles,successors,offers] = await db.batch([{
+    sql:`SELECT m.role FROM board_members m JOIN agent_tags t ON t.id=m.agent
+      WHERE m.project=? AND t.name=? ORDER BY m.role`,params:[project,member],
+  },{
+    sql:`SELECT u.actor=? AND u.session_id=? AS caller,
+        EXISTS(SELECT 1 FROM retired_agents WHERE agent=s.id) AS retired,
+        EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=?
+          AND (b.actor<>u.actor OR b.session_id<>u.session_id)) AS elsewhere
+      FROM agent_tags s JOIN agent_sessions u ON u.project=s.project AND u.name=s.name
+      WHERE s.project=? AND s.name=?`,params:[who.actor,who.session,role,project,successor],
+  },{
+    sql:`SELECT s.name AS successor,o.role,o.offered_at FROM agent_reliefs o
+      JOIN agent_tags t ON t.id=o.member JOIN agent_tags s ON s.id=o.successor
+      WHERE o.project=? AND t.name=? AND o.accepted_token IS NULL`,params:[project,member],
+  }]);
+  const held = roles.rows.map(r=>String(r.role));
+  const offer = offers.rows[0];
+  const reason = !held.includes(role) ? `${member} is not a member of ${role}.`
+    : held.length>1 ? `${member} holds several roles (${held.join(', ')}). A pause covers an agent with one role.`
+    : member===successor ? 'Name a different agent as the successor.'
+    : !successors.rows.length ? `${successor} is not registered in this project. Register the successor first.`
+    : successors.rows.some(r=>r.retired) ? `${successor} has retired or is paused. Choose an active successor.`
+    : successors.rows.length>1 ? `Several sessions are registered as ${successor}. The successor needs a name of its own.`
+    : successors.rows[0].elsewhere ? `${successor} joined ${role} from another session. Use that session or another successor.`
+    : action==='offer' ? `Offer from the session in which ${member} joined ${role}, or as the leader of a role above it.`
+    : !offer || offer.role!==role ? `There is no open offer from ${member} for ${role}. Ask ${member} or a leader above the role to offer it.`
+    : offer.successor!==successor || !successors.rows[0].caller ? `The open offer names ${offer.successor}. Only that agent can accept it.`
+    : Number(offer.offered_at)<=now-offerLife ? 'The offer is older than 24 hours. Ask for a new offer.'
+    : 'The assignment or its leader changed after the offer. Ask for a new offer.';
+  return new PolylinedbError('staffing_conflict',reason,409);
+}
 
 export async function relief(db:DB,project:string,who:Principal,member:string,role:string,
   successor:string,action:'offer'|'accept',reason?:string,returnAt?:number) {
@@ -55,7 +91,7 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
         RETURNING offered_at,return_at`,
       params:[...scope,reason,returnAt ?? null,now,who.actor,who.session],
     }]);
-    if (!offer.rows.length) throw conflict();
+    if (!offer.rows.length) throw await conflict(db,project,who,member,role,successor,action,now);
     return {action,member,role,successor,...offer.rows[0]};
   }
   if (action!=='accept' || reason!==undefined || returnAt!==undefined) {
@@ -74,14 +110,15 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
         AND o.successor=c.successor AND o.manager=c.manager AND o.actor=c.offered_by AND o.session_id=c.offered_session
       WHERE o.accepted_token IS NULL AND o.offered_at>? AND c.recipient_actor=? AND c.recipient_session=?
       RETURNING ended`,
-    params:[...scope,token,now,now-86400000,who.actor,who.session],
+    params:[...scope,token,now,now-offerLife,who.actor,who.session],
   },{
     sql:`UPDATE agent_reliefs SET accepted_token=? WHERE accepted_token IS NULL
       AND member=(SELECT agent FROM agent_retirements WHERE token=?)`,
     params:[token,token],
   },{
     sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT project,role,successor,?,? FROM agent_reliefs WHERE accepted_token=?`,
+      SELECT project,role,successor,?,? FROM agent_reliefs WHERE accepted_token=?
+      ON CONFLICT(project,role,agent) DO NOTHING`,
     params:[who.actor,who.session,token],
   },{
     sql:`UPDATE agent_reliefs SET accepted_join=(SELECT joined FROM board_members b
@@ -105,7 +142,7 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
     sql:`UPDATE agent_tags SET task=NULL,blocker=NULL,topic=NULL,status=NULL,next_check=NULL,role=NULL,goal=NULL
       WHERE id IN (${accepted})`,params:[token],
   }]);
-  if (!archive.rows.length) throw conflict();
+  if (!archive.rows.length) throw await conflict(db,project,who,member,role,successor,action,now);
   return {action,member,role,successor,paused_at:archive.rows[0].ended,next:'resume'};
 }
 

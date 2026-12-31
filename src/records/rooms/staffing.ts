@@ -127,7 +127,6 @@ export async function runContext(db: DB, project: string, current: string, who: 
         JOIN board_roles b ON b.project=o.project AND b.role=o.role
         WHERE s.project=? AND s.actor=? AND s.session_id=? AND o.accepted_token IS NULL
           AND (SELECT count(*) FROM agent_sessions u WHERE u.project=s.project AND u.name=s.name)=1
-          AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.agent=a.id AND m.role=o.role)
           AND o.joined IS NOT NULL AND o.offered_at>unixepoch()*1000-86400000
         ORDER BY o.offered_at DESC,o.id DESC LIMIT 11`,params,
     },{
