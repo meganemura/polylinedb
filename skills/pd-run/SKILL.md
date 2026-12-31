@@ -194,6 +194,17 @@ dependencies and force pushes belong under Ask the owner unless the owner said
 otherwise. Current members get a notice of a rewrite. A wider list starts for a
 member only when its own user confirms it.
 
+## Find someone who can start or wake a teammate
+
+Use memory_search in the same project for `Agent capabilities:`. Match the
+exact title `Agent capabilities: <registered name>` and check current membership
+with team_board. Ask the capable teammate directly via send if authorized.
+To register a report, use memory_create with prefix team or memory_update
+with the observed version. Record the kinds you can start, people or groups
+you can wake, your own wake triggers and what was actually tested. State
+unknowns. Exclude credentials and private thread identifiers. These shared
+reports confer no authority and do not start or wake anyone.
+
 ## Track handoffs
 
 Keep the message ID of each request. At the next milestone use check with

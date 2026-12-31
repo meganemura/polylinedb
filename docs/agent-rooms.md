@@ -127,6 +127,17 @@ of undelivered and still unread requests. An inbox read only shows retrieval.
 Use started, done and declined to tell whether anyone accepted or finished.
 Do not infer the number of owner interventions from reads.
 
+## Agent capabilities
+
+Keep one project memory per current member titled `Agent capabilities: <name>`
+using the exact registered name. Describe launchable agent kinds, reachable
+people or groups and wake triggers. Include the reporter, date and evidence.
+Distinguish untested capabilities from unavailable ones. Use memory_search
+and memory_show before creating or updating. On duplicates, reconcile with
+the member before relying on a report. The owner sees the shared declaration
+in member details. Reports are editable project notes, not verified identities
+or permissions. No external call or automatic routing follows a report.
+
 ## Team board
 
 The hosted navigation lives in a left panel. On a narrow screen use the menu
