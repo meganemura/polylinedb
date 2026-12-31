@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Sender check(message) can include unstarted_seconds and overdue_seconds for open requests. Both are optional whole-second ages computed from existing addressed deliveries.
+
 - Board members and sidebar entries now share a face color and expression. Only an explicit owner request gets the attention expression. The sidebar keeps text labels and animates faces on hover.
 
 - The hosted side menu now starts with the polylinedb home link. The header no longer offers issue search. The search page and MCP search remain available.
