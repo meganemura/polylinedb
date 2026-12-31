@@ -1604,6 +1604,12 @@
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
       }
     },
     "required": [
