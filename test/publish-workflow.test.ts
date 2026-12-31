@@ -91,7 +91,7 @@ test('workflow actions are GitHub-owned and pinned, and expressions stay in env 
     'uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
   ];
-  assert.deepEqual(uses, [...pair, ...pair, ...pair, ...pair, ...pair, ...pair]);
+  assert.deepEqual(uses, [...pair, ...pair, ...pair, ...pair, ...pair]);
 });
 
 test('the release guide states the rules the workflow enforces', () => {
@@ -115,15 +115,13 @@ test('Check uses pushes for local branches, pull requests for forks and a nightl
   assert.ok(check.includes('github.event.pull_request.head.repo.full_name != github.repository'));
   assert.ok(check.includes('schedule:'));
   assert.ok(check.includes('node scripts/check-scope.ts'));
-  assert.ok(check.includes("outputs.scope != 'ui'"));
-  assert.ok(check.includes("outputs.scope == 'ui'"));
+  assert.ok(check.includes('fromJSON(needs.commit-messages.outputs.matrix)'));
   assert.match(publish, /^on:\n  push:\n    branches: \[main\]\n/m);
 });
 
 test('Check runs every check once per OS and Node pair, split into parallel suites', () => {
   const check = readFileSync(new URL('.github/workflows/check.yml', root), 'utf8');
-  assert.match(check, /^        os: \[ubuntu-24\.04, ubuntu-26\.04\]\n        node: \['24\.22\.1', '26\.12\.1'\]\n        suite: \[static, unit, d1, package\]$/m);
-  assert.deepEqual([...check.matchAll(/node-version: '([^']+)'/g)].map(match => match[1]), ['24.22.1', '24.22.1']);
+  assert.deepEqual([...check.matchAll(/node-version: '([^']+)'/g)].map(match => match[1]), ['24.22.1']);
   assert.deepEqual([...publish.matchAll(/node-version: '([^']+)'/g)].map(match => match[1]), ['24.22.1', '24.22.1', '24.22.1']);
   const verification = readFileSync(new URL('docs/verification.md', root), 'utf8');
   assert.match(verification, /with Node 24\.22\.1 and Node 26\.12\.1\./);
@@ -138,5 +136,10 @@ test('Check runs every check once per OS and Node pair, split into parallel suit
     'package: npm exec -- vite build',
     'package: node test/worker.integration.ts',
     'package: npm run test:package',
+    'ui: npm run typecheck',
+    'ui: npm run check:ui-latency',
+    'ui: node --test test/{agent-display,agent-faces,faces,image-page,local-ui,team-ui,ui-clock,ui-title,ui-latency-budget,team-mcp-worker,worker,release-notes}.test.ts',
+    'ui: npm exec -- vite build',
+    'ui: node test/worker.integration.ts',
   ]);
 });

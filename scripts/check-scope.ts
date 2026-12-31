@@ -13,18 +13,27 @@ export function checkScope(paths: string[], patch: string) {
   return sensitive.test(patch) ? 'full' : 'ui';
 }
 
+export function matrix(scope:string,verifyUI=false) {
+  const ui={os:"ubuntu-24.04",node:"24.22.1",suite:"ui"};
+  if(scope==="ui") return {include:[ui]};
+  return {os:["ubuntu-24.04","ubuntu-26.04"],node:["24.22.1","26.12.1"],
+    suite:["static","unit","d1","package"],...(verifyUI?{include:[ui]}:{})};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let scope='full';
+  let verifyUI=false;
   if(process.env.GITHUB_EVENT_NAME==='push') {
     const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8*1024*1024});
     try {
       const base=git('merge-base','origin/main','HEAD').trim();
       const diff=['diff','--no-renames',base,'HEAD'];
       const paths=git(...diff,'--name-only','-z').split('\0').filter(Boolean);
+      verifyUI=paths.some(p=>p==='.github/workflows/check.yml' || p==='scripts/check-scope.ts');
       scope=checkScope(paths,git(...diff,'-U0','--','src'));
     } catch {
       console.warn('Cannot establish UI-only changes. Running the full suite.');
     }
   }
-  console.log('scope='+scope);
+  console.log('matrix='+JSON.stringify(matrix(scope,verifyUI)));
 }

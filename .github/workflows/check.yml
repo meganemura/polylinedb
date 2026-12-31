@@ -15,17 +15,13 @@ jobs:
   # Each OS and Node pair runs four suites as separate jobs, so the slowest suite sets the wall time.
   check:
     needs: commit-messages
-    if: needs.commit-messages.outputs.scope != 'ui'
     name: ${{ matrix.suite }} (${{ matrix.os }}, ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     # A suite takes a few minutes. Without a limit, a test process that never exits holds the run for six hours.
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-        node: ['24.22.1', '26.12.1']
-        suite: [static, unit, d1, package]
+      matrix: ${{ fromJSON(needs.commit-messages.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,33 +53,24 @@ jobs:
       - if: matrix.suite == 'package'
         run: npm run test:package
 
-  ui:
-    needs: commit-messages
-    if: needs.commit-messages.outputs.scope == 'ui'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: '24.22.1'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run typecheck
-      - run: npm run check:ui-latency
-      - run: node --test test/{agent-display,agent-faces,faces,image-page,local-ui,team-ui,ui-clock,ui-title,ui-latency-budget,team-mcp-worker,worker,release-notes}.test.ts
-      - run: npm exec -- vite build
+      - if: matrix.suite == 'ui'
+        run: npm run typecheck
+      - if: matrix.suite == 'ui'
+        run: npm run check:ui-latency
+      - if: matrix.suite == 'ui'
+        run: node --test test/{agent-display,agent-faces,faces,image-page,local-ui,team-ui,ui-clock,ui-title,ui-latency-budget,team-mcp-worker,worker,release-notes}.test.ts
+      - if: matrix.suite == 'ui'
+        run: npm exec -- vite build
         env:
           POLYLINEDB_BUILD_WITHOUT_ACCESS: '1'
           CLOUDFLARE_VITE_FORCE_BUILD_OUTPUT: 'true'
-      - run: node test/worker.integration.ts
+      - if: matrix.suite == 'ui'
+        run: node test/worker.integration.ts
 
   commit-messages:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     outputs:
-      scope: ${{ steps.classify.outputs.scope }}
+      matrix: ${{ steps.classify.outputs.matrix }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

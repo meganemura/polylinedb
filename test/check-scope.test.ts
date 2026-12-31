@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkScope } from '../scripts/check-scope.ts';
+import { checkScope, matrix } from '../scripts/check-scope.ts';
 
 test('limit the short suite to presentation changes across the entire branch',()=>{
   const ui='src/service/ui/panel.ts';
@@ -14,4 +14,13 @@ test('limit the short suite to presentation changes across the entire branch',()
   }
   assert.equal(checkScope([],''),'full');
   assert.equal(checkScope(['CHANGELOG.md'],''),'full');
+});
+
+test('full checks retain every pair and workflow changes also run the UI suite',()=>{
+  const ui={os:'ubuntu-24.04',node:'24.22.1',suite:'ui'};
+  const full={os:['ubuntu-24.04','ubuntu-26.04'],node:['24.22.1','26.12.1'],suite:['static','unit','d1','package']};
+  assert.deepEqual(matrix('full'),full);
+  assert.deepEqual(matrix('unknown'),full);
+  assert.deepEqual(matrix('ui'),{include:[ui]});
+  assert.deepEqual(matrix('full',true),{...full,include:[ui]});
 });
