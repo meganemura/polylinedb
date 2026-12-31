@@ -52,8 +52,8 @@ export const roomTools = [
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
   }, ['role','member']),
-  tool('agent_register', 'Choose a name for this project and session. Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
-    agent: label, kind: choice('claude','codex','grok'), room: label, role: line, goal: line,
+  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts.', {
+    agent: label, kind: label, room: label, role: line, goal: line,
   }, ['agent','kind','room']),
   tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },

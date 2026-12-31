@@ -283,7 +283,10 @@ try {
   const viewer = await assertion({ sub: 'viewer' });
   const codex = await assertion({ sub: '', common_name: 'codex-token' });
   const claude = await assertion({ sub: '', common_name: 'claude-token' });
-  const migration = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8');
+  const rooms = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8');
+  const legacy = rooms.replace(/^  kind TEXT NOT NULL .*$/m, "  kind TEXT NOT NULL CHECK(kind IN ('claude','codex','grok')),");
+  assert.notEqual(legacy, rooms);
+  const migration = legacy + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8');
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const names = await readFile(new URL('../migrations/room-projects.sql', import.meta.url), 'utf8');
   await database.batch(names.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
@@ -317,12 +320,30 @@ try {
   assert.ok(Array.isArray(board.agents));
   await roomCall('lead','help_comment',{topic:record(board.agents[0]).topic,body:'一緒に確認します'});
   assert.equal((await roomCall('dev','check')).unread,1);
+  // Upgrade a populated D1 database while a member has an unread delivery.
+  const roomSnapshot = async () => (await database.batch([
+    'SELECT id,project,name,kind,task,blocker,topic,role,goal,next_check,status,last_check FROM agent_tags ORDER BY id',
+    'SELECT * FROM agent_sessions ORDER BY project,actor,session_id',
+    'SELECT * FROM room_members ORDER BY project,room,agent',
+    'SELECT * FROM board_members ORDER BY joined',
+    'SELECT * FROM room_delivery ORDER BY message,reader',
+  ].map(sql => database.prepare(sql)))).map((result: {results: unknown[]}) => result.results);
+  const beforeUpgrade = await roomSnapshot();
+  const hostLabels = await readFile(new URL('../migrations/agent-host-label.sql', import.meta.url), 'utf8');
+  await database.batch(hostLabels.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
+  assert.deepEqual(await roomSnapshot(), beforeUpgrade);
+  assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results, []);
+  await roomCall('dev','agent_register',{room:'review',kind:'antigravity'});
+  assert.equal((await roomCall('dev','check')).unread,1);
+  assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});
   const beforeRetirement = await teamPage.text();
   const profilePage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',
     {headers:{'cf-access-jwt-assertion':owner}});
-  assert.match(await profilePage.text(),/一緒に確認します/);
+  const profile = await profilePage.text();
+  assert.match(profile,/一緒に確認します/);
+  assert.match(profile,/antigravity/);
   assert.match(beforeRetirement,/開発 \/ dev<\/b>　手順を確認したい/);
   await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
   assert.equal((await roomCall("dev","pd_run")).next,"team_return");

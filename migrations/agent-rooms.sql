@@ -1,7 +1,7 @@
 CREATE TABLE agent_tags (
   id INTEGER PRIMARY KEY, project TEXT NOT NULL, name TEXT NOT NULL,
   task TEXT, blocker TEXT, topic TEXT, role TEXT, goal TEXT, next_check INTEGER,
-  kind TEXT NOT NULL CHECK(kind IN ('claude','codex','grok')),
+  kind TEXT NOT NULL DEFAULT 'unknown' CHECK(length(kind) BETWEEN 1 AND 64 AND instr(kind,char(0))=0 AND kind GLOB '[a-z0-9]*' AND kind NOT GLOB '*[^a-z0-9._-]*'),
   status TEXT, last_check INTEGER, UNIQUE(project,name), UNIQUE(project,id)
 );
 CREATE TABLE agent_sessions (

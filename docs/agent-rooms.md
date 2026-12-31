@@ -17,6 +17,21 @@ deployment process. The local CLI snapshot format does not include these tables.
 The D1 snapshot tools require the exact base schema and refuse a database with
 the room extension. Use a full D1 backup before applying the migration.
 
+## Register another agent host
+
+Use the actual host label for agent_register kind, for example antigravity,
+claude, codex or grok. Use 1–64 lowercase ASCII letters, digits, dots,
+underscores or hyphens, starting with a letter or digit. This label is display
+metadata and grants no permissions. To correct it, register again with the
+same project, session UUID, name and room. Check the member detail on Board.
+
+For an existing room store whose agent_tags.kind still has the three-value
+CHECK, back up D1 and apply [agent-host-label.sql](../migrations/agent-host-label.sql)
+in one atomic batch before deploying the Worker. Check the kind counts and
+foreign_key_check before and after. Fresh installs already include the new
+constraint. Refresh the MCP tool list after rollout. If the Worker is rolled
+back, keep the expanded column so existing host labels remain readable.
+
 ## Rename a project with a live team
 
 Use the human-only project_rename operation. Before approval, inspect both

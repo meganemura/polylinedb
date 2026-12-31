@@ -25,11 +25,8 @@
       },
       "kind": {
         "type": "string",
-        "enum": [
-          "claude",
-          "codex",
-          "grok"
-        ]
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
       },
       "room": {
         "type": "string",
