@@ -319,9 +319,16 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
+- Open Today, organization records, wake-up capabilities and the glossary from the sidebar. Only managers see the capabilities link.
 - Keep the department summary open when the pointer crosses a face on the way to the summary.
 - Department previews overlay the tree without moving other departments. The header shows full names and department icons show names on hover or alongside the icon on touch screens.
 - Share current room and issue names across hosted project pickers. Preserve owner-only links, show both sides of reply waits and contain off-screen roster labels inside the scroll area.
+- Preserve the break-time read hint when listing or reopening non-addressed messages.
+- Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.
+- Name goal continuations, pushes, pull requests and long commands as check points and require corroboration before treating old presence as a stop.
+- Keep the unread receipt prerequisite in the startup guide and its contract test.
+- Move seven pd-run procedures to packaged references. Limit the entry point to 12,500 UTF-8 bytes and test its links.
 - Keep sibling visibility local to each leadership assignment when a person belongs to multiple teams.
 - Scope team_board summaries to memberships, nearby leaders and unfinished requests in both directions. Skip loading history, comment bodies and registration details in the summary.
 - Invalidate signals on effective leadership changes. Use a neutral badge and mute older signals.

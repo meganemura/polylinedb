@@ -19,7 +19,7 @@ export async function panelPolicy(enabled: boolean) {
 }
 
 export const panelStyles = `
-.side-panel{display:flex;flex-direction:column}
+.side-panel{display:flex;flex-direction:column;scroll-padding-bottom:100px}
 .side-panel>*{flex:none}
 .side-panel .project-picker{position:sticky;bottom:0;margin-top:auto;background:var(--surface);border-top:1px solid var(--hair);overflow-wrap:anywhere}
 .project-picker summary{padding:12px 8px;cursor:pointer;font-size:13px}

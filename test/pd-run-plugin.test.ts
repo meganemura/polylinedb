@@ -19,8 +19,9 @@ test('the repository marketplace loads the team skills under the polylinedb name
 
 test('all entry paths verify the current session title before work', () => {
   const skill = readFileSync(new URL('../skills/pd-run/SKILL.md', import.meta.url),'utf8');
-  assert.ok(Buffer.byteLength(skill) <= 25208, "Keep optional procedures out of the startup path");
+  assert.ok(Buffer.byteLength(skill) <= 12500, "Keep optional procedures out of the startup path");
   const lines = skill.replace(/\s+/g,' ');
+  assert.match(lines,/read_at is null.*inbox before request_update/);
   assert.match(lines,/On relief, run step 5 immediately after registration/);
   assert.match(lines,/rename_to\. On success run step 5 with the returned agent/);
   assert.match(lines,/run step 5 with agent.name before Work/);
@@ -29,4 +30,17 @@ test('all entry paths verify the current session title before work', () => {
   assert.match(lines,/codex_app__set_thread_title.*Omitting .threadId.*current thread/);
   assert.match(lines,/name once, then continue.*startup or rename report/);
   assert.match(skill,/^6\. Make the mission/m);
+});
+
+test('pd-run keeps specialist procedures reachable on demand',()=>{
+  const base=new URL('../skills/pd-run/',import.meta.url);
+  const entry=readFileSync(new URL('SKILL.md',base),'utf8');
+  for(const [name,term] of Object.entries({
+    context:'removed_practices',delivery:'unstarted_seconds',discover:'next_projects_after',
+    finish:'Never force-push',forum:'premise_version',staffing:'team_reorganize',transitions:'team_relief',
+  })){
+    const path='references/'+name+'.md';
+    assert.ok(entry.includes(']('+path+')'),path);
+    assert.ok(readFileSync(new URL(path,base),'utf8').includes(term),term);
+  }
 });

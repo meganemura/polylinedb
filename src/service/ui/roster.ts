@@ -1,6 +1,16 @@
-import { faceSvg, type FaceState } from '../../faces/index.ts';
-import type { teamBoard } from '../../records/index.ts';
+import { faceSlots, faceSvg, type FaceState } from '../../faces/index.ts';
+import { teamBoard } from '../../records/index.ts';
 import { escape } from './html.ts';
+
+// Keep registration order private to the UI. Sorting by display status would change faces.
+export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:string) {
+  const [board,[order]] = await Promise.all([teamBoard(db,project),db.batch([{
+    sql:'SELECT name FROM agent_tags WHERE project=? ORDER BY id',params:[project],
+  }])]);
+  const active = new Set(board.agents.map(a=>String(a.name)));
+  const slots = faceSlots(order.rows.map(row=>String(row.name)).filter(name=>active.has(name)));
+  return {...board,slots};
+}
 
 type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 
@@ -24,11 +34,11 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
   return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '接続中' };
 }
 
-export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24) {
-  return faceSvg({ name, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
+export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24, slot?:number) {
+  return faceSvg({ name, slot, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
 }
 
-export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
+export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
   if (!board.agents.length) return '';
   const order: FaceState[] = ['waiting','thinking','working','idle','offline'];
   const links = board.agents.map(a => ({name:String(a.name), display:agentDisplay(a,cutoff)}))
@@ -36,7 +46,7 @@ export function roster(board: Awaited<ReturnType<typeof teamBoard>>, project: st
     .map(({name,display}) => {
       const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
       return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
-        <span aria-hidden="true">${agentFace(name,display,24)}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
+        <span aria-hidden="true">${agentFace(name,display,24,board.slots.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
     });
   return `<nav class="roster" aria-label="エージェント">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
 }

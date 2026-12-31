@@ -775,6 +775,9 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const waiting = await boardPage();
     assert.ok(waiting.includes("reviewer が返す依頼 1件"));
+    const replies = waiting.split('class="reply-load"')[1].split("</details>")[0];
+    assert.equal(replies.split("</summary>")[0].match(/<svg /g)?.length,2);
+    assert.match(replies,/<th><a [^>]+><svg [^>]*width="16"/);
     assert.match(waiting,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>1/);
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
@@ -1587,8 +1590,16 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(response.status,200);
       return response.text();
     };
-    for(const path of ['board','rooms','projects']){
+    for(const path of ['board','rooms','projects','today']){
       const html=await read(path,project);
+      const side=html.split('<aside class="side-panel"')[1]!.split('<details class="project-picker">')[0]!;
+      for(const link of ['records=1','capabilities=1','q=#glossary']) {
+        const href='href="/ui/board?project=test%2Fretirement&amp;'+link+'"';
+        assert.equal(side.split(href).length,2);
+        assert.equal(html.split(href).length,2);
+      }
+      assert.ok(side.includes('href="/ui/today?project=test%2Fretirement"'+(path==='today'?' aria-current="page"':'')));
+      assert.doesNotMatch(html.split('<main')[1]!,/組織の記録 →|Today · 判断と完了の操作|用語集 →/);
       const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
       assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
       assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
@@ -1608,6 +1619,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(html,/class="project-picker"/);
       assert.match(html,/projects\?project=new%2Fteam/);
       assert.match(html,/projects\?project=test%2Fretirement/);
+      assert.doesNotMatch(html,/capabilities=1/);
       assert.doesNotMatch(html,/class="roster"|href="\/ui\/rooms/);
     }
     assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);
@@ -2420,6 +2432,36 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('opens a room preview only through its own non-addressed read receipt',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const dev=await register('dev'),review=await register('review'),other=await register('other');
+    const body='📌'.repeat(81)+'\nFull details';
+    const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body});
+    const open={other:true,message};
+    await root('send',{room:'work',direct:true,mentions:['review'],body:'Deferred'});
+    assert.deepEqual((await review('inbox',open)).messages,[]);
+    const preview=await review('inbox',{other:true});
+    assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',preview:'📌'.repeat(80),truncated:true}]);
+    assert.equal(preview.other,0);
+    assert.equal(preview.next,"read");
+    assert.equal((await review("inbox",open)).next,"read");
+    assert.equal((await review("inbox")).messages[0].body,"Deferred");
+    assert.equal((await review('inbox',open)).messages[0].body,body);
+    assert.deepEqual((await other('inbox',open)).messages,[]);
+    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    assert.equal((await dev('check')).unread,1);
+    assert.equal((await dev('inbox')).messages[0].body,body);
+    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    await review('inbox',{message},true);
+    await review('inbox',{...open,urgent_only:true},true);
+    const direct=await root('send',{room:'work',direct:true,mentions:['dev'],body:'Direct'});
+    assert.deepEqual((await review('inbox',{other:true,message:direct.message})).messages,[]);
+    await root('send',{room:'work',body:'Headline\r\nDetails'});
+    const [short]=(await review('inbox',{other:true})).messages;
+    assert.equal(short.preview,'Headline');
+    assert.equal(short.truncated,true);
+    assert.equal((await review('inbox',open)).messages[0].body,body);
+  });
   it('focuses team summaries on nearby roles and unfinished request contacts',async t=>{
     const {root,register,approve}=await retirementFixture(t);
     const build=await register('builder'),test=await register('tester'),peer=await register('peer');

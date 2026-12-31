@@ -164,6 +164,18 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return next;
     },
 
+    async openPreview(message:number) {
+      // Only a previously returned broadcast copy belongs to this reader.
+      // Addressed deliveries have their own receipt and request lifecycle.
+      const [messages,counts]=await db.batch([{
+        sql:`SELECT m.id,m.room,m.topic,m.kind,m.reply_to,a.name AS writer,m.body,m.urgency,m.sent_at
+          FROM room_delivery d JOIN room_messages m ON m.id=d.message JOIN agent_tags a ON a.id=m.writer
+          WHERE d.reader=? AND d.message=? AND d.addressed=0 AND d.read_at IS NOT NULL`,
+        params:[agent,message],
+      },unreadCounts(agent)]);
+      return {messages:messages.rows,...summary(counts.rows[0],true)};
+    },
+
     async inbox(addressed = true, urgentOnly = false) {
       // Both statements see the same page inside one atomic batch.
       const [messages, , counts] = await db.batch([{
@@ -175,6 +187,14 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         sql: `UPDATE room_delivery SET read_at = ? WHERE reader = ? AND message IN (${page(urgentOnly)})`,
         params: [now(), agent, agent, Number(addressed)],
       }, unreadCounts(agent)]);
+      if (!addressed) {
+        const previews = messages.rows.map(({id,room,writer,body})=>{
+          const line=String(body).trimStart().split(/[\r\n\u2028\u2029]/u,1)[0];
+          const preview=Array.from(line).slice(0,80).join('');
+          return {id,room,writer,preview,...(preview!==body ? {truncated:true} : {})};
+        });
+        return {messages:previews,...summary(counts.rows[0],true)};
+      }
       return { messages: messages.rows, ...summary(counts.rows[0], !urgentOnly) };
     },
   };
