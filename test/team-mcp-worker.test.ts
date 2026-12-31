@@ -702,7 +702,7 @@ describe('agent rooms over authenticated MCP', () => {
     }
     const waiting = await boardPage();
     assert.ok(waiting.includes("reviewer が返す依頼 1件"));
-    assert.match(waiting,/writer<\/a><\/th>\s*<td>0<\/td><td>1/);
+    assert.match(waiting,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>1/);
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
     for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
@@ -748,8 +748,8 @@ describe('agent rooms over authenticated MCP', () => {
     const outgoing = async ()=>(await (await panelPage(memberPath)).text()).split('頼んだ依頼')[1]!.split('</details>')[0]!;
     assert.match(await outgoing(),/作業中/);
     const grouped = await boardPage();
-    assert.match(grouped,/writer<\/a><\/th>\s*<td>0<\/td><td>2/);
-    assert.match(grouped,/observer<\/a><\/th>\s*<td>1<\/td><td>0/);
+    assert.match(grouped,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>2/);
+    assert.match(grouped,/observer<\/a><\/th>\s*<td>1 [^]*?<\/td>\s*<td>0/);
     assert.doesNotMatch(grouped,/One request for two people/);
     const started = await inspect();
     assert.match(started,/既読/);
@@ -774,8 +774,9 @@ describe('agent rooms over authenticated MCP', () => {
     const twenty = await preview();
     const totals = await (await panelPage("board?project=delivery")).text();
     assert.match(totals,/reviewer が返す依頼 21件/);
-    assert.match(totals,/writer<\/a><\/th>\s*<td>0<\/td><td>22/);
-    assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0<\/td><td>21/);
+    assert.match(totals,/writer が待つ返事 22件/);
+    assert.match(totals,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>22/);
+    assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>21/);
     assert.doesNotMatch(totals,/body only in Rooms|Long message hidden/);
     assert.match(twenty,/頼んだ依頼　22件/);
     assert.match(twenty,/依頼 · 未読 22件/);
@@ -1347,6 +1348,38 @@ describe('agent rooms over authenticated MCP', () => {
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
 
+  it('shares current room and issue names across hosted project pickers without JavaScript', async t => {
+    const {owner,env,project} = await retirementFixture(t);
+    const call = async (args: Record<string,unknown>)=>{
+      const r=await callHttp(env,owner,args);
+      assert.equal(r.status,200);
+    };
+    await call({op:'create',project:'old/name',tool:'test',prefix:'sample',body:'Example',request_id:randomUUID()});
+    await call({op:'project_rename',from:'old/name',to:'new/team'});
+    const read = async (path:string,name:string)=>{
+      const response=await handleRequest(new Request('https://pd.example/ui/'+path+'?project='+encodeURIComponent(name),{
+        headers:{'cf-access-jwt-assertion':owner},
+      }),env,authenticate);
+      assert.equal(response.status,200);
+      return response.text();
+    };
+    for(const path of ['board','rooms','projects']){
+      const html=await read(path,project);
+      const picker=html.split('<details class="project-picker">')[1]!.split('</aside>')[0]!;
+      assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
+      assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
+      assert.doesNotMatch(html,/old%2Fname|old\/name|<select name="project"|>表示<\/button>/);
+      assert.match(await read(path,'new/team'),/<strong>new\/team<\/strong>/);
+      if(path==='projects'){
+        const main=html.split('<main')[1]!;
+        assert.match(main,/>new\/team<\/a>/);
+        assert.match(main,/>test\/retirement<\/a>/);
+      }
+    }
+    const empty=await read('board','old/name');
+    assert.match(empty,/チームはまだありません/);
+    assert.match(empty,/href="\/ui\/projects\/new%2Fteam"/);
+  });
   it('keeps optional registration reports off the overview and routine calls', async t => {
     const {root,board,html,owner,env} = await retirementFixture(t);
     const detail = async () => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=chief',{

@@ -330,7 +330,7 @@ function staleClaim(claim: ClaimDisplay, viewer: Viewer): string {
 }
 
 const unfinishedCount = (row: ProjectSummary) => row.counts.open + row.counts.in_progress + row.counts.deferred;
-export function projectsPage(projects: readonly ProjectSummary[][], more: boolean, attention: Attention, viewer: Viewer, counts: TabCounts): string {
+export function projectsPage(projects: readonly ProjectSummary[][], more: boolean, attention: Attention, viewer: Viewer, counts: TabCounts, directory?: string[]): string {
   const waiting = new Set<string>();
   for (const row of attention.issues) {
     if (row.issue.status === 'closed' || row.issue.status === 'deferred' || (row.openAsks === 0 && !row.labels.some(label => label === 'owner-decision' || label === 'owner-action'))) continue;
@@ -339,11 +339,17 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
   const names = projects.map(group => shortProject(group[0]!.project));
   const active: string[] = [];
   const closed: string[] = [];
-  for (const group of projects) {
+  const byName = new Map(projects.map(group=>[group[0]!.project,group]));
+  for (const name of directory ?? [...byName.keys()]) {
+    const group = byName.get(name);
+    if (!group) {
+      active.push(`<li class="row" data-row><a class="title" href="/ui/board?project=${encodeURIComponent(name)}">${escape(name)}</a><div class="meta">チケットなし</div></li>`);
+      continue;
+    }
     // Rows arrive newest first, including when a project has several tools.
     const { project, lastUpdatedAt } = group[0]!;
     const short = shortProject(project);
-    const title = names.indexOf(short) === names.lastIndexOf(short) ? short : project;
+    const title = !directory && names.indexOf(short) === names.lastIndexOf(short) ? short : project;
     const updated = secondsOf(lastUpdatedAt);
     const unfinished = group.reduce((sum, row) => sum + unfinishedCount(row), 0);
     const work = unfinished === 0 ? 'All issues closed' : `${unfinished} unfinished ${plural(unfinished, 'issue', 'issues')}`;
@@ -359,7 +365,7 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
   const archive = closed.length ? `<details class="closing"><summary>All issues closed (${closed.length})</summary><ul class="rows">${closed.join('')}</ul></details>` : '';
   return document({ title: 'Projects', viewer, counts, tab: 'projects',
     body: pageHead('Projects', 'Unfinished issues include open, in-progress and deferred work.')
-      + lanePanel({ lane: null, icon: 'projects', heading: 'Latest issue updates', rows: active.join(''), empty: closed.length ? 'No unfinished projects here.' : 'No projects yet.', foot }) + archive });
+      + lanePanel({ lane: null, icon: 'projects', heading: directory ? 'Projects' : 'Latest issue updates', rows: active.join(''), empty: closed.length ? 'No unfinished projects here.' : 'No projects yet.', foot }) + archive });
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;

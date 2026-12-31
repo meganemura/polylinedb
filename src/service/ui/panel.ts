@@ -19,6 +19,12 @@ export async function panelPolicy(enabled: boolean) {
 }
 
 export const panelStyles = `
+.side-panel{display:flex;flex-direction:column}
+.side-panel>*{flex:none}
+.side-panel .project-picker{position:sticky;bottom:0;margin-top:auto;background:var(--surface);border-top:1px solid var(--hair);overflow-wrap:anywhere}
+.project-picker summary{padding:12px 8px;cursor:pointer;font-size:13px}
+.project-picker strong{display:block;font-size:15px}
+.project-picker nav{max-height:45dvh;overflow:auto}
 .side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 36px}
 .side-panel .brand{padding-inline:8px;margin-bottom:12px}
 .side-panel .brand span{display:inline}
@@ -36,7 +42,7 @@ export const panelStyles = `
   .panel-label{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
   .panel-toggle:focus-visible+.panel-label{outline:2px solid var(--you)}
   .side-panel{display:none;top:calc(var(--head-h) + env(safe-area-inset-top));width:min(300px,100vw);box-shadow:8px 16px 25px #1016341a}
-  body:has(.panel-toggle:checked) .side-panel{display:block}
+  body:has(.panel-toggle:checked) .side-panel{display:flex}
   body:has(.side-panel):not(.has-bar){padding-bottom:24px}
 }
 `;
@@ -51,7 +57,8 @@ export const rosterStyles = `
 .roster small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .context-links small{color:var(--ink2);font-size:12px}
 .roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
-@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{gap:2px}.roster a{width:62px}}
+.roster-count{display:none}@media(max-width:970px){.roster-count{display:block;flex:none;align-self:center;font-size:11px}}
+@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{gap:2px;flex-wrap:nowrap;overflow-x:auto}.roster a{width:62px;flex:none}}
 .top:has(.roster) .who{flex:none;max-width:30%}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}

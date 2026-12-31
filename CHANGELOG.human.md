@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Switch projects from the bottom of the sidebar and see who has the most replies waiting on Board.
 
 - See pending proposals and who is waiting for a reply. Open departments for details and organization records for history.
 
