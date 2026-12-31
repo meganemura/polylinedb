@@ -12,9 +12,25 @@ type ChoiceRow = {
 
 // A start offers three roles. The first is the recommendation. Existing fields stay,
 // so a caller that already reads request and mission keeps working.
-export function offerChoices(rows: ChoiceRow[], kind: string | null) {
+export function offerChoices(rows: ChoiceRow[], kind: string | null, taken:ReadonlySet<string>=new Set()) {
   const host = kind === 'antigravity' ? 'agy' : kind;
   const named = (text: string) => text.match(/(?:名前は|name is)\s*([a-z0-9][a-z0-9._-]{0,63})/i)?.[1] ?? null;
+  // A suggestion is a preview, never a reservation. Ignore names already
+  // assigned to a different session, including aliases of renamed agents.
+  const suggest = (row:ChoiceRow) => {
+    const words = row.role.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    const short = words.map(word=>word==='experience'?'x':word[0]).join('');
+    const role = words.length>1 ? short : words[0] ?? 'agent';
+    const explicit = named(row.request ?? '') ?? named(row.purpose);
+    const base = explicit && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(explicit) ? explicit :
+      host ? host.slice(0,40)+'-'+role.slice(0,23) : null;
+    if (!base || !taken.has(base)) return base;
+    for(let i=2;;i++) {
+      const suffix='-'+i;
+      const name=base.slice(0,64-suffix.length)+suffix;
+      if (!taken.has(name)) return name;
+    }
+  };
   const mentions = (text: string) => {
     if (!kind || !host) return false;
     const word = (value: string) => new RegExp(`(?:^|[^a-z0-9])${value.replaceAll('.', '\\.')}(?:$|[^a-z0-9])`, 'i').test(text);
@@ -53,7 +69,7 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null) {
       return {
         ...row,
         recommended: index === 0,
-        suggested_name: named(row.request ?? '') ?? named(row.purpose),
+        suggested_name: suggest(row),
         ask: line(row.request ?? row.purpose),
         why: rank(row) === 0 ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
         mission_line: row.mission ? (row.mission.split(/(?<=[。!?])|(?<=\.)(?!\d)\s*/)[0] ?? row.mission).slice(0, 180) : null,
@@ -145,7 +161,17 @@ export async function runContext(db: DB, project: string, current: string, who: 
   const registered = typeof tag.rows[0]?.kind === "string" ? tag.rows[0].kind : null;
   if (tag.rows[0]) { delete tag.rows[0].retired; delete tag.rows[0].kind; }
   const last = requests.rows[24];
-  const offered = roles.rows.length ? choices.rows : offerChoices((role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role)) as ChoiceRow[], kind ?? registered);
+  const taken=new Set<string>();
+  if (!tag.rows.length && choices.rows.length) {
+    const [names]=await db.batch([{
+      sql:'SELECT name FROM agent_tags WHERE project=? UNION ALL SELECT name FROM agent_aliases WHERE project=?',
+      params:[project,project],
+    }]);
+    for(const row of names.rows) taken.add(String(row.name));
+  }
+  const matching = role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role);
+  const offered = roles.rows.length ? choices.rows : offerChoices(matching as ChoiceRow[], kind ?? registered, taken)
+    .map(choice=>tag.rows.length ? {...choice,suggested_name:String(tag.rows[0].name)} : choice);
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,
     ...(!roles.rows.length ? {other_roles:choices.rows.filter(r=>!offered.some(o=>o.role===r.role)).map(r=>r.role)} : {}),

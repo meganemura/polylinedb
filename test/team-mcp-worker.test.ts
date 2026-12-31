@@ -1460,6 +1460,47 @@ describe('agent rooms over authenticated MCP', () => {
     }),env,authenticate)).text();
     return {root,register,approve,board,other,html,sqlite,env,owner,project,reason:'Assignment finished'};
   }
+  it('keeps routine mail out of work and delivers it within the daily response budget',async t=>{
+    const {root,register} = await retirementFixture(t);
+    const dev = await register('dev');
+    // Count one UTF-8 JSON result per call, without transport or duplicate MCP text.
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    const startup = bytes(await dev('pd_run')) + bytes(await dev('team_board'));
+    let work = 0, breaks = 0;
+    const sent: number[] = [], received: number[] = [];
+    for (let i = 1; i <= 10; i++) {
+      for (let j = 0; j < 2; j++) {
+        const message = await root('send',{room:'work',body:'通常の連絡です。'.repeat(10),mentions:['dev'],urgency:'break'});
+        sent.push(message.message);
+      }
+      const report = await dev('check',{task:'作業中'});
+      assert.equal(report.next,'continue');
+      work += bytes(report);
+      if ([3,6,10].includes(i)) {
+        const mail = await dev('inbox');
+        breaks += bytes(mail);
+        for (const entry of mail.messages) received.push(entry.id);
+        assert.deepEqual(received,sent);
+      }
+    }
+    assert.equal(new Set(sent).size,20);
+    // Leave room for small metadata changes while catching an extra preview per check.
+    assert.ok(work <= 800, 'work bytes: '+work);
+    const total = startup + work + breaks;
+    assert.ok(total <= 9700, 'daily bytes: '+total);
+  });
+
+  it('skips a current agent and an old alias when proposing a name',async t=>{
+    const {register,approve,env,owner,project}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const existing=await register('codex-build');
+    await existing('agent_register',{agent:'codex-build',kind:'codex',room:'work',rename_to:'codex-build-2'});
+    const session_id=randomUUID();
+    const {json}=await callMcp(env,owner,'tools/call',{name:'pd_run',arguments:{project,session_id,kind:'codex',role:'Build'}});
+    assert.equal(json.result.structuredContent.choices[0].suggested_name,'codex-build-3');
+    assert.equal((await existing("pd_run")).choices[0].suggested_name,"codex-build-2");
+    assert.equal(json.result.structuredContent.agent,null);
+  });
   it('lets an unregistered session inspect a fourth role by name', async t => {
     const {approve,env,owner,project} = await retirementFixture(t);
     for (const role of ['Research','Trust','Types']) await approve(role,'HQ');

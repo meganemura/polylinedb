@@ -514,6 +514,10 @@ including duties, current work, unfinished requests, and recent moves. Reuse
 the UUID across turns. The shared Access account alone cannot identify which
 conversation to resume. A manual invocation does not launch a background worker.
 
+Before registration, the server suggests a host-based name when the opening
+has none. The server skips names and aliases already used in the project.
+Suggestions do not reserve a name. Keep an existing registration when resuming.
+
 Unfinished requests come in pages of 25, urgent first and then oldest ID
 within each priority. Each entry has Unix milliseconds in `sent_at` and
 `read_at` (null until inbox retrieval). Reading a page does not mark it read.

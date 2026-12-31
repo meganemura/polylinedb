@@ -8,6 +8,9 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Check that every scheduled inbox read catches up with all routine messages sent so far.
+- Test that routine messages reach their recipients at breaks without interrupting work or growing the daily response size beyond the test budget.
+- Get a suggested name when choosing a role, even if the opening leaves it blank.
 - Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
 - Keep teammates’ faces stable when someone leaves or returns. A returning member can get a new face if another active member uses the previous one.
 - Explain when an urgent message requires named recipients to interrupt work.
