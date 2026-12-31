@@ -1,0 +1,56 @@
+// Exercise project isolation, UTC boundaries and overlapping asks on a disposable store.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readyHistory, report } from '../scripts/flow-report.ts';
+
+test('flow report counts completed intervals, joins overlapping asks and keeps issue evidence',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'flow-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'store.db');
+  const db=new DatabaseSync(file);
+  db.exec(`
+    CREATE TABLE issues(id,project,created_at,closed_at,status,labels_json,sort_key,tool,type,priority);
+    CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision);
+    CREATE TABLE issue_items(issue_id,kind,state,created_at,resolved_at);
+    CREATE TABLE dependencies(dependent_id,blocker_id);
+    INSERT INTO issues VALUES
+      ('a','test',datetime(0,'unixepoch'),datetime(3600,'unixepoch'),'closed','[]','a','t','task',1),
+      ('b','test',datetime(50,'unixepoch'),datetime(7200,'unixepoch'),'closed','[]','b','t','task',1),
+      ('c','test',datetime(60,'unixepoch'),NULL,'open','[]','c','t','task',1),
+      ('d','test',datetime(60,'unixepoch'),NULL,'open','[]','d','t','task',1),
+      ('e','other',datetime(0,'unixepoch'),NULL,'open','[]','e','t','task',1);
+    INSERT INTO claim_requests VALUES ('a',100,'acquired',1,1),('a',150,'released',1,2),
+      ('a',230,'acquired',2,1),('b',250,'acquired',1,1),('e',180,'acquired',1,1);
+    INSERT INTO issue_items VALUES
+      ('d','ask','answered',datetime(45,'unixepoch'),datetime(250,'unixepoch')),
+      ('d','ask','answered',datetime(125,'unixepoch'),datetime(225,'unixepoch')),
+      ('d','ask','open',datetime(7150,'unixepoch'),NULL);
+  `);
+  db.close();
+  const r=report(file,'test',100,7200);
+  assert.deepEqual(r.closed_hours,[{hour:3600,count:1,ids:['a']}]);
+  assert.equal(r.create_to_first_claim.median_seconds,150);
+  assert.equal(r.create_to_first_claim.p90_seconds,200);
+  assert.deepEqual(r.release_to_reclaim.samples,[{id:'a',seconds:80}]);
+  assert.equal(r.first_claim_to_close.median_seconds,3500);
+  assert.equal(r.ask_wait.total_issue_seconds,200);
+  assert.deepEqual(r.ready_snapshot.ids,['c']);
+  assert.equal(report(file,'test',200,300).release_to_reclaim.count,1);
+  assert.equal(report(file,'none',100,7200).create_to_first_claim.p90_seconds,null);
+  assert.throws(()=>report(file,'test',100,100));
+});
+
+test('ready history retains only actual snapshots within the window and rejects ambiguity',()=>{
+  const sample=(observed:number,ids:string[])=>({project:'test',ready_snapshot:{observed,count:ids.length,ids},extra:'ignore'});
+  const history=(...samples:unknown[])=>readyHistory('test',100,200,samples);
+  assert.deepEqual(history(),[]);
+  assert.deepEqual(history(sample(199,[]),sample(99,['old']),sample(100,['b','a']),sample(100,['a','b']),sample(200,['late'])),
+    [{observed:100,count:2,ids:['a','b']},{observed:199,count:0,ids:[]}]);
+  assert.throws(()=>history(sample(120,['a']),sample(120,['b'])),/Conflicting/);
+  for(const invalid of [null,{},sample(100,['a','a']),sample(100.1,[]),{...sample(100,[]),project:'other'}])
+    assert.throws(()=>history(invalid),/saved flow report/);
+});
