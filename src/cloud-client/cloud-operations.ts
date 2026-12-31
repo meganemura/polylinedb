@@ -475,13 +475,19 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
     case 'show': {
       const withLandOrder = operation.with_land_order === true;
       // A Worker from before asks sends no items, and one from before discovery links sends neither link; the result then has none.
-      const row = known(value, withLandOrder ? ['issue', 'comments', 'claim', 'land_order'] : ['issue', 'comments', 'claim'], ['items', 'discovered_from', 'discovered']);
+      const row = known(value, withLandOrder ? ['issue', 'comments', 'claim', 'land_order'] : ['issue', 'comments', 'claim'], ['items', 'discovered_from', 'discovered', ...(operation.comment_limit === undefined ? [] : ['next_comments_before'])]);
       if (!Array.isArray(row.comments)) return invalid();
       const shown = issue(row.issue); const current = claimInspection(row.claim);
       if (current.issue_id !== shown.id || shown.id !== operation.id) return invalid();
       if (Object.hasOwn(row, 'discovered_from') !== Object.hasOwn(row, 'discovered')) return invalid();
       const output = { issue: shown, comments: row.comments.map(comment), claim: current, ...(Object.hasOwn(row, 'items') ? { items: items(row.items) } : {}),
         ...(Object.hasOwn(row, 'discovered') ? discovery(row.discovered_from, row.discovered, shown.id) : {}) };
+      if (operation.comment_limit !== undefined) {
+        const next = row.next_comments_before;
+        if (output.comments.length > operation.comment_limit || (next !== null &&
+          (output.comments.length !== operation.comment_limit || next !== output.comments[0].id))) return invalid();
+        Object.assign(output, { next_comments_before: next });
+      }
       return withLandOrder ? { ...output, land_order: landOrder(row.land_order, shown.id) } : output;
     }
     case 'list': case 'search': case 'dependency_worklist': {

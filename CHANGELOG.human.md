@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Agents can read the newest comments on a long handoff first and fetch earlier discussion as needed. An invalid page cursor is identified by name.
+
 - Show shared launch and wake declarations in member details. Agents can find or record them using existing project memories. No permission changes, automatic actions or migrations.
 
 - Move hosted navigation to a collapsible left panel. The owner can browse people by department and open member details with recent public messages. Store section preferences in the browser. No migration required.

@@ -2243,6 +2243,17 @@
         "const": true,
         "description": "Also return land_order: which issues this one lands after and before. It never blocks work."
       },
+      "comment_limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 25,
+        "description": "Return the latest N comments in chronological order. Omit for full history."
+      },
+      "comments_before": {
+        "type": "string",
+        "format": "uuid",
+        "description": "With comment_limit, pass next_comments_before for the preceding page. Null in the result means no older comments."
+      },
       "observed_memory_revision": {
         "type": "string",
         "maxLength": 4100,

@@ -736,3 +736,33 @@ test("property: create retries replay the current issue without consuming anothe
   }, { testCases: propertyCases, seed: 20261006, database: hegel.Database.fromPath(".hegel") });
   assert.equal(casesRun, propertyCases);
 });
+
+test('show pages back from the latest comments without shifting when a new one arrives', async t => {
+  const { first } = fixture(t);
+  const { id } = await create(first);
+  const page = async (before?: string) => {
+    const result = await execute(first, { op: 'show', id, comment_limit: 2, comments_before: before });
+    assert.ok('comments' in result);
+    return result;
+  };
+  assert.equal((await page()).next_comments_before, null);
+  for (let n = 0; n < 5; n++) await execute(first, { op: 'comment', id, body: String(n) });
+  const all = await execute(first, { op: 'show', id });
+  assert.ok('comments' in all && !('next_comments_before' in all));
+  const latest = await page();
+  assert.deepEqual(latest.comments, all.comments.slice(-2));
+  assert.equal(latest.next_comments_before, all.comments[3].id);
+  await execute(first, { op: 'comment', id, body: 'new' });
+  const previous = await page(all.comments[3].id);
+  assert.deepEqual(previous.comments, all.comments.slice(1, 3));
+  assert.equal(previous.next_comments_before, all.comments[1].id);
+  const oldest = await page(all.comments[1].id);
+  assert.deepEqual(oldest.comments, all.comments.slice(0, 1));
+  assert.equal(oldest.next_comments_before, null);
+  assert.deepEqual((await page(all.comments[0].id)).comments, []);
+  const foreign = await create(first);
+  await assert.rejects(execute(first, { op: 'show', id: foreign.id, comment_limit: 2, comments_before: all.comments[0].id }), /comments_before/);
+  assert.throws(() => parseOperation({ op: 'show', id, comments_before: all.comments[0].id }), /comment_limit/);
+  assert.throws(() => parseOperation({ op: 'show', id, comment_limit: 2, comments_before: 'bad' }), /comments_before/);
+  for (const comment_limit of [0, 26, 1.5]) assert.throws(() => parseOperation({ op: 'show', id, comment_limit }));
+});
