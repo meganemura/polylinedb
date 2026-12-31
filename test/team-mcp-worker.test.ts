@@ -1815,6 +1815,38 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await html("Build"),/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
 
+  it('shows a declared pause apart from standby until work resumes', async t => {
+    const {root,register,approve,html} = await retirementFixture(t);
+    const one = await register('one');
+    const two = await register('two');
+    await approve('Alpha','HQ');
+    await approve('Beta','HQ');
+    await one('team_role_join',{role:'Alpha'});
+    await two('team_role_join',{role:'Alpha'});
+    const lead = await register('lead');
+    await lead('team_role_join',{role:'Beta'});
+    const badge = async (role:string) => (await html()).match(new RegExp('<b>'+role+'</b>\\s*<span class="badge[^"]*">([^<]*)'))?.[1];
+    const face = async (name:string) => (await html()).match(new RegExp('agent='+name+'" data-state="([^"]+)"'))?.[1];
+    await two('check',{task:'Build'});
+    await one('check',{finished:true,standby:'休止中を終えたら連絡'});
+    assert.equal(await face('one'),'待機中');
+    await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
+    assert.equal(await face('one'),'休止中');
+    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+    assert.doesNotMatch(await html(),/class="node paused"/);
+    await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});
+    assert.equal(await face('one'),'休止中');
+    await two('check',{finished:true,standby:'休止中：使用量'});
+    const page = await html();
+    assert.equal(await badge('Alpha'),'休止中');
+    assert.match(page,/class="node paused"/);
+    assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
+    assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
+    await one('check',{task:'Resume'});
+    assert.equal(await face('one'),'作業中');
+    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+  });
+
   it('keeps declared standby visible and flags unanswered requests across shared rosters', async t => {
     const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
     const dev = await register('dev');

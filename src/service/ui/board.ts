@@ -1,6 +1,6 @@
 import { projectDirectory, projectPicker, panelSettings } from './project-picker.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
-import { visualBoard, agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
+import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
@@ -66,6 +66,10 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
 .org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
 .org .node.proposed{border:2px dotted var(--agents);background:var(--agents-wash)}
+.org .node.paused{background:var(--bg);border-style:dashed}
+.org .node.paused .faces{opacity:.72}
+.org .node.paused .badge{background:var(--surface);color:var(--ink);border:1px solid var(--edge)}
+.pause-note{display:block;margin-top:5px;font-size:13px;line-height:1.5;color:var(--ink2);overflow-wrap:anywhere}.pause-note small{display:block}
 .org .node.vacant{border:2px dashed var(--edge);background:transparent}
 .node.vacant .badge{background:var(--surface);color:var(--ink2);border:1px dashed var(--edge)}
 .node{display:block;padding:12px 14px;text-decoration:none;color:var(--ink)}
@@ -380,10 +384,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable),zone) : "";
   const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
+  // The label already says 休止中, so the prefix is not repeated beside it.
+  const wake = (a: typeof agents[number]) => text(String(a.standby).replace(/^休止中[：:]\s*/u,''));
+  // The reason, the decision maker and the restart condition are the member's
+  // own words. The last operation is the closest saved time to the pause.
+  const pauseNote = (a: typeof agents[number]) =>
+    wake(a)+'<small>最終ルーム操作 '+boardTime(a.last_check)+'</small>';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
     const face = agentFace(String(a.name), display, 24,board?.slots.get(String(a.name)));
-    const standby = a.standby ? `<p>${display.label}${requestInfo(a)} · ${text(a.standby)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
+    const standby = a.standby ? `<p>${display.label}${requestInfo(a)} · ${wake(a)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
     if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
       ${standby}${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
@@ -396,9 +406,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>${consulting(a) ? text(display.label==='オーナー待ち' ? display.label : target(String(a.blocker)).label) : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
-      <small>${a.standby ? display.label+requestInfo(a)+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
+      <small>${a.standby ? display.label+requestInfo(a)+" · "+wake(a)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
   const department = url.searchParams.get('dept');
+  function pausedRole(role: unknown) {
+    const names = new Set(members.filter(m=>m.role===role).map(m=>m.name));
+    const people = agents.filter(a=>names.has(a.name));
+    return people.length>0 && people.every(isPaused);
+  }
   const rank = (r:Record<string,unknown>) => r.signal==='red'?0:r.signal==='yellow'?1:2;
   function signalLabel(r:Record<string,unknown>,detail=false) {
     if (!r.signal) return '<span class="badge outlook">未申告</span>';
@@ -429,7 +444,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <small>${row.checked_at ? boardTime(row.checked_at) : '未確認'}</small></p>`).join('')}</details>`;
     }).join('')}</section>` : '';
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
-    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>rank(a)-rank(b));
+    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>Number(pausedRole(a.role))-Number(pausedRole(b.role)) || rank(a)-rank(b));
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
       .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
@@ -455,8 +470,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const branches = tree(r.role,below);
       totals.working += below.working + Number(busy.length > 0);
       totals.blocked += below.blocked + Number(blocked.length > 0);
-      const standby = people.filter(a=>a.standby).map(a=>agentDisplay(a,cutoff).label);
-      const state = [
+      const resting = people.filter(isPaused);
+      const dormant = pausedRole(r.role);
+      const standby = people.filter(a=>a.standby && !isPaused(a)).map(a=>agentDisplay(a,cutoff).label);
+      const state = dormant ? '休止中' : [
+        resting.length && `休止中 ${resting.length}人`,
         ...new Set(standby),
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `待ち ${blocked.length}人`,
@@ -474,12 +492,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24,board?.slots.get(String(a.name)));
         return `<span class="face-chip">${icon}<span class="face-name" aria-hidden="true">${text(a.name)}</span></span>`;
       }).join('');
-      if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}">
+      if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${signalLabel(r)}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+        ${dormant ? '<span class="pause-note">'+pauseNote(resting[0])+'</span>' : signalLabel(r)}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
       return `<li><article><h1>${text(r.role)}</h1>${pullList}
-      <div class="detail">${signalLabel(r,true)}
+      <div class="detail">${dormant ? `<section><h2>休止中のロール</h2><p>担当者は全員、休止中です。続けるか終わりにするかは、${r.parent===null ? 'オーナー' : '上の部署（'+text(r.parent)+'）のリーダー'}が見直せます。</p></section>` : ''}${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
       ${manage && r.parent===null ? `<form method="post" action="${action}">
@@ -542,7 +560,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <div class="compact">${agentFace(name,display,24,board?.slots.get(name))}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
         <small>最終ルーム操作 ${clock}${requestInfo(selected)}</small>
         ${tasks[0]?issue(tasks[0]):''}
-        <p class="current">${task || (selected.standby ? text(selected.standby) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
+        <p class="current">${task || (selected.standby ? wake(selected) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
         <div class="flag">${requests.alerts?'依頼 · '+requests.alerts:''}</div>
       </article>${pullList}
       ${priority}

@@ -76,6 +76,8 @@ For a confirmed coordinator wake route start standby with 司令室：. Use
 オーナーのみ： only when nobody else can wake you. Otherwise use plain text.
 On review_request, compare the request with the delivered result before
 marking it done. Never ask the owner to close an agent request.
+When paused rather than waiting for work, start standby with 休止中：and give
+the start time, who decided and what resumes it. The board then shows a pause.
 This records intent only. Arrange the actual wake-up separately. On resume
 report your next task with check to clear standby. If standby is unavailable,
 use finished=true and explain the wake-up in status.
