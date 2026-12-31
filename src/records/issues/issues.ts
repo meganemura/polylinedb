@@ -29,7 +29,7 @@ type Voice = { handle: string; via: string; reply_to: string };
 type StatusOverride = ({ force?: never; reason?: never } | { force: true; reason: string }) & { resources_reason?: string };
 export type Operation =
   | ({ op: 'create'; prefix: string; request_id: string; parent?: string } & Values & { discovered_from?: string })
-  | { op: 'show'; id: string; with_land_order?: true }
+  | { op: 'show'; id: string; comment_limit?: number; comments_before?: string; with_land_order?: true }
   | ({ op: 'list'; claimed?: boolean; with_land_order?: true } & Filters)
   | ({ op: 'search'; query: string; with_matches?: true } & Filters)
   | ({ op: 'comment'; id: string; body: string } & Partial<Voice>)
@@ -40,7 +40,7 @@ export type Operation =
   | { op: 'actor' };
 export type SearchMatch = { issue_id: string; excerpt: string } & ({ location: 'body' } | { location: 'comment'; comment_id: string });
 /** show reads the discovery links; an older Worker sends none, so a cloud result may lack them. */
-export type OperationResult = { issue: Issue } | ({ issue: Issue; comments: Comment[]; claim: ClaimInspection } & Partial<Discovery>)
+export type OperationResult = { issue: Issue } | ({ issue: Issue; comments: Comment[]; next_comments_before?: string | null; claim: ClaimInspection } & Partial<Discovery>)
   | { issues: Issue[]; next_cursor: string | null } | { issues: Issue[]; next_cursor: string | null; matches: SearchMatch[] }
   | { comment: Comment } | { actor: string };
 
@@ -74,7 +74,9 @@ const filterSchemas = { tool: nameSchema, project: nameSchema, status: fieldRegi
 export const operationSchemas = {
   create: objectSchema({ ...valueSchemas, parent: idSchema,
     discovered_from: { ...idSchema, description: 'The issue you were working on when you found this one. It must exist. It only records where the issue came from: it never blocks ready, close, or claims, and it cannot change later.' }, prefix: { type: 'string', pattern: '^[a-z][a-z0-9]{0,15}$' }, request_id: { type: 'string', format: 'uuid', description: 'Generate one lowercase UUID per logical creation. Retain it and reuse it unchanged on an explicit retry.' } }, ['tool', 'project', 'body', 'prefix', 'request_id']),
-  show: objectSchema({ id: idSchema, with_land_order: withLandOrderSchema }, ['id']),
+  show: objectSchema({ id: idSchema, with_land_order: withLandOrderSchema,
+    comment_limit: {type: 'integer', minimum: 1, maximum: 25, description: 'Return the latest N comments in chronological order. Omit for full history.'},
+    comments_before: {type: 'string', format: 'uuid', description: 'With comment_limit, pass next_comments_before for the preceding page. Null in the result means no older comments.'} }, ['id']),
   list: objectSchema({ ...filterSchemas, claimed: { type: 'boolean', description: 'true keeps issues with an active claim; false keeps issues whose claim is never_claimed, released, expired, or invalidated.' }, with_land_order: withLandOrderSchema }),
   search: objectSchema({ ...filterSchemas, query: bodySchema, with_matches: { const: true, description: 'Also return where each issue matched, with a short excerpt.' } }, ['query']),
   comment: objectSchema({ id: idSchema, body: bodySchema, ...voiceSchemas }, ['id', 'body']),
@@ -137,7 +139,12 @@ export function parseOperation(value: unknown): Operation {
   requireFields(input, ['op', ...Object.keys(schema.properties)], ['op', ...schema.required]);
   switch (op) {
     case 'actor': return { op };
-    case 'show': return { op, id: id(input.id), ...withLandOrder(input) };
+    case 'show': {
+      if (input.comments_before !== undefined && input.comment_limit === undefined) return invalid('comments_before requires comment_limit');
+      return { op, id: id(input.id), ...withLandOrder(input),
+        ...(input.comment_limit === undefined ? {} : { comment_limit: integer(input.comment_limit, 'comment_limit', 1, 25) }),
+        ...(input.comments_before === undefined ? {} : { comments_before: validated(parseRequestId, input.comments_before) }) };
+    }
     case 'list': {
       if (input.claimed !== undefined && typeof input.claimed !== 'boolean') return invalid('claimed must be true or false when present');
       return { op, ...parseFilters(input), ...(input.claimed === undefined ? {} : { claimed: input.claimed }), ...withLandOrder(input) };
@@ -394,11 +401,20 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
       throw new PolylinedbError('storage_error', 'The database rejected a creation without a matching condition', 503);
     }
     case 'show': {
-      const rows = await db.reads.all(issueQueries.show, { id: operation.id });
+      const { id, comment_limit: limit, comments_before: cursor } = operation;
+      // Include the cursor itself to distinguish a foreign cursor from the oldest comment.
+      const rows = limit === undefined ? await db.reads.all(issueQueries.show, { id })
+        : cursor === undefined ? await db.reads.all(issueQueries.showRecent, { id, limit: limit + 1 })
+        : await db.reads.all(issueQueries.showBefore, { id, cursor, limit: limit + 2 });
+      if (cursor !== undefined && rows[0]?.comment_id !== cursor) return invalid('comments_before must identify a comment on this issue');
       const [row] = rows;
       if (!row) return notFound(operation.id);
       const [claim, discovery] = await Promise.all([inspectClaim(db, operation.id), readDiscovery(db, operation.id)]);
-      return { issue: issueRow(row), comments: rows.filter(row => row.comment_id !== null).map(row => shownCommentRow({
+      const older = cursor === undefined ? rows : rows.slice(1);
+      const page = limit === undefined ? older : older.slice(0, limit).reverse();
+      return { issue: issueRow(row), ...(limit === undefined ? {} : {
+        next_comments_before: older.length > limit ? String(page[0].comment_id) : null,
+      }), comments: page.filter(row => row.comment_id !== null).map(row => shownCommentRow({
         id: row.comment_id, issue_id: row.id, body: row.comment_body,
         created_at: row.comment_created_at, created_by: row.comment_created_by,
         version: row.comment_version, updated_at: row.comment_updated_at, updated_by: row.comment_updated_by,

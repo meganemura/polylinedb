@@ -78,6 +78,12 @@ memories with memory_search. Follow the polylinedb skill's naming rules.
 Surface conflicting definitions to the project leader. Keep API identifiers
 unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 
+For long handoffs, if show supports comment_limit, start with 5. Read
+older comments by passing next_comments_before as comments_before with
+the same limit until you have the context you need. Stop at null. If
+asked to read all comments, read every page. Older servers return the
+full thread with show by ID alone.
+
 ## Authority
 
 - The user's words in this conversation grant permission: the confirmed Without
