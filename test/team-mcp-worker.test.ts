@@ -2326,10 +2326,14 @@ describe('agent rooms over authenticated MCP', () => {
     const body='📌'.repeat(81)+'\nFull details';
     const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body});
     const open={other:true,message};
+    await root('send',{room:'work',direct:true,mentions:['review'],body:'Deferred'});
     assert.deepEqual((await review('inbox',open)).messages,[]);
     const preview=await review('inbox',{other:true});
     assert.deepEqual(preview.messages,[{id:message,room:'work',writer:'chief',preview:'📌'.repeat(80),truncated:true}]);
     assert.equal(preview.other,0);
+    assert.equal(preview.next,"read");
+    assert.equal((await review("inbox",open)).next,"read");
+    assert.equal((await review("inbox")).messages[0].body,"Deferred");
     assert.equal((await review('inbox',open)).messages[0].body,body);
     assert.deepEqual((await other('inbox',open)).messages,[]);
     assert.deepEqual((await dev('inbox',open)).messages,[]);

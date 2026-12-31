@@ -173,7 +173,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           WHERE d.reader=? AND d.message=? AND d.addressed=0 AND d.read_at IS NOT NULL`,
         params:[agent,message],
       },unreadCounts(agent)]);
-      return {messages:messages.rows,...summary(counts.rows[0])};
+      return {messages:messages.rows,...summary(counts.rows[0],true)};
     },
 
     async inbox(addressed = true, urgentOnly = false) {
@@ -193,7 +193,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
           const preview=Array.from(line).slice(0,80).join('');
           return {id,room,writer,preview,...(preview!==body ? {truncated:true} : {})};
         });
-        return {messages:previews,...summary(counts.rows[0])};
+        return {messages:previews,...summary(counts.rows[0],true)};
       }
       return { messages: messages.rows, ...summary(counts.rows[0], !urgentOnly) };
     },
