@@ -127,7 +127,9 @@ unchanged. Use /polylinedb:pd-reorganize for a goal-based staffing review.
 - When a repository asks for a check by an agent that did not write the change,
   start a separate agent for it, if the host can. Do not judge your own work.
 - Keep check.task current with the issue ID and next action. Report blockers
-  publicly without secrets. Offer help via send in the shared room. Never copy
+  publicly without secrets. On Japanese boards prefix a blocker with オーナー確認：
+  for an owner decision or 部署内： for a team-only wait. Leave it unmarked
+  if the required action is unclear. Offer help via send in the shared room. Never copy
   private details into a room. Check periodically,
   around long jobs and before stopping. Mark finished only after completion.
   End the turn only when the mission is met, the user stops you, or every open
