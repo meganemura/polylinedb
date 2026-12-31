@@ -172,7 +172,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
     || (name === 'pd_run' && 'next' in response && (response.next === 'resume' || (response.next === 'confirm_role' && 'agent' in response && !!response.agent)));
   const context = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
-  const result = name === 'pd_run' && !args.entry ? {...context,update_entry:entryUpdate(args.kind)} : context;
+  const result = name === 'pd_run' && !args.entry && 'next' in response && response.next !== 'team_return' && !('paused' in response) ? {...context,update_entry:entryUpdate(args.kind)} : context;
   if (name === 'check') {
     const [notice] = await db.batch([{
       sql: 'DELETE FROM room_renames WHERE project=? AND actor=? AND session_id=? RETURNING previous_name,current_name',

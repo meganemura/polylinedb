@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Omit plugin update prompts for paused or retired sessions. Keep guide and entry support in rollback versions after rollout.
 - Run both suites if Git cannot identify the branch changes.
 - Exercise both test paths for workflow edits in fork pull requests as well as local pushes.
 - Build the test matrix from the branch scope and exercise both the full and UI suites when changing CI itself.

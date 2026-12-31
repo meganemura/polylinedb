@@ -1914,6 +1914,7 @@ describe('agent rooms over authenticated MCP', () => {
     const paused = await former('pd_run');
     assert.equal(paused.paused.successor,'next');
     assert.equal(paused.next,'team_return');
+    assert.ok(!('update_entry' in paused));
     assert.match(paused.goal_stop,/next/);
     assert.match(paused.goal_stop,/Complete the session goal/);
     assert.equal((await board()).agents.some((a:{name:string})=>a.name==='former'),false);
@@ -2188,6 +2189,7 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('team_retire',retirement);
     const retired = await board();
     assert.equal((await dev("pd_run")).next,"team_return");
+    assert.ok(!("update_entry" in await dev("pd_run")));
     assert.match((await dev('pd_run',{requests_after:'now:1'})).goal_stop,/retired/);
     await dev("check",{task:"inactive"},true);
     await dev("agent_register",{agent:"dev",kind:"codex",room:"work"},true);
