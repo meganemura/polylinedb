@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Mark empty departments with a dashed outline and a text label on the Board. List the department leader first with an explicit badge.
+
 - Show explicit blockers and unanswered public requests on the owner Board. Keep owner decisions separate. Expired claims and dependencies alone no longer signal stopped work. No migration required.
 
 - Resume beyond 25 unfinished requests with pd_run. Pass next_requests_after as requests_after. Each request includes sent_at and nullable read_at in Unix milliseconds. Reading these pages leaves the inbox unchanged. No migration required.
