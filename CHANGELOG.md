@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Resume beyond 25 unfinished requests with pd_run. Pass next_requests_after as requests_after. Each request includes sent_at and nullable read_at in Unix milliseconds. Reading these pages leaves the inbox unchanged. No migration required.
+
 - Add request_update state withdrawn with recipient for the sole registered session of a sender. Only unread addressed requests qualify. Conflicts return request_conflict. Preserve delivered, exclude withdrawals from unread age and report withdrawn when positive. No migration. Older Workers may redisplay withdrawn requests after rollback.
 
 

@@ -899,6 +899,43 @@ describe('agent rooms over authenticated MCP', () => {
     return {root,register,approve,board,other,reason:'Assignment finished'};
   }
 
+  it('pages unfinished requests across urgency and resolution without reading them', async t => {
+    const {root,register} = await retirementFixture(t);
+    const dev = await register('dev');
+    const outsider = await register('outsider');
+    const send = async (urgency: string) => (await root('send',{
+      room:'work',kind:'request',direct:true,mentions:['dev'],body:'Question',urgency,
+    })).message;
+    const later = await send('break');
+    const urgent = [];
+    for (let i=0;i<26;i++) urgent.push(await send('now'));
+    const first = await dev('pd_run');
+    assert.deepEqual(first.requests.map((r:{id:number})=>r.id),urgent.slice(0,25));
+    assert.equal(first.requests[0].read_at,null);
+    assert.ok(Number.isSafeInteger(first.requests[0].sent_at));
+    assert.equal((await dev('check')).unread,27);
+    const cursor = {requests_after:first.next_requests_after};
+    assert.deepEqual((await outsider('pd_run',cursor)).requests,[]);
+    await dev('inbox');
+    await dev('inbox');
+    await dev('request_update',{message:urgent[24],state:'done'});
+    const second = await dev('pd_run',cursor);
+    assert.deepEqual(second.requests.map((r:{id:number})=>r.id),[urgent[25],later]);
+    assert.ok(second.requests.every((r:{read_at:number})=>Number.isSafeInteger(r.read_at)));
+    assert.equal(second.next_requests_after,undefined);
+    const fresh = await dev('pd_run');
+    assert.deepEqual((await dev('pd_run',{requests_after:fresh.next_requests_after})).requests.map((r:{id:number})=>r.id),[later]);
+    await dev('request_update',{message:urgent[25],state:'done'});
+    const last = await send('break');
+    const boundary = await dev('pd_run');
+    assert.equal(boundary.next_requests_after,'break:'+later);
+    const tail = await dev('pd_run',{requests_after:boundary.next_requests_after});
+    assert.deepEqual(tail.requests.map((r:{id:number})=>r.id),[last]);
+    for (const requests_after of ['now:0','invalid:1','break:9007199254740992']) {
+      await dev('pd_run',{requests_after},true);
+    }
+  });
+
   it('withdraws only one unread recipient without reading, declining or losing other deliveries', async t => {
     const {root,register,approve,other,reason} = await retirementFixture(t);
     const old = await register('old',other);

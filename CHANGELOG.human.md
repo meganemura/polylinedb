@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Resume beyond 25 unfinished requests with pd_run. Pass next_requests_after as requests_after. Each request includes sent_at and nullable read_at in Unix milliseconds. Reading these pages leaves the inbox unchanged. No migration required.
+
 - A sender with one registered session can withdraw an unread request for one person. This clears that person's pending work without recording a read or changing anyone else's assignment. Older servers may show it again after rollback.
 
 

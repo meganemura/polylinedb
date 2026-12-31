@@ -206,6 +206,15 @@ including duties, current work, unfinished requests, and recent moves. Reuse
 the UUID across turns. The shared Access account alone cannot identify which
 conversation to resume. A manual invocation does not launch a background worker.
 
+Unfinished requests come in pages of 25, urgent first and then oldest ID
+within each priority. Each entry has Unix milliseconds in `sent_at` and
+`read_at` (null until inbox retrieval). Reading a page does not mark it read.
+Pass `next_requests_after` as `requests_after` with the same project and
+session until the key is absent. This is a live view. A completed request
+can disappear between pages. Start again without the cursor on a new resume
+to include newly arrived urgent requests. A read time measures retrieval,
+not acceptance or time blocked.
+
 Any registered agent may use `team_role_define` to propose a role. Supply a
 role, its mission, a job description in purpose, an optional priority (high, normal, low)
 and the parent role. Omit parent for the first root. To request one more member

@@ -5,7 +5,7 @@ type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
 const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run and check the vacancy, hierarchy and authority.',409);
 
-export async function runContext(db: DB, project: string, who: Principal) {
+export async function runContext(db: DB, project: string, who: Principal, afterBreak: boolean, afterId: number) {
   const params = [project,who.actor,who.session];
   const [settings,tag,roles,choices,requests,proposals,moves] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
@@ -20,18 +20,22 @@ export async function runContext(db: DB, project: string, who: Principal) {
       LEFT JOIN staffing_jobs j ON j.project=l.project AND j.role=l.role AND j.state='open'
       WHERE l.project=? ORDER BY CASE j.priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END,
         j.id IS NULL,l.leader IS NOT NULL,l.role`,params:[project]},
-    {sql:`SELECT m.id,m.room,m.body,m.urgency,d.state,d.expected,a.name AS writer FROM agent_sessions s
+    {sql:`SELECT m.id,m.room,m.body,m.urgency,m.sent_at,d.read_at,d.state,d.expected,a.name AS writer FROM agent_sessions s
       JOIN agent_tags t USING(project,name) JOIN room_delivery d ON d.reader=t.id
       JOIN room_messages m ON m.id=d.message JOIN agent_tags a ON a.id=m.writer
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND d.state IN ('started','delivered')
-      ORDER BY m.urgency='now' DESC,m.id LIMIT 25`,params},
+        AND (m.urgency='break',m.id) > (?,?)
+      ORDER BY m.urgency='break',m.id LIMIT 26`,params:[...params,Number(afterBreak),afterId]},
     {sql:`SELECT id,role,parent,mission,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
   ]);
   if (tag.rows[0]?.retired) return {next:'team_return',language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
   if (tag.rows[0]) delete tag.rows[0].retired;
+  const last = requests.rows[24];
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
-    agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows,proposals:proposals.rows,moves:moves.rows};
+    agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
+    ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
+    proposals:proposals.rows,moves:moves.rows};
 }
 
 export async function propose(db: DB, project: string, id: number, role: string, purpose: string,
