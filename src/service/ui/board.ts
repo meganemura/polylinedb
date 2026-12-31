@@ -119,12 +119,12 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
       : 'メモあり · 更新 '+(Number.isFinite(updated) ? boardTime(updated) : '日時不明');
     const hint = note?.matches===1 && lastOperation>updated
       ? `<small>参考 · 作業報告がある担当者の最終操作（${boardTime(lastOperation)}）より古いメモです。操作時刻は報告時刻と異なる場合があります。</small>` : '';
-    const line = `/pd-run project=${JSON.stringify(current)} role=${JSON.stringify(role)} agent=後任の名前 自分専用の新しいセッションで開始し、ミッションと許可範囲を確認してください。`;
+    const line = `/pd-run project=${JSON.stringify(current)} role=${JSON.stringify(role)} agent=後任の名前 自分専用の新しいセッションで開始し、ミッションと許可範囲を確認してください。goal には、休止・退任・交代の完了を終わりの条件として入れてください。前の担当は、pd_run が休止を返したら goal を完了して止まってください。`;
     const absences = paused.filter(r=>r.role===role).map(r=>
       `<p><b>休止中 · ${text(r.name)}</b>（後任 ${text(r.successor)}）<br>${text(r.reason)}<br>復帰予定 · ${r.return_at == null || !Number.isFinite(new Date(Number(r.return_at)).getTime()) ? '未定' : boardTime(r.return_at)}</p>`).join('');
     return `<div class="handoff">${absences}<strong>引き継ぎ</strong> · ${status}${hint}
       <details><summary>後任用の開始文</summary><label>コピーして「後任の名前」を置き換えてください。
-      <textarea readonly rows="5">${text(line)}</textarea></label></details></div>`;
+      <textarea readonly rows="7">${text(line)}</textarea></label></details></div>`;
   };
 }
 

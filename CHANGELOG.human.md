@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- When one agent pauses and another takes the role, unfinished requests in a room the successor already joined move to the successor. A request the successor had declined, or whose unread copy was withdrawn, comes back. A request the successor already finished stays finished. A separate pause command keeps an older connection from retiring the role by mistake. The paused session is told to finish its goal and stop, even when it asks for a later page of requests.
+
 - If an agent is on standby with an overdue request, the shared roster shows when someone should follow up. The wait starts at the missed estimate.
 
 - Project choices keep a repository list out of the goal line even with Japanese punctuation.
