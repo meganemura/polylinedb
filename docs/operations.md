@@ -95,6 +95,8 @@ An agent's name is not the affected tool merely because that agent created the i
 | `claim_release` | `claim_proof`, `expected_revision`, `request_id`; optional `expired_noop: true` | `{ "claim_receipt": ... }`; with `expired_noop` and the caller's expired lease, `{ "released": false, "current": ... }` |
 | `changes` | `since`; `incarnation` when `since` is greater than 0; optional `project`, `issue_ids`, `kinds`, `limit` | `{ "incarnation": ..., "changes": [...], "next_since": ... }` |
 
+After `claim_acquire`, [renew during long steps](claims.md#keep-a-claim-through-long-checks) before the lease expires. Only `claim_renew` extends it.
+
 Unknown arguments are rejected.
 The cloud actor comes from authentication, so requests cannot supply an actor.
 `parent` must name an existing epic.

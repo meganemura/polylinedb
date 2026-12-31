@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Verify that the offline flow report guide ships in the package and explain how to run the script from a checkout.
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Bound structured response JSON to 800 bytes for ten routine checks and 9,700 bytes including startup and three inbox reads with twenty addressed messages in the two-agent fixture.
 - Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.
@@ -348,6 +349,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Filter open staffing jobs by state and label the bounded help count as recent.
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 - Test the remaining deferred message after a 25-item inbox page during work and at a break.
+- Point claim_acquire callers to mid-step renewal using claim_renew or the same actor’s CLI keepalive. Lease defaults and expiration rules are unchanged.
 
 - Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
@@ -367,6 +369,9 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Pending new departments appear under their proposed parent without changing totals. Only owner actions have waiting priority. Future next_check values label scheduled follow-up. No migration.
 - Board department links now use the dept query parameter. Unknown roles return 404. Roster headers scroll with the page so wrapped rows cannot cover dept fragments. No migration or new API calls.
 - check may return blocker_hint on Japanese boards and review_request on entry to standby. team_board includes request_count alongside request_since. Refresh tool descriptions. No migration.
+- Build ready_history from explicit saved reports for the same project. Reject conflicting observations and retain measured zeros.
+
+- scripts/flow-report.ts reads a SQLite snapshot by project and Unix-second window. It reports UTC closure buckets, claim intervals, ask waits and one ready inventory observation. No schema or service changes.
 - A pause moves each unfinished request to the successor when the successor already belongs to that room, including a direct request. The previous delivery is declined. If the successor had declined the same request, or the sender had withdrawn the successor's unread copy, that copy is delivered again. If the successor already finished it, the copy stays finished and the sender is told so. A missing copy is a handoff, not a finished request. If the successor is outside the room, the sender is asked to reassign. team_relief offers and accepts a pause. A connector that does not advertise it must refresh and must not call team_retire to pause. team_retire.pause_role and team_role_join.relieve still work. A paused or retired pd_run returns goal_stop, telling that session to complete its goal and stop, including when requests_after asks for a later page. Refresh tool definitions. No migration.
 
 - On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.

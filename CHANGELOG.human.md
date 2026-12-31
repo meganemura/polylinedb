@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Verify that the offline flow report guide ships in the package and explain how to run the script from a checkout.
 - Check that every scheduled inbox read catches up with all routine messages sent so far.
 - Test that routine messages reach their recipients at breaks without interrupting work or growing the daily response size beyond the test budget.
 - Get a suggested name when choosing a role, even if the opening leaves it blank.
@@ -37,6 +38,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Count only approved openings in team summaries.
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 - Continue a second page of routine messages at a break without interrupting ongoing work.
+- Claim instructions now explain how to keep ownership during a long check.
 
 - Agent and department details count registered pull requests by state. A handoff leaves credit with the original contributor and department. Choose one view at a time.
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
@@ -57,6 +59,9 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - The tree distinguishes proposed and recruiting departments. Requests that agents can handle themselves no longer appear first as owner actions.
 - The header wraps names under faces and scrolls with the page. Hover or focus a department for a summary, or open it to see members, current tasks and handoff details.
 - The board shows who needs to answer a question and how many requests remain. Old requests alone no longer ask the owner to wake an agent.
+- Compare saved ready lists over a time window and see the issues behind each count.
+
+- See which tickets waited longest for an answer or for someone to pick them up in a local [flow report](docs/flow-report.md).
 - When one agent pauses and another takes the role, unfinished requests in a room the successor already joined move to the successor. A request the successor had declined, or whose unread copy was withdrawn, comes back. A request the successor already finished stays finished. A separate pause command keeps an older connection from retiring the role by mistake. The paused session is told to finish its goal and stop, even when it asks for a later page of requests.
 
 - If an agent is on standby with an overdue request, the shared roster shows when someone should follow up. The wait starts at the missed estimate.

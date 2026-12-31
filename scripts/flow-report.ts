@@ -1,0 +1,99 @@
+// Read a consistent SQLite snapshot. No issue bodies, actors or claim proofs leave the store.
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { projectWorklistIds } from '../src/records/persistence/persistence.ts';
+
+type Sample = { id:string; seconds:number };
+function durations(samples: Sample[]) {
+  samples.sort((a,b)=>a.seconds-b.seconds || a.id.localeCompare(b.id));
+  const n = samples.length;
+  const mid = Math.floor(n/2);
+  return {count:n,median_seconds:n ? (samples[mid].seconds+samples[Math.floor((n-1)/2)].seconds)/2 : null,
+    p90_seconds:n ? samples[Math.ceil(n*0.9)-1].seconds : null,samples};
+}
+
+type Snapshot = { observed:number; count:number; ids:string[] };
+
+// Retained events cannot reconstruct an earlier worklist. Read only explicit
+// observations, ignoring any embedded history and unrelated fields.
+export function readyHistory(project:string,from:number,until:number,inputs:readonly unknown[]) {
+  const samples = new Map<number,Snapshot>();
+  for (const input of inputs) {
+    const row = input as {project?:unknown;ready_snapshot?:Snapshot} | null;
+    const sample = row?.ready_snapshot;
+    if (row?.project!==project || !sample || !Number.isSafeInteger(sample.observed) || sample.observed<0 ||
+        !Array.isArray(sample.ids) || sample.ids.some(id=>typeof id!=='string' || !id.trim()) ||
+        sample.count!==sample.ids.length || new Set(sample.ids).size!==sample.count)
+      throw new Error('Expected a saved flow report for this project with distinct ready IDs');
+    const {observed,count}=sample;
+    if (observed<from || observed>=until) continue;
+    const ids=[...sample.ids].sort();
+    const prior=samples.get(observed);
+    if (prior && (prior.count!==count || prior.ids.some((id,i)=>id!==ids[i])))
+      throw new Error('Conflicting ready snapshots at '+observed);
+    samples.set(observed,{observed,count,ids});
+  }
+  return [...samples.values()].sort((a,b)=>a.observed-b.observed);
+}
+
+export function report(file:string, project:string, from:number, until:number, saved:readonly unknown[]=[]) {
+  if (!project.trim() || !Number.isSafeInteger(from) || !Number.isSafeInteger(until) ||
+      from<0 || until<=from || until>Math.floor(Date.now()/1000))
+    throw new Error('Expected a project and a past half-open window in Unix seconds');
+  const ready_history=readyHistory(project,from,until,saved);
+  const db = new DatabaseSync(file,{readOnly:true});
+  try {
+    db.exec('BEGIN');
+    const issues = db.prepare('SELECT id,unixepoch(created_at) created,unixepoch(closed_at) closed FROM issues WHERE project=? ORDER BY id').all(project);
+    const ready = db.prepare(projectWorklistIds)
+      .all({project,tool:null,type:null,priority:null,label:null,after:'',state:'ready',limit:-1}).map(r=>String(r.id));
+    const observed = Math.floor(Date.now()/1000);
+    const hours = new Map<number,string[]>();
+    const first:Sample[]=[], completion:Sample[]=[], reclaim:Sample[]=[], waiting:Sample[]=[];
+    const inside = (time:number)=>from<=time && time<until;
+    const claims = db.prepare(`SELECT issue_id,claim_requests.created_at,outcome FROM claim_requests JOIN issues ON issues.id=issue_id
+      WHERE project=? AND outcome IN ('released','acquired') AND claim_requests.created_at<?
+      ORDER BY issue_id,claim_requests.created_at,generation,revision`);
+    const acquired = new Map<string,number>(), released = new Map<string,number>();
+    for (const row of claims.iterate(project,until)) {
+      const id=String(row.issue_id), at=Number(row.created_at);
+      if (row.outcome==='released') { released.set(id,at); continue; }
+      if (!acquired.has(id)) acquired.set(id,at);
+      const prior=released.get(id);
+      if (prior!==undefined && inside(at)) reclaim.push({id,seconds:at-prior});
+      released.delete(id);
+    }
+    for (const issue of issues) {
+      const id=String(issue.id), at=acquired.get(id);
+      if (at!==undefined && inside(at) && issue.created!==null) first.push({id,seconds:at-Number(issue.created)});
+      if (issue.closed===null || !inside(Number(issue.closed))) continue;
+      const closed=Number(issue.closed), hour=closed-closed%3600;
+      if (!hours.has(hour)) hours.set(hour,[]);
+      hours.get(hour)!.push(id);
+      if (at!==undefined && at<=closed) completion.push({id,seconds:closed-at});
+    }
+    const asks=db.prepare(`SELECT issue_id,unixepoch(a.created_at) start,unixepoch(a.resolved_at) finish
+      FROM issue_items a JOIN issues i ON i.id=a.issue_id WHERE i.project=? AND a.kind='ask'
+      ORDER BY issue_id,start`);
+    let previous='',end=0;
+    for (const row of asks.iterate(project)) {
+      const id=String(row.issue_id);
+      if (id!==previous) { previous=id; end=from; }
+      const start=Math.max(end,Number(row.start)), finish=Math.min(until,Number(row.finish??until));
+      if (finish<=start) continue;
+      if (waiting.at(-1)?.id===id) waiting.at(-1)!.seconds+=finish-start;
+      else waiting.push({id,seconds:finish-start});
+      end=finish;
+    }
+    const closed_hours=[...hours].sort(([a],[b])=>a-b).map(([hour,ids])=>({hour,count:ids.length,ids}));
+    return {project,from,until,closed_hours,closed_per_hour:closed_hours.reduce((sum,h)=>sum+h.count,0)*3600/(until-from),
+      create_to_first_claim:durations(first),first_claim_to_close:durations(completion),release_to_reclaim:durations(reclaim),
+      ask_wait:{total_issue_seconds:waiting.reduce((sum,w)=>sum+w.seconds,0),...durations(waiting)},
+      ready_history,ready_snapshot:{observed,count:ready.length,ids:ready}};
+  } finally { db.close(); }
+}
+if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+  const [file,project,from,until,...files]=process.argv.slice(2);
+  console.log(JSON.stringify(report(file,project,Number(from),Number(until),files.map(path=>JSON.parse(readFileSync(path,"utf8")))),null,2));
+}
