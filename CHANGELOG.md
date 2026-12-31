@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Delay department previews by 300 ms on hover and show them immediately for keyboard focus. Prefer the right, then left, then vertical fallbacks, with bounded text and no pointer capture.
 - Return saved_signal from the inserted mission row. Omit the receipt for ordinary heartbeats and completed request replays. No extra database query is needed.
 - Render mission signal timestamps with the shared board formatter. Cover the default JST clock and a daylight saving change in New York on both board views.
 - In the server hint for legacy project calls, put MCP reconnection before the guide and known_version checks. Keep the current plugin when those fields are absent and reuse the saved session.
