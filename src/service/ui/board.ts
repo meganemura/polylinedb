@@ -385,9 +385,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   // The label already says 休止中, so the prefix is not repeated beside it.
-  const wake = (a: typeof agents[number]) => text(String(a.standby).replace(/^休止中[：:]\s*/u,''));
-  // The reason, the decision maker and the restart condition are the member's
-  // own words. The last operation is the closest saved time to the pause.
+  const wake = (a: typeof agents[number]) => {
+    const [own,record] = String(a.standby).split('\n');
+    const [name,at] = record?.split(' ') ?? [];
+    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '');
+  };
+  // The reason, the decision maker and the restart condition are the words of
+  // the member, or of the leader who recorded the pause. The last operation is the closest saved time to the pause.
   const pauseNote = (a: typeof agents[number]) =>
     wake(a)+'<small>最終ルーム操作 '+boardTime(a.last_check)+'</small>';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {

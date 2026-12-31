@@ -81,6 +81,8 @@ the start time, who decided and what resumes it. The board then shows a pause.
 This records intent only. Arrange the actual wake-up separately. On resume
 report your next task with check to clear standby. If standby is unavailable,
 use finished=true and explain the wake-up in status.
+For a member below you that stopped without saying so, record the pause with
+team_relief action=pause, member and reason. Its assignment stays.
 If check returns next=work, inspect request in pd_run or issue with show.
 Verify readiness, current ownership and role scope before claiming an issue.
 A suggestion never grants permission. When handing off a PR, report its URL,

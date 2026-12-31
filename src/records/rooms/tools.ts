@@ -3,7 +3,7 @@ import { editPractice, practiceContext, type PracticeEdit } from './practices.ts
 
 import { registerPull } from './pulls.ts';
 import { discoverProjects } from './discovery.ts';
-import { relief, checkPausedRecipients } from './relief.ts';
+import { relief, recordPause, checkPausedRecipients } from './relief.ts';
 import { forum } from './forum.ts';
 import { renameAgent } from './rename.ts';
 import { closeRole } from './close-role.ts';
@@ -52,8 +52,8 @@ export const roomTools = [
   tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note. A call without pause_role retires. Offer a pause with team_relief. pause_role remains only for a connector that already shows it.',{
     member:label,reason:line,successor:label,pending:choice('decline','handoff'),pause_role:line,return_at:number,
   },['member','reason']),
-  tool('team_relief','Offer or accept a temporary pause of one role. Offer with action offer, member, role, successor and reason. Optional return_at is future Unix ms. The offer does not remove anyone. Accept with action accept, role and relieve set to the outgoing name, after the owner confirms the successor scope. A connector that does not advertise this tool must refresh before pausing. Do not call team_retire to pause.',{
-    action:choice('offer','accept'),member:label,role:line,successor:label,reason:line,return_at:number,relieve:label,
+  tool('team_relief','Offer or accept a temporary pause of one role. Offer with action offer, member, role, successor and reason. Optional return_at is future Unix ms. The offer does not remove anyone. Accept with action accept, role and relieve set to the outgoing name, after the owner confirms the successor scope. A connector that does not advertise this tool must refresh before pausing. Do not call team_retire to pause. Without a successor, a leader above every role of a member that stopped may use action pause with member and reason. Say who decided it and what resumes it. Nothing is reassigned, and the next task the member reports clears it.',{
+    action:choice('offer','accept','pause'),member:label,role:line,successor:label,reason:line,return_at:number,relieve:label,
   },['action']),
   tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
@@ -285,6 +285,10 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
   }
   if (name === 'team_relief') {
+    if (args.action === 'pause') {
+      if (!args.member || !args.reason?.trim() || args.role || args.successor || args.relieve || args.return_at!==undefined || args.pending) invalid();
+      return recordPause(db,project,who,args.member,args.reason);
+    }
     if (args.action === 'offer') {
       if (!args.member || !args.role || !args.successor || !args.reason || args.relieve || args.pending) invalid();
       if (args.return_at!==undefined && args.return_at>8640000000000000) invalid();

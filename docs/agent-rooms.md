@@ -662,7 +662,12 @@ The prefix 休止中： declares a pause. Follow it with the start time, who
 decided it and what resumes it. Board, Rooms and Projects then show 休止中
 for the member even with open requests. A role whose members are all paused
 shows 休止中 with that text after the active roles. With some paused, it shows
-their number. The next check with a task clears the pause. The board never
+their number. The next check with a task clears the pause.
+A member that stopped without warning cannot write this. A leader above every
+role it holds records it with team_relief using action pause, member and
+reason. The board adds who recorded it and when. Membership, leadership,
+requests, claims and the last task stay. A pause the member declared itself is
+not replaced. The board never
 infers one from other text or from silence. A closed role leaves the tree and
 stays in 組織の記録.
 

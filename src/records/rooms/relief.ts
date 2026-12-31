@@ -146,6 +146,36 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
   return {action,member,role,successor,paused_at:archive.rows[0].ended,next:'resume'};
 }
 
+// A member that stopped without warning cannot declare its own pause. A leader
+// above every role it holds may record one. Only the standby text changes, so
+// the task, leadership, requests and claims stay for the return, and the
+// member's next task report clears the mark. The second line names the
+// recorder. A member's own standby cannot contain a line break, so nobody can
+// write that line for themselves. A member's own pause text is never replaced.
+export async function recordPause(db:DB,project:string,who:Principal,member:string,reason:string) {
+  const now = Date.now();
+  const [marked] = await db.batch([{
+    sql:`WITH RECURSIVE
+        caller AS (SELECT a.id,a.name,s.actor,s.session_id FROM agent_sessions s JOIN agent_tags a USING(project,name)
+          WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)),
+        managed(role) AS (
+          SELECT r.role FROM board_roles r JOIN current_managers m ON m.project=r.project AND m.role=r.parent
+            JOIN caller c ON c.actor=m.actor AND c.session_id=m.session_id WHERE r.project=?
+          UNION SELECT r.role FROM board_roles r JOIN managed d ON r.parent=d.role WHERE r.project=?)
+      UPDATE agent_tags SET status=char(10)||'休止中：'||?||char(10)||(SELECT name FROM caller)||' '||?
+      WHERE project=? AND name=? AND id NOT IN (SELECT agent FROM retired_agents)
+        AND id<>(SELECT id FROM caller)
+        AND EXISTS(SELECT 1 FROM board_members m WHERE m.agent=agent_tags.id)
+        AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.agent=agent_tags.id AND m.role NOT IN (SELECT role FROM managed))
+        AND NOT (coalesce(status,'') GLOB char(10)||'休止中[：:]*' AND instr(substr(status,2),char(10))=0)
+      RETURNING name`,
+    params:[project,who.actor,who.session,project,project,reason.trim(),new Date(now).toISOString(),project,member],
+  }]);
+  if (!marked.rows.length) throw new PolylinedbError('staffing_conflict',
+    'Only a leader above every role of an active member may record its pause. A pause the member declared is kept.',409);
+  return {action:'pause',member,recorded_at:now};
+}
+
 // A former address is not consent to show a different person a new message.
 export async function checkPausedRecipients(db:DB,project:string,names:string[]) {
   if (!names.length) return;
