@@ -330,6 +330,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - Check board_timezones availability before offering or accepting saves and use the project zone for issue write conflicts and claim refusals.
 
+- The pd-run skill now lists Antigravity’s /goal and /schedule commands and treats pending merges as time for other work. No runtime changes.
+
 - Both project page routes follow project_moves when the old key has no tools. The current project supplies issues, closed history, tool links and filters. The UI uses the public projects module for the lookup. No schema, binding or API changes.
 
 - Pin the optional standby field in the MCP schema snapshot.
