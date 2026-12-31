@@ -684,6 +684,20 @@ the keyboard to preview the mission, activity and team size. On touch screens,
 tap the department to open the same details. The department page lists its
 members, their work, child departments and available management controls.
 
+### Stable agent faces
+
+Apply [agent-faces.sql](../migrations/agent-faces.sql) once after team retirement
+and before installing the Worker that reads saved slots. The migration assigns
+existing active agents in registration order using the previous board algorithm.
+It stores one color and outline pair per numeric agent ID. A name change keeps
+that pair. Expressions still reflect current status.
+
+A new member uses an unused pair first. When all 36 pairs have been used,
+inactive members' pairs can be reused. A returning agent keeps their pair if
+available. Otherwise only that agent gets a new pair. With more than 36 active
+members, pairs can repeat. Retiring a member never reshuffles other faces,
+even if the group later drops below 37. Use the visible name for identification.
+
 ### Mission signals
 
 Apply [mission-signals.sql](../migrations/mission-signals.sql) once after the

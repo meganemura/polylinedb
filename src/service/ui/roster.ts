@@ -1,14 +1,13 @@
-import { faceSlots, faceSvg, type FaceState } from '../../faces/index.ts';
+import { faceSvg, type FaceState } from '../../faces/index.ts';
 import { teamBoard } from '../../records/index.ts';
 import { escape } from './html.ts';
 
-// Keep registration order private to the UI. Sorting by display status would change faces.
+// Read the saved identity independently of activity or display order.
 export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:string) {
-  const [board,[order]] = await Promise.all([teamBoard(db,project),db.batch([{
-    sql:'SELECT name FROM agent_tags WHERE project=? ORDER BY id',params:[project],
+  const [board,[faces]] = await Promise.all([teamBoard(db,project),db.batch([{
+    sql:'SELECT a.name,f.slot FROM agent_tags a JOIN agent_faces f ON f.agent=a.id WHERE a.project=?',params:[project],
   }])]);
-  const active = new Set(board.agents.map(a=>String(a.name)));
-  const slots = faceSlots(order.rows.map(row=>String(row.name)).filter(name=>active.has(name)));
+  const slots = new Map(faces.rows.map(row=>[String(row.name),Number(row.slot)]));
   return {...board,slots};
 }
 
