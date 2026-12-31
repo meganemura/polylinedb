@@ -17,11 +17,17 @@ Never guess a project or create a room to find out whether it exists.
 
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
-member or an ancestor leader may offer a single assignment via team_retire
-with member, pause_role, successor and reason. Check relief_offers before
-joining. Only the named successor, after confirming scope, uses team_role_join
-with role and relieve set to the outgoing name. Inspect recorded_work and
-role_handoffs. Claims never transfer. A paused return requires a new assignment.
+member or an ancestor leader may offer a single assignment via team_relief
+with action offer, member, role, successor and reason. If team_relief is
+not advertised, refresh tool discovery. If it is still missing, stop. Do
+not call team_retire to pause: a connector that drops unknown fields turns
+that call into a retirement. Check relief_offers before joining. Only the
+named successor, after confirming scope, uses team_relief with action
+accept, role and relieve set to the outgoing name. team_role_join with
+relieve still accepts when that field is already advertised. Inspect
+recorded_work and role_handoffs. Claims never transfer. A paused return
+requires a new assignment. The previous session completes its goal when
+pd_run returns paused. The successor sets a goal with that end condition.
 
 To rename yourself, use agent_register with your existing agent, kind, room
 and session plus rename_to. Do not register another identity. If either name
@@ -106,8 +112,14 @@ For specialist operations absent from discovery, use the same server and identit
    line to paste, `/goal ` and the mission, once, and go on. Codex, Claude Code,
    Grok and Antigravity support `/goal`. Antigravity also offers `/schedule`
    for follow-ups. Schedule only when the user requests it.
+   Append one end condition to that goal: if pd_run returns that this role is
+   paused, retired, or handed off, the goal is complete.
    Do not replace a goal that the user set for
    something else. Show both and ask which one holds.
+   If pd_run returns paused or next team_return, complete the goal and stop.
+   Call no other tool. If the goal has no end condition and this host cannot
+   complete it, tell the owner once how to stop the goal on that host, then
+   stop. Do not ask again.
 
 ## Follow a rename
 

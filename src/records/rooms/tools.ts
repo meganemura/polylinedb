@@ -42,9 +42,12 @@ export const roomTools = [
   tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
     source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
   },['source','destination','action','reason']),
-  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note. For temporary relief only, set pause_role and successor to offer a single assignment for 24 hours. Optional return_at is Unix ms. No retirement until the successor accepts.',{
+  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note. A call without pause_role retires. Offer a pause with team_relief. pause_role remains only for a connector that already shows it.',{
     member:label,reason:line,successor:label,pending:choice('decline','handoff'),pause_role:line,return_at:number,
   },['member','reason']),
+  tool('team_relief','Offer or accept a temporary pause of one role. Offer with action offer, member, role, successor and reason. Optional return_at is future Unix ms. The offer does not remove anyone. Accept with action accept, role and relieve set to the outgoing name, after the owner confirms the successor scope. A connector that does not advertise this tool must refresh before pausing. Do not call team_retire to pause.',{
+    action:choice('offer','accept'),member:label,role:line,successor:label,reason:line,return_at:number,relieve:label,
+  },['action']),
   tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
     role:line,reason:line,
@@ -243,6 +246,15 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_reorganize') {
     if ((args.action === 'transfer') !== !!args.member) invalid();
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
+  }
+  if (name === 'team_relief') {
+    if (args.action === 'offer') {
+      if (!args.member || !args.role || !args.successor || !args.reason || args.relieve || args.pending) invalid();
+      if (args.return_at!==undefined && args.return_at>8640000000000000) invalid();
+      return relief(db,project,who,args.member,args.role,args.successor,'offer',args.reason,args.return_at);
+    }
+    if (args.action !== 'accept' || !args.role || !args.relieve || args.member || args.successor || args.reason || args.return_at!==undefined || args.pending) invalid();
+    return relief(db,project,who,args.relieve,args.role,agent,'accept');
   }
   if (name === 'team_role_join' && args.relieve) return relief(db,project,who,args.relieve,args.role!,agent,'accept');
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
