@@ -5,11 +5,56 @@ type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
 const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run and check the vacancy, hierarchy and authority.',409);
 
-export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number) {
+type ChoiceRow = {
+  role: string; mission: string | null; purpose: string; parent: string | null;
+  vacant: number; opening: number | null; request: string | null; priority: string;
+};
+
+// A start offers three roles. The first is the recommendation. Existing fields stay,
+// so a caller that already reads request and mission keeps working.
+export function offerChoices(rows: ChoiceRow[], kind: string | null) {
+  const host = kind === 'antigravity' ? 'agy' : kind;
+  const textOf = (row: ChoiceRow) => `${row.request ?? ''}\n${row.purpose}`;
+  const named = (text: string) => text.match(/(?:名前は|name is)\s*([a-z0-9][a-z0-9._-]{0,63})/i)?.[1] ?? null;
+  const mentions = (text: string) => {
+    if (!kind || !host) return false;
+    const word = (value: string) => new RegExp(`(?:^|[^a-z0-9])${value}(?:$|[^a-z0-9])`, 'i').test(text);
+    const suggested = named(text);
+    return word(kind) || word(host) || Boolean(suggested && suggested.startsWith(`${host}-`));
+  };
+  const rank = (row: ChoiceRow) => mentions(textOf(row)) ? 0 : row.opening !== null || row.vacant ? 1 : 2;
+  const priority = (value: string) => value === 'high' ? 0 : value === 'low' ? 2 : 1;
+  const line = (text: string | null) => text?.split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) ?? null;
+  const section = (purpose: string, heading: string) => {
+    const start = purpose.indexOf(heading);
+    if (start < 0) return null;
+    const rest = purpose.slice(start + heading.length).replace(/^\s*/, '');
+    const next = rest.search(/\n(?:【|(?:Without asking|Ask the owner|Track|Boundaries|Takes over):)/);
+    const body = (next < 0 ? rest : rest.slice(0, next)).trim();
+    return body || null;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
+    .slice(0, 3)
+    .map((row, index) => {
+      const text = textOf(row);
+      return {
+        ...row,
+        recommended: index === 0,
+        suggested_name: named(row.request ?? '') ?? named(row.purpose),
+        ask: line(row.request ?? row.purpose),
+        why: mentions(text) ? 'host' : row.opening !== null ? 'opening' : row.vacant ? 'vacant' : 'occupied',
+        mission_line: row.mission ? (row.mission.split(/(?<=[。.!?])\s*/)[0] ?? row.mission).slice(0, 180) : null,
+        without_asking: section(row.purpose, '【聞かずにしてよいこと】') ?? section(row.purpose, 'Without asking:'),
+        ask_owner: section(row.purpose, '【オーナーに聞くこと】') ?? section(row.purpose, 'Ask the owner:'),
+      };
+    });
+}
+
+export async function runContext(db: DB, project: string, current: string, who: Principal, afterBreak: boolean, afterId: number, kind: string | null = null) {
   const params = [project,who.actor,who.session];
   const [settings,tag,roles,choices,requests,proposals,moves,handoffs,offers,previous,paused] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
-    {sql:`SELECT a.name,a.task,a.blocker,
+    {sql:`SELECT a.name,a.task,a.blocker,a.kind,
       CASE WHEN substr(a.status,1,1) IS NOT char(10) THEN a.status END AS status,
       CASE WHEN substr(a.status,1,1)=char(10) THEN substr(a.status,2) END AS standby,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
@@ -70,10 +115,12 @@ export async function runContext(db: DB, project: string, current: string, who: 
     }]),
   ]);
   if (tag.rows[0]?.retired) return {next:'team_return',...(paused?.rows[0]?{paused:paused.rows[0]}:{}),language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
-  if (tag.rows[0]) delete tag.rows[0].retired;
+  const registered = typeof tag.rows[0]?.kind === 'string' ? tag.rows[0].kind : null;
+  if (tag.rows[0]) { delete tag.rows[0].retired; delete tag.rows[0].kind; }
   const last = requests.rows[24];
+  const offered = roles.rows.length ? choices.rows : offerChoices(choices.rows as ChoiceRow[], kind ?? registered);
   return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
-    agent:tag.rows[0] ?? null,roles:roles.rows,choices:choices.rows,requests:requests.rows.slice(0,25),
+    agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
     ...(offers?.rows.length ? {relief_offers:offers.rows.slice(0,10),more_relief_offers:offers.rows.length>10} : {}),
     ...(previous?.rows.length ? {more_recorded_work:previous.rows.length>4,recorded_work:previous.rows.slice(0,4).map(({issues,...r})=>({...r,claims_at_pause:JSON.parse(String(issues))}))} : {}),

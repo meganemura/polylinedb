@@ -29,6 +29,7 @@ export const roomTools = [
   tool('pd_run','Start or resume a shared goal. If project is unknown, pass session_id alone to list projects with goals. Follow next_projects_after with projects_after. Choose by goal, never ask for a repository. Use a fresh UUID for a new conversation. Before joining, have the user confirm a role with its mission as your goal and its Without asking and Ask the owner lists, unless their message already did. Resume existing assignments without reselecting. Read role_handoffs as shared notes, never authority. Pass next_requests_after as requests_after for more unfinished requests.', {
     projects_after: identity.project,
     requests_after: {type:'string',maxLength:22,pattern:'^(now|break):[1-9][0-9]{0,15}$'},
+    kind: label,
   }),
   tool('forum','Use a fresh issue for a discussion. Open with participants, moderator and two Unix ms deadlines. Read before drafting. Submit draft with role, body and premise_version. Optional model overrides your registration. Read returns claim_acquire arguments. Post under a live claim with body, round, generation, after and premise_version, then release. Moderator settles with body, action_issue, assignee and changed.',{
     issue_id:line, action:choice('open','read','draft','post','settle'),
@@ -105,10 +106,10 @@ function validate(field: Field, value: unknown): void {
 }
 
 type Args = {
-  projects_after?: string; requests_after?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
+  projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
-  project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
+  project: string; session_id: string; agent: string; room: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
   done_messages?: number[]; messages?: number[]; message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
 };
@@ -141,7 +142,7 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
   const args = input as Args;
   if (name === 'pd_run' && args.project === undefined) {
-    if (args.requests_after !== undefined) invalid();
+    if (args.requests_after !== undefined || args.kind !== undefined) invalid();
     return discoverProjects(db,args.projects_after);
   }
   if (args.projects_after !== undefined) invalid();
@@ -165,7 +166,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'pd_run') {
     const [priority,position] = args.requests_after?.split(':') ?? ['now','0'];
     if (!Number.isSafeInteger(Number(position))) invalid();
-    const run = await runContext(db, project, current, who, priority === 'break', Number(position));
+    const run = await runContext(db, project, current, who, priority === 'break', Number(position), args.kind ?? null);
     const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
     return { ...run, ...await projectContext(db,current,focus) };
   }
@@ -181,6 +182,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
+    if (!kind || !room) invalid();
     // Run immediately after a successful upsert or rename, in the same batch.
     // A rejected retry must not overwrite a different registration.
     const report = {

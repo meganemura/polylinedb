@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- pd_run with no membership returns at most three role choices. The first is recommended. Optional kind ranks an opening that names that host first. Each choice adds recommended, suggested_name, ask, why, mission_line, without_asking and ask_owner. Existing request and mission fields stay. Resume is unchanged. No migration.
+
 - On standby, team_board request_since includes overdue started deliveries from their expected completion time. check prioritizes missed estimates within started requests of the same urgency and accepts either colon in the owner marker. No migration.
 
 - Parse full-width charter field separators consistently and stop repository lists at the next sentence.

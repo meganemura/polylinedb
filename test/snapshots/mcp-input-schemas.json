@@ -1599,6 +1599,11 @@
         "type": "string",
         "maxLength": 22,
         "pattern": "^(now|break):[1-9][0-9]{0,15}$"
+      },
+      "kind": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
       }
     },
     "required": [

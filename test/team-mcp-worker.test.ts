@@ -1150,6 +1150,11 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_job_review',review,true);
     assert.equal((await newcomer('pd_run')).choices[0].request,'開発とレビュー');
     assert.equal((await newcomer('pd_run')).choices[0].mission,'利用者が困らない開発');
+    const startChoices = (await newcomer('pd_run',{kind:'grok'})).choices;
+    assert.ok(startChoices.length<=3);
+    assert.equal(startChoices[0].recommended,true);
+    assert.equal(startChoices[0].why,'opening');
+    assert.equal(startChoices[0].ask,'開発とレビュー');
     const brief = {role:'開発',mission:'利用者が <毎日> 使える',purpose:'Track: 不具合 3 件\nWithout asking: 自分のブランチへの push'};
     await first('team_role_update',brief,true);
     await duplicate('team_role_update',brief,true);

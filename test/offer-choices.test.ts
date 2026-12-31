@@ -1,0 +1,46 @@
+// Checks the three role choices pd_run offers before a session joins, including the host rank and the name an opening already wrote.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { offerChoices } from '../src/records/rooms/staffing.ts';
+
+const row = (role: string, extra: Partial<Parameters<typeof offerChoices>[0][number]> = {}) => ({
+  role, mission: `${role} keeps the work moving.`, purpose: `Without asking:\npush a branch\n\nAsk the owner:\nrelease`,
+  parent: null, vacant: 1, opening: null, request: null, priority: 'normal', ...extra,
+});
+
+test('confirm choices keep three roles, recommend the first, and rank a host opening first', () => {
+  const choices = offerChoices([
+    row('Occupied', { vacant: 0 }),
+    row('Vacant'),
+    row('Other opening', { opening: 2, request: 'Review the notes', priority: 'high' }),
+    row('Host opening', { opening: 3, request: 'Grok Build. 名前は grok-dx', priority: 'low' }),
+  ], 'grok');
+  assert.equal(choices.length, 3);
+  assert.equal(choices[0].role, 'Host opening');
+  assert.equal(choices[0].recommended, true);
+  assert.equal(choices[0].why, 'host');
+  assert.equal(choices[0].suggested_name, 'grok-dx');
+  assert.equal(choices[0].ask, 'Grok Build. 名前は grok-dx');
+  assert.equal(choices[1].recommended, false);
+  assert.equal(choices[1].role, 'Other opening');
+  assert.equal(choices[2].role, 'Vacant');
+  assert.equal(choices.some(choice => choice.role === 'Occupied'), false);
+});
+
+test('antigravity ranks an opening that names agy, and a missing host leaves vacancy ahead of an occupied role', () => {
+  const host = offerChoices([
+    row('Plain', { opening: 1, request: 'Read the handoff' }),
+    row('Named', { opening: 2, request: 'agy successor' }),
+  ], 'antigravity');
+  assert.equal(host[0].role, 'Named');
+  assert.equal(host[0].why, 'host');
+  const plain = offerChoices([row('Taken', { vacant: 0 }), row('Open')], null);
+  assert.equal(plain[0].role, 'Open');
+  assert.equal(plain[0].why, 'vacant');
+  assert.equal(plain[1].why, 'occupied');
+  assert.equal(plain[0].without_asking, 'push a branch');
+  assert.equal(plain[0].ask_owner, 'release');
+  const japanese = offerChoices([row('開発', { purpose: '【聞かずにしてよいこと】\n自分のブランチへの push\n\n【オーナーに聞くこと】\nリリース' })], null);
+  assert.equal(japanese[0].without_asking, '自分のブランチへの push');
+  assert.equal(japanese[0].ask_owner, 'リリース');
+});
