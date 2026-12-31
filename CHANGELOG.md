@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Omit the lane class only on the hosted outcomes navigation link, including its selected state.
 - Preserve the root role before filtering outcome rows by date and mission.
 - Require a mission when approving a root role. Human board edits check the previous value, notify current members once and invalidate earlier signals. No new MCP authority or migration.
 - Delay department previews by 300 ms on hover and show them immediately for keyboard focus. Prefer the right, then left, then vertical fallbacks, with bounded text and no pointer capture.
