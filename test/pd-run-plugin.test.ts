@@ -19,6 +19,7 @@ test('the repository marketplace loads the team skills under the polylinedb name
 
 test('all entry paths verify the current session title before work', () => {
   const skill = readFileSync(new URL('../skills/pd-run/SKILL.md', import.meta.url),'utf8');
+  assert.ok(Buffer.byteLength(skill) <= 25208, "Keep optional procedures out of the startup path");
   const lines = skill.replace(/\s+/g,' ');
   assert.match(lines,/On relief, run step 5 immediately after registration/);
   assert.match(lines,/rename_to\. On success run step 5 with the returned agent/);

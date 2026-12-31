@@ -233,17 +233,16 @@ full thread with show by ID alone.
 
 ## Work
 
-- Read roles, recent moves, current task, blocker and unfinished requests,
-  including ones read before interruption. Call check and drain addressed
-  inbox pages while next is read. Call check again before and after a long
-  command, and before stopping. A claim call with this session counts as
-  recent activity, and does not replace check. Respect stops and changes of direction.
+- Resume roles, moves, work, blockers and pending requests, even read ones.
+  At breaks drain addressed inbox. During work use inbox urgent_only=true
+  while next is read. Call check around long commands and before stopping.
+  Claims show activity but never replace check. Respect stops and changes.
   Follow pd_run next_requests_after with requests_after until absent. If the
   host lacks that input, refresh its tool import with the same identity and
   session. Keep working on visible requests while the refresh is pending.
   A null read_at means inbox retrieval is still needed. After resolving a
   request, mark it done even if you already sent a reply.
-  Read team_board for current coordination needs.
+  Use team_board at breaks, full=true for details.
 - Continue the active assignment before picking another. For issue work use
   the polylinedb skill's claim procedure. Verify live ownership with show,
   retrieve the latest issue and changes and inspect the checkout. Never rely

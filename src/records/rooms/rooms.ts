@@ -5,10 +5,13 @@ import type { SqlExecutor } from '../store/sql.ts';
 // and broadcast copies also have null states and must remain readable.
 const pending = "d.read_at IS NULL AND (d.addressed=0 OR m.kind='notice' OR d.state='delivered')";
 
+// Addressed replies to my own messages and help on my current blocker cannot wait.
+const immediate = "(m.urgency='now' OR EXISTS (SELECT 1 FROM room_messages original WHERE original.id=m.reply_to AND original.writer=d.reader) OR (m.room='#help' AND EXISTS (SELECT 1 FROM agent_tags t WHERE t.id=d.reader AND t.topic=m.topic)))";
+
 export function unreadCounts(agent: number) {
   return {
     sql: `SELECT count(*) FILTER (WHERE addressed = 1) AS unread,
-      count(*) FILTER (WHERE addressed = 1 AND urgency = 'now') AS urgent,
+      count(*) FILTER (WHERE addressed = 1 AND ${immediate}) AS urgent,
       count(*) FILTER (WHERE addressed = 0) AS other
       FROM room_delivery d JOIN room_messages m ON m.id = d.message
       WHERE reader = ? AND ${pending}`,
@@ -16,8 +19,8 @@ export function unreadCounts(agent: number) {
   };
 }
 
-export function summary({ unread, urgent, other }: Record<string,unknown>) {
-  return { unread, urgent, other, next: unread ? 'read' : 'continue' };
+export function summary({ unread, urgent, other }: Record<string,unknown>, atBreak = false) {
+  return { unread, urgent, other, next: urgent || (atBreak && unread) ? 'read' : 'continue' };
 }
 
 // A role label is a routing hint. The recipient still checks scope and acquires a claim.
@@ -53,8 +56,8 @@ type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' |
 
 // The caller resolves the authenticated tag once. Message input cannot override it.
 export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now = Date.now) {
-  const page = `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
-    WHERE d.reader = ? AND d.addressed = ? AND ${pending} ORDER BY d.message LIMIT 25`;
+  const page = (urgentOnly:boolean) => `SELECT d.message FROM room_delivery d JOIN room_messages m ON m.id=d.message
+    WHERE d.reader = ? AND d.addressed = ? AND ${pending} ${urgentOnly ? "AND "+immediate : ""} ORDER BY d.message LIMIT 25`;
   return {
     async send({ room, body, mentions, urgency, kind = 'notice', replyTo, direct = false }: Notice) {
       if (!room.trim() || !body.trim() || body.length > 4000 ||
@@ -86,7 +89,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
-    async check(status?: string, nextCheck?: number, work: {standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
+    async check(status?: string, nextCheck?: number, work: {at_break?: boolean; standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
       if (status !== undefined && (status.length > 160 || /[\r\n]/.test(status))) {
         throw new Error('Invalid status');
       }
@@ -136,7 +139,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         params:[agent,now()],
       }] : []]);
       const [heartbeat,counts,,verified] = results;
-      const state = summary(counts.rows[0]);
+      const state = summary(counts.rows[0], !!(stopping || work.at_break));
       const candidate = stopping && heartbeat.rows.length && !state.unread ? results.at(-1)?.rows[0]?.message : undefined;
       const issue = scope && stopping && heartbeat.rows.length && !state.unread && !candidate ? await readyForRole(db,scope) : undefined;
       const next = candidate ? {...state,next:'work',request:candidate} : issue ? {...state,next:'work',issue} : state;
@@ -150,18 +153,18 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return next;
     },
 
-    async inbox(addressed = true) {
+    async inbox(addressed = true, urgentOnly = false) {
       // Both statements see the same page inside one atomic batch.
       const [messages, , counts] = await db.batch([{
         sql: `SELECT m.id,m.room,m.topic,m.kind,m.reply_to,a.name AS writer,m.body,m.urgency,m.sent_at
           FROM room_messages m JOIN agent_tags a ON a.id = m.writer
-          WHERE m.id IN (${page}) ORDER BY m.id`,
+          WHERE m.id IN (${page(urgentOnly)}) ORDER BY m.id`,
         params: [agent, Number(addressed)],
       }, {
-        sql: `UPDATE room_delivery SET read_at = ? WHERE reader = ? AND message IN (${page})`,
+        sql: `UPDATE room_delivery SET read_at = ? WHERE reader = ? AND message IN (${page(urgentOnly)})`,
         params: [now(), agent, agent, Number(addressed)],
       }, unreadCounts(agent)]);
-      return { messages: messages.rows, ...summary(counts.rows[0]) };
+      return { messages: messages.rows, ...summary(counts.rows[0], !urgentOnly) };
     },
   };
 }

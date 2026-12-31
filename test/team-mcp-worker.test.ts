@@ -1121,6 +1121,11 @@ describe('agent rooms over authenticated MCP', () => {
     await first('check',{known_context:['bad']},true);
     await first('check',{known_context:Array(9).fill('item@1')},true);
     assert.deepEqual(titles(await first('check',{finished:true})),['Project charter','Core term: ロール']);
+    const shared='共通の進め方'.repeat(140)+'最後';
+    note(project,'Core term: 共通の進め方',shared);
+    const guidance=(await first('check',{known_context:known})).project_context[0];
+    assert.equal(guidance.body,shared);
+    assert.equal(guidance.truncated,0);
     await first('team_role_join',{role:'経営'},true);
     assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,303);
     await root('team_role_join',{role:'経営'});
@@ -1220,11 +1225,13 @@ describe('agent rooms over authenticated MCP', () => {
     await second('team_role_join',{role:child.role});
     await root('team_leader_set',{role:child.role,member:'review'});
     await first('check',{task:'API の修正',blocker:'部署内：review：再現できません <img>'});
-    const board = await second('team_board');
+    const compact = await second('team_board');
+    assert.ok(!('mission' in compact.roles[0]) && !('history' in compact));
+    const board = await second('team_board',{full:true});
     const topic = board.agents[0].topic;
     await second('help_comment',{topic,body:'ログを確認しましたか？'});
-    assert.equal((await first('check')).unread,1);
-    assert.equal((await first('inbox')).messages[0].topic,topic);
+    assert.equal((await first('check')).next,'read');
+    assert.equal((await first('inbox',{urgent_only:true})).messages[0].topic,topic);
     const now = Date.now();
     const clock = t.mock.method(Date, "now", () => now);
     await second("check",{task:"review <changes>"});
@@ -1280,7 +1287,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await second('team_role_join',{role})).leader,'dev');
     await first('check',{resolved:true});
     await second('help_comment',{topic,body:'late'},true);
-    assert.equal((await second('team_board')).comments.length,0);
+    assert.equal((await second('team_board',{full:true})).comments.length,0);
     const extra = await first('team_role_define',{role:'経営',kind:'opening',purpose:'追加募集'});
     await root('team_job_review',{job:extra.id,decision:'approve'});
     assert.equal((await newcomer('pd_run')).choices[0].request,'追加募集');
@@ -1411,7 +1418,7 @@ describe('agent rooms over authenticated MCP', () => {
       return call;
     };
     const root = await register('chief');
-    const board = () => root('team_board');
+    const board = () => root('team_board',{full:true});
     const approve = async (role: string, parent?: string, kind = 'role') => {
       const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : {}});
       const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
@@ -2207,6 +2214,7 @@ describe('agent rooms over authenticated MCP', () => {
     const reply = {room:'work',reply_to:message,body:'Done',mentions:['lead']};
     await invoke(alice,'review','send',reply,true);
     const other = await invoke(bob,'dev','send',reply);
+    assert.equal((await invoke(alice,'lead','check')).next,'read');
     const presence = () => sqlite.prepare("SELECT task,last_check FROM agent_tags WHERE name='lead'").get();
     const beforeBadBatch = presence();
     await invoke(alice,'lead','check',{messages:[message,other.message],task:'must not persist'},true);
@@ -2253,6 +2261,14 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await member('check',wait)).issue,later);
     assert.equal((await member('check',{finished:true,standby:'Tomorrow'})).issue,later);
     const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Before stopping'});
+    assert.equal((await member('check')).next,'continue');
+    assert.equal((await member('check',{at_break:true})).next,'read');
+    const {message:urgent}=await root('send',{room:'work',mentions:['dev'],urgency:'now',body:'Stop'});
+    assert.equal((await member('check')).next,'read');
+    const page=await member('inbox',{urgent_only:true});
+    assert.deepEqual(page.messages.map((m:{id:number})=>m.id),[urgent]);
+    assert.equal(page.unread,1);
+    assert.equal(page.next,'continue');
     assert.equal((await member('check',{finished:true})).next,'read');
     await member('inbox');
     const reminder=await member('check',{finished:true});

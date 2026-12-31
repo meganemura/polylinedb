@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
 - Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
