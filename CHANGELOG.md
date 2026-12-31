@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Bound structured response JSON to 800 bytes for ten routine checks and 9,700 bytes including startup and three inbox reads with twenty addressed messages in the two-agent fixture.
 - Suggest a host and role abbreviation on first registration. Avoid existing agent names and aliases without reserving a name.
 - Preserve the break-time read hint when listing or reopening non-addressed messages.
 - Return previews for inbox other=true and accept message to reopen one broadcast copy after reading it. Addressed deliveries keep their full bodies.

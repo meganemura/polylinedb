@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Test that routine messages reach their recipients at breaks without interrupting work or growing the daily response size beyond the test budget.
 - Get a suggested name when choosing a role, even if the opening leaves it blank.
 - Keep addressed messages visible while browsing room previews at a break.
 - Browse short room previews at a break and open only the messages that matter to your work.
