@@ -1,3 +1,5 @@
+import { refreshPublicPull } from '../src/service/pull-refresh.ts';
+import { d1Executor } from '../src/service/d1.ts';
 /** Verifies the 6 daily team coordination operations across Cloud HTTP (/v1/operations) and Remote MCP (/mcp), including mixed HTTP/MCP collaboration and handover. */
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -337,7 +339,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','board-pull-requests','agent-faces']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1516,6 +1518,61 @@ describe('agent rooms over authenticated MCP', () => {
     const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
     assert.equal(removed.practices,undefined);
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
+  it('attributes each pull once to the registering session and retains the role after relief', async t => {
+    const {root,register,approve,sqlite,env,html,owner} = await retirementFixture(t);
+    const author = await register('author'), successor = await register('successor');
+    await approve('Build','HQ');
+    await author('team_role_join',{role:'Build'});
+    const input = {role:'Build',url:'https://github.com/Example/Repo/pull/42'};
+    const registerPull = 'team_pull_register';
+    const receipt = await author(registerPull,input);
+    assert.deepEqual(await author(registerPull,{...input,url:input.url.toLowerCase()}),receipt);
+    await author(registerPull,{...input,url:input.url+'?extra'},true);
+    await author(registerPull,{...input,role:'HQ'},true);
+    await root(registerPull,{...input,role:'HQ'},true);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM board_pulls').get()?.n,1);
+    assert.match(await html('Build'),/未確認 1件/);
+    const mixed = await handleRequest(new Request("https://pd.example/ui/board?project=test%2Fretirement&dept=HQ&agent=author",{
+      headers:{"cf-access-jwt-assertion":owner},
+    }),env,authenticate);
+    assert.equal(mixed.status,400);
+    await author('team_relief',{action:'offer',member:'author',role:'Build',successor:'successor',reason:'Shift'});
+    await successor('team_relief',{action:'accept',relieve:'author',role:'Build'});
+    await successor(registerPull,input,true);
+    const db = d1Executor(env.DB);
+    let calls = 0;
+    let result = {number:42,merged:false,state:'open',draft:true};
+    const read = async (url: RequestInfo | URL, init?:RequestInit) => {
+      calls++;
+      assert.equal(url,'https://api.github.com/repos/example/repo/pulls/42');
+      assert.equal(init?.redirect,'error');
+      assert.equal(new Headers(init?.headers).has('Authorization'),false);
+      return Response.json(result);
+    };
+    const allow = 'example/repo';
+    let now = Date.now();
+    await refreshPublicPull(db,'another/repo',read,now);
+    assert.equal(calls,0);
+    for (const state of ['draft','open','closed','merged']) {
+      result = {number:42,merged:state==='merged',draft:state==='draft',state:['closed','merged'].includes(state)?'closed':'open'};
+      await refreshPublicPull(db,allow,read,now);
+      assert.equal(sqlite.prepare('SELECT state FROM board_pulls').get()?.state,state);
+      await refreshPublicPull(db,allow,read,now);
+      now+=86400_001;
+    }
+    assert.equal(calls,4);
+    assert.match(await html('Build'),/マージ済み 1件/);
+    await successor(registerPull,{...input,url:'https://github.com/example/repo/pull/43'});
+    await refreshPublicPull(db,allow,async()=>new Response(null,{status:429}),now);
+    const page = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement&agent=successor',{
+      headers:{'cf-access-jwt-assertion':owner},
+    }),env,authenticate);
+    const member = await page.text();
+    assert.match(member,/未確認 1件/);
+    assert.match(member,/example\/repo#43/);
+    assert.doesNotMatch(member,/example\/repo#42/);
   });
 
   it('shares current room and issue names across hosted project pickers without JavaScript', async t => {

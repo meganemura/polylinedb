@@ -319,6 +319,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
+- Apply migrations/agent-faces.sql after team retirement before deploying. Backfill active identities and store a per-agent slot on registration and return.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Assign face slots to active agents in registration order for shared headers, departments and reply summaries. Name-only SVG and React calls retain their existing defaults.
@@ -340,6 +342,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 - Test the remaining deferred message after a 25-item inbox page during work and at a break.
 
+- Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
 - Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
 - pd-run requires a session title check on registration, relief, resume and rename. Codex targets the current thread by omitting threadId. No server changes.

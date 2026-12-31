@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Preserve existing face assignments during upgrades even for teams larger than the available set of pairs.
+- Keep teammates’ faces stable when someone leaves or returns. A returning member can get a new face if another active member uses the previous one.
 - Keep the sidebar footer opaque to the bottom edge so resource links cannot show below the project switcher.
 - Wrap each reply count together with its face and name on narrow screens.
 - Show faces beside unanswered requests and distinguish teammates with six outlines and varied eyes. The first 36 active agents have different color and outline pairs.
@@ -29,6 +31,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 - Continue a second page of routine messages at a break without interrupting ongoing work.
 
+- Agent and department details count registered pull requests by state. A handoff leaves credit with the original contributor and department. Choose one view at a time.
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
 - Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
 - Starting or resuming a session now includes a check that its title matches the registered name. The agent reports the outcome.

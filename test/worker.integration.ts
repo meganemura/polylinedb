@@ -302,6 +302,11 @@ try {
   await database.batch(archiveSchema.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const signals = await readFile(new URL("../migrations/mission-signals.sql", import.meta.url), "utf8");
   await database.batch(signals.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+
+  const pulls = await readFile(new URL('../migrations/board-pull-requests.sql', import.meta.url), 'utf8');
+  await database.batch(pulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const faces = await readFile(new URL("../migrations/agent-faces.sql", import.meta.url), "utf8");
+  await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -374,6 +379,10 @@ try {
   await roomCall('lead','team_role_join',{role:'開発'});
   const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
+  assert.equal(attributed.registered_name,'dev');
+  const memberPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',{headers:{'cf-access-jwt-assertion':owner}});
+  assert.ok((await memberPage.text()).includes('example/parser#17'));
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const available = record((await http({op:'create',labels:['ready','role:開発'],prefix:'pd',tool:'compiler',project:'parser',body:'Prepare release notes',request_id:crypto.randomUUID()})).issue);
   const suggestion = await roomCall('dev','check',{finished:true});
