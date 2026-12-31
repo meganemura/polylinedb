@@ -11,14 +11,25 @@ const daily = new Set([
   'dependency_worklist', 'dependency_owner_waits',
 ]);
 
+// Make room only for image tools actually offered to this caller.
+function advertised(name: string, images: readonly {name: string}[]) {
+  if (name === 'image_get' || name === 'image_reserve' || name === 'image_complete') {
+    return images.some(tool => tool.name === name);
+  }
+  if (name === 'team_leader_set' && images.some(t => t.name === 'image_get')) return false;
+  if (name === 'team_close_role' && images.some(t => t.name === 'image_reserve')) return false;
+  if (name === 'team_return' && images.some(t => t.name === 'image_complete')) return false;
+  return daily.has(name);
+}
+
 export function catalog<T extends { name: string }>(url: string, available: T[]) {
-  return new URL(url).searchParams.get('tools') === 'all' ? available : available.filter(t => daily.has(t.name));
+  return new URL(url).searchParams.get('tools') === 'all' ? available : available.filter(t => advertised(t.name, available));
 }
 
 // Called only after the dispatcher has matched the name against its registry.
 // Count attempts, including failures and retries, on both discovery profiles.
-export async function countHidden(db: D1DatabaseLike, name: string) {
-  if (daily.has(name)) return;
+export async function countHidden(db: D1DatabaseLike, name: string, images: readonly {name: string}[] = []) {
+  if (advertised(name, images)) return;
   try {
     await d1Executor(db).batch([{
       sql: `INSERT INTO hidden_tool_usage(day,tool,calls) VALUES (date('now'),?,1)

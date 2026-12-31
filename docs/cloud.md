@@ -63,7 +63,7 @@ If the selected cloud product cannot broker the connection without exposing cred
 
 ## Refresh a connector's tool list
 
-The Worker advertises 36 daily tools for writers at `/mcp`, including job review, leadership changes, reorganization, retirement, return, role closure and memory creation and updates. Use `show` for current claim details. The full catalog includes `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
+The Worker advertises 36 daily tools for writers at `/mcp`, including job review, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
 A host can still show an older list, because a connector import can keep the tool list from the time the connector was created.
 After polylinedb adds tools, refresh that import in the host.
 Calls through the saved list still reach the current Worker, so issue data can be current while the import omits tools added later.
@@ -442,7 +442,10 @@ relying on it. Do not change Access or expose the bucket publicly.
   bindings or build logs. Without the pair, reads remain available.
 - The full MCP catalog at /mcp?tools=all exposes image_list and image_get
   to readers and writers, plus image_reserve and image_complete to writers
-  when signing is configured. The daily catalog is unchanged. Refresh
+  when signing is configured. On /mcp, image_get takes the place of
+  team_leader_set. When signing is configured, image_reserve and
+  image_complete also replace team_close_role and team_return. The
+  displaced tools and image_list remain on /mcp?tools=all. Refresh
   client tool definitions after activation.
 - Reserve with issue_id, optional comment_id on the same issue, mime,
   size in bytes (1 through 2097152) and lowercase hex sha256. The response
