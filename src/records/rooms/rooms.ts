@@ -89,7 +89,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
-    async check(status?: string, nextCheck?: number, work: {signal_role?:string; signal?:string; progress?:string; evidence?:string; need?:string; at_break?: boolean; standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
+    async check(status?: string, nextCheck?: number, work: {signal_role?:string; percent?:number; target?:string; signal?:string; progress?:string; evidence?:string; need?:string; at_break?: boolean; standby?: string; finished?: boolean; done_messages?: number[]; task?: string; blocker?: string; resolved?: boolean} = {}, scope?: WorkScope) {
       if (status !== undefined && (status.length > 160 || /[\r\n]/.test(status))) {
         throw new Error('Invalid status');
       }
@@ -105,13 +105,13 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
         GROUP BY reader HAVING count(*)=? AND count(*) FILTER (WHERE state<>'done')>0)` : '';
       const stopping = scope?.repeatedWait || work.finished || /^オーナー確認[：:]/u.test(work.blocker?.trimStart() ?? '');
       const signal = scope && work.signal_role ? {
-        sql: `INSERT INTO mission_signals(project,role,leader,membership,mission,signal,progress,evidence,need,reported)
-          SELECT l.project,l.role,l.leader,m.joined,r.mission,?,?,?,?,?
+        sql: `INSERT INTO mission_signals(project,role,leader,membership,mission,signal,progress,evidence,need,reported,percent,target)
+          SELECT l.project,l.role,l.leader,m.joined,r.mission,?,?,?,?,?,?,?
           FROM board_leads l JOIN board_members m ON m.project=l.project AND m.role=l.role AND m.agent=l.leader
           JOIN board_roles r ON r.project=l.project AND r.role=l.role
           WHERE l.project=? AND l.role=? AND l.leader=? AND m.actor=? AND m.session_id=?
           AND length(trim(r.mission))>0 AND l.leader NOT IN (SELECT agent FROM retired_agents) ${guard} RETURNING id`,
-        params:[work.signal!,work.progress!,work.evidence!,work.need ?? null,now(),scope.roomKey,work.signal_role,agent,scope.actor,scope.session,...(done ? [agent,ids,done.length] : [])],
+        params:[work.signal!,work.progress!,work.evidence!,work.need ?? null,now(),work.percent ?? null,work.target ?? null,scope.roomKey,work.signal_role,agent,scope.actor,scope.session,...(done ? [agent,ids,done.length] : [])],
       } : null;
       const results = await db.batch([...signal ? [signal] : [], {
         sql: `UPDATE agent_tags SET

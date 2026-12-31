@@ -303,6 +303,8 @@ try {
   const signals = await readFile(new URL("../migrations/mission-signals.sql", import.meta.url), "utf8");
   await database.batch(signals.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
 
+  const distance = await readFile(new URL("../migrations/mission-distance.sql",import.meta.url),"utf8");
+  await database.batch(distance.split(";").filter(q=>q.trim()).map(q=>database.prepare(q)));
   const pulls = await readFile(new URL('../migrations/board-pull-requests.sql', import.meta.url), 'utf8');
   await database.batch(pulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const faces = await readFile(new URL("../migrations/agent-faces.sql", import.meta.url), "utf8");

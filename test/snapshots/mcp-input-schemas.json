@@ -180,6 +180,17 @@
         "minLength": 1,
         "pattern": "^[^\\r\\n]+$"
       },
+      "percent": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "target": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
       "signal": {
         "type": "string",
         "enum": [

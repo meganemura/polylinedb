@@ -1,5 +1,19 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { document, escape, fullTime, issueHref, zoneLabel, type Viewer } from './html.ts';
+// The reporting date is always Japanese local time, independent of the viewer.
+const oneDay=86400000;
+const jstDay=(ms:number)=>Math.floor((ms+9*3600000)/oneDay);
+function comparison(row:Record<string,unknown>,week:boolean) {
+  if(row.percent==null) return '';
+  const value=Number(row.percent)+'%';
+  if(row.changed) return value+' · 基準を変更';
+  if(row.previous==null) return value+' · 初回';
+  const gap=jstDay(Number(row.reported))-jstDay(Number(row.previous_date));
+  const delta=Number(row.percent)-Number(row.previous);
+  const label=gap===(week?7:1) ? (week?'7日前比':'前日比') :
+    fullTime(Number(row.previous_date)/1000,'Asia/Tokyo').slice(0,10)+' 比';
+  return value+' · '+label+' '+(delta>0?'+':delta<0?'−':'')+Math.abs(delta)+'pt';
+}
 
 // Use calendar dates in the board's time zone, including clock changes.
 export function firstDay(now:number,zone:string|undefined,week:boolean) {
@@ -22,14 +36,28 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   // Fetch a bounded margin around midnight, then apply the board calendar.
   // Keep empty roles and exclude old leaders, assignments and missions.
   const [result]=await db.batch([{
-    sql:`SELECT l.role,s.progress,s.evidence,s.reported,s.signal
+    sql:`SELECT l.role,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
+        prev.percent AS previous,prev.reported AS previous_date,
+        (prev.mission<>s.mission OR prev.target<>s.target OR earlier.mission<>s.mission OR earlier.target<>s.target
+          OR EXISTS(SELECT 1 FROM mission_signals mid WHERE mid.project=l.project AND mid.role=l.role
+            AND mid.percent IS NOT NULL AND mid.id>prev.id AND mid.id<s.id
+            AND (mid.mission<>s.mission OR mid.target<>s.target))) AS changed
       FROM board_leads l JOIN board_roles r ON r.project=l.project AND r.role=l.role
       LEFT JOIN current_managers m ON m.project=l.project AND m.role=l.role
       LEFT JOIN mission_signals s ON s.project=l.project AND s.role=l.role
         AND s.active=1 AND s.leader=l.leader AND s.membership=m.joined AND s.mission=r.mission
         AND s.reported>=? AND s.reported<?
+      LEFT JOIN mission_signals prev ON s.percent IS NOT NULL AND prev.id=(
+        SELECT p.id FROM mission_signals p
+        WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL
+          AND p.reported < (CAST((s.reported+32400000)/86400000 AS INTEGER)-?)*86400000-32400000
+        ORDER BY p.reported DESC,p.id DESC LIMIT 1)
+      LEFT JOIN mission_signals earlier ON s.percent IS NOT NULL AND earlier.id=(
+        SELECT p.id FROM mission_signals p
+        WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL AND p.id<s.id
+        ORDER BY p.reported DESC,p.id DESC LIMIT 1)
       WHERE l.project=? ORDER BY l.role,s.reported DESC,s.id DESC`,
-    params:[Date.parse(start)-86400000,(now+60)*1000,key],
+    params:[Date.parse(start)-86400000,(now+60)*1000,week?6:0,key],
   }]);
   const groups=new Map<string,Record<string,unknown>[]>();
   for(const row of result.rows){
@@ -47,8 +75,8 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     const latest=rows[0];
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
     const reports=rows.map(r=>`<div><h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence))}</p>
-      <small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
-    return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${status}</span></h2>
+      ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
+    return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
       ${reports||'<p>まだ報告なし</p>'}</section>`;
   }).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;
