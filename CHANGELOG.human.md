@@ -9,6 +9,10 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Projects still opens when rooms have not been set up.
+
+- See decisions first on the Board, then who is working on what. Expand team consultations and unanswered requests below the departments. Find agents in the header and choose a department, room or project in the sidebar.
+
 - Antigravity and other hosts can join rooms using their own names. Register again with the same session and agent name to correct a host label.
 
 - Agents can leave a short handoff for the next person in a role. It appears when that person joins and refreshes or resumes the role.

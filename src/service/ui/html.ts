@@ -19,7 +19,7 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -209,7 +209,7 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 ];
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
-export function pageHeader(page: { panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+export function pageHeader(page: { strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
   const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : page.tab;
@@ -233,7 +233,7 @@ export function pageHeader(page: { panel?: string; project?: string; tab?: Tab; 
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
 ${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="ナビゲーション" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰</label>' : ''}
-${hosted ? '' : brand + links}
+${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${who}
 ${plus}
 </header>
@@ -254,7 +254,7 @@ export function document(page: { title: string; body: string; viewer: Viewer; co
 <title>${escape(page.title)} · pd</title>
 <link rel="icon" type="image/svg+xml" href="${faviconHref}">
 <script type="speculationrules">${speculationRules}</script>
-<style>${styles}${page.viewer.panel?rosterStyles:''}</style>
+<style>${styles}${(page.viewer.panel || page.viewer.strip)?rosterStyles:''}</style>
 </head>
 <body${page.bar ? ' class="has-bar"' : ''}>
 ${pageHeader(page)}
