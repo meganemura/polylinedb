@@ -280,6 +280,7 @@ type Target = { kind:'image'; id:string } | { kind: 'rooms' } | { kind: 'board' 
 
 function requestTarget(url: URL, method: string): Target {
   if (method === 'GET' && url.pathname.startsWith('/ui/images/')) return {kind:'image',id:url.pathname.slice('/ui/images/'.length)};
+  if (url.pathname === '/ui/inbox') return {kind:'redirect',location:'/ui/today'+url.search};
   if (url.pathname === '/ui/rooms') return {kind:'rooms'};
   if (url.pathname === '/ui/board') return {kind:'board'};
   if (url.pathname === '/mcp') return { kind: 'mcp' };
@@ -318,6 +319,18 @@ export async function handleRequest(
     if (target.kind === 'redirect') return new Response(null, { status: 301, headers: { location: target.location, 'cache-control': 'no-store' } });
     checkOrigin(request, env, target);
     const caller = await authenticate(request, env);
+    // Keep existing form receipts and issue-only stores on the Today renderer.
+    // The local server uses uiTarget directly and retains its existing home.
+    if (request.method==='GET' && (url.pathname==='/ui' || url.pathname==='/ui/') && !url.searchParams.has('done')) {
+      const [rooms] = await d1Executor(env.DB).batch([{
+        sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[],
+      }]);
+      if (rooms.rows.length) {
+        const scope = url.searchParams.get('project');
+        const location = '/ui/board'+(scope===null?'':'?project='+encodeURIComponent(scope));
+        return new Response(null,{status:302,headers:{location,'cache-control':'private, no-store'}});
+      }
+    }
     if (target.kind === 'image') return env.IMAGES ? await imageResponse(env,target.id) : new Response(null,{status:404});
     if (target.kind === 'rooms') {
       if (caller.actor.kind !== 'human' || caller.access !== 'write') return new Response(null,{status:403});

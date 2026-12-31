@@ -4,7 +4,7 @@ import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { teamBoard, boardProjects, roomProject } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles } from './assets.ts';
-import { escape, fullTime, pageHeader, timeTag } from './html.ts';
+import { escape, fullTime, pageHeadMetadata, pageHeader, timeTag } from './html.ts';
 
 const text = (value: unknown) => escape(String(value ?? ''));
 const when = (ms: unknown) => timeTag(Number(ms)/1000,fullTime(Number(ms)/1000));
@@ -81,9 +81,8 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">以前の会話 →</a>` : '';
   const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`;
   const strip = project ? roster(await teamBoard(db,project.key),project.current) : '';
-  const html = `<!doctype html><html lang="ja" data-theme="light"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <meta name="robots" content="noindex"><title>Rooms · pd</title><style>${styles}${css}${rosterStyles}${forumStyles}</style>
+  const html = `<!doctype html><html lang="ja" data-theme="light">
+    <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
     <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<form><select name="project" aria-label="プロジェクト">
       ${projects.map(p=>`<option${p===project.current?' selected':''}>${text(p)}</option>`).join('')}</select>

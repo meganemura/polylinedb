@@ -343,6 +343,37 @@ function migrateRooms(sqlite: DatabaseSync) {
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  it('opens the hosted Board without displacing Today or its write receipts', async t => {
+    const {sqlite,env} = makeWorkerEnv();
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const jwt = await makeJwt('alice');
+    const read = (path:string,token=jwt)=>handleRequest(new Request('https://pd.example'+path,{
+      headers:token?{'cf-access-jwt-assertion':token}:{},
+    }),env,authenticate);
+    assert.equal((await read('/ui','')).status,401);
+    for (const home of ['/ui','/ui/']) {
+      const response = await read(home);
+      assert.equal(response.status,302);
+      assert.equal(response.headers.get('location'),'/ui/board');
+    }
+    const scoped = await read('/ui?project=test%2Frooms&agent=unknown');
+    assert.equal(scoped.headers.get('location'),'/ui/board?project=test%2Frooms');
+    const icon = /<link rel="icon"[^>]+>/g;
+    const board = await (await read('/ui/board')).text();
+    assert.match(board,/href="\/ui\/today"/);
+    const icons = board.match(icon);
+    assert.ok(icons?.length);
+    const issue = await callHttp(env,jwt,{op:'create',prefix:'pd',tool:'demo',project:'test/rooms',body:'Choose',labels:['owner-decision'],request_id:randomUUID()});
+    const id = issue.json.issue.id;
+    for (const path of ['/ui/rooms','/ui/projects','/ui/today','/ui/i/'+id]) {
+      assert.deepEqual((await (await read(path)).text()).match(icon),icons,path);
+    }
+    assert.match(await (await read('/ui/today')).text(),/Choose/);
+    assert.match(await (await read('/ui/i/'+id)).text(),/Your decision/);
+    assert.match(await (await read('/ui?done=approved:'+id)).text(),/Decision recorded/);
+  });
+
   async function forumFixture(t: import('node:test').TestContext) {
     const {sqlite,env} = makeWorkerEnv();
     t.after(()=>sqlite.close());

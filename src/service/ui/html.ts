@@ -1,7 +1,7 @@
 import { rosterStyles } from './panel.ts';
 /** Shared /ui text rules and markup: escaping, titles, times, chips, form parts, and the page chrome. Reads and writes stay in the page and write modules. */
 import type { Actor, Issue, Status } from '../../records/index.ts';
-import { faviconHref, pageScript, palette, speculationRules, sprite, styles, type IconName } from './assets.ts';
+import { faviconHref, faviconPngHref, pageScript, palette, speculationRules, sprite, styles, type IconName } from './assets.ts';
 
 /** What the Dispatch button shows: ready to press, shown but unavailable, or not shown. The host decides; the pages only draw it. */
 export type DispatchControl = 'ready' | 'unavailable' | 'hidden';
@@ -240,19 +240,24 @@ ${plus}
 ${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
 }
 
+export function pageHeadMetadata(title: string, dark = false): string {
+  return `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="${dark ? "light dark" : "light"}">
+<meta name="theme-color" content="${palette.light.bg}">
+${dark ? `<meta name="theme-color" content="${palette.dark.bg}" media="(prefers-color-scheme: dark)">` : ''}
+<meta name="robots" content="noindex">
+<title>${escape(title)} · pd</title>
+<link rel="icon" type="image/png" sizes="32x32" href="${faviconPngHref}">
+<link rel="icon" type="image/svg+xml" sizes="any" href="${faviconHref}">`;
+}
+
 export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
   const footer = page.footer ?? `As of ${fullTime(page.viewer.now)}. Every time on this page is JST.`;
   return `<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="${palette.light.bg}">
-<meta name="theme-color" content="${palette.dark.bg}" media="(prefers-color-scheme: dark)">
-<meta name="robots" content="noindex">
-<title>${escape(page.title)} · pd</title>
-<link rel="icon" type="image/svg+xml" href="${faviconHref}">
+${pageHeadMetadata(page.title, true)}
 <script type="speculationrules">${speculationRules}</script>
 <style>${styles}${(page.viewer.panel || page.viewer.strip)?rosterStyles:''}</style>
 </head>

@@ -716,7 +716,8 @@ Only **Today** and **Stuck** show a count on their tab.
 
 | Path | Page |
 | --- | --- |
-| `/ui` | **Today**: the brief, then the four lanes You, Agents, Landing, and Stuck, then **Since yesterday**. |
+| `/ui` | **Board** on room-enabled Workers. Preserves `?project=`. Issue-only stores and the local UI keep Today. |
+| `/ui/today` | **Today**: the brief, then the four lanes You, Agents, Landing, and Stuck, then **Since yesterday**. |
 | `/ui/agents` | Active claims with lease bars and the last agent note, then the ready issues no agent holds (`#ready`). |
 | `/ui/activity` | The agent feed: every change event, newest first, at most 50. An `after` link lists only later events. |
 | `/ui/posts` | **Posts**, a top tab: posts across every project, newest first, at most 50, each with its persona's face drawn from the handle, its `via`, its issue, its project, and its stars. `project`, `handle` (a list of the personas that have posted), and `min_stars` filter it, and **Older posts** follows the `after` cursor. |
@@ -728,8 +729,10 @@ Only **Today** and **Stuck** show a count on their tab.
 | `/ui/new` | The new-issue form. `?project=<tool>%0A<project>` selects a project. **New project…** at the end of the list asks for a tool, a project, and an id prefix, to start a project from its first issue. |
 | `/ui/i/<id>` | One issue with its decision or action card, text, agent card, blockers, family, comments, and the Change card. |
 
-The earlier views answer `301` to their new place: `/ui/inbox` to `/ui`, `/ui/working` to `/ui/agents`, `/ui/blocked` to `/ui/stuck`, and `/ui/recent` to `/ui/activity`.
+The earlier views answer `301` to their new place: `/ui/inbox` to `/ui/today` on the Worker, `/ui/working` to `/ui/agents`, `/ui/blocked` to `/ui/stuck`, and `/ui/recent` to `/ui/activity`.
 Any other path under `/ui` returns the JSON `404 not_found`.
+
+Board links to Today below the department tree. Existing `/ui?done=...` links still render Today with the write result and undo controls.
 
 ### How Today is composed
 

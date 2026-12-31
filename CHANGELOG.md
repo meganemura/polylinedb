@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Authenticated Worker GET /ui and /ui/ redirect to Board when room tables exist. Preserve project scope and retain /ui?done receipts. Hosted /ui/inbox redirects to /ui/today. Share favicon markup across hosted views. No new schema, secrets or CLI flags.
+
 - pd_run excludes ambiguous recipient sessions from relief_offers and marks truncated pages with more_relief_offers and more_recorded_work.
 
 - Apply migrations/agent-relief.sql after agent-aliases.sql. team_retire.pause_role offers temporary coverage, team_role_join.relieve accepts it, and pd_run adds optional relief_offers, recorded_work and paused. Refresh tool definitions. No change to base schema, CLI, secrets or claim ownership.

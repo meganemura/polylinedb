@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Open Board at the main web address. Today and its actions are still available below the department tree. Board and Rooms now use the same tab icon as the other pages.
+
 - When a replacement name is shared by several sessions, none sees or accepts the offer. Long lists of assignments indicate when more work exists.
 
 - Cover a teammate who reaches a usage limit. Confirm the new assignment, pick up their recorded work and see who is paused on Board. Returning never reclaims a role automatically.
