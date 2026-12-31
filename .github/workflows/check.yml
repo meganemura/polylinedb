@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  # Each OS and Node pair runs four suites as separate jobs, so the slowest suite sets the wall time.
+  # Each OS and Node pair runs five suites as separate jobs, so the slowest suite sets the wall time.
   check:
     needs: commit-messages
     name: ${{ matrix.suite }} (${{ matrix.os }}, ${{ matrix.node }})
@@ -37,9 +37,11 @@ jobs:
         run: npm run check:architecture
       - if: matrix.suite == 'static'
         run: npm run check:ui-latency
-      - if: matrix.suite == 'unit'
-        run: npm test
-      - if: matrix.suite == 'unit'
+      - if: matrix.suite == 'unit1'
+        run: node --import ./scripts/test-node-runtime.mjs --test --test-shard=1/2 test/*.test.ts
+      - if: matrix.suite == 'unit2'
+        run: node --import ./scripts/test-node-runtime.mjs --test --test-shard=2/2 test/*.test.ts
+      - if: matrix.suite == 'unit1'
         run: npm run test:scenarios
       - if: matrix.suite == 'd1'
         run: npm run test:d1
@@ -80,6 +82,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: '24.22.1'
+      - run: npm ci --ignore-scripts
       - id: classify
         run: node scripts/check-scope.ts >> "$GITHUB_OUTPUT"
       - if: github.event_name != 'schedule'
