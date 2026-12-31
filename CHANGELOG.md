@@ -321,6 +321,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 ## Unreleased
 
 - Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
+- Board groups publicly visible unanswered deliveries by sender and recipient without a 20-message cap. The records=1 view holds staffing and history. No tool or schema changes.
 - Pending new departments appear under their proposed parent without changing totals. Only owner actions have waiting priority. Future next_check values label scheduled follow-up. No migration.
 - Board department links now use the dept query parameter. Unknown roles return 404. Roster headers scroll with the page so wrapped rows cannot cover dept fragments. No migration or new API calls.
 - check may return blocker_hint on Japanese boards and review_request on entry to standby. team_board includes request_count alongside request_since. Refresh tool descriptions. No migration.

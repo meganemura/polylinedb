@@ -773,10 +773,9 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(pageHtml,/agent=writer"/);
     }
     const waiting = await boardPage();
-    assert.ok(waiting.indexOf('部署ツリー') < waiting.indexOf('エージェント間の返事待ち'));
-    assert.match(waiting,/<details class="waits"><summary>エージェント間の返事待ち 1件/);
-    assert.match(waiting,/writer<\/b>　reviewer の返事待ち/);
-    assert.match(waiting,/Review &lt;script&gt;example&lt;\/script&gt;/);
+    assert.ok(waiting.includes("reviewer が返す依頼 1件"));
+    assert.match(waiting,/writer<\/a><\/th>\s*<td>0<\/td><td>1/);
+    assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
     for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
     await writer('check',{blocker:'オーナー確認：Need clarification'});
@@ -811,7 +810,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await inspect(),/@reviewer · 取り下げ/);
     assert.doesNotMatch(await boardPage(),/No longer needed/);
     await reviewer('send',{room,reply_to:message,body:'Answered',mentions:['writer']});
-    assert.doesNotMatch(await boardPage(),/reviewer の返事待ち/);
+    assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
     await writer('check',{resolved:true});
     assert.match(await boardPage(),/オーナーの判断待ちはありません/);
     await reviewer('inbox');
@@ -821,9 +820,9 @@ describe('agent rooms over authenticated MCP', () => {
     const outgoing = async ()=>(await (await panelPage(memberPath)).text()).split('頼んだ依頼')[1]!.split('</details>')[0]!;
     assert.match(await outgoing(),/作業中/);
     const grouped = await boardPage();
-    assert.match(grouped,/エージェント間の返事待ち 1件/);
-    assert.match(grouped,/observer、reviewer の返事待ち/);
-    assert.equal(grouped.split('One request for two people').length,2);
+    assert.match(grouped,/writer<\/a><\/th>\s*<td>0<\/td><td>2/);
+    assert.match(grouped,/observer<\/a><\/th>\s*<td>1<\/td><td>0/);
+    assert.doesNotMatch(grouped,/One request for two people/);
     const started = await inspect();
     assert.match(started,/既読/);
     assert.match(started,/進行中/);
@@ -845,6 +844,11 @@ describe('agent rooms over authenticated MCP', () => {
     for(let n=0;n<20;n++)await writer('send',{...request,body:'[Ticket '+n+'] body only in Rooms\nLong message hidden'});
     const preview = async ()=>(await (await panelPage(renamed)).text());
     const twenty = await preview();
+    const totals = await (await panelPage("board?project=delivery")).text();
+    assert.match(totals,/reviewer が返す依頼 21件/);
+    assert.match(totals,/writer<\/a><\/th>\s*<td>0<\/td><td>22/);
+    assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0<\/td><td>21/);
+    assert.doesNotMatch(totals,/body only in Rooms|Long message hidden/);
     assert.match(twenty,/頼んだ依頼　22件/);
     assert.match(twenty,/依頼 · 未読 22件/);
     assert.doesNotMatch(twenty,/Long message hidden|body only in Rooms/);
@@ -1225,13 +1229,16 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(detail,/ミッション<\/strong>　利用者が &lt;毎日&gt; 使える/);
     assert.equal(board.roles.find((r: {role:string}) => r.role===role).mission,brief.mission);
     assert.match(detail,/ログを確認しましたか/);
-    assert.ok(html.indexOf('部署ツリー') >= 0 && html.indexOf('部署ツリー') < html.indexOf('全体の記録'));
+    assert.ok(html.includes("部署ツリー") && html.includes("records=1"));
+    assert.doesNotMatch(html,/全体の記録|部署の提案と募集|退任・部署廃止の履歴/);
     assert.match(html,/<a href="[^"]+dept=[^"]+" class="node">/);
     assert.match(html,/所属 2人 · 直近15分の操作 1人/);
-    assert.match(html,/15分以内の操作 [0-9]+人/);
+    const records = await (await handleRequest(new Request("https://pd.example/ui/board?project=test%2Fboard&records=1",{headers:{"cf-access-jwt-assertion":owner}}),env,authenticate)).text();
+    assert.match(records,/全体の記録/);
+    assert.match(records,/15分以内の操作 [0-9]+人/);
     assert.match(html,/<details><summary>設定<\/summary><p>チャット言語/);
     assert.doesNotMatch(html,/<h1>チームボード/);
-    assert.ok(html.indexOf("登録済み") > html.indexOf("部署ツリー"));
+    assert.doesNotMatch(html,/登録済み/);
     assert.match(html,/返答・対応待ち 1人/);
     assert.match(html,/review に相談中/);
     assert.match(html,/下位 · 作業 0部署 · 相談 [1-9]/);
