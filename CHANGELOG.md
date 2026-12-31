@@ -320,6 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Pin the optional standby field in the MCP schema snapshot.
 - check accepts standby (wake condition) with finished=true and no status. pd_run and team_board expose standby. The board also gives request_since for standby agents with unstarted requests. A task, blocker, new status, completion or request start clears standby. No migration or new bindings.
 - Authorized team_retire conflicts now include blocking request numbers in error.message for text-only clients. The staffing_conflict code, details.requests, permissions and schema are unchanged.
 
