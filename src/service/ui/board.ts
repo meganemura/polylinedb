@@ -178,6 +178,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
+  if (memberName !== null && url.searchParams.has('dept')) return new Response('Choose one member or department',{status:400});
   const [board,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],

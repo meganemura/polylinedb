@@ -1420,6 +1420,10 @@ describe('agent rooms over authenticated MCP', () => {
     await root(registerPull,{...input,role:'HQ'},true);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM board_pulls').get()?.n,1);
     assert.match(await html('Build'),/未確認 1件/);
+    const mixed = await handleRequest(new Request("https://pd.example/ui/board?project=test%2Fretirement&dept=HQ&agent=author",{
+      headers:{"cf-access-jwt-assertion":owner},
+    }),env,authenticate);
+    assert.equal(mixed.status,400);
     await author('team_relief',{action:'offer',member:'author',role:'Build',successor:'successor',reason:'Shift'});
     await successor('team_relief',{action:'accept',relieve:'author',role:'Build'});
     await successor(registerPull,input,true);
