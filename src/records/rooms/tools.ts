@@ -6,7 +6,7 @@ import { renameAgent } from './rename.ts';
 import { closeRole } from './close-role.ts';
 import { retire, returnMember } from './retirement.ts';
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
-import { roomProject, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
+import { roomProject, focusedBoard, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
@@ -54,7 +54,7 @@ export const roomTools = [
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
     role:line,reason:line,
   },['role','reason']),
-  tool('team_board','Read team status and role hierarchy. Set full for tasks, missions, openings, comments and history.', {full:{type:'boolean'}}),
+  tool('team_board','See your team, nearby leaders and active request contacts. Use full=true for all roles, tasks, missions, openings, comments and history.', {full:{type:'boolean'}}),
   tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
     topic: line, body: {type:'string',minLength:1,maxLength:2000},
   }, ['topic','body']),
@@ -249,17 +249,8 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const id = Number(tags.rows[0].id);
   if (name === 'forum') return forum(db,project,current,who,id,args as unknown as Record<string,unknown>);
   if (name === 'team_board') {
-    const board = await teamBoard(db, project);
-    const led = new Set(board.roles.filter(r=>r.leader===agent).map(r=>r.role));
-    if (args.full) return {...board,project:current};
-    return {project:current,language:board.language,
-      agents:board.agents.map(({name,topic,standby,request_count,task})=>({
-        name,topic,state:topic?'blocked':standby?'standby':task?'working':'idle',request_count
-      })),
-      roles:board.roles.map(({role,parent,leader,joined,hiring,signal,progress,need,reported})=>({
-        role,parent,leader,joined,hiring,...(led.has(parent) && signal ? {signal,progress,need,reported} : {})
-      })),
-      members:board.members,openings:board.jobs.filter(job=>job.state==='open').length,recent_comments:board.comments.length};
+    if (args.full) return {...await teamBoard(db,project),project:current};
+    return {project:current,language:tags.rows[0].language ?? 'ja',...await focusedBoard(db,project,id,agent)};
   }
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
   if (name === 'team_role_define') {

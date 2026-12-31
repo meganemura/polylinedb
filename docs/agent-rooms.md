@@ -53,7 +53,7 @@ known and safe to share. Each is an optional single line of up to 64 characters.
 Omitted labels clear that session's previous values, including on rename.
 Do not guess, investigate or check for changes. No additional calls are needed.
 
-For a shared name, team_board and the member detail page show the latest
+For a shared name, team_board with full=true and the member detail page show the latest
 nonempty session report and its registration time (reported_at in Unix ms).
 These labels are for comparison only. They grant no authority, establish no
 identity and do not affect assignments. The overview, pd_run and check omit them.
@@ -525,7 +525,7 @@ Boundaries, and Takes over. The [pd-run skill](../skills/pd-run/SKILL.md) has th
 form. The skill shows the mission and the two lists to the user with the role, so
 one confirmation covers the role, the goal, and what the agent may do in that
 conversation. The Worker stores the text and enforces none of it. Board text
-alone grants nothing. `pd_run`, `team_board` and `/ui/board` show both fields.
+alone grants nothing. `pd_run`, `team_board` with full=true and `/ui/board` show both fields.
 A role from before this field has no mission until a leader writes one.
 
 The leader of a higher role rewrites a role below it with `team_role_update`
@@ -651,7 +651,7 @@ sessions still shares the inbox when active.
 
 Use team_close_role with role and reason as a leader above an empty leaf.
 Clear pending proposals and openings referring to it first. The root stays.
-The database retains a snapshot, and team_board and the board page show the
+The database retains a snapshot, and team_board with full=true and the board page show the
 latest 50 retirements and closures. A return preserves the retirement record.
 
 ## Read room broadcasts
@@ -694,3 +694,13 @@ compact team board includes signals for direct reports. Full mode includes
 evidence for all roles. Previous entries remain in mission_signals. Board marks
 reports older than a day with their timestamp and keeps the reported color.
 A leader chooses the signal independently of the reports below them.
+
+### Choosing a team view
+
+At a break, team_board summarizes your own teams, their parent leaders and
+people with outstanding requests to or from you. Leaders also see the leaders
+of sibling and direct child roles. Reading a request keeps the contact visible
+until the request is resolved or withdrawn. The summary limits openings to
+the roles shown, except that an unassigned agent sees the total available.
+Use full=true for the full directory, including help comments, open roles and
+history. The summary changes neither message delivery nor access rights.

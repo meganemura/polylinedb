@@ -101,6 +101,52 @@ export async function setLanguage(db: DB, project: string, language: string) {
   }]);
 }
 
+function roleRows(project:string) {
+  return {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring,s.signal,s.progress,s.evidence,s.need,s.reported FROM board_leads l
+      JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
+      LEFT JOIN mission_signals s ON s.id=(SELECT id FROM mission_signals
+        WHERE project=l.project AND role=l.role AND active=1 AND leader=l.leader AND membership=c.joined AND mission=b.mission
+        ORDER BY id DESC LIMIT 1)
+      WHERE l.project=? ORDER BY l.role`,params:[project]};
+}
+
+// The summary follows work relationships, not the whole reporting chain.
+// Unfinished requests keep a contact visible across department boundaries.
+export async function focusedBoard(db:DB, project:string, id:number, agent:string) {
+  const [roles,members,agents,contacts,jobs] = await db.batch([
+    roleRows(project),
+    {sql:`SELECT m.role,a.name FROM board_members m JOIN agent_tags a ON a.id=m.agent
+      WHERE m.project=? ORDER BY m.joined`,params:[project]},
+    {sql:`SELECT name,topic,CASE WHEN topic IS NOT NULL THEN 'blocked'
+      WHEN substr(status,1,1)=char(10) THEN 'standby' WHEN task IS NOT NULL THEN 'working' ELSE 'idle' END AS state
+      FROM agent_tags WHERE project=? AND id NOT IN (SELECT agent FROM retired_agents)
+      ORDER BY topic IS NULL,name`,params:[project]},
+    {sql:`SELECT DISTINCT a.name FROM room_messages m JOIN room_delivery d ON m.id=d.message
+      JOIN agent_tags a ON a.id=CASE WHEN m.writer=? THEN d.reader ELSE m.writer END
+      WHERE m.project=? AND m.kind='request' AND d.addressed=1 AND d.state IN ('delivered','started')
+      AND (m.writer=? OR d.reader=?)`,params:[id,project,id,id]},
+    {sql:"SELECT role FROM staffing_jobs WHERE project=? AND state='open'",params:[project]},
+  ]);
+  const mine = new Set(members.rows.filter(m=>m.name===agent).map(m=>m.role));
+  const led = new Set(roles.rows.filter(r=>r.leader===agent).map(r=>r.role));
+  const parents = new Set(roles.rows.filter(r=>mine.has(r.role) && r.parent!=null).map(r=>r.parent));
+  const visible = roles.rows.filter(r=>mine.has(r.role) || parents.has(r.role) ||
+    led.has(r.parent) || (led.size>0 && parents.has(r.parent)));
+  const peers = new Set(contacts.rows.map(row=>row.name));
+  peers.add(agent);
+  for (const r of visible) peers.add(r.leader);
+  for (const m of members.rows) if (mine.has(m.role)) peers.add(m.name);
+  const included = new Set(visible.map(r=>r.role));
+  return {
+    agents:agents.rows.filter(a=>peers.has(a.name)),
+    roles:visible.map(({role,parent,leader,joined,hiring,signal,progress,need,reported})=>({
+      role,parent,leader,joined,hiring,...(led.has(parent) && signal ? {signal,progress,need,reported} : {})
+    })),
+    members:members.rows.filter(m=>included.has(m.role) && peers.has(m.name)),
+    openings:jobs.rows.filter(j=>!mine.size || included.has(j.role)).length,
+  };
+}
+
 export async function teamBoard(db: DB, project: string) {
   const [settings,agents,roles,members,comments,jobs,history] = await db.batch([
     {sql:'SELECT language FROM board_settings WHERE project=?',params:[project]},
@@ -120,12 +166,7 @@ export async function teamBoard(db: DB, project: string) {
       ) pending ON pending.reader=agent_tags.id
       WHERE agent_tags.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)
       ORDER BY blocker IS NULL,agent_tags.name`,params:[project,Date.now(),project]},
-    {sql:`SELECT l.role,l.parent,b.mission,l.purpose,a.name AS leader,c.joined,c.hiring,s.signal,s.progress,s.evidence,s.need,s.reported FROM board_leads l
-      JOIN board_roles b ON b.project=l.project AND b.role=l.role LEFT JOIN agent_tags a ON a.id=l.leader LEFT JOIN current_managers c ON c.project=l.project AND c.role=l.role
-      LEFT JOIN mission_signals s ON s.id=(SELECT id FROM mission_signals
-        WHERE project=l.project AND role=l.role AND active=1 AND leader=l.leader AND membership=c.joined AND mission=b.mission
-        ORDER BY id DESC LIMIT 1)
-      WHERE l.project=? ORDER BY l.role`,params:[project]},
+    roleRows(project),
     {sql:`SELECT m.role,a.name FROM board_members m JOIN agent_tags a ON a.id=m.agent
       WHERE m.project=? ORDER BY m.joined`,params:[project]},
     {sql:`SELECT m.topic,m.body,a.name AS writer,m.sent_at FROM room_messages m

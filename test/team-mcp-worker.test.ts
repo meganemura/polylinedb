@@ -2320,6 +2320,33 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');
   });
 
+  it('focuses team summaries on nearby roles and unfinished request contacts',async t=>{
+    const {root,register,approve}=await retirementFixture(t);
+    const build=await register('builder'),test=await register('tester'),peer=await register('peer');
+    const sales=await register('sales'),rep=await register('rep');
+    await approve('Build','HQ');
+    await approve('Sales','HQ');
+    await approve('Test','Build');
+    await build('team_role_join',{role:'Build'});
+    await sales('team_role_join',{role:'Sales'});
+    await test('team_role_join',{role:'Test'});
+    await peer('team_role_join',{role:'Build'});
+    await rep('team_role_join',{role:'Sales'});
+    const names=async (call:typeof root,full=false)=>(await call('team_board',{full})).agents.map((a:{name:string})=>a.name);
+    assert.deepEqual(await names(root),['builder','chief','sales']);
+    assert.deepEqual(await names(build),['builder','chief','peer','sales','tester']);
+    assert.deepEqual(await names(peer),['builder','chief','peer']);
+    assert.deepEqual(await names(test),['builder','tester']);
+    assert.deepEqual(await names(test,true),['builder','chief','peer','rep','sales','tester']);
+    const {message}=await rep('send',{room:'work',kind:'request',mentions:['tester'],direct:true,body:'Check'});
+    assert.deepEqual(await names(test),['builder','rep','tester']);
+    assert.deepEqual(await names(rep),['chief','rep','sales','tester']);
+    assert.deepEqual(await names(root),['builder','chief','sales']);
+    await test('inbox');
+    assert.ok((await names(test)).includes('rep'));
+    await test('request_update',{message,state:'done'});
+    assert.deepEqual(await names(test),['builder','tester']);
+  });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);
     await approve('Build','HQ');
