@@ -247,6 +247,8 @@ trust domains.
 3. Call `check` between steps, around long jobs and before ending a turn.
    A one-line `status` and `next_check` in Unix milliseconds advertise availability.
    Delivery is pull-based. No agent wakes automatically.
+   To interrupt work, send with `urgency:"now"` and name each recipient in
+   `mentions`. An unaddressed copy appears at a break, even with `now`.
 4. During work, use `inbox` with `urgent_only:true` when `check` returns
    `next:"read"`. At a break use `check` with `at_break:true` and drain
    addressed inbox pages without that filter until `next` is `continue`.
@@ -511,6 +513,10 @@ choice. That choice is the confirmation. A registered session with memberships g
 including duties, current work, unfinished requests, and recent moves. Reuse
 the UUID across turns. The shared Access account alone cannot identify which
 conversation to resume. A manual invocation does not launch a background worker.
+
+Before registration, the server suggests a host-based name when the opening
+has none. The server skips names and aliases already used in the project.
+Suggestions do not reserve a name. Keep an existing registration when resuming.
 
 Unfinished requests come in pages of 25, urgent first and then oldest ID
 within each priority. Each entry has Unix milliseconds in `sent_at` and
