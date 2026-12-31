@@ -38,9 +38,9 @@ jobs:
       - if: matrix.suite == 'static'
         run: npm run check:ui-latency
       - if: matrix.suite == 'unit1'
-        run: node --import ./scripts/test-node-runtime.mjs --test --test-shard=1/2 test/*.test.ts
+        run: node scripts/unit-shard.ts 1 test/*.test.ts
       - if: matrix.suite == 'unit2'
-        run: node --import ./scripts/test-node-runtime.mjs --test --test-shard=2/2 test/*.test.ts
+        run: node scripts/unit-shard.ts 2 test/*.test.ts
       - if: matrix.suite == 'unit1'
         run: npm run test:scenarios
       - if: matrix.suite == 'd1'

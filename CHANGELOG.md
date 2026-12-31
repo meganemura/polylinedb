@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Assign unit files to two stable groups per runtime pair and check coverage of the full file list.
 - Preserve initializers referenced in call arguments, including nested database batch parameters, in check scope comparisons.
 - Preserve call arguments, object properties and conditions when comparing rendering changes. Cover SQL without FROM and distinguish CSS selectors and animation keyframes from SQL.
 - Compare parsed presentation regions against the merge base for UI checks. Split the full unit suite with Node test shards on each OS and Node pair, retaining scenarios once per pair and nightly full coverage.

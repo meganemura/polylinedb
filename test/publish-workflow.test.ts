@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { unitShard } from '../scripts/unit-shard.ts';
 
 const root = new URL('..', import.meta.url);
 const workflows = readdirSync(new URL('.github/workflows/', root)).filter(name => name.endsWith('.yml')).sort();
@@ -130,8 +131,8 @@ test('Check runs every check once per OS and Node pair, split into parallel suit
     'static: npm run typecheck',
     'static: npm run check:architecture',
     'static: npm run check:ui-latency',
-    'unit1: node --import ./scripts/test-node-runtime.mjs --test --test-shard=1/2 test/*.test.ts',
-    'unit2: node --import ./scripts/test-node-runtime.mjs --test --test-shard=2/2 test/*.test.ts',
+    'unit1: node scripts/unit-shard.ts 1 test/*.test.ts',
+    'unit2: node scripts/unit-shard.ts 2 test/*.test.ts',
     'unit1: npm run test:scenarios',
     'd1: npm run test:d1',
     'package: npm exec -- vite build',
@@ -143,4 +144,18 @@ test('Check runs every check once per OS and Node pair, split into parallel suit
     'ui: npm exec -- vite build',
     'ui: node test/worker.integration.ts',
   ]);
+});
+
+test('unit shards cover all files once and separate long suites', () => {
+  const files = readdirSync(new URL('test/', root))
+    .filter(name => name.endsWith('.test.ts') && !name.startsWith('.'))
+    .map(name => 'test/' + name);
+  const groups = [1, 2].map(shard => files.filter(file => unitShard(file) === shard));
+  assert.deepEqual(groups.flat().sort(), files.sort());
+  for (const pair of [['cli-cloud', 'cli-keepalive'], ['d1-cutover', 'worker'],
+    ['team-coordination', 'team-mcp-worker']]) {
+    const paths = pair.map(name => 'test/' + name + '.test.ts');
+    assert.ok(paths.every(file => files.includes(file)));
+    assert.notEqual(unitShard(paths[0]), unitShard(paths[1]));
+  }
 });
