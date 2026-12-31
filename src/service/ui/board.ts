@@ -262,10 +262,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const panel = manage && board && current ? departmentLinks(board,current) : '';
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
-    const face = agentFace(String(a.name), agentDisplay(a, cutoff), 24);
+    const display = agentDisplay(a, cutoff);
+    const face = agentFace(String(a.name), display, 24);
+    const standby = a.standby ? `<p>${display.label} · ${text(a.standby)} · 最終ルーム操作 ${utc(a.last_check)}</p>` : '';
     if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
-      ${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
+      ${standby}${working(a) ? '<p>'+text(a.task)+'</p>' : ''}
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}</div>`;
     const replies = comments.filter(c=>c.topic===a.topic).reverse();
     const seen = a.last_check ? utc(a.last_check) : '未確認';
@@ -274,7 +276,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>${consulting(a) ? '相談中' : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
-      <small>${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
+      <small>${a.standby ? display.label+" · "+text(a.standby)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
   }
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => r.parent === parent);
@@ -298,7 +300,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const branches = tree(r.role,below);
       totals.working += below.working + Number(busy.length > 0);
       totals.blocked += below.blocked + Number(blocked.length > 0);
+      const standby = people.filter(a=>a.standby).map(a=>agentDisplay(a,cutoff).label);
       const state = [
+        ...new Set(standby),
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `相談中 ${blocked.length}人`,
       ].filter(Boolean).join(' · ') || (!group.length ? '担当者なし' : active ? '直近の作業報告なし' : '状況未確認');

@@ -64,9 +64,9 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label,
   }, ['agent','kind','room']),
-  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
+  tool('check', 'Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. With finished=true, set standby instead of status to say what will wake you. On Japanese boards start blocker with オーナー確認： for owner action or 部署内： for team-only waits. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews.', {
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
-    task: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
+    task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
   }),
   tool('inbox', 'Read and mark up to 25 addressed messages. Repeat while next is read. Set other to true at breaks to read room traffic instead.', {
     other: { type: 'boolean' },
@@ -102,7 +102,7 @@ function validate(field: Field, value: unknown): void {
 type Args = {
   requests_after?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; pending?: 'decline'|'handoff';
   job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
-  known_context?: string[]; task?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
+  known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; kind: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
   message?: number; status?: string; next_check?: number; other?: boolean; state: string; expected?: number; recipient?: string;
@@ -237,6 +237,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {
+    if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
     const context = await projectContext(db,current,[focus],args.known_context);
@@ -293,7 +294,10 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       sql: `UPDATE room_delivery SET state=?,expected=? WHERE message=? AND reader=? AND read_at IS NOT NULL
         AND (state='delivered' OR (state='started' AND ? IN ('done','declined'))) RETURNING state`,
       params: [state,expected ?? null,message!,id,state],
-    }, unreadCounts(id)]);
+    }, unreadCounts(id), ...state === 'started' ? [{
+      sql:`UPDATE agent_tags SET status=NULL,last_check=? WHERE id=? AND changes()=1 AND substr(status,1,1)=char(10)`,
+      params:[Date.now(),id],
+    }] : []]);
     if (!updated.rows.length) throw new PolylinedbError('request_conflict','Read an open request addressed to you first.',409);
     return { message,state, ...summary(counts.rows[0]) };
   }

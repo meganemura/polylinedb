@@ -57,10 +57,12 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return { message: Number(insert.rows[0].id), ...summary(counts.rows[0]) };
     },
 
-    async check(status?: string, nextCheck?: number, work: {finished?: boolean; task?: string; blocker?: string; resolved?: boolean} = {}) {
+    async check(status?: string, nextCheck?: number, work: {standby?: string; finished?: boolean; task?: string; blocker?: string; resolved?: boolean} = {}) {
       if (status !== undefined && (status.length > 160 || /[\r\n]/.test(status))) {
         throw new Error('Invalid status');
       }
+      // Ordinary status lines cannot contain a newline. Reserve it for explicit standby.
+      const report = work.standby ? '\n' + work.standby : status ?? null;
       const [heartbeat, counts] = await db.batch([{
         sql: `UPDATE agent_tags SET
           task=CASE WHEN finished THEN NULL ELSE coalesce(new_task, task) END,
@@ -69,11 +71,11 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
             WHEN question IS NOT NULL AND (question IS NOT blocker OR changed) THEN ?
             WHEN changed THEN NULL ELSE topic END,
           blocker=CASE WHEN clear_topic THEN NULL WHEN changed THEN question ELSE coalesce(question,blocker) END,
-          last_check=?, status=coalesce(?,status), next_check=coalesce(?,next_check)
+          last_check=?, status=CASE WHEN ? AND substr(status,1,1)=char(10) THEN ? ELSE coalesce(?,status) END, next_check=coalesce(?,next_check)
           FROM (SELECT id AS target, ? AS finished, ? AS clear_topic, ? AS question,
             ? AS new_task, coalesce(?,task) IS NOT task AS changed FROM agent_tags WHERE id=?)
           WHERE id=target AND id NOT IN (SELECT agent FROM retired_agents) RETURNING id`,
-        params: [crypto.randomUUID(),now(),status ?? null,nextCheck ?? null,Number(!!work.finished),
+        params: [crypto.randomUUID(),now(),Number(!!(work.task || work.blocker || work.finished)),report,report,nextCheck ?? null,Number(!!work.finished),
           Number(!!(work.finished || work.resolved)),work.blocker ?? null,work.task ?? null,work.task ?? null,agent],
       }, unreadCounts(agent)]);
       if (!heartbeat.rows.length) throw new Error('Unknown agent');

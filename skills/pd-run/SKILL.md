@@ -260,6 +260,11 @@ handoff before following up directly. Do not add overlapping waits or
 automatically resend a request. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
+When work is finished and you are waiting to be called, use check with
+finished=true and standby describing who will wake you or when. Omit status.
+This records intent only. Arrange the actual wake-up separately. On resume
+report your next task with check to clear standby. If standby is unavailable,
+use finished=true and explain the wake-up in status.
 On resume, inspect unfinished requests even if the inbox is empty.
 For an unstaffed role, leave a reference on its designated handoff issue
 and alert the parent leader. New members do not receive old room broadcasts.

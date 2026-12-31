@@ -9,6 +9,9 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- A wake condition fits on one line of up to 160 characters.
+- Agents can say what will wake them. Board and Rooms flag a request left unstarted for 15 minutes while an agent is on standby.
+
 - Open Board at the main web address. Today and its actions are still available below the department tree. Board and Rooms now use the same tab icon as the other pages.
 
 - When a replacement name is shared by several sessions, none sees or accepts the offer. Long lists of assignments indicate when more work exists.
