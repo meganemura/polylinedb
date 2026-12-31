@@ -365,7 +365,16 @@ describe('agent rooms over authenticated MCP', () => {
     const {message} = await writer('send',{...request,body:'Review <script>example</script>'});
     await writer('send',{...request,direct:true,body:'private message'});
     await writer('send',{...request,mentions:['reviewer','observer'],body:'all addressed'});
-    await writer('check',{blocker:'Need clarification'});
+    const boardPage = async (jwt=owner) => (await handleRequest(new Request('https://pd.example/ui/board?project=test%2Frooms',{
+      headers:{'cf-access-jwt-assertion':jwt},
+    }),env,authenticate)).text();
+    const waiting = await boardPage();
+    assert.match(waiting,/writer<\/b>　reviewer の返事待ち/);
+    assert.match(waiting,/Review &lt;script&gt;example&lt;\/script&gt;/);
+    assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
+    for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
+    await writer('check',{blocker:'オーナー確認：Need clarification'});
+    assert.match(await boardPage(),/Need clarification.*オーナーの対応が必要/);
     const topic = (await writer('team_board')).agents[0].topic;
     await reviewer('help_comment',{topic,body:'help thread only'});
 
@@ -392,6 +401,11 @@ describe('agent rooms over authenticated MCP', () => {
     const extra = await writer('send',{...request,body:'No longer needed'});
     await writer('request_update',{message:extra.message,state:'withdrawn',recipient:'reviewer'});
     assert.match(await inspect(),/@reviewer · 取り下げ/);
+    assert.doesNotMatch(await boardPage(),/No longer needed/);
+    await reviewer('send',{room,reply_to:message,body:'Answered',mentions:['writer']});
+    assert.doesNotMatch(await boardPage(),/reviewer の返事待ち/);
+    await writer('check',{resolved:true});
+    assert.match(await boardPage(),/止まっている仕事はありません/);
     await reviewer('inbox');
     await reviewer('request_update',{message,state:'started',expected:Date.now()+60000});
     const started = await inspect();
@@ -441,8 +455,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(html,/返事待ち|作業が停止中/);
     sqlite.prepare("UPDATE issues SET status='in_progress' WHERE id=?").run(id);
     const stopped = await page();
-    assert.match(stopped,/作業が停止中/);
-    assert.match(stopped,/Fix &lt;parser&gt;/);
+    assert.match(stopped,/止まっている仕事はありません/);
+    assert.doesNotMatch(stopped,/作業が停止中|担当期限|Fix &lt;parser&gt;/);
     const requested = await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,
       body:'Choose release',labels:['owner-decision'],request_id:randomUUID()});
     const ask = await callHttp(env,owner,{op:'item_add',id:requested.json.issue.id,kind:'ask',

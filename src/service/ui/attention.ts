@@ -1,38 +1,49 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { title } from './html.ts';
 
-// Issues use the current project name. Room sessions retain their original project key.
+// Issues use the current project name. Only a live claim identifies a current member.
 export async function boardAttention(db: SqlExecutor, project: string, roomKey: string) {
   const [result] = await db.batch([{
     sql: `WITH candidates AS (
       SELECT i.id,i.body,i.priority,i.sort_key,s.name AS member,
         (SELECT text FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open' ORDER BY n LIMIT 1) AS question,
-        (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY key LIMIT 1) AS label,
-        (SELECT CASE WHEN b.project=i.project THEN b.body ELSE '別プロジェクトの課題' END
-          FROM dependencies d JOIN issues b ON b.id=d.blocker_id
-          WHERE d.dependent_id=i.id AND b.status<>'closed' ORDER BY b.priority,b.sort_key LIMIT 1) AS blocker,
-        i.status='in_progress' AND c.expires_at<=unixepoch() AS expired
+        (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY key LIMIT 1) AS label
       FROM issues i
-      LEFT JOIN issue_claims c ON c.issue_id=i.id AND c.released_at IS NULL
+      LEFT JOIN issue_claims c ON c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch()
         AND c.incarnation=(SELECT incarnation FROM memory_store_identity WHERE singleton=1)
       LEFT JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
       WHERE i.project=? AND i.status IN ('open','in_progress')
     )
-    SELECT id,body,member,question,label,blocker FROM candidates
-    WHERE question IS NOT NULL OR label IS NOT NULL OR blocker IS NOT NULL OR expired
-    ORDER BY (question IS NOT NULL OR label IS NOT NULL) DESC,priority,sort_key LIMIT 20`,
+    SELECT id,body,member,question,label FROM candidates
+    WHERE question IS NOT NULL OR label IS NOT NULL
+    ORDER BY priority,sort_key LIMIT 20`,
     params: [roomKey,project],
   }]);
-  return result.rows.map(row => {
-    const reason = row.question !== null ? String(row.question)
-      : row.label === 'owner-decision' ? 'オーナーの判断待ち'
-      : row.label === 'owner-action' ? 'オーナーの対応待ち'
-      : row.blocker !== null ? `前提の課題が未完了「${title(String(row.blocker))}」`
-      : '作業の担当期限が切れています';
-    return {
-      id: String(row.id), title: title(String(row.body)), reason,
-      owner: row.question !== null || row.label !== null,
-      member: row.member === null ? null : String(row.member),
-    };
-  });
+  return result.rows.map(row => ({
+    id: String(row.id), title: title(String(row.body)),
+    reason: row.question !== null ? String(row.question)
+      : row.label === 'owner-decision' ? 'オーナーの判断待ち' : 'オーナーの対応待ち',
+    member: row.member === null ? null : String(row.member),
+  }));
+}
+
+// Use the Rooms audience and visibility rule. A direct message or a broadcast
+// addressed to everybody lacks an unaddressed copy and stays off the Board.
+export async function unanswered(db: SqlExecutor, roomKey: string) {
+  const [result] = await db.batch([{
+    sql: `SELECT m.id,m.room,substr(m.body,1,160) AS body,w.name AS writer,a.name AS recipient
+      FROM room_messages m JOIN room_delivery d ON d.message=m.id
+      JOIN agent_tags w ON w.id=m.writer JOIN agent_tags a ON a.id=d.reader
+      WHERE m.project=? AND m.kind='request' AND m.room<>'#help'
+        AND d.addressed=1 AND d.state='delivered'
+        AND NOT EXISTS (SELECT 1 FROM retired_agents WHERE agent IN (w.id,a.id))
+        AND EXISTS (SELECT 1 FROM room_delivery copy WHERE copy.message=m.id AND copy.addressed=0)
+        AND NOT EXISTS (
+          SELECT 1 FROM room_messages reply JOIN room_delivery back ON back.message=reply.id
+          WHERE reply.reply_to=m.id AND reply.writer=d.reader AND back.reader=m.writer
+        )
+      ORDER BY m.urgency='now' DESC,m.id,a.name LIMIT 21`,
+    params:[roomKey],
+  }]);
+  return result.rows;
 }

@@ -1,4 +1,4 @@
-import { boardAttention } from './attention.ts';
+import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
@@ -23,6 +23,10 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .person .question{padding:6px 10px;margin-top:6px}
 .work-link{display:block;margin-top:4px}.work-link:focus-visible{outline-offset:0}
 .overview{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+.waits{display:block;margin:14px 0;color:var(--ink2);font-size:14px}
+.waits h2{font-size:15px;margin:0 0 5px;color:var(--ink)}
+.waits ul{list-style:none;padding:0;margin:0}.waits li{padding:7px 0;border-bottom:1px solid var(--hair)}
+.waits b{color:var(--ink)}.waits strong{font-size:13px}
 .signal{display:block;font-size:14px;font-weight:700;color:var(--stuck);margin-top:5px}
 .signal.owner{color:var(--you)}
 .needs{padding:10px 14px;background:var(--surface);border:1px solid var(--hair);border-left:3px solid var(--stuck);border-radius:var(--r2);margin:8px 0}
@@ -104,11 +108,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
-  const [board,vocabulary,standing,attention,work] = await Promise.all([
+  const [board,vocabulary,standing,attention,requests,work] = await Promise.all([
     project ? teamBoard(db,project) : null,
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
     current && project ? boardAttention(db,current,project) : [],
+    manage && project ? unanswered(db,project) : [],
     current ? db.batch([{
       sql: `SELECT i.id,substr(i.body,1,160) AS body,s.name,c.agent_label
         FROM issues i JOIN issue_claims c ON c.issue_id=i.id
@@ -140,9 +145,27 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const path = current!.split('/').map(encodeURIComponent).join('/');
     return `<li><a href="/ui/role/${path}/${encodeURIComponent(row.slug)}">${text(row.title)}</a> · ${text(row.holder?.agent_label ?? (row.holder ? '担当あり' : '担当なし'))} · 進行中 ${row.owned.in_progress}件${row.holder?.report ? '<p>'+text(row.holder.report.text)+'</p>' : ''}</li>`;
   }).join('');
+  const who = (name: unknown) => {
+    const departments = members.filter(m=>m.name===name).map(m=>text(m.role)).join('・');
+    return (departments || '部署未設定')+' / '+text(name);
+  };
+  const waits = agents.filter(a=>a.blocker).map(a=>{
+    const reason = String(a.blocker);
+    const owner = /^オーナー確認[：:]/u.test(reason);
+    const label = owner ? 'オーナーの対応が必要' : /^部署内[：:]/u.test(reason) ? 'オーナー対応不要' : 'オーナー対応の要否は未確認';
+    return `<li><b>${who(a.name)}</b>　${text(reason.replace(/^(オーナー確認|部署内)[：:]/u,''))} <strong>${label}</strong></li>`;
+  });
+  for (const r of requests.slice(0,20)) {
+    const link = '/ui/rooms?project='+encodeURIComponent(current!)+'&amp;room='+encodeURIComponent(String(r.room))+'&amp;before='+(Number(r.id)+1)+'#msg-'+Number(r.id);
+    waits.push(`<li><b>${who(r.writer)}</b>　${text(r.recipient)} の返事待ち「<a href="${link}">${text(title(String(r.body)) || '依頼を開く')}</a>」 <small>オーナー対応不要</small></li>`);
+  }
+  const waiting = waits.length
+    ? `<section class="waits"><h2>止まっている仕事</h2><ul>${waits.join('')}</ul>
+      ${requests.length>20 ? '<small>未応答の依頼は優先順に20件まで表示しています。</small>' : ''}</section>`
+    : manage ? '<p class="waits">止まっている仕事はありません</p>' : '';
   function notices(list: typeof attention) {
-    return list.map(item=>`<div class="needs${item.owner?' owner':''}">
-      <span class="signal${item.owner?' owner':''}">${item.owner?'返事待ち':'作業が停止中'}</span>
+    return list.map(item=>`<div class="needs owner">
+      <span class="signal owner">オーナーの返事待ち</span>
       <a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title) || '詳細'}</a>
       <p>${text(item.reason)}</p></div>`).join('');
   }
@@ -171,7 +194,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const names = new Set(group.map(m => m.name));
       const people = agents.filter(a => names.has(a.name));
       const needs = attention.filter(item=>item.member && names.has(item.member));
-      const replies = needs.filter(item=>item.owner).length;
+      const replies = needs.length;
       const busy = people.filter(working);
       const blocked = people.filter(a => a.blocker);
       const below = { working: 0, blocked: 0 };
@@ -189,7 +212,6 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <span class="focus${busy.length?' working':''}">${state}</span>
       ${busy.length ? `<span class="focus">${text(busy[0].task)}</span>` : ''}
       ${replies ? '<span class="signal owner">返事待ち '+replies+'件</span>' : ''}
-      ${needs.length>replies ? '<span class="signal">作業が停止中 '+(needs.length-replies)+'件</span>' : ''}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}</summary>
       <div class="detail">${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
       ${links ? `<p>用語集 · ${links}</p>` : ""}
@@ -211,10 +233,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   return boardResponse(current,manage,'チームボード', `
   <header>${current ? `<form><select name="project" aria-label="プロジェクト">${projects.map(p=>`<option${p===current?' selected':''}>${text(p)}</option>`).join('')}</select><button>表示</button></form>` : ''}<details><summary>設定</summary><p>チャット言語 · ${language==='ja'?'日本語':text(language)}</p>
   ${manage && current ? `<form method="post" action="${action}"><input aria-label="言語コード" name="language" size="8" maxlength="35" value="${text(language)}"><button>保存</button></form><small>日本語 ja ／ 英語 en</small>` : ''}</details></header>
+  ${current ? waiting : ''}
   <div class="board-row"><h1>部署とミッション</h1>${current ? `<a href="${action}&amp;q=#glossary">用語集 →</a>` : ''}</div>
   <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
   ${notices(otherNeeds)}
-  ${attention.length===20 ? '<small>返事待ちと停止中の仕事を優先順に20件まで表示しています。</small>' : ''}
+  ${attention.length===20 ? '<small>オーナーの返事待ちを優先順に20件まで表示しています。</small>' : ''}
   ${unassigned.length ? '<h2>部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
   ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}

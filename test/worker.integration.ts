@@ -312,9 +312,14 @@ try {
   assert.equal((await roomCall('dev','check')).unread,1);
   const teamPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
     {headers:{'cf-access-jwt-assertion':owner}});
-  assert.match(await teamPage.text(),/一緒に確認します/);
+  const beforeRetirement = await teamPage.text();
+  assert.match(beforeRetirement,/一緒に確認します/);
+  assert.match(beforeRetirement,/開発 \/ dev<\/b>　手順を確認したい/);
   await roomCall("dev","team_retire",{member:"dev",reason:"Finished review"});
   assert.equal((await roomCall("dev","pd_run")).next,"team_return");
+  const afterRetirement = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',
+    {headers:{'cf-access-jwt-assertion':owner}});
+  assert.doesNotMatch(await afterRetirement.text(),/手順を確認したい/);
   await roomCall("dev","team_return");
   await roomCall('lead','send',{room:'review',body:'A visible broadcast'});
   const roomPage = await runtime.dispatchFetch('http://polylinedb.test/ui/rooms?project=parser&room=review',

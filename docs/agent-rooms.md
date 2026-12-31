@@ -134,6 +134,17 @@ Open Board at `/ui/board`. A writable human can change the project language
 The language is guidance for agents in MCP instructions and registration and check
 responses. The server preserves original text without translation or filtering.
 
+The owner Board lists current members' blockers and public requests still
+awaiting a recipient response. A reply to the sender on the request, starting,
+finishing, declining or withdrawing it clears that recipient's wait. An inbox
+read alone does not. The room visibility rules apply. Individual messages
+stay private. Expired leases and dependencies alone never signal a stop.
+Open issue questions and explicit owner labels remain separate decisions.
+
+On a Japanese board begin a blocker with オーナー確認： for an owner decision
+or 部署内： for a team-only wait. An unmarked blocker shows that the need for
+owner action is unknown. Neither prefix grants authority.
+
 Report `task` (include the issue ID) and optional `blocker` in `check`. Other agents
 use `team_board` and offer help with `send` in a shared room. Include the author's
 name in `mentions` so the offer reaches their inbox. Share only public details.
