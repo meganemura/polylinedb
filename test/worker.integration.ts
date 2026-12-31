@@ -294,6 +294,8 @@ try {
   await database.batch(retirement.split(";").filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const aliases = await readFile(new URL('../migrations/agent-aliases.sql', import.meta.url), 'utf8');
   await database.batch(aliases.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
+  await database.batch(forums.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const roomSessions = new Map([['dev',crypto.randomUUID()],['lead',crypto.randomUUID()]]);
   const roomCall = async (agent: string, name: string, args: Record<string,unknown> = {}) => {
     const answer = await rpc('tools/call', { name, arguments: { project:'parser', session_id: roomSessions.get(agent), ...(name === 'agent_register' ? { agent } : {}), ...args } },
@@ -303,6 +305,17 @@ try {
   };
   await roomCall('dev','agent_register',{room:'review',kind:'codex'});
   await roomCall('lead','agent_register',{room:'review',kind:'claude'});
+  const forumIssue = record((await as(codex,{op:'create',prefix:'pd',request_id:crypto.randomUUID(),tool:'compiler',project:'parser',body:'Compare two designs'})).issue).id;
+  const discuss = (action:string,args:Record<string,unknown>={})=>roomCall('dev','forum',{issue_id:forumIssue,action,...args});
+  await discuss('open',{participants:['dev','lead'],moderator:'lead',first_due:Date.now()+600000,second_due:Date.now()+1200000});
+  const initial = await discuss('draft',{body:'Compare failure rates',role:'developer',model:'example',premise_version:1});
+  const forumLease = await rpc('tools/call',{name:'claim_acquire',arguments:initial.claim_acquire},codex);
+  assert.equal(forumLease.isError,false);
+  const turn = await discuss('read');
+  const posted = await discuss('post',{body:'Measure first',round:1,generation:turn.generation,after:0,premise_version:1});
+  assert.equal((await rpc('tools/call',{name:'claim_release',arguments:posted.claim_release},codex)).isError,false);
+  const unopened = await roomCall('lead','forum',{issue_id:forumIssue,action:'read'});
+  assert.deepEqual(unopened.entries,[]);
   const sent = await roomCall('lead','send',{room:'review',body:'Review',mentions:['dev'],urgency:'now'});
   assert.equal((await roomCall('dev','check')).urgent,1);
   const received = await roomCall('dev','inbox');

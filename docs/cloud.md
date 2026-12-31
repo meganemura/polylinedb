@@ -63,7 +63,7 @@ If the selected cloud product cannot broker the connection without exposing cred
 
 ## Refresh a connector's tool list
 
-The Worker advertises 36 daily tools for writers at `/mcp`, including job review, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
+The Worker advertises 36 daily tools for writers at `/mcp`, including forum discussions, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `team_job_review`, `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
 A host can still show an older list, because a connector import can keep the tool list from the time the connector was created.
 After polylinedb adds tools, refresh that import in the host.
 Calls through the saved list still reach the current Worker, so issue data can be current while the import omits tools added later.

@@ -121,6 +121,8 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       assert.equal(writer.length,36);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
+      assert.ok(!writer.includes('team_job_review'));
+      assert.ok((await list(user,'/mcp?tools=all')).includes('team_job_review'));
       assert.ok((await list(user,'/mcp?tools=all')).includes('posts'));
       for (const path of ['/mcp','/mcp?tools=all']) {
         const response = await callMcp(env,user,'tools/call',{name:'posts',arguments:{}},path);
@@ -131,7 +133,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
       assert.deepEqual(sqlite.prepare('SELECT tool,calls FROM hidden_tool_usage').all().map(r=>[r.tool,r.calls]),[['posts',2]]);
       for (const name of ['pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update', 'show',
         'comment', 'claim_acquire', 'claim_renew', 'team_role_join', 'team_board', 'changes', 'memory_show',
-        'team_job_review', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_close_role',
+        'forum', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_close_role',
         'memory_create', 'memory_update', 'dependency_worklist', 'dependency_owner_waits', 'claim_report', 'wait']) {
         assert.ok(writer.includes(name), `default MCP tools/list must advertise ${name}`);
       }
@@ -335,12 +337,184 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
 
 describe('agent rooms over authenticated MCP', () => {
+  async function forumFixture(t: import('node:test').TestContext) {
+    const {sqlite,env} = makeWorkerEnv();
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const jwt = await makeJwt('alice');
+    const project = 'test/forum';
+    const participants = ['lead','design','review','away'];
+    const sessions = new Map(participants.map(name=>[name,randomUUID()]));
+    const call = async (name:string,args:object,refused=false) => {
+      const {json} = await callMcp(env,jwt,'tools/call',{name,arguments:args});
+      assert.equal(json.result?.isError,refused,JSON.stringify(json));
+      const output = json.result.structuredContent;
+      if (refused) assert.notEqual(output.error.code,'internal_error',JSON.stringify(output));
+      return output;
+    };
+    for (const [agent,session_id] of sessions) {
+      await call('agent_register',{project,session_id,agent,kind:'codex',room:'general'});
+    }
+    const create = async (body:string) => (await call('create',{
+      project,body,prefix:'pd',tool:'demo',request_id:randomUUID(),
+    })).issue.id;
+    const issue_id = await create('Which approach meets the constraint?');
+    const action_issue = await create('Check the selected approach');
+    const forum = (agent:string,action:string,args={},refused=false) =>
+      call('forum',{project,session_id:sessions.get(agent),issue_id,action,...args},refused);
+    await forum('lead','open',{participants,moderator:'lead',first_due:Date.now()+120000,second_due:Date.now()+240000});
+    const draft = (agent:string) => forum(agent,'draft',{
+      role:'reviewer',model:'same-model',body:'independent-'+agent,premise_version:1,
+    });
+    const acquire = async (agent:string) => {
+      const {claim_acquire} = await forum(agent,'read');
+      assert.equal(claim_acquire.session_id,sessions.get(agent));
+      const {claim_receipt} = await call('claim_acquire',claim_acquire);
+      const {generation,claim_release} = await forum(agent,'read');
+      assert.equal(generation,claim_receipt.generation);
+      const release = () => call('claim_release',claim_release);
+      return {generation,release};
+    };
+    const page = async () => {
+      const url = 'https://pd.example/ui/rooms?project='+encodeURIComponent(project)+'&forum='+issue_id;
+      const response = await handleRequest(new Request(url,{headers:{'cf-access-jwt-assertion':jwt}}),env,authenticate);
+      assert.equal(response.status,200);
+      return response.text();
+    };
+    return {sqlite,call,forum,draft,acquire,issue_id,action_issue,page,project};
+  }
+
+  it('keeps independent forum positions private and fences posts by session, lease and last read', async t => {
+    const {sqlite,call,forum,draft,acquire,issue_id,action_issue,page,project} = await forumFixture(t);
+    assert.match(await page(),/募集中/);
+    await draft('lead');
+    await draft('design');
+    const first = {body:'firstposition',round:1,after:0,premise_version:1};
+    await forum('lead','post',{...first,generation:1},true);
+    const expired = await acquire('lead');
+    await forum('design','post',{...first,generation:expired.generation},true);
+    sqlite.prepare('UPDATE issue_claims SET acquired_at=1,changed_at=1,expires_at=2 WHERE issue_id=?').run(issue_id);
+    await forum('lead','post',{...first,generation:expired.generation},true);
+    const current = await acquire('lead');
+    await forum('lead','post',{...first,generation:expired.generation},true);
+    // Sharing the actor and display name does not transfer a seat or the lease.
+    const duplicate = {project,session_id:randomUUID()};
+    await call('agent_register',{...duplicate,agent:'lead',kind:'codex',room:'general'});
+    await call('forum',{...duplicate,issue_id,action:'post',...first,generation:current.generation},true);
+    assert.equal((await call('comment',{id:issue_id,body:'unfenced'},true)).error.code,'forum_required');
+    assert.equal((await forum('lead','read')).after,0);
+    await forum('lead','post',{...first,generation:current.generation});
+    await current.release();
+    const unseated = await call('forum',{...duplicate,issue_id,action:'read'});
+    assert.equal(unseated.draft,null);
+    assert.deepEqual(unseated.entries,[]);
+    const blind = await forum('review','read');
+    assert.equal(blind.premise_version,1);
+    assert.equal(blind.participants.length,4);
+    assert.deepEqual(blind.entries,[]);
+    assert.doesNotMatch(JSON.stringify(blind),/firstposition|independent-/);
+    assert.doesNotMatch(JSON.stringify(await call('show',{id:issue_id})),/firstposition|independent-/);
+    assert.deepEqual((await call('search',{query:'firstposition'})).issues,[]);
+    assert.doesNotMatch(JSON.stringify(await call('changes',{since:0})),/firstposition|independent-/);
+    const channel = await page();
+    assert.match(channel,/議論中/);
+    assert.doesNotMatch(channel,/firstposition|independent-/);
+    await call('comment',{id:action_issue,body:'ordinary comment'});
+    const next = await acquire('design');
+    await forum('design','post',{...first,generation:next.generation,body:'newposition'},true);
+    const reopened = await forum('design','read');
+    assert.equal(reopened.draft,'independent-design');
+    assert.equal(reopened.entries.length,1);
+    assert.match(reopened.entries[0].body,/independent-lead[^]*firstposition/);
+    await forum('design','post',{...first,generation:next.generation,body:'newposition',after:reopened.after});
+    await next.release();
+  });
+
+  it('retains the original draft across premise corrections and refuses stale posts', async t => {
+    const {forum,call,draft,acquire,issue_id} = await forumFixture(t);
+    await draft('lead');
+    await call('update',{id:issue_id,changes:[{field:'body',value:'Corrected premise',expected:1}]});
+    const view = await forum('lead','read');
+    assert.equal(view.draft,'independent-lead');
+    assert.equal(view.original_version,1);
+    assert.equal(view.original_premise,'Which approach meets the constraint?');
+    assert.equal(view.premise,'Corrected premise');
+    assert.equal(view.premise_version,2);
+    await forum('review','draft',{role:'design',model:'other',body:'Outdated',premise_version:1},true);
+    const lease = await acquire('lead');
+    const post = {generation:lease.generation,round:1,body:'Updated position',after:0};
+    await forum('lead','post',{...post,premise_version:1},true);
+    await forum('lead','post',{...post,premise_version:2});
+    await lease.release();
+    const posted = await forum('lead','read');
+    assert.equal(posted.draft,'independent-lead');
+    assert.match(posted.entries[0].body,/v1[^]*independent-lead[^]*v2[^]*Updated position/);
+  });
+
+  it('lets a moderator who missed the first round read only when ready to summarize', async t => {
+    const {sqlite,forum,draft,acquire,issue_id} = await forumFixture(t);
+    await draft('design');
+    await draft('away');
+    const lease = await acquire('design');
+    await forum('design','post',{body:'position',round:1,generation:lease.generation,after:0,premise_version:1});
+    await lease.release();
+    assert.equal((await forum('design','read')).claim_acquire,undefined);
+    assert.deepEqual((await forum('lead','read')).entries,[]);
+    sqlite.prepare('UPDATE forums SET first_due=? WHERE issue_id=?').run(Date.now()-5000,issue_id);
+    assert.equal((await forum('away','read')).claim_acquire,undefined);
+    assert.deepEqual((await forum('lead','read')).entries,[]);
+    sqlite.prepare('UPDATE forums SET second_due=? WHERE issue_id=?').run(Date.now()-1000,issue_id);
+    assert.equal((await forum('lead','read')).entries.length,1);
+    assert.deepEqual((await forum('review','read')).entries,[]);
+  });
+
+  it('finishes both forum rounds and assigns a follow-up despite an absent fourth participant', async t => {
+    const {sqlite,forum,draft,acquire,issue_id,action_issue,page} = await forumFixture(t);
+    const present = ['lead','design','review'];
+    await draft('away');
+    const participate = async (agent:string,round:number) => {
+      const lease = await acquire(agent);
+      const view = await forum(agent,'read');
+      assert.equal(view.round,round);
+      await forum(agent,'post',{round,generation:lease.generation,after:view.after,
+        body:agent+' round '+round,premise_version:view.premise_version});
+      await lease.release();
+    };
+    for (const agent of present) {
+      await draft(agent);
+      await participate(agent,1);
+    }
+    const summary = {action_issue,assignee:'review',body:'Check the counterexample',changed:true};
+    await forum('lead','settle',summary,true);
+    assert.equal((await forum('lead','read')).round,1);
+    sqlite.prepare('UPDATE forums SET first_due=? WHERE issue_id=?').run(Date.now()-10000,issue_id);
+    for (const agent of present) await participate(agent,2);
+    const wrap = await forum('lead','read');
+    assert.equal(wrap.round,0);
+    assert.equal(wrap.entries.length,6);
+    assert.equal(wrap.participants.find((p:{name:string})=>p.name==='away').absent_round,1);
+    const summaryPage = await page();
+    assert.match(summaryPage,/まとめ中/);
+    assert.match(summaryPage,/欠席/);
+    await forum('design','settle',summary,true);
+    await forum('lead','settle',summary);
+    const result = await forum('lead','read');
+    assert.equal(result.conclusion,summary.body);
+    assert.equal(result.assignee,'review');
+    assert.equal(result.action_issue,action_issue);
+    const closed = await page();
+    assert.match(closed,/決着/);
+    assert.match(closed,/review round 2/);
+    assert.doesNotMatch(closed,/independent-away/);
+    await forum('lead','settle',{...summary,body:'overwrite'},true);
+  });
+
   it('lets only a human owner inspect public room receipts without reading for members', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       'access:owner', {actor:'access:member',role:'agent'}, {actor:'access:viewer',role:'reader'},

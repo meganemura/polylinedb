@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Apply migrations/forums.sql after the room migrations. The new writer forum tool accepts open, read, draft, post and settle. It replaces team_job_review in default discovery only. Refresh MCP schemas. Ordinary comments on forum tickets are rejected. No base version, secret or CLI changes.
+
 - The local migration trial now exercises self-retirement after a rename. A peer in the same department cannot retire another member.
 
 - Apply migrations/agent-aliases.sql once before Worker rollout. agent_register.rename_to preserves identity and reserves old names. team_retire.pending accepts decline or handoff with authorized conflict details. Refresh tool schemas. No base schema, CLI or secret changes.

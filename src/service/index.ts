@@ -104,6 +104,9 @@ function publicError(error: unknown, at: FailedAt): { status: number; body: Reco
   if (error instanceof AccessError) {
     return { status: error.status, body: { error: { code: error.code, message: error.message } } };
   }
+  if (error instanceof Error && error.message.includes('forum_required')) {
+    return {status:409,body:{error:{code:'forum_required',message:'Use forum with a participant session and a current claim.'}}};
+  }
   const limit = dailyLimitReached(error);
   if (limit !== undefined) {
     console.error({ event: 'storage_limit_reached', ...at, limit });

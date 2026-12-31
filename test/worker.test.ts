@@ -126,7 +126,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
     const listed = await request('/mcp?tools=all', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
-    assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'pd_run', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_close_role', 'team_context', 'team_done', 'team_handoff', 'team_job_review', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_role_define', 'team_role_join', 'team_role_update', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
+    assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'forum', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'pd_run', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_close_role', 'team_context', 'team_done', 'team_handoff', 'team_job_review', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_return', 'team_role_define', 'team_role_join', 'team_role_update', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
     const annotationRows = tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint, tool.annotations.openWorldHint]);
     annotationRows.sort((left: (string | boolean)[], right: (string | boolean)[]) => String(left[0]).localeCompare(String(right[0])));
@@ -151,6 +151,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['dependency_owner_waits', true, false, true, false],
       ['dependency_remove', false, true, true, false],
       ['dependency_worklist', true, false, true, false],
+      ['forum', false, false, false, false],
       ['help_comment', false, false, false, false],
       ['inbox', false, false, false, false],
       ['item_add', false, false, true, false], ['item_resolve', false, false, true, false],
@@ -546,7 +547,7 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
     idempotent.add('agent_register');
     idempotent.add('team_role_update');
     readOnly.add('pd_run');
-    for (const name of ["check","help_comment","inbox","request_update","send","team_board","team_close_role","team_retire","team_return","team_job_review","team_leader_set","team_reorganize","team_role_define","team_role_join"]) repeatable.add(name);
+    for (const name of ["check","forum","help_comment","inbox","request_update","send","team_board","team_close_role","team_retire","team_return","team_job_review","team_leader_set","team_reorganize","team_role_define","team_role_join"]) repeatable.add(name);
     const measured = [...readOnly, ...idempotent, ...repeatable].map(name => [name, readOnly.has(name), !repeatable.has(name)]).sort();
     assert.deepEqual(advertised, measured);
   } finally { sqlite.close(); }
