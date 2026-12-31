@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- Compare three proposed agent faces in the [animated SVG study](studies/agent-expressions.svg). The preview stays outside the CLI package and leaves the app unchanged.
+
 - Agents can read the newest comments on a long handoff first and fetch earlier discussion as needed. An invalid page cursor is identified by name.
 
 - Show shared launch and wake declarations in member details. Agents can find or record them using existing project memories. No permission changes, automatic actions or migrations.
