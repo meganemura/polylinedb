@@ -2744,6 +2744,22 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(historical,/Faster/);
     assert.doesNotMatch(historical,/🟢 継続/);
   });
+  it('names missing signal fields without recording incomplete reports',async t=>{
+    const {root,sqlite}=await retirementFixture(t);
+    const fields={signal_role:'HQ',progress:'Private details',evidence:'Internal'};
+    for (const signal of ['yellow','red']) {
+      for (const extra of [{},{need:'  '}]) {
+        const result=await root('check',{...fields,signal,...extra},true);
+        assert.equal(result.error.code,'invalid_input');
+        assert.match(result.error.message,/need.*help or decision/);
+        assert.doesNotMatch(result.error.message,/Private details|Internal/);
+      }
+    }
+    const incomplete=await root('check',{signal:'yellow',percent:0},true);
+    assert.match(incomplete.error.message,/signal_role, progress, evidence, target, need/);
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,0);
+    assert.equal((await root('check',{...fields,signal:'blue',percent:0,target:'Done'})).saved_signal.percent,0);
+  });
   it('records a leader signal once with a completed request and leaves stale reports dated', async t => {
     const {root,register,approve,sqlite,html}=await retirementFixture(t);
     await approve('Build','HQ');

@@ -154,6 +154,16 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
   const schema = roomTools.find(t => t.name === name)?.inputSchema;
   if (!schema) invalid();
   requireFields(input, Object.keys(schema.properties), schema.required);
+  if (name==='check') {
+    const required=['signal_role','signal','progress','evidence'];
+    if ('percent' in input || 'target' in input) required.push('percent','target');
+    if (input.signal==='yellow' || input.signal==='red') required.push('need');
+    if (required.some(key=>key in input) || 'need' in input) {
+      const missing=required.filter(key=>input[key]==null || (typeof input[key]==='string' && !input[key].trim()));
+      if (missing.length) throw new PolylinedbError('invalid_input',
+        'Missing signal fields: '+missing.join(', ')+'.'+(missing.includes('need')?' For yellow or red, use need to describe the help or decision required.':''));
+    }
+  }
   for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
   const args = input as Args;
   if (args.guide) {
@@ -296,12 +306,6 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {
-    if (args.percent!==undefined || args.target!==undefined) {
-      if (!args.signal_role || args.percent===undefined || !args.target) invalid();
-    }
-    if (args.signal_role || args.signal || args.progress || args.evidence || args.need) {
-      if (!args.signal_role || !args.signal || !args.progress || !args.evidence || (args.signal!=='blue' && !args.need)) invalid();
-    }
     if (args.done_messages && !args.finished) invalid();
     if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
     if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
