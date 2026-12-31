@@ -178,7 +178,7 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
 
     async inbox(addressed = true, urgentOnly = false) {
       // Both statements see the same page inside one atomic batch.
-      const fields = 'm.id,m.room,m.topic,m.kind,m.reply_to,(SELECT name FROM agent_tags WHERE id=m.writer) AS writer,m.body,m.urgency,m.sent_at';
+      const fields = `m.id,m.room,m.topic,m.kind,m.reply_to,CASE WHEN m.send_key GLOB 'board-mission:*' THEN 'Board' ELSE (SELECT name FROM agent_tags WHERE id=m.writer) END AS writer,m.body,m.urgency,m.sent_at`;
       const [messages, , counts] = await db.batch([{
         sql: page(urgentOnly, addressed ? fields : fields+', '+immediate+' AS full_body'),
         params: [agent, Number(addressed)],

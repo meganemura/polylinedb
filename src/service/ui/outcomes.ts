@@ -37,7 +37,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   // Fetch a bounded margin around midnight, then apply the board calendar.
   // Keep old reports in weekly history without presenting them as current.
   const [result]=await db.batch([{
-    sql:`SELECT l.role,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
+    sql:`SELECT l.role,l.parent IS NULL AS top_role,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
         earlier.id AS earlier_id,
         (s.active=1 AND s.leader IS l.leader AND s.membership IS m.joined AND s.mission IS r.mission) AS current_report,
         prev.percent AS previous,prev.reported AS previous_date,
@@ -81,12 +81,12 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
-  const cards=[...groups].sort((a,b)=>Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
+  const cards=[...groups].sort((a,b)=>Number(b[1][0]?.top_role)-Number(a[1][0]?.top_role) || Number(b[1][0]?.reported??0)-Number(a[1][0]?.reported??0)).map(([role,rows])=>{
     const latest=rows.find(r=>r.current_report);
     const status=!latest?'':latest.signal==='red'?'🔴 判断待ち':latest.signal==='yellow'?'🟡 懸念あり':'🟢 継続';
     const reports=rows.map(r=>`<div>${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`).join('');
-    return `<section><h2><a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
+    return `<section><h2>${rows[0]?.top_role ? "全体 · " : ""}<a href="/ui/board?project=${project}&amp;dept=${encodeURIComponent(role)}">${escape(role)}</a><span>${latest ? comparison(latest,week) : ''} ${status}</span></h2>
       ${reports||'<p>まだ報告なし</p>'}</section>`;
   }).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;

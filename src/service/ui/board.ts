@@ -4,7 +4,7 @@ import { visualBoard, agentDisplay, agentFace, roster, departmentLinks } from '.
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -74,6 +74,7 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
+textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:inherit;resize:vertical;margin:8px 0}
 .node{position:relative;anchor-name:--node;anchor-scope:--node}
 .node:hover,.node:focus-visible{z-index:3}
 .preview,.face-name{display:none;position:absolute;z-index:4;left:0;top:100%;width:100%;padding:10px 12px;background:var(--surface);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 18px #11182724;color:var(--ink);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
@@ -182,7 +183,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const form = new URLSearchParams(await request.text());
     let location = action;
     if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
-      await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve');
+      await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve',form.get('rootMission')??undefined);
+    } else if (form.has('rootMission') && form.has('previous')) {
+      const role=form.get('role')??'';
+      await saveRootMission(db,project,role,form.get('previous')!.replace(/\r\n?/g,'\n'),form.get('rootMission')!);
+      location+='&dept='+encodeURIComponent(role);
     } else if (form.has('hiring')) {
       await grantHiring(db,project,form.get('role') ?? '',Number(form.get('joined')),form.get('hiring')==='grant');
     } else if (form.has('timezone') || form.has('language')) {
@@ -249,6 +254,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     }
     return null;
   }
+  const charter=manage && current && (roles.some(r=>r.parent===null && !r.mission && r.role===url.searchParams.get('dept')) ||
+    jobs.some(j=>j.kind==='role' && j.parent===null && j.state==='pending'))
+    ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title='Project charter' ORDER BY updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
+  const missionField=(value:unknown)=>`<label>プロジェクトのゴール（ミッション）
+    <textarea name="rootMission" rows="6" maxlength="1000" required>${text(value)}</textarea></label>`;
   const openings = jobs.map(job => `<article id="job-${text(job.id)}">
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
@@ -256,8 +266,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     ${brief(job) || '<p><em>ミッション未設定</em></p>'}
     ${manage && job.state==='pending' ? `<form method="post" action="${action}">
       <input type="hidden" name="job" value="${text(job.id)}">
+      ${job.kind==='role' && job.parent===null ? missionField(charter || job.mission) : ''}
       <button name="decision" value="approve">募集を開始</button>
-      <button name="decision" value="reject">見送る</button></form>` : ''}</article>`).join('');
+      <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
   const consulting = (a: typeof agents[number]) => recent.has(a.name) && !!a.blocker;
@@ -470,6 +481,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <div class="detail">${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
+      ${manage && r.parent===null ? `<form method="post" action="${action}">
+        <input type="hidden" name="role" value="${text(r.role)}">
+        <input type="hidden" name="previous" value="${text(r.mission)}">
+        ${missionField(r.mission || charter)}
+        <button>ミッションを保存</button></form>` : ''}
       ${practices.filter(p=>p.target===r.role).map(p=>
         `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
         ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}

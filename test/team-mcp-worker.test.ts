@@ -975,7 +975,7 @@ describe('agent rooms over authenticated MCP', () => {
     await lead(a,'agent_register',{...register,agent:'lead'});
     await dev(a,'agent_register',{...register,agent:'dev'});
     for (const [call,kind] of [[lead,'role'],[dev,'opening']] as const) {
-      const job = await call(a,'team_role_define',{role,kind,purpose:'Review releases'});
+      const job = await call(a,'team_role_define',{role,kind,purpose:'Review releases',...kind==='role'?{mission:'Ship safely'}:{}});
       assert.equal((await page(a,'job='+job.id+'&decision=approve')).status,303);
       await call(a,'team_role_join',{role});
     }
@@ -1143,7 +1143,9 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(guidance.body,shared);
     assert.equal(guidance.truncated,0);
     await first('team_role_join',{role:'経営'},true);
-    assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,303);
+    assert.equal((await page(owner,'job='+proposal.id+'&decision=approve')).status,400);
+    for(const jwt of [token,viewer]) assert.equal((await page(jwt,'rootMission=Edit&role=経営&previous=')).status,403);
+    assert.equal((await page(owner,'job='+proposal.id+'&decision=approve&rootMission=Lead')).status,303);
     await root('team_role_join',{role:'経営'});
     await duplicate('team_role_join',{role:'経営'},true);
     note('other','Role handoff: 経営','different project');
@@ -1387,7 +1389,7 @@ describe('agent rooms over authenticated MCP', () => {
       await call('agent_register',{agent,kind:'codex',room:'work'});
     }
     const role = async (name: string, parent?: string) =>
-      (await root('team_role_define',{role:name,purpose:name,...parent ? {parent} : {}})).id;
+      (await root('team_role_define',{role:name,purpose:name,...parent ? {parent} : {mission:'Lead'}})).id;
     const opening = async (name: string) =>
       (await root('team_role_define',{role:name,kind:'opening',purpose:'one more'})).id;
     const review = (call: typeof root, job: number, refusal?: RegExp, decision = 'approve') =>
@@ -1441,6 +1443,44 @@ describe('agent rooms over authenticated MCP', () => {
     await core('team_role_join',{role:'Deep'});
     await review(trust,await opening('Deep'));
   });
+  it('lets only a human save the root mission and reports the overall estimate first',async t=>{
+    const {root,register,approve,sqlite,env,owner,project,html}=await retirementFixture(t);
+    const path='https://pd.example/ui/board?project='+encodeURIComponent(project);
+    const post=(role:string,previous:string,rootMission:string,origin='https://pd.example')=>
+      handleRequest(new Request(path,{method:'POST',headers:{origin,'cf-access-jwt-assertion':owner},
+        body:new URLSearchParams({role,previous,rootMission})}),env,authenticate);
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await dev('team_role_join',{role:'Build'});
+    await root('team_role_update',{role:'Build',mission:'Build things'});
+    await dev('inbox');
+    await root('team_role_update',{role:'HQ',mission:'Self edit'},true);
+    sqlite.exec("UPDATE board_roles SET mission=NULL WHERE role='HQ'");
+    const charter=await callHttp(env,owner,{op:'memory_create',project,prefix:'pd',request_id:randomUUID(),
+      title:'Project charter',body:'Ship <safely>'});
+    assert.equal(charter.status,200);
+    assert.match(await html('HQ'),/name="rootMission"[^>]*>Ship &lt;safely&gt;/);
+    assert.doesNotMatch(await html('Build'),/name="rootMission"/);
+    assert.equal((await post('HQ','','Ship','https://other.example')).status,403);
+    assert.equal((await post('HQ','','  ')).status,400);
+    assert.equal((await post('Build','Build things','Edited')).status,409);
+    const saved=await post('HQ','','Ship');
+    assert.equal(saved.status,303);
+    assert.match(saved.headers.get('location')!,/dept=HQ/);
+    assert.match(await html('HQ'),/ミッション<\/strong>　Ship/);
+    assert.equal((await post('HQ','','Stale')).status,409);
+    assert.equal((await post('HQ','Ship','Ship')).status,303);
+    const inbox=await root('inbox');
+    assert.deepEqual(inbox.messages.map((m:{writer:string})=>m.writer),['Board']);
+    assert.equal((await dev('inbox')).messages.length,0);
+    assert.equal((await root('pd_run')).roles[0].mission,'Ship');
+    const report={signal:'blue',progress:'Ready',evidence:'Passed',target:'All ready'};
+    await root('check',{...report,signal_role:'HQ',percent:35});
+    await dev('check',{...report,signal_role:'Build',percent:60});
+    const today=await handleRequest(new Request(path.replace('/board','/today'),{
+      headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
+    assert.match(await today.text(),/全体 · [^]*?HQ<\/a>[^]*?35%[^]*?All ready[^]*?Build<\/a>/);
+  });
   async function retirementFixture(t: import('node:test').TestContext) {
     const {sqlite,env} = makeWorkerEnv();
     t.after(() => sqlite.close());
@@ -1460,7 +1500,7 @@ describe('agent rooms over authenticated MCP', () => {
     const root = await register('chief');
     const board = () => root('team_board',{full:true});
     const approve = async (role: string, parent?: string, kind = 'role') => {
-      const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : {}});
+      const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : kind==='role'?{mission:'Lead'}:{}});
       const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
         method:'POST',body:'job='+id+'&decision=approve',headers:{origin:'https://pd.example',
           'cf-access-jwt-assertion':owner,'content-type':'application/x-www-form-urlencoded'},
