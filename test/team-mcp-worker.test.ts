@@ -1470,6 +1470,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await post('Build','Build things','Edited')).status,409);
     const saved=await post('HQ','','Ship');
     assert.equal(saved.status,303);
+    assert.equal((await post('HQ','','Ship')).status,303);
     assert.match(saved.headers.get('location')!,/dept=HQ/);
     assert.match(await html('HQ'),/ミッション<\/strong>　Ship/);
     assert.equal((await post('HQ','','Stale')).status,409);
