@@ -3,7 +3,7 @@ import { agentDisplay, agentFace, roster, departmentLinks } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { practiceRows, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
+import { practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, grantHiring, decideJob, appoint, boardProjects, roomProject, setLanguage, teamBoard } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -11,6 +11,7 @@ import { availableZones, zoneSetting, saveZone } from './zone.ts';
 
 const text = (v: unknown) => escape(String(v ?? ''));
 const styles = `
+.pulls{margin:16px 0;padding:14px;border:1px solid var(--hair);border-radius:10px}.pulls h2{margin:0}.pulls>small{width:100%}.pulls summary{color:var(--you)}
 :root{color-scheme:light}
 main{overflow-wrap:anywhere}
 main header,section,main form,.board-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -183,6 +184,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
+  if (memberName !== null && url.searchParams.has('dept')) return new Response('Choose one member or department',{status:400});
   const [board,practices,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
     project ? teamBoard(db,project) : null,
     project ? practiceRows(db,project) : [],
@@ -354,6 +356,21 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${r.need?'<p>必要なこと　'+text(r.need)+'</p>':''}
       <small>早めの申告は支援につながります。操作の承認は別途必要です。</small></section>`;
   }
+
+  const scopeName = memberName ?? department;
+  const historyRows = manage && project && scopeName ? await pullHistory(db,project,memberName ? 'agent':'role',scopeName) : [];
+  const pullList = manage && scopeName ? `<section class="pulls"><h2>作成した PR</h2>
+    <small>登録前の分は含みません。最終確認時点の状態です。</small>
+    ${['draft','open','merged','closed','unknown'].map((key,index)=>{
+      const entries = historyRows.filter(row=>row.bucket===key);
+      const label = ['下書き','オープン','マージ済み','未マージで終了','未確認'][index];
+      const total = Number(entries[0]?.total ?? 0);
+      if (!total) return key==='unknown' ? '' : `<span>${label} 0</span>`;
+      return `<details><summary>${label} ${total}件</summary>
+        ${total>10?'<small>直近の10件</small>':''}
+        ${entries.map(row=>`<p><a rel="noreferrer" href="https://github.com/${text(row.repository)}/pull/${Number(row.number)}">${text(row.repository)}#${Number(row.number)}</a>
+        <small>${row.checked_at ? boardTime(row.checked_at) : '未確認'}</small></p>`).join('')}</details>`;
+    }).join('')}</section>` : '';
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
     const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>rank(a)-rank(b));
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
@@ -403,7 +420,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
         ${signalLabel(r)}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
-      return `<li><article><h1>${text(r.role)}</h1>
+      return `<li><article><h1>${text(r.role)}</h1>${pullList}
       <div class="detail">${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
@@ -464,7 +481,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ${tasks[0]?issue(tasks[0]):''}
         <p class="current">${task || (selected.standby ? text(selected.standby) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
         <div class="flag">${requests.alerts?'依頼 · '+requests.alerts:''}</div>
-      </article>
+      </article>${pullList}
       ${priority}
       <article>
         <h2>部署とミッション</h2>

@@ -2898,6 +2898,40 @@
     ],
     "additionalProperties": false
   },
+  "team_pull_register": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "url": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "role",
+      "url"
+    ],
+    "additionalProperties": false
+  },
   "team_relief": {
     "type": "object",
     "properties": {

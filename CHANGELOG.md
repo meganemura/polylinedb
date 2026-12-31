@@ -327,6 +327,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Add check at_break, inbox urgent_only and team_board full. Prioritize addressed replies and current help topics, preserve deferred receipts and return the complete shared work convention with changed context.
 - Test the remaining deferred message after a 25-item inbox page during work and at a break.
 
+- Apply migrations/board-pull-requests.sql before deploying. Full MCP catalog adds team_pull_register(project, session_id, role, url). Optional POLYLINEDB_PUBLIC_PULL_REPOSITORIES and a separately enabled scheduled trigger refresh public status. No credentials required. Management requests combining agent and dept return HTTP 400.
 - Omit both role permission summaries when owner decision labels repeat or a role contains a fenced example. Keep the original role text.
 - Require one standalone permission heading before owner decisions for a permission preview. Recheck the selected role by name and preserve later title edits on resume.
 - pd-run requires a session title check on registration, relief, resume and rename. Codex targets the current thread by omitting threadId. No server changes.

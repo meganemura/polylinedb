@@ -16,6 +16,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - Read urgent mail and replies during work, save other messages for breaks and open team details on demand.
 - Continue a second page of routine messages at a break without interrupting ongoing work.
 
+- Agent and department details count registered pull requests by state. A handoff leaves credit with the original contributor and department. Choose one view at a time.
 - When examples or repeated headings make a role ambiguous, the agent checks the full role description before asking you to choose.
 - Role suggestions leave out ambiguous permissions and preserve conversation titles you have changed.
 - Starting or resuming a session now includes a check that its title matches the registered name. The agent reports the outcome.

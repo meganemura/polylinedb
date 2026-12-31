@@ -1,4 +1,5 @@
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
+import { refreshPublicPull } from './pull-refresh.ts';
 import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
 import { catalog, countHidden } from './tool-catalog.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
@@ -15,6 +16,7 @@ import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts
 export type Environment = AccessSettings & ImageEnvironment & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
+  PUBLIC_PULL_REPOSITORIES?: string;
 } & { [Name in (typeof dispatchSecretNames)[number]]?: string };
 
 const verifyAccess = createAccessVerifier();
@@ -365,7 +367,11 @@ export async function handleRequest(
   }
 }
 
-export default { fetch: (request: Request, env: Environment) => handleRequest(request, env) };
+export default {
+  scheduled: async (_event: unknown, env: Environment) => {
+    if (env.PUBLIC_PULL_REPOSITORIES) await refreshPublicPull(d1Executor(env.DB),env.PUBLIC_PULL_REPOSITORIES);
+  },
+  fetch: (request: Request, env: Environment) => handleRequest(request, env) };
 
 export type { AccessSettings, AccessRole, Caller } from './access.ts';
 export type { D1DatabaseLike } from './d1.ts';
