@@ -319,6 +319,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+- Keep invalid_input for incomplete check signals and list missing field names without echoing submitted values.
 - Accept repeated root mission submissions only when the stored value matches, without another update or notice.
 - Export saveRootMission through the records room board surface.
 - Use the shared draft only for blank missions and omit the lane color on the hosted outcomes link.
