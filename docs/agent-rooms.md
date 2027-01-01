@@ -469,6 +469,14 @@ readers (`roles`), the addressed `requests`, those still `unread`, and
 counts twice, and a withdrawn one not at all. Members without a role stand under
 a null role.
 
+With operator approval, apply [request-starts.sql](../migrations/request-starts.sql)
+after agent-rooms.sql. Each group then includes `recorded_starts`,
+`missing_starts` and `median_first_start_seconds` (null without samples).
+The clock runs from the original message to the first reported transition from
+delivered to started for that recipient. Extending a deadline leaves it unchanged.
+Missing reports include older starts, work finished without reporting a start,
+and requests still waiting. A report does not establish when work actually began.
+
 Compare the median first read time over equal windows and include the counts
 of undelivered and still unread requests. An inbox read only shows retrieval.
 Use started, done and declined to tell whether anyone accepted or finished.

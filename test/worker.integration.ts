@@ -556,7 +556,14 @@ try {
   assert.deepEqual((await roomCall('lead','check',{at_break:true})).standby_attention,['reviewer']);
   assert.equal((await roomCall('lead','check',{at_break:true})).standby_attention,undefined);
   await roomCall('dev','inbox');
+  const starts = await readFile(new URL('../migrations/request-starts.sql',import.meta.url),'utf8');
+  await database.batch(starts.trim().split(/;\s*\n\s*\n/).map(sql=>database.prepare(sql)));
+  await database.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').bind(Date.now()-60000,missed.message).run();
+  await roomCall('dev','request_update',{message:missed.message,state:'started',expected:Date.now()+60000});
   await roomCall('dev','request_update',{message:missed.message,state:'done'});
+  const startWaits = record(record((await roomCall('lead','team_board',{full:true})).waits).recent);
+  assert.equal(startWaits.recorded_starts,1);
+  assert.ok(typeof startWaits.median_first_start_seconds==='number' && startWaits.median_first_start_seconds>=59);
   await roomCall('dev','check',{finished:true,standby:'手空き：次の依頼'});
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
   await database.prepare("UPDATE agent_tags SET last_check=1 WHERE name='reviewer'").run();
