@@ -29,6 +29,9 @@ export type { LaunchSent } from './launch.ts';
 export { countStandings, followedMetrics, setTarget } from './metrics.ts';
 export type { Followed, Point, Standing } from './metrics.ts';
 export { departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './department-issues.ts';
+export { floor } from './floor.ts';
+export { issueDepartment } from './department-issues.ts';
+export type { Box, Stage } from './floor.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };

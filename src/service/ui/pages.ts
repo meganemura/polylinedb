@@ -6,6 +6,7 @@ import { avatar, bodyAfterTitle, canDispatch, canWrite, clockTime, disclose, doc
   joined, labelChip, lang, lanePanel, liveForm, mono, pageHead, person, plural, priorityChip, projectHref, secondsOf, shortProject, shortTitle, statusChip,
   statusWord, timeTag, title, whose, workflowLabels, zoneLabel, type Lane, type TabCounts, type Viewer } from './html.ts';
 import type { TeamView } from './reads.ts';
+import { issueDetail, issueStyles } from './issue.ts';
 import { flash, hero, sinceYesterday, type DoneKind } from './brief.ts';
 import { answerForm, blockedRow, claimRow, commentForm, decideForm, dispatchForm, dispatchLine, doneForm, expiredRow, holderName, leaseBar, plainRow,
   queueRow, readyRow, unblockForm, waiveForm, youRow } from './rows.ts';
@@ -393,13 +394,15 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;
-export function projectPage(page: { departments?: readonly string[]; tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
+export function projectPage(page: { floor?: boolean; departments?: readonly string[]; tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
   const now = page.filters;
   const href = (change: { [K in keyof ProjectFilters]: ProjectFilters[K] | undefined }, tool = page.tool) => {
     const next = { ...now, ...change };
     const params = new URLSearchParams();
     for (const name of ['status', 'label', 'priority', 'work', 'agent', 'department', 'words'] as const) if (next[name] !== undefined) params.set(name, String(next[name]));
     if (next.newest) params.set('order', 'updated');
+    // Without this the address of the whole list is the address of the floor.
+    if (page.floor && tool === null && [...params.keys()].every(name => name === 'department')) params.set('view','list');
     const query = params.toString();
     return `${projectHref(tool, page.project)}${query === '' ? '' : `?${query}`}`;
   };
@@ -416,7 +419,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const words = (name: 'agent' | 'words', label: string, hint: string) => `<div class="field"><label for="if-${name}">${label}</label><input id="if-${name}" type="search" name="${name}" maxlength="256" value="${escape(now[name] ?? '')}" placeholder="${hint}" autocapitalize="none" spellcheck="false"></div>`;
   const kept = (name: 'status' | 'label') => now[name] === undefined ? '' : `<input type="hidden" name="${name}" value="${escape(now[name])}">`;
   // The form holds what the links above cannot list, and carries the chosen links along.
-  const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${kept('status')}${kept('label')}`
+  const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${page.floor ? '<input type="hidden" name="view" value="list">' : ''}${kept('status')}${kept('label')}`
     + choice('priority', 'Priority', [['', 'Any'], ...[0, 1, 2, 3, 4].map(value => [String(value), `P${value}`] as const)], now.priority === undefined ? '' : String(now.priority))
     + choice('work', 'Work', [['', 'Any'], ['claimed', 'In progress by an agent'], ['waiting', 'Waiting on another issue'], ['free', 'Free to take']], now.work ?? '')
     + (page.departments?.length || now.department ? choice('department', 'Department', [['', 'Any'], ...[...new Set([...page.departments ?? [], ...now.department ? [now.department] : []])].map(name => [escape(name), escape(name)] as const)], escape(now.department ?? '')) : '')
@@ -427,7 +430,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const workWords = { claimed: 'in progress by an agent', waiting: 'waiting on another issue', free: 'free to take' } as const;
   const chosen = [now.label, now.priority === undefined ? undefined : `P${now.priority}`, now.work && workWords[now.work], now.agent, now.department, now.words && `“${now.words}”`, now.newest && 'newest update first'].filter(Boolean);
   const more = `<details class="filter-box"><summary class="btn sm ghost">More filters${chosen.length === 0 ? '' : escape(`: ${chosen.join(' · ')}`)}</summary>${marks}${narrow}</details>`
-    + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}">Clear filters</a></div>`);
+    + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}${page.floor ? '?view=list' : ''}">Clear filters</a></div>`);
   const rows = page.issues.map(row => {
     const notes = [
       ...(page.tool === null ? [escape(row.issue.tool)] : []),
@@ -446,7 +449,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const create = !canWrite(viewer) ? '' : target === undefined ? 'Choose a tool above to create an issue in this project.'
     : `<a class="btn sm" href="/ui/new?project=${encodeURIComponent(`${target}\n${page.project}`)}">${icon('plus', true)}New issue here</a>`;
   return document({ title: page.project, viewer, counts, tab: 'issues',
-    body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="/ui/projects">${icon('back', true)}Projects</a></nav>`
+    body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="${page.floor ? escape(projectHref(null, page.project)) : '/ui/projects'}">${icon('back', true)}${page.floor ? 'Issues' : 'Projects'}</a></nav>`
       + pageHead(page.project, `${escape(page.tool ?? "All tools")} · unfinished issues, then the latest closed`) + tools + states + more + `<div class="board">${list}${closed}</div><p class="closing">${create}</p>` });
 }
 
@@ -523,7 +526,7 @@ function itemEntry(issueId: string, item: Item, viewer: Viewer, write: boolean):
 export type IssueImage = { id: string; mime: string; size: number; comment_id: string | null };
 
 /** The issue page. `top` holds a conflict or a result above the title; `note` refills the decision note after a conflict. */
-export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, top = '', note = '', images: IssueImage[] = []): string {
+export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, top = '', note = '', images: IssueImage[] = [], department: string | null = null): string {
   const { issue } = view;
   const id = issue.id;
   const back = `/ui/i/${id}`;
@@ -540,23 +543,23 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   const write = canWrite(viewer);
   const text = title(issue.body);
 
-  const cards: string[] = [];
+  const cards = new Map<string, string>();
   if (write && decide) {
-    cards.push(`<section class="card themed l-you" id="decide"><h2>Your decision</h2><p class="hint">The note is saved as a comment. Approve clears owner-decision and adds ready. Decline closes it. Defer parks it and keeps the label.</p>${decideForm(issue, '/ui', viewer, true, note)}</section>`);
+    cards.set('decide', `<section class="card themed l-you" id="decide"><h2>Your decision</h2><p class="hint">The note is saved as a comment. Approve clears owner-decision and adds ready. Decline closes it. Defer parks it and keeps the label.</p>${decideForm(issue, '/ui', viewer, true, note)}</section>`);
   }
   if (write && act) {
-    cards.push(`<section class="card themed l-you" id="done"><h2>Your action</h2><p class="hint">Mark done saves your note as a comment and closes the issue. Not now parks it. Hand back to agents clears owner-action and adds ready.</p>${doneForm(issue, '/ui', true, note)}</section>`);
+    cards.set('done', `<section class="card themed l-you" id="done"><h2>Your action</h2><p class="hint">Mark done saves your note as a comment and closes the issue. Not now parks it. Hand back to agents clears owner-action and adds ready.</p>${doneForm(issue, '/ui', true, note)}</section>`);
   }
   if (view.items.length > 0) {
     const hint = openItems.length === 0 ? 'Every ask is answered or withdrawn, and every check is met or waived.'
       : 'An open ask keeps the issue off the ready list. An open ask or an unmet check holds close and the queue handoff. The agent meets a check with evidence; a person may waive it with a reason.';
-    cards.push(`<section class="card${openAsks > 0 ? ' themed l-you' : ''}" id="items"><h2>Asks and checks <span class="count">${openItems.length} open</span></h2><p class="hint">${hint}</p>`
+    cards.set('items', `<section class="card${openAsks > 0 ? ' themed l-you' : ''}" id="items"><h2>Asks and checks <span class="count">${openItems.length} open</span></h2><p class="hint">${hint}</p>`
       + `<ol class="tl">${view.items.map(item => itemEntry(id, item, viewer, write)).join('')}</ol></section>`);
   }
   const rest = bodyAfterTitle(issue.body);
   const edit = write ? disclose('Edit text', 'edit', liveForm(`/ui/i/${id}/body`, { return: back, 'v.body': issue.versions.body },
     `<div class="field"><label for="eb">Issue text</label><textarea id="eb" name="body" rows="10">${escape(issue.body)}</textarea></div><button class="btn sm">Save text</button>`, false), true) : '';
-  cards.push(`<section class="card" id="text"><h2>Text</h2><div class="prose"${lang(rest)}>${rest.trim() === '' ? '<span class="hint">No further text.</span>' : escape(rest)}</div>${edit === '' ? '' : `<div class="acts">${edit}</div>`}</section>`);
+  cards.set('text', `<section class="card" id="text"><h2>Text</h2><div class="prose"${lang(rest)}>${rest.trim() === '' ? '<span class="hint">No further text.</span>' : escape(rest)}</div>${edit === '' ? '' : `<div class="acts">${edit}</div>`}</section>`);
 
   const claimLine = view.claim.state === 'never_claimed' ? '<p>Not claimed.</p>'
     : `<div class="meta"><b>${escape(holderName(viewer, view.claim))}</b><span>${view.claim.state === 'active' ? 'holds this until' : view.claim.state === 'released' ? 'released it; the lease ran to' : 'held this until'} ${timeTag(view.claim.expiresAt, fullTime(view.claim.expiresAt, viewer.zone))}</span></div>`
@@ -567,7 +570,7 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     agent += startable || viewer.dispatch === 'unavailable' ? form : disclose('Dispatch anyway', 'send', form, true);
   }
   if (viewer.role === 'agent') agent += '<p class="hint">Signed in as an agent. Dispatch is not offered to agents.</p>';
-  cards.push(`<section class="card l-agents" id="dispatch"><h2>Agent</h2>${agent}</section>`);
+  cards.set('dispatch', `<section class="card l-agents" id="dispatch"><h2>Agent</h2>${agent}</section>`);
 
   const blockerItem = (blocker: { id: string; status: Status }, removable: boolean) => `<li>${idLink(blocker.id)}${statusChip(blocker.status)}`
     + `${removable && write ? disclose('Remove', 'x', unblockForm(id, blocker.id, view.dependencyRevision, back), true) : ''}</li>`;
@@ -576,17 +579,17 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   const addBlocker = write ? liveForm(`/ui/i/${id}/blockers/add`, { return: back, 'v.blockers': view.dependencyRevision },
     '<div class="field"><label for="ab">Wait on another issue</label><input id="ab" type="text" name="blocker" required placeholder="e.g. pd-65.3" autocapitalize="none" autocomplete="off" spellcheck="false"></div>'
     + `<button class="btn sm ghost">${icon('link', true)}Add blocker</button>`) : '';
-  cards.push(`<section class="card l-stuck" id="blockers"><h2>Blockers</h2>${blockerList}${addBlocker}</section>`);
+  cards.set('blockers', `<section class="card l-stuck" id="blockers"><h2>Blockers</h2>${blockerList}${addBlocker}</section>`);
 
   if (view.parent !== null || view.children.length > 0) {
     const link = (entry: IssueLink) => `<li><a href="${escape(issueHref(entry.id))}">${mono(entry.id)}<span>${escape(shortTitle(entry.body, 60))}</span></a>${statusChip(entry.status)}</li>`;
-    cards.push(`<section class="card" id="family"><h2>Family</h2>${view.parent === null ? '' : `<p class="lbl">Parent</p><ul class="mini">${link(view.parent)}</ul>`}`
+    cards.set('family', `<section class="card" id="family"><h2>Family</h2>${view.parent === null ? '' : `<p class="lbl">Parent</p><ul class="mini">${link(view.parent)}</ul>`}`
       + (view.children.length === 0 ? '' : `<p class="lbl">Children</p><ul class="mini">${view.children.map(link).join('')}</ul>`)
       + (view.moreChildren ? `<p class="hint">The first ${view.children.length} children are shown.</p>` : '') + '</section>');
   }
 
   if (view.discoveredFrom !== null || view.discovered.length > 0) {
-    cards.push(`<section class="card" id="found"><h2>Found</h2>${view.discoveredFrom === null ? '' : `<p>Found while working on ${idLink(view.discoveredFrom)}.</p>`}`
+    cards.set('found', `<section class="card" id="found"><h2>Found</h2>${view.discoveredFrom === null ? '' : `<p>Found while working on ${idLink(view.discoveredFrom)}.</p>`}`
       + (view.discovered.length === 0 ? '' : `<p>Found here: ${view.discovered.map(idLink).join(', ')}.</p>`) + '</section>');
   }
 
@@ -604,14 +607,16 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
       return '<div><a href="' + url + '"><img loading="lazy" src="' + url + '" alt="Attachment ' + (index + 1) + '"></a>'
         + '<span class="hint">' + escape(mime) + ' · ' + escape(String(size)) + ' bytes' + link + '</span></div>';
     }).join('');
-    cards.push('<section class="card attachments"><h2>Images</h2>' + previews + '</section>');
+    cards.set('images', '<section class="card attachments"><h2>Images</h2>' + previews + '</section>');
   }
 
+  const edits = new Map<string, string>();
   const comments = view.comments.map(comment => {
     const anchor = linked.has(comment.id) ? ' id="comment-' + escape(comment.id) + '"' : '';
     const own = write && comment.created_by === viewer.actor.id;
     const editForm = own ? disclose('Edit', 'edit', liveForm(`/ui/i/${id}/comment-edit`, { return: back, comment: comment.id, 'v.comment': comment.version ?? 1 },
       `<div class="field"><label for="ce-${escape(comment.id)}">Comment</label><textarea id="ce-${escape(comment.id)}" name="body" rows="3">${escape(comment.body)}</textarea></div><button class="btn sm">Save comment</button>`, false), true) : '';
+    edits.set(comment.id, editForm);
     const edited = typeof comment.updated_at === 'string' ? `<span>edited ${timeTag(secondsOf(comment.updated_at), fullTime(secondsOf(comment.updated_at), viewer.zone))}</span>` : '';
     // The persona and the stars are attribution; the bold name stays the actor that wrote the comment.
     const voice = (typeof comment.handle === 'string' ? `<span>as ${escape(comment.handle)}</span>` : '')
@@ -619,10 +624,10 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     return `<li${anchor} class="l-${comment.created_by === viewer.actor.id ? 'you' : 'agents'}"><div class="by"><b>${escape(person(viewer, comment.created_by))}</b>`
       + `<span>${timeTag(secondsOf(comment.created_at), fullTime(secondsOf(comment.created_at), viewer.zone))}</span>${voice}${edited}</div><div class="prose"${lang(comment.body)}>${escape(comment.body)}</div>${editForm}</li>`;
   }).join('');
-  cards.push(`<section class="card" id="comments"><h2>Comments <span class="count">${view.comments.length}</span></h2>${comments === '' ? '<p class="hint">No comments yet.</p>' : `<ol class="tl">${comments}</ol>`}`
+  cards.set('comments', `<section class="card" id="comments"><h2>Comments <span class="count">${view.comments.length}</span></h2>${comments === '' ? '<p class="hint">No comments yet.</p>' : `<ol class="tl">${comments}</ol>`}`
     + `<div id="comment">${write ? commentForm(issue, back, true) : ''}</div></section>`);
 
-  const aside: string[] = [];
+  const aside = new Map<string, string>();
   if (write) {
     const statuses = (['open', 'deferred', 'closed'] as const).map(status => issue.status === status
       ? `<button class="btn ghost" type="button" aria-pressed="true" disabled>${statusWord(status)}</button>`
@@ -631,7 +636,7 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     const types = ['bug', 'task', 'epic', 'feature', 'chore'].map(type => `<option${issue.type === type ? ' selected' : ''}>${type}</option>`).join('');
     const offered = [...issue.labels, ...workflowLabels.filter(label => !issue.labels.includes(label))];
     const toggles = offered.map(label => `<label class="tog"><input type="checkbox" name="labels" value="${escape(label)}"${issue.labels.includes(label) ? ' checked' : ''}><span>${escape(label)}</span></label>`).join('');
-    aside.push(`<section class="card" id="change"><h2>Change</h2>`
+    aside.set('change', `<section class="card" id="change"><h2>Change</h2>`
       + liveForm(`/ui/i/${id}/status`, { return: back, 'v.status': issue.versions.status, 'seen.status': issue.status },
         `<div class="field"><span class="lbl">Status</span><div class="seg">${statuses}</div></div><p class="hint">In progress needs an agent’s claim, so agents set it.</p>`, false)
       + liveForm(`/ui/i/${id}/priority`, { return: back, 'v.priority': issue.versions.priority, 'seen.priority': issue.priority },
@@ -648,12 +653,12 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
       '<button class="btn sm ghost" data-confirm="Tap again to clear">Clear</button>', false) : ''}</li>`).join('');
     const add = write ? liveForm(`/ui/i/${id}/land-order`, { return: back, op: 'set', 'v.land': view.landOrder.revision },
       '<div class="field"><label for="la">Lands after</label><input id="la" type="text" name="after" required placeholder="e.g. pd-65.3" autocapitalize="none" autocomplete="off" spellcheck="false"></div><button class="btn sm ghost">Set order</button>') : '';
-    aside.push(`<section class="card l-land" id="land"><h2>Land order</h2>${after === '' ? '<p class="hint">No order set. It lands in queue order.</p>' : `<p class="lbl">Lands after</p><ul class="mini">${after}</ul>`}`
+    aside.set('land', `<section class="card l-land" id="land"><h2>Land order</h2>${after === '' ? '<p class="hint">No order set. It lands in queue order.</p>' : `<p class="lbl">Lands after</p><ul class="mini">${after}</ul>`}`
       + (view.landOrder.before.length === 0 ? '' : `<p class="hint">${view.landOrder.before.map(entry => idLink(entry.id)).join(', ')} ${view.landOrder.before.length === 1 ? 'lands' : 'land'} after this one.</p>`) + `${add}</section>`);
   }
   const created = secondsOf(issue.created_at);
   const updated = secondsOf(issue.updated_at);
-  aside.push(`<section class="card" id="details"><h2>Details</h2><dl class="kv"><dt>Status</dt><dd>${statusChip(issue.status)}</dd><dt>Priority</dt><dd>P${issue.priority}</dd>`
+  aside.set('details', `<section class="card" id="details"><h2>Details</h2><dl class="kv"><dt>Status</dt><dd>${statusChip(issue.status)}</dd><dt>Priority</dt><dd>P${issue.priority}</dd>`
     + `<dt>Type</dt><dd>${escape(issue.type)}</dd><dt>Tool</dt><dd>${escape(issue.tool)}</dd><dt>Project</dt><dd><a href="${escape(projectHref(issue.tool, issue.project))}">${escape(shortProject(issue.project))}</a></dd>`
     + `<dt>Created</dt><dd>${timeTag(created, fullTime(created, viewer.zone))} by ${escape(person(viewer, issue.created_by))}</dd><dt>Updated</dt><dd>${timeTag(updated, fullTime(updated, viewer.zone))} by ${escape(person(viewer, issue.updated_by))}</dd>`
     + (issue.closed_at != null ? `<dt>Closed</dt><dd>${escape(japanTime(issue.closed_at, viewer.zone))}${issue.closed_by == null ? '' : ` by ${escape(person(viewer, issue.closed_by))}`}</dd>` : '') + '</dl></section>');
@@ -672,12 +677,14 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
   }
   const role = viewer.role === 'reader' ? `<p class="role-note">${icon('lock', true)} Signed in as a reader. This page has no controls.</p>` : '';
   const since = decide || act || openAsks > 0 ? `<p class="since l-you">${icon('clock')}On ${whose(viewer)} since ${timeTag(created, fullTime(created, viewer.zone))} (${duration(viewer.now - created)})</p>` : '';
+  if (viewer.boardAvailable) return document({ title: `${id} ${shortTitle(issue.body, 40)}`, viewer, counts, tab: 'issues',
+    body: `<style>${issueStyles}</style>${role}${top}${issueDetail(view, viewer, { forms: new Map([...cards, ...aside, ['edit', edit]]), edits, department, waits: decide || act || openAsks > 0 })}` });
   const head = `<nav class="crumbs" aria-label="Breadcrumb"><a href="${escape(projectHref(issue.tool, issue.project))}">${icon('back', true)}${escape(shortProject(issue.project))}</a>`
     + `${view.parent === null ? '' : `<a href="${escape(issueHref(view.parent.id))}">${icon('link', true)}Parent ${escape(view.parent.id)}</a>`}</nav>`
     + `<h1 class="issue-title"${lang(text)}>${escape(text)}</h1><div class="chips">${statusChip(issue.status)}${priorityChip(issue.priority)}<span class="chip o">${escape(issue.type)}</span><span class="chip o mono">${escape(id)}</span></div>`
     + `<div class="chips" aria-label="Labels">${issue.labels.length === 0 ? '<span class="hint">No labels.</span>' : issue.labels.map(labelChip).join('')}</div>${since}`;
   return document({ title: `${id} ${shortTitle(issue.body, 40)}`, viewer, counts,
-    body: `${role}${top}${head}${bar}<div class="issue-grid"><div class="stack">${cards.join('')}</div><div class="stack">${aside.join('')}</div></div>` });
+    body: `${role}${top}${head}${bar}<div class="issue-grid"><div class="stack">${[...cards.values()].join('')}</div><div class="stack">${[...aside.values()].join('')}</div></div>` });
 }
 
 /** A short page for a result the fixed script did not show in place: a refusal, or a note that did not save. */

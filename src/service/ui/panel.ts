@@ -23,11 +23,11 @@ if(modal){
 panel.addEventListener('click',event=>{
   if(event.target.closest('a'))toggle.checked=false
 });
-// One tip for every face link. The title is its text, and stays when no script runs.
+// One tip for every face and every box. The title is its text, and stays when no script runs.
 const tip=document.createElement('div');
 tip.className='face-tip';tip.hidden=true;
 document.body.append(tip);
-for(const link of document.querySelectorAll('.face-link[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
+for(const link of document.querySelectorAll('.face-link[title],.tipped[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
 // The face with the keyboard focus, while the tip is its own.
 let source=null,hideTimer;
 const held=()=>{
