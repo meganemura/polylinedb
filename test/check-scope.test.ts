@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { checkScope, matrix } from '../scripts/check-scope.ts';
 
 const board='src/service/ui/board.ts';
@@ -18,6 +22,8 @@ test('classify static rendering without treating nearby words as operations',()=
   }
   assert.equal(scope("const path='M12 1H36'","const path='M11 1H36'",'src/faces/index.ts'),'ui');
   assert.equal(checkScope([board,'CHANGELOG.human.md','test/team-ui.test.ts'],()=>[label,label.replace('access','help')]),'ui');
+  assert.equal(checkScope([board,'changes/face-label.md'],()=>[label,label.replace('access','help')]),'ui');
+  assert.equal(checkScope([board,'changes/script.ts'],()=>[label,label.replace('access','help')]),'full');
 });
 
 test('verify actual mixed renderer files including nested templates',()=>{
@@ -69,4 +75,34 @@ test('full checks retain every pair and workflow changes also run the UI suite',
   assert.deepEqual(matrix('unknown'),full);
   assert.deepEqual(matrix('ui'),{include:[ui]});
   assert.deepEqual(matrix('full',true),{...full,include:[ui]});
+});
+
+test('the push entry point accepts new regular notes but keeps mode changes and moves on full checks', t=>{
+  const cwd=mkdtempSync(join(tmpdir(),'scope-notes-'));
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+  const git=(...args:string[])=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.com',...args],{cwd});
+  const run=()=>{
+    const script=fileURLToPath(new URL('../scripts/check-scope.ts',import.meta.url));
+    return JSON.parse(execFileSync(process.execPath,[script],{cwd,encoding:'utf8',
+      env:{...process.env,GITHUB_EVENT_NAME:'push'}}).slice('matrix='.length));
+  };
+  git('init','-q');
+  mkdirSync(join(cwd,'src/service/ui'),{recursive:true});
+  mkdirSync(join(cwd,'changes'));
+  const label='const body = `<p>Old</p>`;';
+  writeFileSync(join(cwd,board),label);
+  git('add',board);git('commit','-qm','Initial');
+  git('update-ref','refs/remotes/origin/main','HEAD');
+  writeFileSync(join(cwd,board),label.replace('Old','New'));
+  writeFileSync(join(cwd,'changes/label.md'),'## People\n\n- New label\n\n## Agents\n\n- Text only\n');
+  git('add','.');git('commit','-qm','New label');
+  assert.deepEqual(run(),matrix('ui'));
+  git('update-index','--chmod=+x','changes/label.md');git('commit','-qm','Executable');
+  assert.deepEqual(run(),matrix('full'));
+  git('update-index','--chmod=-x','changes/label.md');git('commit','-qm','Regular');
+  git('update-ref','refs/remotes/origin/main','HEAD');
+  git('mv','changes/label.md','changes/renamed.md');
+  writeFileSync(join(cwd,board),label);
+  git('add',board);git('commit','-qm','Moved');
+  assert.deepEqual(run(),matrix('full'));
 });

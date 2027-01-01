@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { parseSync } from 'vite';
 
 const presentation = /^src\/(?:service\/ui\/(?:assets|attention|board|brief|forum|glossary|html|member|outcomes|pages|panel|project-picker|rooms|roster|rows|today)|faces\/index)\.ts$/;
-const companion = /^(?:CHANGELOG(?:\.human)?\.md|test\/(?:faces|agent-display|team-ui|ui-clock|ui-title|image-page|local-ui|worker|team-mcp-worker)\.test\.ts)$/;
+const companion = /^(?:changes\/[a-z0-9]+(?:-[a-z0-9]+)*\.md|CHANGELOG(?:\.human)?\.md|test\/(?:faces|agent-display|team-ui|ui-clock|ui-title|image-page|local-ui|worker|team-mcp-worker)\.test\.ts)$/;
 
 // Compare source outside static display regions. Never erase interpolated
 // expressions, tag attributes that control actions, or a whole changed line.
@@ -116,8 +116,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const diff=['diff','--no-renames',base,'HEAD'];
       const paths=git(...diff,'--name-only','-z').split('\0').filter(Boolean);
       verifyUI=paths.some(p=>p==='.github/workflows/check.yml' || p==='scripts/check-scope.ts');
-      // Missing, moved, executable or otherwise mode-changing paths need full review.
-      if(process.env.GITHUB_EVENT_NAME==='push' && !git(...diff,'--summary').trim())
+      // A regular new Markdown note can accompany a UI edit. Deletions,
+      // moves (--no-renames), executable files and other mode changes cannot.
+      const summary=git(...diff,'--summary').trim().split('\n').filter(Boolean);
+      if(process.env.GITHUB_EVENT_NAME==='push' &&
+          summary.every(line=>/^create mode 100644 changes\/[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(line.trim())))
         scope=checkScope(paths,path=>[git('show',base+':'+path),git('show','HEAD:'+path)]);
     } catch {
       verifyUI=true;

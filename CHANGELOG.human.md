@@ -3,11 +3,12 @@
 This is the changelog for people who use polylinedb. It says in plain English what you can now do and what changed in `/ui` and in the workflow.
 Agents and scripts should read [CHANGELOG.md](CHANGELOG.md), which lists the exact fields, errors, secrets, and schema versions behind each change.
 
-Each change adds a short entry under `## Unreleased` here, in the same commit as the change, and a detailed entry to `CHANGELOG.md`.
+Read pending changes in `changes/` for work since the last release. Each change has a plain English summary and details for agents.
 A release commit turns `## Unreleased` into a version section such as `## X.Y.Z (YYYY-MM-DD)`.
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- On an issue's page, the Comment and Change buttons sit below the labels. They no longer float over the text, on a phone or on a computer.
 - One header runs across the whole screen, with the logo on the left and the agents beside it. The side menu starts below it and stays clear of it, however many rows of agents there are. On a phone the menu button and the logo stay at the top while you scroll, and the agents scroll away.
 - An issue's own page has the same header and side menu as the list it came from. The list of projects on the Agents page names only projects that have an organization.
 - When a department closes, its open issues are offered to whoever took over in the end, or to the top department.
@@ -323,6 +324,8 @@ Start and resume with `/polylinedb:pd-run`. Discuss work in rooms and keep tasks
 - See how long a handoff took to reach its first reader and how long other recipients have been waiting to read it.
 
 - Resuming a department assignment now checks that the goal covers the whole mission. Agents move on to other work while a ticket waits for a decision or checks.
+
+- Rooms shows the newest messages first. Each request, notice and reply has its own row. Scroll down for older messages.
 
 ## 0.8.1 (2026-12-23)
 

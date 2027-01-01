@@ -2272,6 +2272,8 @@ test('ui: issue and owner text is escaped everywhere, and an owner marker line g
     }
     const issue = await (await viewIssue(env, id, auth)).text();
     assert.ok(issue.includes('<h1 class="issue-title">&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</h1>'));
+    assert.match(issue, /<h1 class="issue-title">[\s\S]*<div class="bar" role="toolbar"[\s\S]*<div class="issue-grid">/);
+    assert.doesNotMatch(issue, /\.bar\{[^}]*position:/, "the actions stay in the flow and cover nothing");
     assert.ok(issue.includes('<div class="prose" lang="ja">要対応（owner-action）'));
     assert.ok(issue.includes('&lt;b&gt;Owner&lt;/b&gt;'));
   } finally { sqlite.close(); }

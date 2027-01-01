@@ -2,6 +2,7 @@
 // The version comes from package.json, and both lockfile versions must match it.
 // An existing v<version> tag means that version was already released, or the push reverted a bump, so nothing is released.
 import { spawnSync } from 'node:child_process';
+import { pendingChanges } from './collect-changes.ts';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { releaseTag } from './github-release.ts';
 
@@ -34,6 +35,7 @@ if (import.meta.main) {
     const lookup = spawnSync('git', ['ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${tag}`], { encoding: 'utf8' });
     if (lookup.error) throw lookup.error;
     const decision = tagDecision(lookup.status, tag);
+    if (decision === 'release' && pendingChanges(process.cwd()).length) throw new Error('Collect pending changes before releasing '+version);
     process.stdout.write(decision === 'release' ? `Releasing ${version}; ${tag} does not exist yet.\n` : `${tag} already exists, so nothing is released.\n`);
     const output = process.env.GITHUB_OUTPUT;
     if (output) appendFileSync(output, releaseOutputs(version, decision));
