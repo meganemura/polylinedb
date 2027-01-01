@@ -4,4 +4,4 @@
 
 ## Agents
 
-- Close an issue when its change reaches main. Its `repo:` label and the release times of the scheduled count decide when the floor calls it done.
+- Nothing to do. The floor compares when an issue closed with the newest known release of the repository in its `repo:` label.
