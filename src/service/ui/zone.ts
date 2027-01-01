@@ -2,7 +2,7 @@
 import { PolylinedbError } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 
-const defaultZone = 'Asia/Tokyo';
+export const defaultZone = 'Asia/Tokyo';
 type Store = Pick<SqlExecutor,'batch'>;
 
 export function availableZones(): string[] {

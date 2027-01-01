@@ -167,12 +167,16 @@ export const rosterStyles = `
 .context-links .menu-heading{margin:10px 10px 2px;color:var(--ink2);font-size:12px;line-height:1.5;font-weight:700;letter-spacing:.02em}
 .menu-heading small{font-weight:400}
 .panel-bottom .context-links{padding-top:4px;border-top:1px solid var(--hair)}
-.side-panel>.agent-menu{min-height:260px;padding-top:4px;border-top:1px solid var(--hair)}.side-panel>.tabs+.agent-menu{border-top:0}
-.agent-menu ul{list-style:none;margin:0;padding:0}
-.agent-menu a{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:0 8px;padding:5px 10px}
-.agent-menu a small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.agent-menu b{overflow-wrap:anywhere;line-height:1.3}
-.agent-menu b{grid-column:2/-1;font-size:13px;font-weight:600}.agent-menu time{grid-column:3;color:var(--ink2);font-size:11px;white-space:nowrap}
-.agent-menu a small{grid-column:2}.agent-menu .resting{opacity:.6}.agent-menu .resting:is(:hover,:focus-within){opacity:1}
+.agent-list{margin-top:18px}.agent-list h2 small{color:var(--ink2);font-weight:400}
+.agent-list ul{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--hair);border-radius:12px;background:var(--surface);overflow:hidden}
+.agent-list li+li{border-top:1px solid var(--hair)}
+.agent-list a{display:grid;grid-template-columns:24px minmax(150px,1.2fr) minmax(110px,1fr) 104px minmax(0,2fr) 176px;align-items:center;gap:2px 12px;min-height:44px;padding:8px 14px;color:var(--ink);text-decoration:none;font-size:14px}
+.agent-list a:hover{background:var(--bg)}.agent-list a:focus-visible{outline-offset:-3px}
+.agent-list a>*{min-width:0;overflow-wrap:anywhere}.agent-list svg{display:block}
+.agent-list .of,.agent-list small,.agent-list .still .state{color:var(--ink2)}.agent-list .on .state{font-weight:700}
+.agent-list small{font-size:12px;white-space:nowrap;text-align:right}.agent-list .doing{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.agent-list .still svg{opacity:.5;filter:saturate(.35)}.agent-list .resting{background:var(--hair)}.agent-list .resting svg{opacity:.6}
+@media(max-width:970px){.agent-list a{grid-template-columns:24px minmax(0,1fr) auto}.agent-list a>span:first-child{grid-row:1/4;align-self:start}.agent-list b{grid-column:2}.agent-list .state{grid-area:1/3}.agent-list .of{grid-area:2/2}.agent-list small{grid-area:2/3}.agent-list .doing{grid-column:2/-1}}
 .context-links a:hover,.face-link:hover{background:var(--bg)}
 .context-links a[aria-current],.face-link[aria-current]{background:var(--you-wash);color:var(--you)}
 [id^="dept-"],#unassigned{scroll-margin-top:calc(76px + env(safe-area-inset-top))}

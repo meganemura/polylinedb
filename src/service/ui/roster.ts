@@ -83,7 +83,7 @@ const rank = (list: readonly string[], value: string) => (list.indexOf(value)+li
 function sorted(board: Pick<Board,'agents'|'looks'>, cutoff: number) {
   return board.agents.map(a => {
     const name = String(a.name), look = board.looks.get(name), display = agentDisplay(a,cutoff), paused = isPaused(a);
-    return {name,display,look,kind:look?.kind ?? 'unknown',paused,group:groupOf(display,paused)};
+    return {agent:a,name,display,look,kind:look?.kind ?? 'unknown',paused,group:groupOf(display,paused)};
   }).sort((a,b) => rank(groups,a.group)-rank(groups,b.group) || rank(kinds,a.kind)-rank(kinds,b.kind) || (a.name < b.name ? -1 : 1));
 }
 type Person = ReturnType<typeof sorted>[number];
@@ -123,20 +123,40 @@ export function crew(board: Board, project: string, role: string, cutoff = Date.
   return row(false)+row(true);
 }
 
-/** The side menu's list of agents: one group for each product, the newest first, and those who rest last. */
-export function agentMenu(board: Board, project: string, zone: string, selected?: string | null, cutoff = Date.now() - 15 * 60_000): string {
-  if (!board.agents.length) return '';
+/** The faces inside a department's card, one row for each group the header names, so nobody at work stands among those who wait. */
+export function cardFaces(board: Board | null, agents: readonly Agent[], leader: unknown, cutoff: number): string {
+  const people = sorted({agents:[...agents],looks:board?.looks ?? new Map()},cutoff);
+  const chip = ({name,display,look}: Person) => {
+    const leads = name === leader, label = name+(leads ? ' · リーダー' : '')+' · '+display.label;
+    return `<span class="face-chip${lively(display) ? '' : ' still'}">${agentFace(name,{...display,label},24,look)}${leads ? '<span class="leads" aria-hidden="true">★</span>' : ''}<span class="face-name" aria-hidden="true">${escape(name)}</span></span>`;
+  };
+  return groups.map(group => {
+    // The leader comes first in its row, whatever its product.
+    const members = people.filter(person => person.group === group).sort((a,b) => Number(b.name === leader)-Number(a.name === leader));
+    const kind = group === 'Working' ? ' on' : group === 'Paused' ? ' resting' : '';
+    return members.length ? `<span class="faces${kind}">${counted(members.length,group)}${members.map(chip).join('')}</span>` : '';
+  }).join('');
+}
+
+// What an agent wrote about itself, without the words that only choose its group.
+function report(agent: Agent): string {
+  const text = agent.standby ? String(agent.standby).split('\n')[0]!.replace(/^(?:休止中|オーナーのみ|呼ばれ待ち|司令室|結果待ち|手空き)[：:]\s*/u,'') : String(agent.blocker || agent.task || '');
+  return text.trim();
+}
+
+/** Every agent of a project, one to a row: one group for each product, the newest first, and those who rest last. */
+export function agentList(board: Board, project: string, zone: string, cutoff = Date.now() - 15 * 60_000): string {
   const products = new Map<string,Person[]>();
   for (const person of sorted(board,cutoff)) products.set(person.kind,[...products.get(person.kind) ?? [],person]);
-  const item = ({name,display,look,paused}: Person) => {
+  const item = ({name,display,look,paused,agent}: Person) => {
     const roles = board.members.filter(member => member.name === name).map(member => String(member.role)).join('・') || 'No department';
-    return `<li${paused ? ' class="resting"' : ''}><a href="${agentHref(project,name)}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,16,look)}</span>
-      <b>${escape(name)}</b><small>${display.label} · ${escape(roles)}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
+    return `<li class="${paused ? 'resting' : lively(display) ? 'on' : 'still'}"><a href="${agentHref(project,name)}"><span aria-hidden="true">${agentFace(name,display,24,look)}</span>
+      <b>${escape(name)}</b><span class="of">${escape(roles)}</span><span class="state">${display.label}</span><span class="doing">${escape(report(agent))}</span><small>${
+      look?.seen === undefined ? '' : 'first seen '+escape(compactTime(look.seen/1000,zone))}</small></a></li>`;
   };
-  return `<nav class="context-links agent-menu" aria-label="Agents"><h2 class="menu-heading">Agents <small>first seen, newest first</small></h2>${
-    [...products].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>
-      `<h3 class="menu-heading">${escape(productName(kind) || 'Other')} <small>x${people.length}</small></h3><ul>${people.sort((a,b) =>
-        Number(a.paused)-Number(b.paused) || (b.look?.seen ?? 0)-(a.look?.seen ?? 0)).map(item).join('')}</ul>`).join('')}</nav>`;
+  return [...products].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>
+    `<section class="agent-list"><h2>${escape(productName(kind) || 'Other')} <small>x${people.length}</small></h2><ul>${people.sort((a,b) =>
+      Number(a.paused)-Number(b.paused) || (b.look?.seen ?? 0)-(a.look?.seen ?? 0)).map(item).join('')}</ul></section>`).join('') || '<p>No agents yet</p>';
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {

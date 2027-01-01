@@ -2,9 +2,9 @@ import { sidePanel } from './side-panel.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
-import { issueZone, zoneSetting } from './zone.ts';
+import { defaultZone, issueZone, zoneSetting } from './zone.ts';
 import { escape } from './html.ts';
-import { roster } from './roster.ts';
+import { agentList, roster } from './roster.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
@@ -13,7 +13,7 @@ import { followProject, executeOperation, parseOperation, PolylinedbError, postH
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
-import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
+import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, membersPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
 import { composeLanes, readBadgeLanes, readHostedLanes, readLanes } from './today.ts';
@@ -105,7 +105,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor)
     : baseViewer.boardAvailable ? readHostedLanes(db, route.page === 'projects') : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
-  async function withDirectory(tab:'projects'|'today',named=selected):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
+  async function withDirectory(tab:'projects'|'today'|'members',named=selected):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
     // Issue-only stores may not have installed the optional rooms tables.
     // A page that fails before it awaits the viewer must not leave this read unhandled.
@@ -134,6 +134,12 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       }
       const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
+    }
+    case 'members': {
+      const [viewer,,board] = await withDirectory('members');
+      // The same people see it who see the faces in the header.
+      if (!board || !viewer.roomsAvailable || !viewer.panelProject) return messagePage('Agents','This list is for an owner who may write, on a project with an organization.',viewer,{today:0,stuck:0});
+      return membersPage(agentList(board,viewer.panelProject,viewer.zone ?? defaultZone),board.agents.length,viewer);
     }
     case 'agents': {
       const [viewer, reads] = await Promise.all([viewerRead, lanesRead()]);
