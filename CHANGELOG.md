@@ -320,6 +320,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Departments and openings from the Organization page
+
+- A person with write access adds a department (name, department above, mission, optional job description) and an opening (the work and its end condition) on the Organization page and on each department's page. Before, only an agent could propose them, and the page showed nothing while no proposal waited.
+- They start approved. `staffing_jobs.decision` is `owner:<form key>`, so a form sent twice creates one record, and `team_board` returns a null `proposer` for them. The `proposer` column needs an agent and holds the first registered one; nothing shows it.
+- A department's page shows its pending or open place with its text, the decision buttons, and the button that starts a Claude. The records page shows Proposals and openings also when there are none.
+- No new tool and no D1 change.
+
 ### Sending a launch again
 
 - A press on the board for a Claude can be sent again one minute after its last send. Presses at the same moment send once. Before, each click sent one more request, and each could start a session with nothing to do.

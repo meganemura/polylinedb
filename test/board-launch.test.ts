@@ -121,11 +121,11 @@ async function fixture(t: TestContext,{settings = {},table = true,actors = '["ac
   for (const [name,parent,member] of [['HQ',undefined,chief],['Build','HQ',build]] as const) {
     const {id} = await chief('team_role_define',{role:name,purpose:name,mission:'Lead '+name,...(parent ? {parent} : {})});
     if (actors === '["access:alice"]') assert.equal((await post({job:String(id),decision:'approve'})).status,303);
-    else return {post,page,sent,sqlite,chief,build,caller,register,answers};
+    else return {post,page,sent,sqlite,chief,build,caller,register,answers,env};
     await member('team_role_join',{role:name});
   }
   await build('check',{task:'Write the parser'});
-  return {post,page,sent,sqlite,chief,build,caller,register,answers};
+  return {post,page,sent,sqlite,chief,build,caller,register,answers,env};
 }
 const press = {launch:'takeover',member:'codex-build',role:'Build'};
 const states = (sqlite: DatabaseSync) => sqlite.prepare('SELECT state FROM board_launches ORDER BY id').all().map(row=>row.state);
@@ -283,4 +283,103 @@ it('sends nothing without the address, the table, the right project or the owner
   const agent = await fixture(t,{actors:'[{"actor":"access:alice","role":"agent"}]'});
   assert.equal((await agent.post(press)).status,403);
   assert.equal(sent.length+agent.sent.length,0);
+});
+
+it('lets the owner add a department, open a place in it and start a Claude, from the board alone',async t=>{
+  const {post,page,sent,chief,caller,sqlite} = await fixture(t);
+  const count = (sql: string) => Number(sqlite.prepare(sql).get()!.n);
+  const key = (html: string, add: string) => new RegExp(`name="add" value="${add}"><input type="hidden" name="key" value="([^"]+)"`).exec(html)![1]!;
+
+  // Both ways in show while nothing is open.
+  const organization = await page('');
+  assert.match(organization,/dept=Build&amp;hire=1#hire">＋ メンバーを募集/);
+  assert.match(await page('&dept=Build&hire=1'),/<details open><summary>メンバーを募集/);
+  assert.match(organization,/<summary>＋ 部署を追加<\/summary>/);
+  assert.match(organization,/<option selected>HQ<\/option>/);
+  const department = {add:'department',key:key(organization,'department'),role:'Support & care',parent:'Build',lead:'Readers get an answer.',
+    details:'Within a day\r\n- Nothing is lost',purpose:''};
+  const added = await post(department);
+  assert.equal(added.status,303);
+  assert.match(added.headers.get('location')!,/&dept=Support%20%26%20care#job-\d+$/);
+  // The same form sent twice makes one department and leads to the same place.
+  assert.equal((await post(department)).headers.get('location'),added.headers.get('location'));
+  assert.equal(count("SELECT count(*) n FROM staffing_jobs WHERE role='Support & care'"),1);
+  const made = (await chief('team_board',{full:true})).roles.find((r: any)=>r.role==='Support & care');
+  assert.equal(made.parent,'Build');
+  assert.equal(made.mission,'Readers get an answer.\n- Within a day\n- Nothing is lost');
+  assert.match(made.purpose,/任せる範囲は書かれていません/);
+  const own = await page('&dept=Support%20%26%20care');
+  assert.match(own,/提案者 オーナー/);
+  assert.match(own,/Claude で始める/);
+  assert.doesNotMatch(own,/提案者 chief|name="add" value="opening"/);
+
+  // An opening in a department that exists.
+  const opening = {add:'opening',key:key(await page('&dept=Build'),'opening'),role:'Build',work:'Answer <mail>',end:'No mail waits'};
+  const places = await Promise.all([post(opening),post(opening)]);
+  assert.equal(places[0]!.headers.get('location'),places[1]!.headers.get('location'));
+  assert.equal(count("SELECT count(*) n FROM staffing_jobs WHERE role='Build' AND kind='opening' AND state='open'"),1);
+  const id = /#job-(\d+)$/.exec(places[0]!.headers.get('location')!)![1]!;
+  assert.match(await page('&dept=Build'),/【仕事の内容】\nAnswer &lt;mail&gt;\n\n【終わりの条件】\nNo mail waits/);
+  assert.match(await page(''),/dept=Build#hire">募集中の枠を見る/);
+  // A second form, opened earlier in another tab, is refused and keeps what was typed.
+  const second = await post({...opening,key:randomUUID(),work:'Typed text'});
+  assert.equal(second.status,409);
+  assert.match(await second.text(),/この部署の枠がもう1つあります[\s\S]*Typed text/);
+
+  assert.equal(sent.length,0,'nothing starts before the owner asks for a Claude');
+  assert.match((await post({launch:'opening',job:id,role:'Build'})).headers.get('location')!,new RegExp(`dept=Build#job-${id}$`));
+  assert.equal(sent.length,1);
+  const next = caller(), work = await next('team_launch',{action:'take'});
+  assert.deepEqual([work.operation,work.role,String(work.job)],['opening','Build',id]);
+  await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
+  await next('team_launch',{action:'join',launch:work.launch});
+  assert.equal(sqlite.prepare('SELECT state FROM staffing_jobs WHERE id=?').get(id)!.state,'filled');
+});
+
+it('refuses a department or an opening that does not fit, and says why',async t=>{
+  const {post,page,chief,sqlite} = await fixture(t);
+  const jobs = () => sqlite.prepare('SELECT count(*) n FROM staffing_jobs').get()!.n;
+  const before = jobs();
+  const department = {add:'department',role:'Support',parent:'HQ',lead:'Readers get an answer.',details:'',purpose:''};
+  const refused = async (body: Record<string,string>, status: number, reason: RegExp) => {
+    const response = await post({key:randomUUID(),...body}), html = await response.text();
+    assert.equal(response.status,status,html);
+    assert.match(html,reason);
+    return html;
+  };
+  assert.match(await refused({...department,role:'build',lead:'Keep <this>'},409,/同じ名前の部署がもうあります/),/value="Keep &lt;this&gt;"/);
+  await refused({...department,parent:'Nowhere'},409,/部署が変わりました/);
+  await refused({...department,parent:''},409,/部署が変わりました/);
+  await refused({...department,role:'a\nb'},400,/1行で/);
+  await refused({...department,lead:' '},400,/短い一文/);
+  await refused({...department,details:'x'.repeat(1000)},400,/1000文字/);
+  await refused({...department,key:'again'},400,/開き直して/);
+  await refused({add:'opening',role:'Nowhere',work:'a',end:'b'},409,/部署が変わりました/);
+  await refused({add:'opening',role:'Build',work:'a',end:''},400,/終わりの条件/);
+  assert.equal((await post({key:randomUUID(),...department},'https://elsewhere.example')).status,403);
+  assert.equal(jobs(),before);
+
+  // A proposal that waits is decided where the department is shown.
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
+  await refused({add:'opening',role:'Build',work:'a',end:'b'},409,/枠がもう1つあります/);
+  assert.match(await page(''),/dept=Build#hire">承認待ちの枠を見る/);
+  assert.match((await post({job:String(id),role:'Build',decision:'approve'})).headers.get('location')!,/dept=Build#hire$/);
+  await chief('team_role_define',{role:'Support',purpose:'Answers',parent:'HQ'});
+  await refused(department,409,/提案が、もう承認を待っています/);
+});
+
+it('lets the owner add the first department, and shows a reader no form',async t=>{
+  const {post,page,sqlite} = await fixture(t);
+  sqlite.exec('PRAGMA foreign_keys=OFF; DELETE FROM staffing_jobs; DELETE FROM board_members; DELETE FROM board_roles');
+  const html = await page('');
+  assert.match(html,/＋ 部署を追加[\s\S]*部署はまだありません。/);
+  assert.doesNotMatch(html,/<select name="parent">/);
+  const made = await post({add:'department',key:randomUUID(),role:'Lead',lead:'The project reaches its goal.',details:'',purpose:'Decide the order.'});
+  assert.equal(made.status,303);
+  assert.equal(sqlite.prepare('SELECT parent FROM board_roles').get()!.parent,null);
+
+  const reader = await fixture(t);
+  reader.env.ACCESS_ACTORS = '[{"actor":"access:alice","role":"reader"}]';
+  assert.doesNotMatch(await reader.page('')+await reader.page('&dept=Build'),/name="add"|メンバーを募集|部署を追加/);
+  assert.equal((await reader.post({add:'department',key:randomUUID(),role:'Other',parent:'HQ',lead:'a',details:'',purpose:''})).status,403);
 });

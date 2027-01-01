@@ -190,7 +190,7 @@ export async function teamBoard(db: DB, project: string) {
     {sql:`SELECT m.topic,m.body,a.name AS writer,m.sent_at FROM room_messages m
       JOIN agent_tags a ON a.id=m.writer JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic
       WHERE m.project=? AND m.room='#help' ORDER BY m.id DESC LIMIT 100`,params:[project]},
-    {sql:`SELECT j.id,j.kind,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,a.name AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
+    {sql:`SELECT j.id,j.kind,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,CASE WHEN j.decision GLOB 'owner:*' THEN NULL ELSE a.name END AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
     {sql:`SELECT 'agent' AS kind,a.name,r.reason,r.successor,r.ended
       FROM agent_retirements r JOIN agent_tags a ON a.id=r.agent AND a.project=r.project WHERE r.project=?
       UNION ALL

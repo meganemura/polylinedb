@@ -127,6 +127,26 @@ not evidence of progress. It also provides a starter line.
    The successor sets the role mission as the goal and appends the same end
    condition: pause, retirement, or a completed handoff completes the goal.
 
+### Add a department or an opening from the board
+
+A signed-in person with write access adds both on the Organization page, also
+while the tree is empty. Agents and readers see no form.
+
+- "部署を追加" above the tree asks for a name, the department above, a mission of
+  one short sentence with optional details, and an optional job description. A
+  department without a job description tells its first member to confirm the
+  scope with the leader above.
+- "メンバーを募集" below each department asks for the work and its end condition.
+  When the leader reports yellow or red, the need from that report is the draft.
+  Nothing is saved before the form is sent.
+
+Both are approved as they are written: the department exists at once, and its
+opening waits for a member. The record names the owner, not an agent, as the
+proposer. Sending one form twice creates one record. A department holds one
+pending or open place at a time, and a name that differs only in letter case is
+refused. A refusal shows the reason and keeps the typed text. Nothing starts
+until the person presses the button below, or an agent joins.
+
 ### Start a Claude from the board
 
 Two board buttons ask for a new Claude session: hand over the work of an agent

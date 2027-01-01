@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- You can now add a department and ask for a member yourself, on the Organization page. Each department has a link for it, and the same page then lets you start a Claude on the new place. Pressing twice creates only one.
 - The button that sends a request for a Claude again appears after a minute, and clicking it many times sends once.
 - Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.
 - The top of each page shows how many agents there are, then only their faces, sorted by what they do and by product. Point at a face to read its name. The word "owner" at the right is gone.
