@@ -20,6 +20,7 @@ export function mergedBlock(counts: Counts, view: { week: boolean; order: readon
   const departments = [...roles].sort((a,b) => place(a.name)-place(b.name)).map(({name,count}) =>
     `<li>${view.order.includes(name) ? `<a href="${view.href(name)}">${escape(name)}</a>` : escape(name)} <b>${count}本</b></li>`).join('');
   return `${head}<p class="merged-total"><b>${total}本</b> <small>${view.week ? '今日までの7日間' : '今日'}（日本時間） · ${escape(fullTime(counts.checkedAt/1000,view.zone))} に GitHub で確認</small></p>
+    ${counts.missing.length ? `<p class="merged-unknown">今日まだ数えられていないリポジトリがあります（${counts.missing.map(escape).join('、')}）。本数には入っていません。</p>` : ''}
     ${!known ? '<p class="merged-unknown">部署ごとの数は、担当が分かるプルリクエストが半分以上になったら表示します。</p>' : departments || unknown ? `<ul>${departments}${unknown ? `<li class="merged-unknown">担当不明 <b>${unknown}本</b></li>` : ''}</ul>` : ''}
     ${known && agents.length ? `<details><summary>エージェントごと</summary><ul>${agents.map(({name,count}) => `<li>${escape(name)} <b>${count}本</b></li>`).join('')}</ul></details>` : ''}</section>`;
 }

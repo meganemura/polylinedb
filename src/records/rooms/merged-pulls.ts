@@ -40,19 +40,23 @@ async function credits(db:DB,project:string,rows:Merge[],now:number) {
   return rows.map(m=>({...m,...candidates.get(m.repository+'#'+m.number)}));
 }
 
-// Reconcile a complete window in one batch. Older overlapping scans cannot win.
-export async function saveMergedPulls(db:DB,project:string,repositories:string[],rows:Merge[],now:number) {
+// Reconcile the complete window of each counted repository in one batch. Older overlapping scans cannot win.
+// repositories keeps when each listed one was last counted, 0 for never, so a page can say what its total lacks.
+export async function saveMergedPulls(db:DB,project:string,{listed,counted}:{listed:string[];counted:string[]},rows:Merge[],now:number) {
   const evidence=await credits(db,project,rows,now);
   const current = 'EXISTS (SELECT 1 FROM merged_pull_scans WHERE project=? AND checked_at=?)';
   const statements = [{
     sql:`INSERT INTO merged_pull_scans(project,checked_at,repositories) VALUES (?,?,?)
-      ON CONFLICT(project) DO UPDATE SET checked_at=excluded.checked_at,repositories=excluded.repositories
-      WHERE excluded.checked_at>checked_at`,params:[project,now,JSON.stringify(repositories)],
+      ON CONFLICT(project) DO UPDATE SET checked_at=excluded.checked_at,repositories=(
+        SELECT json_group_object(n.key,max(n.value,coalesce(p.value,0))) FROM json_each(excluded.repositories) n
+        LEFT JOIN json_each(merged_pull_scans.repositories) p ON p.key=n.key)
+      WHERE excluded.checked_at>checked_at`,params:[project,now,JSON.stringify(Object.fromEntries(listed.map(name=>[name,counted.includes(name)?now:0])))],
   },{
     // Compare against the whole snapshot, including keys from later insert batches.
     sql:`DELETE FROM merged_pulls WHERE project=? AND ${current}
+      AND repository NOT IN (SELECT value FROM json_each(?))
       AND (repository,number) NOT IN (SELECT value->>0,value->>1 FROM json_each(?))`,
-    params:[project,project,now,JSON.stringify(rows.map(m=>[m.repository,m.number]))],
+    params:[project,project,now,JSON.stringify(listed.filter(name=>!counted.includes(name))),JSON.stringify(rows.map(m=>[m.repository,m.number]))],
   }];
   for (let i=0;i<rows.length;i+=100) statements.push({
     sql:`INSERT INTO merged_pulls(project,repository,number,merged_at,head,branch)
@@ -95,9 +99,9 @@ export async function mergedPullCounts(db:DB,project:string,now=Date.now()) {
   const start=todayJst(now);
   try {
     const [scan,pulls] = await db.batch([{
-      sql:'SELECT checked_at FROM merged_pull_scans WHERE project=?',params:[project],
+      sql:'SELECT checked_at,repositories FROM merged_pull_scans WHERE project=?',params:[project],
     },{
-      sql:`SELECT m.merged_at,a.name AS agent,b.role FROM merged_pulls m
+      sql:`SELECT m.repository,m.merged_at,a.name AS agent,b.role FROM merged_pulls m
         LEFT JOIN board_pulls b USING(project,repository,number)
         LEFT JOIN agent_tags a ON a.project=m.project AND a.id=b.agent
         WHERE m.project=? AND m.merged_at>=? AND m.merged_at<=?`,params:[project,start-6*day,now],
@@ -106,8 +110,14 @@ export async function mergedPullCounts(db:DB,project:string,now=Date.now()) {
     // undefined: nobody collects them here. null: the newest count is from an earlier day.
     if (!checkedAt) return undefined;
     if (checkedAt<start) return null;
-    const rows = pulls.rows.map(r=>({merged:Number(r.merged_at),agent:String(r.agent??''),role:String(r.role??'')}));
-    return {checkedAt,today:bucket(rows.filter(r=>r.merged>=start)),week:bucket(rows)};
+    const last = JSON.parse(String(scan.rows[0].repositories)) as string[]|Record<string,number>;
+    // A list is the older form, written only when every repository had been counted.
+    const times = Array.isArray(last) ? last.map((name):[string,number]=>[name,checkedAt]) : Object.entries(last);
+    const today = new Map(times.filter(([,at])=>at>=start));
+    if (!today.size) return null;
+    const missing = times.filter(([,at])=>at<start).map(([name])=>name);
+    const rows = pulls.rows.filter(r=>today.has(String(r.repository))).map(r=>({merged:Number(r.merged_at),agent:String(r.agent??''),role:String(r.role??'')}));
+    return {checkedAt:Math.min(...today.values()),missing,today:bucket(rows.filter(r=>r.merged>=start)),week:bucket(rows)};
   } catch (error) {
     if (/no such table: (main\.)?merged_pull(s|_scans)\b/i.test(String(error))) return undefined;
     throw error;

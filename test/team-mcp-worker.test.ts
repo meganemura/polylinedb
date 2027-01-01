@@ -1853,9 +1853,11 @@ describe('agent rooms over authenticated MCP', () => {
     const snapshot=await mergedPullCounts(db,project,now);
     assert.deepEqual(snapshot?.today,{total:3,unknown:2,agents:[{name:'chief',count:1}],roles:[{name:'HQ',count:1}]});
     assert.equal(snapshot?.week.total,4);
-    assert.equal(await collectMergedPulls(db,project,repo+',other/repo',async url=>String(url).includes('other/repo')
-      ?new Response(null,{status:429}):Response.json([]),now+1),false);
-    assert.deepEqual(await mergedPullCounts(db,project,now),snapshot);
+    assert.deepEqual(snapshot?.missing,[]);
+    const warnings=t.mock.method(console,'warn',()=>{});
+    assert.equal(await collectMergedPulls(db,project,repo,async()=>new Response(null,{status:429}),now),false);
+    assert.deepEqual(await mergedPullCounts(db,project,now),snapshot,'a scan that read nothing changes nothing');
+    warnings.mock.restore();
     assert.equal(await mergedPullCounts(db,project,start+86400000),null);
     await root('team_pull_register',{role:'HQ',url:'https://github.com/example/repo/pull/2'});
     assert.equal((await mergedPullCounts(db,project,now))?.today.unknown,1);
@@ -1906,6 +1908,58 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await mergedPullCounts(db,project,now+7))?.week.total,101);
     assert.equal(await collectMergedPulls(db,project,'example/..',read,now+6),false);
     assert.equal(await collectMergedPulls(db,project,repo,async()=>Response.json([{}]),now+4),false);
+  });
+
+  it('keeps the count of each repository when another cannot be read',async t=>{
+    const {sqlite,env,project}=await retirementFixture(t);
+    const db=d1Executor(env.DB);
+    sqlite.exec(readFileSync(new URL('../migrations/merged-pulls.sql',import.meta.url),'utf8'));
+    const warnings=t.mock.method(console,'warn',()=>{});
+    const now=todayJst(Date.now())+12*3600000, day=86400000;
+    const pull=(repo:string,number:number,time=now)=>({number,base:{ref:'main',repo:{full_name:repo}},head:{ref:'x',sha:'a'.repeat(40)},
+      merged_at:new Date(time).toISOString(),updated_at:new Date(time).toISOString()});
+    // A number is a failing status. A list holds the pull numbers of the repository.
+    const scan=(answers:Record<string,number[]|number|'offline'>,at:number)=>collectMergedPulls(db,project,Object.keys(answers).join(','),async url=>{
+      const repo=/repos\/([^/]+\/[^/]+)\//.exec(String(url))![1], answer=answers[repo];
+      if (answer==='offline') throw new TypeError('fetch failed');
+      if (typeof answer==='number') return new Response('secret body',{status:answer,headers:{'x-ratelimit-remaining':'0','x-ratelimit-reset':'1700000000','retry-after':'60'}});
+      return Response.json(answer.map(n=>pull(repo,n,at)));
+    },at);
+    const count=async(at:number)=>{const c=await mergedPullCounts(db,project,at); return c&&{total:c.today.total,week:c.week.total,missing:c.missing,at:c.checkedAt-now};};
+    // The first scan that reads nothing leaves no count, not a count of 0.
+    assert.equal(await scan({'a/one':403,'b/two':'offline'},now),false);
+    assert.equal(await count(now),undefined);
+    assert.deepEqual(warnings.mock.calls.map(call=>call.arguments[0]),[
+      {event:'merged_pull_collection_failed',repository:'a/one',reason:'http',status:403,remaining:'0',reset:'1700000000',retry_after:'60'},
+      {event:'merged_pull_collection_failed',repository:'b/two',reason:'network',status:undefined,remaining:undefined,reset:undefined,retry_after:undefined}]);
+    // The first repository fails and the second still counts.
+    assert.equal(await scan({'a/one':403,'b/two':[1,2]},now+1),false);
+    assert.deepEqual(await count(now+1),{total:2,week:2,missing:['a/one'],at:1});
+    assert.equal(await scan({'a/one':[1],'b/two':500},now+2),false);
+    assert.deepEqual(await count(now+2),{total:3,week:3,missing:[],at:1},'the older reading dates the total');
+    assert.equal(await scan({'a/one':[1],'b/two':[1]},now+3),true);
+    assert.deepEqual(await count(now+3),{total:2,week:2,missing:[],at:3});
+    // An older scan that ends late takes nothing back.
+    await scan({'a/one':[1,2,3],'b/two':500},now+2);
+    assert.deepEqual(await count(now+3),{total:2,week:2,missing:[],at:3});
+    // Yesterday's reading of one repository is no part of today's total.
+    assert.equal(await scan({'a/one':429,'b/two':[7]},now+day),false);
+    assert.deepEqual(await count(now+day),{total:1,week:1,missing:['a/one'],at:day});
+    // A page that is read in part counts as not read.
+    const full=Array.from({length:100},(_,i)=>pull('a/one',i+1,now+day+1));
+    await collectMergedPulls(db,project,'a/one,b/two',async url=>String(url).includes('b/two')?Response.json([])
+      :String(url).endsWith('page=1')?Response.json(full):new Response(null,{status:502}),now+day+1);
+    assert.deepEqual(await count(now+day+1),{total:0,week:0,missing:['a/one'],at:day+1});
+    // A repository taken off the list leaves with its pulls.
+    await scan({'b/two':[8]},now+day+2);
+    assert.deepEqual(await count(now+day+2),{total:1,week:1,missing:[],at:day+2});
+    assert.deepEqual(sqlite.prepare('SELECT DISTINCT repository FROM merged_pulls').all().map(row=>row.repository),['b/two']);
+    // The version before this one wrote a list, and only after a complete scan.
+    sqlite.prepare('UPDATE merged_pull_scans SET repositories=?').run('["b/two"]');
+    assert.deepEqual(await count(now+day+2),{total:1,week:1,missing:[],at:day+2});
+    await scan({'a/one':403,'b/two':[8,9]},now+day+3);
+    assert.deepEqual(await count(now+day+3),{total:2,week:2,missing:['a/one'],at:day+3});
+    assert.ok(!JSON.stringify(warnings.mock.calls.map(call=>call.arguments)).includes('secret'));
   });
 
   it('attributes each pull once to the registering session and retains the role after relief', async t => {
