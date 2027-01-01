@@ -550,6 +550,12 @@ try {
   assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
   await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering',approved_at:Date.now()});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
+  const returns = await readFile(new URL('../migrations/department-returns.sql', import.meta.url), 'utf8');
+  await database.batch(returns.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  await roomCall('dev','team_role_update',{role:'Engineering',new_name:'開発',owner_words:'Restore 開発',approved_at:Date.now()});
+  await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering again',approved_at:Date.now()});
+  assert.equal(await database.prepare("SELECT count(*) AS n FROM department_rename_history WHERE project='parser'").first('n'),3);
+  assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
   const moved = await roomCall('dev','check',{project:'source-board'});
