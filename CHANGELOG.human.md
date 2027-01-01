@@ -8,6 +8,13 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- The side menu lists every agent by product, newest first, with its department, its state and when it was first seen. Paused agents come last in each group.
+- Each mission on Outcomes shows how many agents carry it and who they are. A star marks the leader, and paused agents stand apart.
+- Point at a face, or move to it with the keyboard, to read its state, product and name on three lines. At the top, only the number is bold.
+- You can take back an opening, or a department nobody joined, on the page that shows it.
+- When you go back, change the text of an opening or a department and send it again, the page tells you that the first one exists. It keeps your text, and the next press creates it.
+- A project without any registered agent now says so when you add a department.
+- "Records" and "Forums" in the side menu look like headings, and the gray light on Outcomes is drawn like the other lights.
 - You can now add a department and ask for a member yourself, on the Organization page. Each department has a link for it, and the same page then lets you start a Claude on the new place. Pressing twice creates only one.
 - The button that sends a request for a Claude again appears after a minute, and clicking it many times sends once.
 - Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.

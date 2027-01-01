@@ -24,7 +24,7 @@ export function projectPicker(projects:Awaited<ReturnType<typeof projectDirector
   const link = (key:string,label:string) =>
     `<a href="${action}&amp;${key}=${key==='q'?'#glossary':'1'}"${query.has(key)?' aria-current="page"':''}>${label}</a>`;
   const resources = projects.some(p=>p.name===current && p.team)
-    ? `<nav class="context-links" aria-label="Records"><p>Records</p>${link('records','Organization records')}${manage?link('capabilities','Start and wake'):''}${link('q','Glossary')}</nav>` : '';
+    ? `<nav class="context-links" aria-label="Records"><h2 class="menu-heading">Records</h2>${link('records','Organization records')}${manage?link('capabilities','Start and wake'):''}${link('q','Glossary')}</nav>` : '';
   return '<div class="panel-bottom">'+resources+settings+`<div class="project-picker">
     <button type="button" aria-haspopup="dialog" commandfor="projects-modal" command="show-modal">Projects <strong>${escape(current)}</strong></button>
     <dialog id="projects-modal" aria-label="Projects" closedby="any"><div>

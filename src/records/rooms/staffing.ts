@@ -234,13 +234,21 @@ export async function openByOwner(db: DB, project: string, key: string, job: Own
       SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE changes()=1 AND decision=? AND kind='role'`,
     params:[decision],
   },{
-    sql:'SELECT id,role FROM staffing_jobs WHERE project=? AND decision=?',params:[project,decision],
+    sql:'SELECT id,role,kind,parent,mission,purpose FROM staffing_jobs WHERE project=? AND decision=?',params:[project,decision],
   },{
     sql:`SELECT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=? COLLATE NOCASE) AS role,
-      EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND role=? AND state IN ('pending','open')) AS job`,
-    params:[project,role,project,role],
+      EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND role=? AND state IN ('pending','open')) AS job,
+      EXISTS(SELECT 1 FROM agent_tags WHERE project=?) AS agents`,
+    params:[project,role,project,role,project],
   }]);
-  if (found.rows.length) return {id:Number(found.rows[0].id),role:String(found.rows[0].role)};
+  const first = found.rows[0];
+  if (first) {
+    // The same form sent again with other text is a new wish. Silence here would lose it.
+    if (first.kind!==job.kind || first.role!==role || first.parent!==parent || first.mission!==mission || first.purpose!==purpose)
+      throw new PolylinedbError('staffing_conflict','この画面からは「'+first.role+(first.kind==='role' ? '」の追加' : '」の募集')+'がもう済んでいます。いま書いた文は保存していません。別に追加するときは、もう一度押してください。',409);
+    return {id:Number(first.id),role:String(first.role)};
+  }
+  if (!seen.rows[0].agents) throw new PolylinedbError('staffing_conflict','このプロジェクトには、まだエージェントが1人も登録されていません。先に1人が /pd-run で登録すると、追加できます。',409);
   throw new PolylinedbError('staffing_conflict',made && seen.rows[0].role ? '同じ名前の部署がもうあります。'
     : seen.rows[0].job ? (made ? '同じ名前の部署の提案が、もう承認を待っています。' : 'この部署の枠がもう1つあります。先にその枠を決めてください。')
     : '部署が変わりました。Organization を開き直してください。',409);

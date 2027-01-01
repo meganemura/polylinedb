@@ -19,7 +19,7 @@ import { requestWaits } from './waits.ts';
 import { requireAnswersForTask } from './unanswered.ts';
 
 export { requireAnswersForClaim } from './unanswered.ts';
-export { launches, pressLaunch, resendLaunch, settleLaunch } from './launch.ts';
+export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './launch.ts';
 export type { LaunchSent } from './launch.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 

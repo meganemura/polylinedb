@@ -28,6 +28,8 @@ const grounds: Record<string, { label: string; strips: readonly Strip[] }> = {
   grok: { label: 'Grok', strips: [['#ffffff', bar(6, 6) + bar(21, 6) + bar(36, 6)], ['#000000', bar(12, 9) + bar(27, 9)]] },
   antigravity: { label: 'Antigravity', strips: [['#3186ff', bar(6, 9)], ['#00b95c', bar(15, 9)], ['#fbbc04', bar(24, 9)], ['#fc413d', bar(33, 9)]] },
 };
+/** The name of a known product, or the label as it was registered. Empty when nobody said. */
+export const productName = (kind: string) => Object.hasOwn(grounds, kind) ? grounds[kind]!.label : kind === 'unknown' ? '' : kind;
 const plainGround: Strip = ['#8a91a8', 'M6 48h36v3h-36z'];
 
 const palette = ['#b9a5ff', '#64dac0', '#eda9d5', '#ffb66e', '#94cefb', '#f69eac'];

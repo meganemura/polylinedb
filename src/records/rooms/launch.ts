@@ -5,6 +5,7 @@
 // sure that one press starts the work once, however often it is sent.
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { deliverReviews } from './mission-review.ts';
 import { joinRole } from './board.ts';
 import { relief } from './relief.ts';
 import { decideJob } from './staffing.ts';
@@ -197,4 +198,30 @@ export async function failLaunch(db: DB, project: string, who: Who, id: number, 
   }]);
   if (!ended.rows.length) throw conflict(`Launch ${id} has already ended.`);
   return {launch:id,state:'failed'};
+}
+
+// Only the human board route calls this. It takes back what nobody has filled yet.
+// A department with an open job never had a member, so it goes with the job. The job stays as the record.
+export async function withdrawJob(db: DB, project: string, job: number, now = Date.now()): Promise<{role:string;kind:string}> {
+  const live = now-launchLife;
+  // Without the table nobody can have pressed. An expired press starts nothing any more.
+  const starting = await ready(db) ? `EXISTS(SELECT 1 FROM board_launches WHERE job=staffing_jobs.id AND ${open} AND pressed_at>?)` : '?<0';
+  const [result,,seen] = await db.batch([{
+    sql:`UPDATE staffing_jobs SET state='retired',reviewer='human' WHERE project=? AND id=? AND state='open'
+      AND NOT ${starting}
+      AND (kind='opening' OR NOT EXISTS(SELECT 1 FROM board_roles r WHERE r.project=staffing_jobs.project AND r.parent=staffing_jobs.role)
+        AND NOT EXISTS(SELECT 1 FROM staffing_jobs j WHERE j.project=staffing_jobs.project AND j.parent=staffing_jobs.role AND j.id<>staffing_jobs.id AND j.state IN ('pending','open'))
+        AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.project=staffing_jobs.project AND m.role=staffing_jobs.role))
+      RETURNING role,kind`,params:[project,job,live],
+  },{
+    sql:`DELETE FROM board_roles WHERE changes()=1 AND project=? AND role=(SELECT role FROM staffing_jobs WHERE id=? AND project=? AND kind='role')`,
+    params:[project,job,project],
+  },{
+    sql:`SELECT state,${starting} AS starting FROM staffing_jobs WHERE project=? AND id=?`,params:[live,project,job],
+  },...deliverReviews(project)]);
+  const done = result.rows[0], left = seen.rows[0];
+  if (done) return {role:String(done.role),kind:String(done.kind)};
+  throw conflict(left?.state!=='open' ? 'この枠はもう開いていません。画面を開き直してください。'
+    : left.starting ? 'Claude の起動を頼んだあとなので、取り消せません。参加するか失敗するまで待ってください。'
+    : '下の部署か担当者がいるので、取り消せません。先に下の部署を取り消してください。');
 }

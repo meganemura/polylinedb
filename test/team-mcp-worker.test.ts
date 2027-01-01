@@ -796,13 +796,13 @@ describe('agent rooms over authenticated MCP', () => {
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
       assert.doesNotMatch(head,/class="who"/);
-      const names = [...head.matchAll(/ title="([^" ]+) · [^"]+" aria-label="\1 · /g)].map(match=>match[1]);
+      const names = [...head.matchAll(/ title="[^"]+&#10;[^"]+&#10;([^"]+)" aria-label="\1 · /g)].map(match=>match[1]);
       assert.ok(names.includes('writer'));
-      assert.ok(head.includes('x'+names.length+' Agents'));
-      assert.doesNotMatch(head,/<b>|<small>/,'a name shows only on request');
+      assert.ok(head.includes('<b>x'+names.length+'</b> Agents'));
+      assert.doesNotMatch(head,/<b>(?!x\d)|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
-      assert.doesNotMatch(side,/agent=writer/);
+      assert.match(side,/aria-label="Agents"[^]*agent=writer"/);
       assert.ok(side.includes('aria-label="'+({board:'Departments',rooms:'Rooms',projects:'All projects'}[path])+'"'));
       if (path==='rooms') assert.match(side,/# general/);
       if (path==='projects') assert.match(side,/project=test%2Frooms" aria-current="page">test\/rooms/);
@@ -1133,7 +1133,7 @@ describe('agent rooms over authenticated MCP', () => {
     const allTerms = await vocabulary('');
     for (const view of [pendingPage,allTerms]) {
       assert.match(view,/href="\/ui\/board(?:\?project=test%2Fboard)?" aria-current="page"/);
-      assert.doesNotMatch(view, /aria-label="(Agents|Team)"/);
+      assert.doesNotMatch(view, /aria-label="Team"/);
       assert.ok(view.includes('data-theme="light"'));
       assert.doesNotMatch(view, /<script[^>]+src=/);
     }
@@ -1874,7 +1874,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
-    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count">x1 Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
     assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
     assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});

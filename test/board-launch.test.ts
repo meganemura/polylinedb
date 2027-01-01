@@ -368,6 +368,53 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   await refused(department,409,/提案が、もう承認を待っています/);
 });
 
+it('takes back what nobody filled, and never loses a text that was sent again',async t=>{
+  const {post,page,sqlite} = await fixture(t);
+  const department = {add:'department',key:randomUUID(),role:'Support',parent:'HQ',lead:'Readers get an answer.',details:'',purpose:''};
+  const job = (answer: Response) => /#job-(\d+)$/.exec(answer.headers.get('location')!)![1]!;
+  const made = job(await post(department));
+  // Going back, writing another name and pressing again is a new wish, and the next press creates it.
+  const changed = await post({...department,role:'Docs',lead:'Typed again'}), html = await changed.text();
+  assert.equal(changed.status,409);
+  assert.match(html,/「Support」の追加がもう済んでいます[\s\S]*value="Typed again"/);
+  const key = /name="key" value="([^"]+)"/.exec(html)![1]!;
+  assert.notEqual(key,department.key);
+  const child = job(await post({...department,key,role:'Docs',parent:'Support',lead:'Typed again'}));
+
+  assert.match(await page('&dept=Support'),/Support は誰も参加していないので、部署ごと消えます/);
+  const held = await post({withdraw:made,role:'Support'});
+  assert.equal(held.status,409);
+  assert.match(await held.text(),/先に下の部署を取り消してください/);
+  assert.doesNotMatch((await post({withdraw:child,role:'Docs'})).headers.get('location')!,/dept=/);
+  // A request for a Claude that still runs holds the opening. One that expired does not.
+  await post({launch:'opening',job:made,role:'Support'});
+  assert.match(await (await post({withdraw:made,role:'Support'})).text(),/起動を頼んだあと/);
+  sqlite.exec('UPDATE board_launches SET pressed_at=pressed_at-3600001');
+  assert.equal((await post({withdraw:made,role:'Support'})).status,303);
+  assert.deepEqual(sqlite.prepare("SELECT role FROM board_roles WHERE role IN ('Support','Docs')").all(),[]);
+  assert.match(await (await post({withdraw:made})).text(),/もう開いていません/);
+
+  // An opening goes alone, and a proposal that waits is refused the usual way.
+  const opening = job(await post({add:'opening',key:randomUUID(),role:'Build',work:'a',end:'b'}));
+  assert.match((await post({withdraw:opening,role:'Build'})).headers.get('location')!,/dept=Build#hire$/);
+  assert.match(await page('&dept=Build'),/name="add" value="opening"/);
+  assert.equal(sqlite.prepare('SELECT state FROM staffing_jobs WHERE id=?').get(opening)!.state,'retired');
+
+  const reader = await fixture(t);
+  const open = job(await reader.post({...department,key:randomUUID()}));
+  reader.env.ACCESS_ACTORS = '[{"actor":"access:alice","role":"reader"}]';
+  assert.doesNotMatch(await reader.page('&dept=Support'),/取り消す/);
+  assert.equal((await reader.post({withdraw:open})).status,403);
+});
+
+it('says that the first agent has to register before a department can be added',async t=>{
+  const {post,sqlite} = await fixture(t);
+  sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM staffing_jobs; DELETE FROM board_members; DELETE FROM board_roles; DELETE FROM agent_tags");
+  const refused = await post({add:'department',key:randomUUID(),role:'Lead',lead:'a',details:'',purpose:''});
+  assert.equal(refused.status,409);
+  assert.match(await refused.text(),/まだエージェントが1人も登録されていません/);
+});
+
 it('lets the owner add the first department, and shows a reader no form',async t=>{
   const {post,page,sqlite} = await fixture(t);
   sqlite.exec('PRAGMA foreign_keys=OFF; DELETE FROM staffing_jobs; DELETE FROM board_members; DELETE FROM board_roles');

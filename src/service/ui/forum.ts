@@ -12,7 +12,7 @@ function when(ms: unknown, zone: string) {
 
 export const forumStyles = `
 .forums{border-top:1px solid var(--hair);padding-top:10px}
-.forums h2,.forums summary{padding:8px 10px;font-size:14px;color:var(--ink2)}
+.forums summary{padding:8px 10px;font-size:14px;color:var(--ink2)}
 .forums summary,.discussion summary{cursor:pointer}
 .forums a{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .forums a span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -64,7 +64,7 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const active = list.rows.filter(f=>!f.closed);
   const history = list.rows.filter(f=>f.closed);
   const current = list.rows.find(f=>f.issue_id===selected);
-  const nav = list.rows.length ? `<nav class="context-links forums" aria-label="Forums"><h2>Forums</h2>
+  const nav = list.rows.length ? `<nav class="context-links forums" aria-label="Forums"><h2 class="menu-heading">Forums</h2>
     ${active.map(channel).join('')}
     ${history.length ? `<details${current?.closed?' open':''}><summary>Settled topics · ${history.length}</summary>
       ${history.map(channel).join('')}</details>` : ''}</nav>` : '';

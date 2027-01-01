@@ -7,7 +7,7 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { ownerItems } from './attention.ts';
 import type { OwnerItem } from './html.ts';
 import { panelSettings, projectPicker, type projectDirectory } from './project-picker.ts';
-import { visualBoard } from './roster.ts';
+import { agentMenu, visualBoard } from './roster.ts';
 import { zoneSetting } from './zone.ts';
 
 type Board = Awaited<ReturnType<typeof visualBoard>>;
@@ -24,7 +24,7 @@ export async function sidePanel(db: SqlExecutor, page: {
   const team = page.projects.some(p => p.name === current && p.team);
   const settings = team ? panelSettings(current,page.manage,board.language,setting.zone,setting.editable,returnPath(page.url)) : '';
   return { owner, zone: setting.zone, board,
-    panel: (page.links?.(board) ?? '')+projectPicker(page.projects,current,page.tab,page.manage,page.url.searchParams,settings,setting.zone) };
+    panel: (page.links?.(board) ?? '')+(page.manage ? agentMenu(board,current,setting.zone,page.url.searchParams.get('agent')) : '')+projectPicker(page.projects,current,page.tab,page.manage,page.url.searchParams,settings,setting.zone) };
 }
 
 // A page that reports a finished write would report it again after the settings are saved.
