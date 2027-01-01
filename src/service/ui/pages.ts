@@ -26,7 +26,7 @@ export function decisionsPage(viewer:Viewer,project:string):string {
   const items=viewer.owner ?? [];
   const cards=items.map(item=>`<section><h2>${escape(item.source)}</h2><h3>${escape(item.text)}</h3>
       ${item.context?'<p>'+escape(item.context)+'</p>':''}
-      <a href="${escape(item.href)}">${item.action} →</a></section>`).join('');
+      <a href="${escape(item.href)}">${escape(item.action)} →</a></section>`).join('');
   return document({title:'Waiting for you',viewer,tab:'today',counts:{today:items.length,stuck:0},
     body:`<div class="outcomes" lang="ja"><h1>Waiting for you</h1>
       <p>${escape(project)} · ${items.length}件</p>${cards||'<p>いまはありません。</p>'}

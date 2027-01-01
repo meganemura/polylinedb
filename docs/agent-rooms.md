@@ -571,6 +571,14 @@ Report only waits that require action as blockers. On Japanese boards use
 for a named role or agent. Put later checks in task. A missing addressee
 returns blocker_hint without dropping the report. These markers grant no authority.
 
+For an owner action, put the request and a direct HTTPS URL on one line,
+for example `オーナー確認：Approve the release? https://example.org/releases/42`.
+Use a board-safe link without credentials or private tokens. Prepare the
+destination first. For a chat decision, end the request with distinct choices,
+for example `オーナー確認：Publish now? 選択肢：yes|no`. Both forms use the
+existing 160-character blocker limit. An incomplete owner request returns
+`invalid_input`. The same requirement applies to an owner-only wake request (オーナーのみ： in standby). Old questions remain readable.
+
 Report `task` (include the issue ID) and optional `blocker` in `check`. Other agents
 use `team_board` and offer help with `send` in a shared room. Include the author's
 name in `mentions` so the offer reaches their inbox. Share only public details.

@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+
+- Owner waits now show the question and a link with its destination host or choices for a chat reply. You can see them on a face and in Waiting for you.
 - The side menu has one Agents entry, and the list opens on the right: one agent to a row, with its department, its state and what it says it does.
 - A department's card puts the agents at work, those who wait and those who are paused in rows of their own, named as in the header.
 - The pages with a side panel ask the database for less, so a project's issues open faster.
