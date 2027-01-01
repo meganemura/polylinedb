@@ -1,3 +1,4 @@
+import { metricsMissing } from './metrics.ts';
 import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 
@@ -28,16 +29,21 @@ export function summary({ unread, urgent, other }: Record<string,unknown>, atBre
 type WorkScope = { roomKey:string; project:string; actor:string; session:string; previousTask:string; repeatedWait:boolean };
 
 async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
-  const [result] = await db.batch([{
-    sql: `WITH assignments(label) AS (
-      SELECT 'role:' || lower(replace(role,' ','-')) FROM board_members
+  // An explicit removal has a row with a null department. Only an issue
+  // with no assignment history may fall back to its old role label.
+  const legacy = "EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE value IN (SELECT label FROM assignments))";
+  const read = (departments:boolean) => db.batch([{
+    sql: `WITH assignments(project,role,label) AS (
+      SELECT project,role,'role:' || lower(replace(role,' ','-')) FROM board_members
       WHERE project=? AND actor=? AND session_id=?
     )
     SELECT i.id FROM issues i
+    ${departments ? 'LEFT JOIN issue_departments p ON p.issue=i.id LEFT JOIN departments d ON d.id=p.department AND d.closed IS NULL' : ''}
     WHERE EXISTS (SELECT 1 FROM assignments) AND i.project=? AND i.status='open'
       AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value=i.id)
       AND EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE value='ready')
-      AND EXISTS (SELECT 1 FROM json_each(i.labels_json) WHERE value IN assignments)
+      AND ${departments ? `CASE WHEN p.issue IS NULL THEN ${legacy}
+        ELSE EXISTS (SELECT 1 FROM assignments a WHERE a.project=d.project AND a.role=d.name) END` : legacy}
       AND NOT EXISTS (SELECT 1 FROM json_each(i.labels_json)
         WHERE value IN ('main-lock','main-wait','owner-decision','owner-action'))
       AND NOT EXISTS (SELECT 1 FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open')
@@ -46,10 +52,14 @@ async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
       AND NOT EXISTS (SELECT 1 FROM issue_claims c JOIN memory_store_identity s
         ON s.singleton=1 AND s.incarnation=c.incarnation
         WHERE c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch())
-    ORDER BY i.priority,i.sort_key LIMIT 1`,
+    ORDER BY i.priority,${departments ? 'p.position IS NULL,p.position,' : ''}i.sort_key LIMIT 1`,
     params:[scope.roomKey,scope.actor,scope.session,scope.project,
       JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+(?:\.[0-9]+)*/g) ?? [])],
   }]);
+  const [result] = await read(true).catch(error=>{
+    if (!metricsMissing(error)) throw error;
+    return read(false);
+  });
   return result.rows[0]?.id;
 }
 type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' | 'break'; kind?: 'notice' | 'request'; replyTo?: number; direct?: boolean };

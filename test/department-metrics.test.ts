@@ -114,9 +114,9 @@ async function fixture(t: TestContext,{tables = true} = {}) {
   await typist('team_role_join',{role:'Types'});
   if (tables) sqlite.exec(load('metrics'));
   const count = (table: string) => Number(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n);
-  const issue = async (body: string, priority = 2) => {
+  const issue = async (body: string, priority = 2, labels: string[] = []) => {
     const response = await handleRequest(new Request(site+'/v1/operations',{method:'POST',headers:{'content-type':'application/json','cf-access-jwt-assertion':jwt},
-      body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
+      body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority,labels})}),env,authenticate);
     return (await response.json() as any).issue.id as string;
   };
   return {sqlite,chief,typist,post,get,define,count,issue};
@@ -310,4 +310,33 @@ it('orders the issues of a department inside one priority and keeps every change
   assert.deepEqual(await offeredTo('HQ'),[]);
   sqlite.prepare('UPDATE departments SET closed=?,successor=NULL WHERE name=?').run(now,'Trust');
   assert.deepEqual((await offeredTo('HQ')).map(([id]: [string])=>id).sort(),[urgent,a,b,other].sort());
+});
+
+it('routes the next ready issue by department before relying on legacy role labels',async t=>{
+  const {typist,chief,issue,sqlite}=await fixture(t);
+  const next=async (who=typist)=>(await who('check',{finished:true})).issue;
+  const legacy=await issue('Old routing',2,['ready','role:types']);
+  assert.equal(await next(),legacy);
+  await chief('department',{action:'assign',role:'HQ',issues:[legacy]});
+  assert.equal(await next(),undefined);
+  assert.equal(await next(chief),legacy);
+  await chief('department',{action:'assign',issues:[legacy]});
+  assert.equal(await next(),undefined);
+  assert.equal(await next(chief),undefined);
+
+  const a=await issue('First',2,['ready']), b=await issue('Second',2,['ready','role:hq']);
+  const wait=await issue('Wait',0,['ready','owner-action']), draft=await issue('Draft',0);
+  const assign=(issues:string[])=>typist('department',{action:'assign',role:'Types',issues});
+  await assign([a,b,wait,draft]);
+  assert.equal(await next(),a);
+  assert.equal(await next(chief),undefined);
+  await typist('department',{action:'order',role:'Types',issues:[b]});
+  assert.equal(await next(),b);
+  const urgent=await issue('Urgent',1,['ready']);
+  await assign([urgent]);
+  assert.equal(await next(),urgent);
+  const stale=await issue('Stale',2,['ready','role:types']);
+  await assign([stale]);
+  sqlite.exec("UPDATE departments SET closed=1 WHERE name='Types'");
+  assert.equal(await next(),undefined);
 });
