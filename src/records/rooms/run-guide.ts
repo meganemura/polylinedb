@@ -482,7 +482,6 @@ notes, cache updates and long threads see shared context (guide=context).
   handoff follow completion (guide=finish). The project agent decides whether to merge to main,
   open a PR or hand off within authorization. Verify final checks and remote
   results. Preserve the proof through the last status write, then release.
-  If offered, use team_pull_register once for your own board-safe PR URL and role.
   Report PR URL, head and remaining checks. Update Role handoff: <role>
   with issue, revision, failed attempts, unverified work and next step.
 - At milestones review staffing gaps and overlaps. Before proposing,

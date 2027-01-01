@@ -4,6 +4,7 @@ export { missionReviews, reviewHistory, roundBelow } from './mission-review.ts';
 export type { Approval, ReviewRow, ReviewEntry } from './mission-review.ts';
 
 export { pullHistory } from './pulls.ts';
+export { mergedPullCounts, todayJst, saveMergedPulls, type Merge } from './merged-pulls.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 import { changeRecord, deliverReviews, passDown } from './mission-review.ts';

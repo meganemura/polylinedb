@@ -1,4 +1,5 @@
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
+import { collectMergedPulls } from './merged-pulls.ts';
 import { refreshPublicPull } from './pull-refresh.ts';
 import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
 import { catalog, countHidden } from './tool-catalog.ts';
@@ -17,6 +18,7 @@ import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts
 export type Environment = AccessSettings & ImageEnvironment & LaunchSettings & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
+  PUBLIC_PULL_PROJECT?: string;
   PUBLIC_PULL_REPOSITORIES?: string;
 } & { [Name in (typeof dispatchSecretNames)[number]]?: string };
 
@@ -374,6 +376,17 @@ export async function handleRequest(
 
 export default {
   scheduled: async (_event: unknown, env: Environment) => {
+    if (env.PUBLIC_PULL_PROJECT && env.PUBLIC_PULL_REPOSITORIES) {
+      const db=d1Executor(env.DB);
+      // A legacy two-minute registration schedule must not scan a full week every tick.
+      const [due]=await db.batch([{
+        sql:`INSERT INTO merged_pull_schedule(project,next_scan) VALUES (?,?)
+          ON CONFLICT(project) DO UPDATE SET next_scan=excluded.next_scan
+          WHERE next_scan<=? RETURNING project`,
+        params:[env.PUBLIC_PULL_PROJECT,Date.now()+1800000,Date.now()],
+      }]);
+      if (due.rows.length) await collectMergedPulls(db,env.PUBLIC_PULL_PROJECT,env.PUBLIC_PULL_REPOSITORIES);
+    }
     if (env.PUBLIC_PULL_REPOSITORIES) await refreshPublicPull(d1Executor(env.DB),env.PUBLIC_PULL_REPOSITORIES);
   },
   fetch: (request: Request, env: Environment) => handleRequest(request, env) };

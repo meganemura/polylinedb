@@ -28,7 +28,7 @@ async function assertion(overrides: Record<string, unknown> = {}): Promise<strin
   return `${unsigned}.${Buffer.from(signature).toString('base64url')}`;
 }
 
-let publicReads=0;
+let publicReads=0,scans=0;
 const runtime = new Miniflare({
   unsafeTriggerHandlers: true,
   host: '127.0.0.1', cf: false, telemetry: { enabled: false },
@@ -37,6 +37,7 @@ const runtime = new Miniflare({
       name: 'polylinedb-built-worker', compatibilityDate: '2026-09-25',
       manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: bundle } } },
       env: {
+        PUBLIC_PULL_PROJECT: {type:'text',value:'parser'},
         PUBLIC_PULL_REPOSITORIES: {type:'text',value:'example/parser'},
         IMAGES: { type:'r2', name:'test-images' },
         IMAGE_ACCOUNT: {type:'text',value:'a'.repeat(32)},
@@ -56,6 +57,14 @@ const runtime = new Miniflare({
       outboundService: {
         type: 'fetcher',
         handler(request: MiniflareRequest) {
+          if(request.url.startsWith('https://api.github.com/repos/example/parser/pulls?')){
+            scans++;
+            assert.equal(request.headers.get('Authorization'),null);
+            assert.equal(request.headers.get('Cookie'),null);
+            const time=new Date(Date.now()-1000).toISOString();
+            return MiniflareResponse.json([{number:18,base:{ref:'main',repo:{full_name:'example/parser'}},
+              head:{ref:'work',sha:'a'.repeat(40)},updated_at:time,merged_at:time}]);
+          }
           if(request.url==='https://api.github.com/repos/example/parser/pulls/17'){
             publicReads++;
             if(publicReads===2) return new MiniflareResponse(null,{status:302,headers:{Location:"https://api.github.com/repos/example/parser/pulls/17"}});
@@ -321,6 +330,8 @@ try {
   await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const launches = await readFile(new URL('../migrations/board-launches.sql', import.meta.url), 'utf8');
   await database.batch(launches.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const mergedPulls = await readFile(new URL('../migrations/merged-pulls.sql', import.meta.url), 'utf8');
+  await database.batch(mergedPulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const metrics = await readFile(new URL('../migrations/metrics.sql', import.meta.url), 'utf8');
   await database.batch(metrics.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
@@ -418,6 +429,8 @@ try {
   await database.prepare("UPDATE board_pulls SET next_check=0 WHERE number=17").run();
   await tick();
   assert.equal(publicReads,2);
+  assert.equal(scans,1);
+  assert.equal(await database.prepare("SELECT count(*) AS n FROM merged_pulls WHERE number=18 AND project='parser'").first('n'),1);
   assert.equal(await database.prepare("SELECT state FROM board_pulls WHERE number=17").first("state"),"open");
   const memberPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',{headers:{'cf-access-jwt-assertion':owner}});
   assert.ok((await memberPage.text()).includes('example/parser#17'));

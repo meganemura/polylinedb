@@ -1091,6 +1091,28 @@ The first registration in the project fixes the agent and role. Repeating it
 does not increment counts. A conflicting attribution returns board_conflict.
 Registration is a self-report, not verification of GitHub authorship.
 
+For automatic counts, apply [merged-pulls.sql](../migrations/merged-pulls.sql)
+once after board-pull-requests.sql and room-projects.sql with operator approval.
+Set POLYLINEDB_PUBLIC_PULL_PROJECT to one stable board key and
+POLYLINEDB_PUBLIC_PULL_REPOSITORIES to the complete list below. Enable a
+scheduled trigger separately. A scan runs at most every 30 minutes. Each
+page of 100 closed pulls costs one public API read, up to 40 per scan.
+Budget for two scans and any individual refreshes per hour. Slow the trigger
+if this would exceed GitHub's shared public limit.
+
+The first scan includes today and the preceding six calendar days in Japan.
+Only pulls merged into main count. A partial scan leaves the last snapshot
+intact. An absent snapshot for today differs from a successful empty scan.
+Use the timestamp to judge freshness. The totals measure volume only.
+
+Missing attribution remains in the total. To infer a contributor the Worker
+requires a project comment in the form `[HANDOFF] ticket-id URL head SHA`
+before merge, an exact 40-character head, the same handle at the start of
+the branch followed by a slash, and a matching ticket lease, actor, session
+and single membership. Conflicting handoffs stay unassigned. The role is
+captured when first attributed. Use team_pull_register in the full catalog
+for missing credit. This cannot overwrite a prior attribution.
+
 Agent and department details show totals and the ten most recent registrations
 in each state. A merged pull counts only as merged. Unknown means the Worker
 has no verified state. A failed refresh leaves the previous timestamp visible.
