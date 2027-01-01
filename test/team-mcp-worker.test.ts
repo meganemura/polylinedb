@@ -455,7 +455,8 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(await returned(back),'/ui/board?project=test%2Ftime',back);
     }
     // One list of pages: a page with the project list shows the same parts in the same order, whoever reads it.
-    const shared = ['board','board&records=1','board&q=Clock','today','today&tasks=1','today&days=7','projects'];
+    const shared = ['board','board&records=1','board&q=Clock','today','today&tasks=1','today&days=7','projects',
+      'agents','stuck','landing','activity','posts','team','new','search&q=Clock'];
     const parts = (html:string)=>[...html.split('<aside class="side-panel"')[1]!.split('</aside>')[0]!
       .matchAll(/class="owner-items"|aria-label="Records"|class="panel-settings"|class="project-picker"/g)].map(m=>m[0]);
     await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'tz',request_id:randomUUID(),body:'Pick one',labels:['owner-decision']});
@@ -467,6 +468,8 @@ describe('agent rooms over authenticated MCP', () => {
       const url = new URL('https://pd.example/ui/'+path);
       assert.equal(html.split('name="back" value="'+(url.pathname+url.search).replaceAll('&','&amp;')+'"').length,3,entry);
     }
+    // With no project in the address, a page about the whole store shows the first one, where nothing waits.
+    for(const entry of ['stuck','activity','search?q=Clock']) assert.deepEqual(parts(await get(entry)),order.slice(1),entry);
     const opened = await get('i/'+issue.id);
     assert.deepEqual(parts(opened),order,"an issue keeps the menu of its project");
     assert.match(opened.split('<header class="top">')[1]!.split('</header>')[0]!,/class="roster"[^]*agent=dev"/);
