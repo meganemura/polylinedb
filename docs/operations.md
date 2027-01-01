@@ -645,7 +645,8 @@ Only the My tasks page (`/ui/my`) changes, finishes or brings back a task. Every
 
 The page can also give a task to agents. It then is an ordinary issue of the chosen project under the same key, without the label, and no longer the owner's own. Nothing turns an issue back into a task.
 
-A task is stored as an issue of the project `personal` with the label `my-task`, so a backup and a snapshot hold it. `create` and `update` refuse the label, and `project_rename` refuses the project while it holds a task.
+A task is stored as an issue of the project `personal` with the label `my-task`, so a backup and a snapshot hold it. `create` and `update` refuse the label, and `project_rename` refuses the project while it holds a task. Giving a task to agents takes the label off and adds `ready`, so an agent can claim it at once.
+A store that already used this project or this label: an older issue labelled `my-task` leaves the lists from this version on, and only one of the tool `my` and the project `personal` shows on My tasks. Take the label off or rename the project before the update.
 `list`, `search`, `dependency_worklist`, `projects` and the activity page leave tasks out. `show` returns one by its key, `list` with the label `my-task` returns them, and `changes` reports one only when `issue_ids` names it.
 
 ## Roles

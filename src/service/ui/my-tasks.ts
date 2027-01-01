@@ -92,7 +92,7 @@ export async function giveTaskPage(db: SqlExecutor, viewer: Viewer, id: string):
   const body = `<div class="my-tasks"><h1>エージェントに渡す</h1><form method="post" action="${act(task.id, 'give')}" class="task-give">
     <p class="task-title">${escape(task.title)}</p>
     <div class="field"><label for="give-project">渡すプロジェクト</label><select id="give-project" name="project" required>${[...projects.keys()].map(project => `<option${project === viewer.panelProject ? ' selected' : ''}>${escape(project)}</option>`).join('')}</select></div>
-    <p>番号 ${escape(task.id)} のまま、そのプロジェクトのチケットになります。エージェントが読んで変えられるようになり、My tasks からは消えます。</p>
+    <p>番号 ${escape(task.id)} のまま、そのプロジェクトのチケットになります。エージェントがすぐに始められるようになり、My tasks からは消えます。</p>
     <div class="task-pair"><button class="btn">渡す</button><a class="btn ghost" href="/ui/my">やめる</a></div></form></div>`;
   return document({ title: 'エージェントに渡す', viewer, counts: none, tab: 'mine', body });
 }

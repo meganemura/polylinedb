@@ -8,6 +8,7 @@ import { issueQueries } from '../store/issue-queries.ts';
 import { integer, invalid, issueRow, name, object, text, validated } from '../store/issue-record.ts';
 import type { Issue } from '../store/issue-record.ts';
 import type { SqlExecutor } from '../store/sql.ts';
+import { readyLabel } from '../../transition/index.ts';
 import type { Actor } from '../../transition/index.ts';
 
 /** Where every task lives. The queries in issue-queries.json name the same label, and the list reads the tool and project by index. */
@@ -82,23 +83,21 @@ export function myTask(issue: Issue): MyTask {
     status: issue.status === 'closed' ? 'done' : 'open', done_at: issue.closed_at ?? null };
 }
 
-/** Open tasks by due date with undated ones last, or finished ones with the newest first. */
+/** Open tasks by due date with undated ones last, or finished ones with the newest first. The query orders them, so a cut list still holds what is due first. */
 export async function myTaskIssues(db: SqlExecutor, status: 'open' | 'done', limit = shownTasks): Promise<{ issues: Issue[]; more: boolean }> {
   const rows = status === 'open' ? await db.reads.all(issueQueries.myTasks, { limit: limit + 1 }) : await db.reads.all(issueQueries.myTasksDone, { limit: limit + 1 });
-  const issues = rows.slice(0, limit).map(issueRow);
-  if (status === 'open') issues.sort((a, b) => { const [x, y] = [myTask(a).due ?? '9999', myTask(b).due ?? '9999']; return x < y ? -1 : x > y ? 1 : a.priority - b.priority; });
-  return { issues, more: rows.length > limit };
+  return { issues: rows.slice(0, limit).map(issueRow), more: rows.length > limit };
 }
 
 export async function countMyTasks(db: SqlExecutor): Promise<number> {
   return Number((await db.reads.all(issueQueries.myTaskCount, {}))[0]?.total ?? 0);
 }
 
-/** What turns a task into an agent's work: an ordinary issue of `project` under the same key. The day stays, as the label agents read it from. */
+/** What turns a task into an agent's work: an ordinary issue of `project` under the same key, marked ready, since the owner's press is the word agents wait for before they claim. The day stays, as the label agents read it from. */
 export const givenAway = (issue: Issue, tool: string, project: string): Extract<IssueOperation, { op: 'update' }> => ({ op: 'update', id: issue.id, changes: [
   { field: 'tool', value: tool, expected: issue.versions.tool },
   { field: 'project', value: project, expected: issue.versions.project },
-  { field: 'labels', value: issue.labels.filter(label => label !== myTaskLabel && !label.startsWith('added-by:')), expected: issue.versions.labels },
+  { field: 'labels', value: [...issue.labels.filter(label => label !== myTaskLabel && label !== readyLabel && !label.startsWith(addedPrefix)), readyLabel], expected: issue.versions.labels },
 ] });
 
 export async function executeMyTaskOperation(db: SqlExecutor, operation: MyTaskOperation, actor: Actor, savedTo: string): Promise<MyTaskResult> {

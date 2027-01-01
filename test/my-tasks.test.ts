@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { initializeStore, openStore } from '../src/local-store/index.ts';
-import { executeOperation, executeScreenOperation, storeName, operationAccess, operationSchemas, parseOperation, PolylinedbError, type Operation } from '../src/records/index.ts';
+import { executeOperation, executeScreenOperation, myTaskIssues, storeName, operationAccess, operationSchemas, parseOperation, PolylinedbError, type Operation } from '../src/records/index.ts';
 import { serveUi, uiTarget, type UiCaller } from '../src/service/ui/index.ts';
 
 const agent = { id: 'agent:one', kind: 'agent' } as const;
@@ -144,11 +144,14 @@ test('a page gives a task to the agents of a project, and no other write does', 
   await assert.rejects(run({ op: 'update', id, changes: [...relabel, { field: 'project', value: 'web', expected: 1 }] }, person), refused('owner_task'));
 
   assert.equal((await ui(`/ui/my/${id}/give`, { project: 'web' })).location, `/ui/i/${id}`);
-  const { issue } = await run({ op: 'show', id });
-  assert.deepEqual([issue.project, issue.tool, issue.labels, issue.body], ['web', 'demo', ['due:2030-01-31'], '調べもの\n\n安いほう']);
+  const { issue, claim: unclaimed } = await run({ op: 'show', id });
+  assert.deepEqual([issue.project, issue.tool, issue.labels, issue.body], ['web', 'demo', ['due:2030-01-31', 'ready'], '調べもの\n\n安いほう']);
   assert.equal((await run({ op: 'my_task_list' })).tasks.length, 0);
   assert.equal((await run({ op: 'list', project: 'web' })).issues.length, 2);
-  assert.equal((await run({ op: 'close', id, expected: 1 }, person)).issue.status, 'closed', 'agents work on it from now on');
+  const ready = await run({ op: 'dependency_worklist', state: 'ready', tool: 'demo', project: 'web' });
+  assert.deepEqual(ready.issues.map((entry: { id: string }) => entry.id), [id], 'an agent finds it among the ready work');
+  const { claim_receipt: claim } = await run({ op: 'claim_acquire', issue_id: id, incarnation: unclaimed.store_incarnation, session_id: randomUUID(), request_id: randomUUID(), ttl: 300 });
+  assert.equal(claim.issue_id, id, 'an agent may claim it from now on');
   assert.equal((await ui(`/ui/my/${id}/give`, { project: 'web' })).status, 404);
 });
 
@@ -193,4 +196,12 @@ test('pd my adds and lists', async t => {
   assert.equal(pd('my', 'list').out.tasks.length, 1);
   assert.equal(pd('my', 'list', '--done').out.tasks.length, 0);
   assert.match(pd('close', 'my-1', '--expected', '1').error, /owner_task/);
+});
+
+test('a list that is cut keeps the tasks due first, whenever they were added', async t => {
+  const { db, run, add } = fixture(t);
+  for (const [title, more] of [['日付なし', {}], ['来月', { due: '2030-02-01' }], ['急ぎ', { due: '2030-01-01', priority: 1 }], ['同じ日', { due: '2030-01-01' }]] as const) await add(title, more);
+  assert.deepEqual((await run({ op: 'my_task_list' })).tasks.map((task: { title: string }) => task.title), ['急ぎ', '同じ日', '来月', '日付なし']);
+  const cut = await myTaskIssues(db, 'open', 2);
+  assert.deepEqual([cut.issues.map(issue => issue.body), cut.more], [['急ぎ', '同じ日'], true]);
 });
