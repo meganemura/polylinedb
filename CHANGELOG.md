@@ -320,6 +320,34 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Sending a launch again
+
+- A press on the board for a Claude can be sent again one minute after its last send. Presses at the same moment send once. Before, each click sent one more request, and each could start a session with nothing to do.
+- No D1 change: until a session takes the press, `board_launches.taken_at` holds the time of the last repeat.
+
+### The numbers a project follows, on top of Outcomes
+
+- Outcomes reads one shared project memory with the exact title `Project metrics` and shows each metric with its goal, and each value with its day and author. Above them stands the first line of the top mission. Without that memory the page is unchanged.
+- Form: `## name`, one `目標: …` or `Goal: …` line, and `- subject | value | YYYY-MM-DD | who`. A subject alone reads as not measured, and a metric without a goal line as having no goal yet. Any other line is counted and named on the page, never shown as a value.
+- No new tool and no D1 change: agents use memory_create and memory_update. The run guide asks whoever measures a number to update its line.
+
+### Paused members in a row of their own
+
+- The roster on top of each page and the department cards put paused members in a second, gray row, and a department page lists them under `Paused`. They are no longer dimmed.
+- The roster shows faces only, after the count (`x30 Agents`). It is sorted by state, then product (claude, codex, grok, antigravity), then name. Each link keeps the name and state in `title` and `aria-label`.
+- The header no longer names the signed-in person or their role. What each role may do is unchanged.
+
+### A paused session can come back with a listed tool
+
+- `team_return` stays on the daily list of /mcp when images are on, which then has 40 tools for writers. `team_leader_set` and `team_close_role` are still on /mcp?tools=all only.
+- `goal_stop` of pd_run ends with the way back: when the user asks, call team_return, then pd_run. The permission rule is unchanged: only the original joining session returns, and it returns without a role.
+
+### One side panel for every page with a project list
+
+- /ui pages only, no MCP tool, field or schema change. Organization and its sub-pages, Rooms, Outcomes, the waiting list and Projects build the owner's list, Records, Settings and Projects in one place, in one order. Outcomes, Projects, Glossary and Start and wake gain Settings.
+- The settings form posts `back`, the path of the page, to /ui/board, and the answer redirects there. Only a path of /ui on the same origin is taken, and anything else returns to Organization. The query `from=rooms` is gone.
+- The owner's list goes only to a human with write access. Readers and agents saw its tickets before. They still see the tickets on the issue pages.
+
 ### Organization and the owner's list in the side panel
 
 - /ui pages only, no MCP tool, field or schema change. The tab Board is named Organization. /ui/board, team_board and the sender name Board of mission notices are unchanged. Headings and menus are English for every project language. The side panel of Organization, Rooms, Outcomes and Projects lists what waits for the owner: open asks, tickets with owner-decision or owner-action, a blocker that starts with オーナー確認： from a check within 15 minutes, and pending openings without a delegated reviewer. /ui/today?tasks=1 with a project lists the same items. Department pages no longer repeat them. Agents keep declaring blockers as before.

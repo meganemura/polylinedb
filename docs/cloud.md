@@ -63,7 +63,7 @@ If the selected cloud product cannot broker the connection without exposing cred
 
 ## Refresh a connector's tool list
 
-The Worker advertises 39 daily tools for writers at `/mcp`, including `team_job_review`, `team_launch`, forum discussions, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `dependency_owner_waits`, `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
+The Worker advertises 40 daily tools for writers at `/mcp`, including `team_job_review`, `team_launch`, forum discussions, reorganization, retirement, team_return and memory creation and updates. With images disabled this also includes team_leader_set and team_close_role. Use `show` for current claim details. The full catalog includes `dependency_owner_waits`, `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
 A host can still show an older list, because a connector import can keep the tool list from the time the connector was created.
 After polylinedb adds tools, refresh that import in the host.
 Calls through the saved list still reach the current Worker, so issue data can be current while the import omits tools added later.
@@ -443,8 +443,8 @@ relying on it. Do not change Access or expose the bucket publicly.
 - The full MCP catalog at /mcp?tools=all exposes image_list and image_get
   to readers and writers, plus image_reserve and image_complete to writers
   when signing is configured. On /mcp, image_get takes the place of
-  team_leader_set. When signing is configured, image_reserve and
-  image_complete also replace team_close_role and team_return. The
+  team_leader_set. When signing is configured, image_reserve also
+  takes the place of team_close_role. The
   displaced tools and image_list remain on /mcp?tools=all. Refresh
   client tool definitions after activation.
 - Reserve with issue_id, optional comment_id on the same issue, mime,

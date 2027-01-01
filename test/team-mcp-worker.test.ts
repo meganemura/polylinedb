@@ -426,9 +426,9 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(res.status,200,path);
       return res.text();
     };
-    const save=(timezone:string,who=owner,origin='https://pd.example',suffix='')=>handleRequest(new Request('https://pd.example/ui/board?project=test%2Ftime'+suffix,{
+    const save=(timezone:string,who=owner,origin='https://pd.example',back?:string)=>handleRequest(new Request('https://pd.example/ui/board?project=test%2Ftime',{
       method:'POST',headers:{'cf-access-jwt-assertion':who,origin,'content-type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({timezone}),
+      body:new URLSearchParams({timezone,...(back===undefined?{}:{back})}),
     }),env,authenticate);
     for(const key of [project,'other']){
       await callMcp(env,agent,'tools/call',{name:'agent_register',arguments:{project:key,session_id:randomUUID(),agent:'dev',kind:'codex',room:'general'}});
@@ -449,9 +449,30 @@ describe('agent rooms over authenticated MCP', () => {
     const saved = await save(zone);
     assert.equal(saved.status,303);
     assert.equal(saved.headers.get('location'),'/ui/board?project=test%2Ftime');
-    assert.equal((await save(zone,owner,undefined,'&from=rooms')).headers.get('location'),'/ui/rooms?project=test%2Ftime');
-    const roomsHtml = await get('rooms?project=test%2Ftime');
-    assert.equal(roomsHtml.split('action="/ui/board?project=test%2Ftime&amp;from=rooms"').length,3);
+    const returned = async (back:string)=>(await save(zone,owner,undefined,back)).headers.get('location');
+    assert.equal(await returned('/ui/today?project=test%2Ftime&days=7'),'/ui/today?project=test%2Ftime&days=7');
+    for(const back of ['https://cross.example/ui/board','//cross.example/ui/board','/\\cross.example/ui','javascript:alert(1)','/mcp','/ui/../mcp','/uix','']){
+      assert.equal(await returned(back),'/ui/board?project=test%2Ftime',back);
+    }
+    // One list of pages: a page with the project list shows the same parts in the same order, whoever reads it.
+    const shared = ['board','board&records=1','board&q=Clock','today','today&tasks=1','today&days=7','projects'];
+    const parts = (html:string)=>[...html.split('<aside class="side-panel"')[1]!.split('</aside>')[0]!
+      .matchAll(/class="owner-items"|aria-label="Records"|class="panel-settings"|class="project-picker"/g)].map(m=>m[0]);
+    await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'tz',request_id:randomUUID(),body:'Pick one',labels:['owner-decision']});
+    const order = ['class="owner-items"','aria-label="Records"','class="panel-settings"','class="project-picker"'];
+    for(const entry of [...shared,'board&capabilities=1','board&agent=dev','rooms']){
+      const path = entry.includes('&') ? entry.replace('&','?project=test%2Ftime&') : entry+'?project=test%2Ftime';
+      const html = await get(path);
+      assert.deepEqual(parts(html),order,entry);
+      const url = new URL('https://pd.example/ui/'+path);
+      assert.equal(html.split('name="back" value="'+(url.pathname+url.search).replaceAll('&','&amp;')+'"').length,3,entry);
+    }
+    for(const entry of shared) for(const who of [agent,reader]){
+      const html = await get(entry.includes('&') ? entry.replace('&','?project=test%2Ftime&') : entry+'?project=test%2Ftime',who);
+      assert.deepEqual(parts(html),order.slice(1),entry);
+      assert.doesNotMatch(html,/Waiting for you <b>|waiting for you"|name="back"/,entry);
+    }
+    assert.match(await get('today?project=test%2Ftime&tasks=1',reader),/オーナーにだけ表示します/);
     for (const path of [board,'rooms','projects','today']) {
       const html = path===board ? await get(board) : await get(path+'?project=test%2Ftime');
       assert.match(html.split('id="projects-modal"')[1]!,/Unfinished [0-9]+ · [^<]+America\/New_York/);
@@ -768,12 +789,17 @@ describe('agent rooms over authenticated MCP', () => {
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fixed))).toString('base64');
     assert.ok(panelResponse.headers.get('content-security-policy')?.includes("'sha256-"+hash+"'"));
     for (const jwt of [reader,agent]) assert.doesNotMatch(await (await panelPage(memberPath,jwt)).text(),/Recent public messages|Review &lt;script/);
+    assert.doesNotMatch(await (await panelPage('projects?project=test%2Frooms',reader)).text(),/<span class="who">/);
     for (const path of ['board','rooms','projects']) {
       const pageHtml = await (await panelPage(path+'?project=test%2Frooms')).text();
       assert.match(pageHtml,/class="side-panel"/);
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
-      assert.ok(head.includes("<b>writer</b>"));
+      assert.doesNotMatch(head,/class="who"/);
+      const names = [...head.matchAll(/ title="([^" ]+) · [^"]+" aria-label="\1 · /g)].map(match=>match[1]);
+      assert.ok(names.includes('writer'));
+      assert.ok(head.includes('x'+names.length+' Agents'));
+      assert.doesNotMatch(head,/<b>|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.doesNotMatch(side,/agent=writer/);
@@ -1741,7 +1767,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(picker,/commandfor="projects-modal".*Projects/);
       assert.match(picker,/<dialog id="projects-modal"/);
       assert.doesNotMatch(side.split('aria-label="Main"')[1]!.split("</nav>")[0]!,/>Projects/);
-      if(path==="rooms" || path==="board") assert.match(side,/Records[^]*panel-settings[^]*Settings [^]*Chat language/);
+      assert.match(side,/Records[^]*panel-settings[^]*Settings [^]*Chat language/);
       assert.ok(picker.includes('/ui/'+path+'?project=new%2Fteam'));
       assert.ok(picker.includes('/ui/'+path+'?project=test%2Fretirement'));
       assert.doesNotMatch(html,/old%2Fname|old\/name|<select name="project"|>表示<\/button>/);
@@ -1846,12 +1872,18 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'休止中');
     assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
     assert.doesNotMatch(await html(),/class="node paused"/);
+    // A paused member stands in a gray row of its own, below the people who may act.
+    const split = await html();
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count">x1 Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
+    assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});
     assert.equal(await face('one'),'休止中');
     await two('check',{finished:true,standby:'休止中：使用量'});
     const page = await html();
     assert.equal(await badge('Alpha'),'休止中');
     assert.match(page,/class="node paused"/);
+    assert.doesNotMatch(page,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=one/);
     assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
     assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
     assert.match(page,/<b>one<\/b>　08:12/);
@@ -2095,6 +2127,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!('update_entry' in paused));
     assert.match(paused.goal_stop,/next/);
     assert.match(paused.goal_stop,/Complete the session goal/);
+    assert.match(paused.goal_stop,/call team_return, then pd_run/);
     assert.equal((await board()).agents.some((a:{name:string})=>a.name==='former'),false);
     const page = await html("Build");
     assert.match(page,/休止中 · former/);
@@ -3053,6 +3086,15 @@ describe('agent rooms over authenticated MCP', () => {
       return res.text();
     };
     assert.match(await view(),/まだ報告なし/);
+    assert.doesNotMatch(await view(),/<h2>Metrics/);
+    const metric=(app:string)=>'## Places without a type\n目標: 0\n- '+app+' | 2 | 2027-01-01 | dev';
+    const {memory}=(await callHttp(env,owner,{op:'memory_create',prefix:'pd',project,title:'Project metrics',body:metric('First'),request_id:randomUUID()})).json;
+    assert.equal((await callHttp(env,owner,{op:'memory_update',project,id:memory.id,title:memory.title,body:metric('Second'),expected:memory.version})).status,200);
+    for(const query of ['','&days=7']){
+      const page=await view(query);
+      assert.match(page,/<h1>Outcomes[^]*<h2>Metrics[^]*Places without a type[^]*目標 0[^]*Second[^]*2027-01-01 · dev[^]*Progress by department/);
+      assert.doesNotMatch(page,/First/);
+    }
     const {issue}=(await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Review outcome',labels:['owner-decision'],request_id:randomUUID()})).json;
     await dev('check',{signal_role:'Build',signal:'blue',progress:'Faster <b>builds',evidence:issue.id+' utf-8 https://github.com/sample/test/pull/8'});
     const current=await view();

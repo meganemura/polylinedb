@@ -17,6 +17,11 @@ export type LaunchSent = { kind: 'sent'; url?: string } | { kind: 'unknown' } | 
 // A press that nobody took or finished in this time may be pressed again, and
 // a session that comes late cannot act on a wish that is no longer current.
 export const launchLife = 3_600_000;
+// Each send may start one more session, so a repeat waits this long after the last one. A send
+// ends within seconds, so one that still looks open by then was cut off, and may be repeated too.
+// While nobody has taken a press, taken_at holds the time of its last repeat.
+const resendWait = 60_000;
+const rested = "state IN ('sending','waiting') AND pressed_at>? AND coalesce(taken_at,pressed_at)<=?";
 const open = "state IN ('sending','waiting','taken')";
 const conflict = (reason: string) => new PolylinedbError('staffing_conflict',reason,409);
 
@@ -30,10 +35,10 @@ export async function launches(db: DB, project: string, now = Date.now()) {
   if (!await ready(db)) return null;
   const [rows] = await db.batch([{
     sql:`SELECT l.id,l.operation,l.role,l.job,l.successor,l.pressed_at,l.url,l.note,t.name AS member,
-        CASE WHEN l.${open} AND l.pressed_at<=? THEN 'expired' ELSE l.state END AS state
+        CASE WHEN l.${open} AND l.pressed_at<=? THEN 'expired' ELSE l.state END AS state,(l.${rested}) AS resend
       FROM board_launches l LEFT JOIN agent_tags t ON t.id=l.member
       WHERE l.project=? AND l.pressed_at>? ORDER BY l.id DESC LIMIT 50`,
-    params:[now-launchLife,project,now-86_400_000],
+    params:[now-launchLife,now-launchLife,now-resendWait,project,now-86_400_000],
   }]);
   return rows.rows;
 }
@@ -91,12 +96,12 @@ export async function pressLaunch(db: DB, project: string, by: string, target: L
   return pressed.rows.length ? Number(pressed.rows[0].id) : null;
 }
 
-// Sending again is safe while the press still waits, because only one session can take it.
+// Only one session can take the press, so sending again never starts the work twice. Presses at the same moment send once.
 // The mark 'again' keeps a refusal of the repeat from ending a press whose first send may have started a session.
 export async function resendLaunch(db: DB, project: string, id: number, now = Date.now()): Promise<boolean> {
   const [row] = await db.batch([{
-    sql:`UPDATE board_launches SET state='sending',note='again' WHERE project=? AND id=? AND state IN ('sending','waiting') AND pressed_at>? RETURNING id`,
-    params:[project,id,now-launchLife],
+    sql:`UPDATE board_launches SET state='sending',note='again',taken_at=? WHERE project=? AND id=? AND ${rested} RETURNING id`,
+    params:[now,project,id,now-launchLife,now-resendWait],
   }]);
   return row.rows.length > 0;
 }

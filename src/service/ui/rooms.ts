@@ -1,8 +1,8 @@
-import { projectDirectory, projectPicker, panelSettings } from './project-picker.ts';
+import { projectDirectory } from './project-picker.ts';
+import { sidePanel } from './side-panel.ts';
 import { faceSvg } from '../../faces/index.ts';
 import { knownIssues, linkText } from './links.ts';
 import { forumChannels, forumStyles } from './forum.ts';
-import { ownerItems } from './attention.ts';
 import { visualBoard, roster } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { roomProject } from '../../records/index.ts';
@@ -65,7 +65,8 @@ if(!show())document.querySelector('.room-end')?.scrollIntoView({block:'end',beha
 
 export async function serveRooms(request: Request, db: SqlExecutor) {
   if (request.method !== 'GET') return new Response(null,{status:405,headers:{allow:'GET'}});
-  const params = new URL(request.url).searchParams;
+  const url = new URL(request.url);
+  const params = url.searchParams;
   const cursor = params.get('before');
   if (cursor !== null && (!/^[1-9][0-9]*$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))) {
     return new Response('Invalid cursor',{status:400});
@@ -74,10 +75,11 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const name = params.get('project') ?? projects.find(p=>p.team)?.name ?? projects[0]?.name;
   const project = name === undefined ? undefined : await roomProject(db,name);
   if (project && !projects.some(p=>p.name===project.current)) return new Response('Unknown project',{status:404});
-  const [{zone,editable},rooms] = await Promise.all([zoneSetting(db,project?.current),project ? db.batch([{
+  const [setting,rooms] = await Promise.all([zoneSetting(db,project?.current),project ? db.batch([{
     sql:`SELECT m.room,count(*) AS total FROM room_messages m
       WHERE m.project=? AND ${broadcast} GROUP BY m.room ORDER BY max(m.id) DESC`,params:[project.key],
   }]).then(([result])=>result.rows) : []]);
+  const { zone } = setting;
   const board = project ? await visualBoard(db,project.key) : undefined;
   // A still face: the state of an agent now says nothing about an old message.
   const face = (name: unknown, size: number) => faceSvg({name:String(name),kind:'unknown',...board?.looks.get(String(name)),title:String(name),size,motion:'off'});
@@ -158,12 +160,12 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     return (previous && day(previous)===day(m) ? '' : `<div class="day">${day(m).replaceAll('-','/')}</div>`)+message(m,36,previous);
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible[0]?.id)}">↑ 以前の会話</a>` : '';
-  const panel = `<nav class="context-links" aria-label="Rooms">${nav || '<p>No rooms</p>'}</nav>${forums.nav}`+(project && board?projectPicker(projects,project.current,'rooms',true,params,panelSettings(project.current,true,board.language,zone,editable,true),zone):'');
-  const owner = project ? await ownerItems(db,project.current,board) : [];
+  const panel = `<nav class="context-links" aria-label="Rooms">${nav || '<p>No rooms</p>'}</nav>${forums.nav}`;
+  const side = project ? await sidePanel(db,{projects,project,tab:'rooms',manage:true,url,board,setting,links:()=>panel}) : {panel,owner:[]};
   const strip = project && board ? roster(board,project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light">
     <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
-    <body>${pageHeader({owner,tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
+    <body>${pageHeader({owner:side.owner,tab:'rooms',roomsAvailable:true,panel:side.panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">Organization</a>`:''}</div>
     <div class="room-layout">
     ${forums.content || `<h1>${selected?'# '+text(selected):'Rooms'}</h1>

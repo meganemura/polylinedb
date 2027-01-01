@@ -73,10 +73,8 @@ ul,ol{padding:0;list-style:none}
 .brand{display:flex;align-items:center;gap:10px;min-height:44px;min-width:44px;padding:0 6px;text-decoration:none;font-weight:800;letter-spacing:-.02em}
 .brand b{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:15px}
 .brand span{display:none}
-.who{min-width:0;margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);white-space:nowrap}
-.who b{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:700}
 .ibtn{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r2);text-decoration:none;color:var(--ink)}
-.ibtn.plus{background:var(--ink);color:var(--bg)}
+.ibtn.plus{margin-left:auto;background:var(--ink);color:var(--bg)}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(58px,1fr);overflow-x:auto;
   padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--hair);view-transition-name:tabs}
 .tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--tab-h);padding:6px 2px;
@@ -290,7 +288,6 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .tabs a[aria-current=page]{background:var(--cw,var(--hair))}
   .tabs a[aria-current=page]::before{display:none}
   .tabs .n{position:static;margin-left:2px}
-  .who{margin-left:auto}
   main{padding-top:24px}
   .issue-grid{grid-template-columns:minmax(0,1fr) 340px;align-items:start}
   .bar{position:sticky;top:calc(var(--head-h) + 8px);bottom:auto;left:auto;right:auto;margin:0 0 16px;height:auto;padding:8px;border:1px solid var(--hair);border-radius:var(--r);box-shadow:none}

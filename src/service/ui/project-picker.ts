@@ -16,13 +16,13 @@ export async function projectDirectory(db: SqlExecutor) {
   return rows.rows.map(r=>({name:String(r.name),team:!!r.team,archived:!!r.archived,tools:r.tools,unfinished:r.unfinished,updated:r.updated}));
 }
 
-export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query?:URLSearchParams,settings="",zone?:string) {
+export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today',manage:boolean,query:URLSearchParams,settings:string,zone:string) {
   const links = (archived:boolean) => [...projects].sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).filter(p=>p.archived===archived).map(({name,tools,unfinished,updated})=>
     `<a href="/ui/${tab}?project=${encodeURIComponent(name)}"${name===current?' aria-current="page"':''}>${escape(name)}<small>${updated ? escape(String(tools))+" · Unfinished "+Number(unfinished)+" · "+escape(japanTime(String(updated),zone)) : "No tickets"}</small></a>`).join('');
   const closed = links(true);
   const action = '/ui/board?project='+encodeURIComponent(current);
   const link = (key:string,label:string) =>
-    `<a href="${action}&amp;${key}=${key==='q'?'#glossary':'1'}"${query?.has(key)?' aria-current="page"':''}>${label}</a>`;
+    `<a href="${action}&amp;${key}=${key==='q'?'#glossary':'1'}"${query.has(key)?' aria-current="page"':''}>${label}</a>`;
   const resources = projects.some(p=>p.name===current && p.team)
     ? `<nav class="context-links" aria-label="Records"><p>Records</p>${link('records','Organization records')}${manage?link('capabilities','Start and wake'):''}${link('q','Glossary')}</nav>` : '';
   return '<div class="panel-bottom">'+resources+settings+`<div class="project-picker">
@@ -33,13 +33,14 @@ export function projectPicker(projects:Awaited<ReturnType<typeof projectDirector
       ${closed?'<p>Closed</p>'+closed:''}</nav></div></dialog></div></div>`;
 }
 
-export function panelSettings(current:string,manage:boolean,language:string,zone:string,editable:boolean,fromRooms=false) {
+export function panelSettings(current:string,manage:boolean,language:string,zone:string,editable:boolean,back:string) {
   const text = escape;
-  const action = '/ui/board?project='+encodeURIComponent(current)+(fromRooms?"&amp;from=rooms":"");
+  const action = '/ui/board?project='+encodeURIComponent(current);
+  const from = `<input type="hidden" name="back" value="${text(back)}">`;
   return `<details class="panel-settings"><summary>Settings <small>· ${text(zoneLabel(zone))}</small></summary><p>Chat language · ${language==='ja'?'Japanese':text(language)}</p>
-  ${manage && current ? `<form method="post" action="${action}"><input aria-label="Language code" name="language" size="8" maxlength="35" value="${text(language)}"><button>Save</button></form><small>Japanese ja / English en</small>` : ''}
+  ${manage && current ? `<form method="post" action="${action}">${from}<input aria-label="Language code" name="language" size="8" maxlength="35" value="${text(language)}"><button>Save</button></form><small>Japanese ja / English en</small>` : ''}
   <p>Time zone · ${text(zone)}</p>
-  ${manage && current && editable ? `<form method="post" action="${action}">
+  ${manage && current && editable ? `<form method="post" action="${action}">${from}
     <input name="timezone" aria-label="Time zone" required autocomplete="off" spellcheck="false" list="zones" value="${text(zone)}">
     <datalist id="zones">${availableZones().map(z=>'<option value="'+text(z)+'"></option>').join('')}</datalist>
     <button>Save</button></form><small>For example Asia/Tokyo or America/New_York</small>` : ''}</details>`;
