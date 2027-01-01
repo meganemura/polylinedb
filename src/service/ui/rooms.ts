@@ -30,30 +30,35 @@ main{overflow-wrap:anywhere}
 .chat{margin:10px 0;padding:6px 12px 14px;border:1px solid var(--hair);border-radius:var(--r);background:var(--surface)}
 .chat .day{display:flex;align-items:center;gap:12px;margin:16px 0 6px;color:var(--ink2);font-size:13px;font-weight:600}
 .chat .day:before,.chat .day:after{content:"";flex:1;border-top:1px solid var(--hair)}
-.chat summary{display:flex;align-items:center;gap:4px 12px;min-height:38px;padding:5px 8px;border-radius:8px;cursor:pointer;list-style:none}
-.chat summary::-webkit-details-marker{display:none}.chat summary:hover{background:var(--agents-wash)}
-.chat summary time{margin-left:auto;flex:none}
-.line .who{display:flex;align-items:center;gap:6px;min-width:0}.line .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.line .who .from{font-weight:650}.line .who .to{color:var(--ink2)}.line .who svg{flex:none}
-.line .what{display:flex;align-items:center;gap:6px;flex:none;font-size:13px;color:var(--ink2)}
+.chat{--columns:52px 42px 86px minmax(0,1fr) 18px minmax(0,1.3fr)}
+.chat summary,.chat-head{display:grid;grid-template-columns:var(--columns);gap:8px;align-items:center;padding:8px;line-height:1.45}
+.chat-head{color:var(--ink2);font-size:12px;font-weight:600;border-bottom:1px solid var(--hair)}
+.chat summary{min-height:44px;border-radius:6px;cursor:pointer;list-style:none;font-size:14px}
+.chat summary::-webkit-details-marker{display:none}.chat summary:hover,.line[open] summary{background:var(--agents-wash)}
+.line+.line{border-top:1px solid var(--hair)}
+.chat summary time{font-variant-numeric:tabular-nums}
+.line .person,.line .marks{display:flex;align-items:center;gap:5px;min-width:0}
+.line .person span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line .from{font-weight:650}.line .to,.line b,.line .kind{color:var(--ink2)}
+.line .person svg{flex:none}.line .marks{flex-wrap:wrap;gap:2px}.line .kind{font-size:13px}
 .mark{font-size:12px;border-radius:6px;padding:1px 7px;background:var(--agents-wash);color:var(--agents);font-weight:600;white-space:nowrap}
 .mark.wait{background:var(--you-wash);color:var(--you)}
 .line .body{margin:0 8px 10px 40px;padding:2px 0 4px}.line .body p{white-space:pre-wrap;margin:2px 0 8px;line-height:1.65}
 .line .body p a{color:var(--you);text-underline-offset:3px}.line .body p .at{background:var(--you-wash);border-radius:4px;padding:1px 3px;text-decoration:none}
 .line .body small a{color:var(--ink2)}
-.answers,.notices>div{margin-left:19px;padding-left:10px;border-left:2px solid var(--hair)}
-.notices>summary{color:var(--ink2);font-size:13px}.notices>summary:before{content:"▸"}.notices[open]>summary:before{content:"▾"}
-.notices .faces{display:flex;gap:2px}
 .receipts{font-size:13px;color:var(--ink2)}
 .receipts span{background:var(--agents-wash);border-radius:var(--r2);padding:4px 8px}
 .line:target>summary{background:var(--you-wash)}.line{scroll-margin-top:90px}
-.room-end{scroll-margin-bottom:120px}
+.room-more{display:block;margin:16px auto;text-align:center;color:var(--you)}
 .thread{margin:16px 0;padding:0 18px;border:1px solid var(--hair);border-radius:var(--r);background:var(--surface)}
 .thread article{padding:18px 0}.thread article+article{border-top:1px solid var(--hair)}
 .thread p{white-space:pre-wrap;margin:8px 0;line-height:1.65}
 @media(max-width:720px){.thread{padding:0 12px}.chat{padding:4px 4px 12px}
-.line>summary{display:grid;grid-template-columns:minmax(0,1fr) auto}.line .who{grid-column:1/-1;flex-wrap:wrap}.line .who span{white-space:normal;overflow-wrap:anywhere}.line .what{padding-left:30px}
-.line .body{margin-left:38px}.answers,.notices>div{margin-left:12px;padding-left:4px}}
+.chat{--columns:35px 26px 54px minmax(0,1fr) 12px minmax(0,1.1fr)}
+.chat summary,.chat-head{gap:3px;padding-inline:3px;font-size:12px}
+.chat summary time,.line .kind{font-size:12px}.line .person svg{display:none}
+.line .mark{padding:1px 2px;font-size:11px}.line .body{margin:6px}
+.line .person span{white-space:normal;overflow-wrap:anywhere}}
 `;
 
 // Open the message that a link points at. Otherwise start at the newest one.
@@ -65,7 +70,30 @@ const show=()=>{
   target.scrollIntoView({behavior:'instant'});return true
 };
 addEventListener('hashchange',show);
-if(!show())document.querySelector('.room-end')?.scrollIntoView({block:'end',behavior:'instant'});
+show();
+// Keep a normal page link for offline retries and browsers without observation.
+const more=document.querySelector('.room-more');
+const chat=document.querySelector('.chat');
+if(!more||!chat||!('IntersectionObserver' in window))return;
+const observer=new IntersectionObserver(async entries=>{
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  observer.disconnect();
+  try{
+    const response=await fetch(more.href,{mode:'same-origin',redirect:'error'});
+    if(!response.ok)throw Error();
+    const page=new DOMParser().parseFromString(await response.text(),'text/html');
+    const next=page.querySelector('.chat');
+    if(!next||!next.querySelector('.line'))throw Error();
+    const last=chat.querySelectorAll('.day');
+    if(last[last.length-1]?.textContent===next.querySelector('.day')?.textContent)next.querySelector('.day')?.remove();
+    chat.append(...next.querySelectorAll(':scope > .day,:scope > .line'));
+    const older=page.querySelector('.room-more');
+    if(!older){more.remove();return}
+    more.href=older.getAttribute('href');
+    observer.observe(more);
+  }catch{more.textContent='続きを開く'}
+});
+observer.observe(more);
 })();`;
 
 export async function serveRooms(request: Request, db: SqlExecutor) {
@@ -89,7 +117,6 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   // A still face: the state of an agent now says nothing about an old message.
   const face = (name: unknown, size: number) => faceSvg({name:String(name),kind:'unknown',...board?.looks.get(String(name)),title:String(name),size,motion:'off'});
   const agentPage = (name: unknown) => '/ui/board?project='+encodeURIComponent(project!.current)+'&amp;agent='+encodeURIComponent(String(name));
-  const when = (ms: unknown) => timeTag(Number(ms)/1000,compactTime(Number(ms)/1000,zone));
   const forum = params.get('forum');
   if (forum!==null && (params.has('room') || cursor!==null)) return new Response('Choose one channel',{status:400});
   const forums = project ? await forumChannels(db,project,forum,zone,name=>face(name,24)) : {nav:'',content:''};
@@ -113,8 +140,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     sql:`SELECT d.message,d.state,d.read_at,a.name FROM room_delivery d JOIN agent_tags a ON a.id=d.reader
       WHERE d.message IN (${page}) AND d.addressed=1 ORDER BY d.message,a.name`,params:args,
   }]) : [{rows:[]},{rows:[]}];
-  // The page is read newest first and shown oldest first, newest at the end.
-  const visible = messages.rows.slice(0,25).reverse();
+  const visible = messages.rows.slice(0,25);
   const byId = new Map(visible.map(m=>[m.id,m]));
   const issues = await knownIssues(db,visible.map(m=>String(m.body)));
   const active = new Set(board?.agents.map(a=>String(a.name)));
@@ -122,18 +148,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   const day = (m: Record<string,unknown>) => fullTime(Number(m.sent_at)/1000,zone).slice(0,10);
   // The divider already says the date, so a message needs its time alone.
   const clock = (m: Record<string,unknown>) => timeTag(Number(m.sent_at)/1000,compactTime(Number(m.sent_at)/1000,zone,Number(m.sent_at)/1000));
-  // A reply goes under the first message of its thread on this page.
-  const replies = new Map<unknown,Record<string,unknown>[]>();
-  const tops = visible.filter(m=>{
-    let first = m;
-    for (let parent = byId.get(m.reply_to); parent; parent = byId.get(parent.reply_to)) first = parent;
-    if (first===m) return true;
-    replies.set(first.id,[...(replies.get(first.id) ?? []),m]);
-    return false;
-  });
-  // One line says who wrote to whom, which kind of message it is and where a
-  // request stands. The text stays closed, since nobody can read all of it.
-  function line(m: Record<string,unknown>, first = m): string {
+  function line(m: Record<string,unknown>): string {
     const sent = receipts.rows.filter(r=>r.message===m.id);
     const withdrawn = (r: Record<string,unknown>) => m.kind==='request' && r.state===null;
     const mentions = sent.map(r=>
@@ -150,50 +165,37 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     const target = to.length ? face(to[0],20)+`<span class="to">${text(to.slice(0,2).join('、'))}${to.length>2?` ほか${to.length-2}人`:''}</span>`
       : `<span class="to"># ${text(selected)}</span>`;
     const parent = byId.get(m.reply_to);
-    const context = !m.reply_to || parent===first ? ''
+    const context = !m.reply_to ? ''
       : parent ? `<small><a href="#msg-${text(m.reply_to)}">${text(parent.writer)} への返信</a></small>`
       : m.parent_writer ? `<small><a href="${href(selected)}&amp;before=${Number(m.reply_to)+1}#msg-${text(m.reply_to)}">前の会話への返信</a></small>` : '';
     const writer = active.has(String(m.writer))
       ? `<a href="${agentPage(m.writer)}">${text(m.writer)}</a>` : `${text(m.writer)} · 退任`;
     return `<details class="line" id="msg-${text(m.id)}"><summary>
-      <span class="who">${face(m.writer,24)}<span class="from">${text(m.writer)}</span><b aria-label="から">→</b>${target}</span>
-      <span class="what">${kind}${marks}</span>${day(first)===day(m) ? clock(m) : when(m.sent_at)}</summary>
+      ${clock(m)}<span class="kind">${kind}</span><span class="marks">${marks}</span>
+      <span class="person">${face(m.writer,24)}<span class="from">${text(m.writer)}</span></span>
+      <b aria-label="から">→</b><span class="person">${target}</span></summary>
       <div class="body">${context}<p>${linkText(String(m.body),issues,mention)}</p>
       <div class="receipts">${writer}<small>既読 ${text(m.seen)} / ${text(m.delivered)}人</small>${mentions}</div></div></details>`;
   }
-  // News that asks for nothing and has no answer folds into one line per run.
-  let quiet: Record<string,unknown>[] = [];
-  const news = () => {
-    const run = quiet;
-    quiet = [];
-    if (!run.length) return '';
-    const faces = [...new Set(run.map(m=>m.writer))].slice(0,5).map(writer=>face(writer,20)).join('');
-    return `<details class="notices"><summary>連絡 ${run.length}件<span class="faces">${faces}</span>${clock(run.at(-1)!)}</summary>
-      <div>${run.map(m=>line(m)).join('')}</div></details>`;
-  };
   let thread = '';
-  for (const [index,m] of tops.entries()) {
-    if (!index || day(tops[index-1]!)!==day(m)) thread += news()+`<div class="day">${day(m).replaceAll('-','/')}</div>`;
-    const answers = replies.get(m.id) ?? [];
-    if (m.kind!=='request' && !m.reply_to && !answers.length) { quiet.push(m); continue; }
-    thread += news()+line(m)+(answers.length ? `<div class="answers">${answers.map(r=>line(r,m)).join('')}</div>` : '');
+  for (const [index,m] of visible.entries()) {
+    if (!index || day(visible[index-1]!)!==day(m)) thread += `<div class="day">${day(m).replaceAll('-','/')}</div>`;
+    thread += line(m);
   }
-  thread += news();
-  const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible[0]?.id)}">↑ 以前の会話</a>` : '';
+  const older = messages.rows.length>25 ? `<a class="room-more" href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">さらに表示</a>` : '';
   const panel = `<nav class="context-links" aria-label="Rooms">${nav || '<p>No rooms</p>'}</nav>${forums.nav}`;
   const side = project ? await sidePanel(db,{projects,project,tab:'rooms',manage:true,url,board,setting,links:()=>panel}) : {panel,owner:[]};
   const strip = project && board ? roster(board,project.current) : '';
-  const html = `<!doctype html><html lang="ja" data-theme="light">
-    <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
+  const html = `<!doctype html><html lang="ja">
+    <head>${pageHeadMetadata('Rooms',true)}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
     <body>${pageHeader({owner:side.owner,tab:'rooms',roomsAvailable:true,panel:side.panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">Organization</a>`:''}</div>
     <div class="room-layout">
     ${forums.content || `<h1>${selected?'# '+text(selected):'Rooms'}</h1>
     <div class="room-note">ルームの全員に届いた会話だけを表示します。行を押すと本文が開きます。ここで読んでも既読は付きません。</div>
-    ${older?'<p>'+older+'</p>':''}
-    ${thread?'<div class="chat">'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
-    ${cursor && selected?`<p><a href="${href(selected)}">最新の会話 ↓</a></p>`:''}<div class="room-end"></div>`}
+    ${thread?'<div class="chat"><div class="chat-head"><span>時刻</span><span>種類</span><span>状態</span><span>送信者</span><span></span><span>宛先</span></div>'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
+    ${cursor && selected?`<p><a href="${href(selected)}">最新の会話 ↑</a></p>`:''}${older}`}
     </div></main><script>${chatScript}</script></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
-    'content-security-policy':await panelPolicy(true,chatScript)}});
+    'content-security-policy':await panelPolicy(true,chatScript)+"; connect-src 'self'"}});
 }
