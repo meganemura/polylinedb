@@ -243,6 +243,9 @@ trust domains.
 2. After choosing a project, include its name and your `session_id` in each room call. Only registration takes `agent`. The lead calls `send`
    with `{"project":"sigfactory","session_id":"d1b14cb0-f20f-4366-9237-312c07c738a2","room":"review","mentions":["dev"],"kind":"request","urgency":"now","body":"Review the patch"}`.
    Keep the returned message number. A retry creates another message.
+   A refused room call names the argument and its rule, such as
+   `body: expected at most 4000 characters, got 5200` or the recipients that the room
+   does not reach. It changes nothing and does not repeat the text you sent.
    A normal room message reaches all current members except its writer. Set
    `direct:true` to deliver only to named members. Replies use `reply_to` and
    their own delivery settings. Specify `direct` and recipients again for a private reply.
