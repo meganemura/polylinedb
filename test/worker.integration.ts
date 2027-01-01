@@ -174,6 +174,19 @@ try {
   const listed = await rpc('tools/list');
   assert.ok(Array.isArray(listed.tools));
   assert.ok(listed.tools.map((tool) => record(tool).name).includes('update'));
+  for (const [name, filters] of [['list',{}],['search',{query:'persistence'}],['dependency_worklist',{state:'ready'}]] as const) {
+    const compact = async (options: Record<string,unknown>) => {
+      const response = await rpc('tools/call', { name, arguments: { project:'parser', ...filters, ...options } });
+      assert.equal(response.isError,false,JSON.stringify(response));
+      return record(response.structuredContent);
+    };
+    const brief = await compact({view:'brief'});
+    assert.ok(Array.isArray(brief.issues));
+    assert.deepEqual(brief.issues.map(row=>record(row).id),[id]);
+    assert.equal('body' in record(brief.issues[0]),false);
+    assert.equal('matches' in brief,false);
+    assert.deepEqual(await compact({count_only:true}),{counts:[{status:'open',priority:2,count:1}]});
+  }
   const shown = await rpc('tools/call', { name: 'show', arguments: { id } });
   assert.equal(shown.isError, false);
   assert.equal(record(record(shown.structuredContent).issue).body, 'Built Worker persistence');

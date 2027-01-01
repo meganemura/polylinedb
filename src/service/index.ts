@@ -275,7 +275,8 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
           return result({ content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output, isError: false });
         }
         if ('op' in args) throw new PolylinedbError('invalid_input', 'Tool arguments cannot override the operation.', 400);
-        const operation = parseRequested('/mcp', { ...args, op: params.name, ...(params.name === 'search' ? { with_matches: true } : {}) }, caller);
+        const includeMatches = params.name === 'search' && args.view !== 'brief' && args.count_only !== true;
+        const operation = parseRequested('/mcp', { ...args, op: params.name, ...(includeMatches ? { with_matches: true } : {}) }, caller);
         const output = await execute(request, env, operation, caller);
         return result({ content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output, isError: false });
       } catch (error) {
