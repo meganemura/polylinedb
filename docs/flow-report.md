@@ -21,7 +21,7 @@ Use a local SQLite store or a consistent SQLite backup. Use the project currentl
 node scripts/flow-report.ts store.sqlite example 1798675200 1798761600
 ```
 
-The report opens one read-only transaction. It includes issue IDs and timings. Keep the output with the project. It contains no issue text or actor names.
+The report opens one read-only transaction. It excludes tasks currently marked for the owner in this project, including from saved ready observations. It includes issue IDs and timings. Keep the output with the project. It contains no issue text or actor names.
 
 - The window includes its start and excludes its end. UTC hours with no closures are omitted. The rate uses the entire window. Only the last closure of each currently closed ticket is available. Reopening clears the earlier timestamp.
 - Durations belong to the window in which they end. First claim means the earliest recorded acquisition. Release to reclaim uses explicit releases only. Each pair must span consecutive claim generations in the same store incarnation. Expiration alone does not count. The `reclaim_by_session` field splits those same samples into `same_session` and `new_session`. A person or agent can use multiple sessions, so a new session does not prove a change of assignee. Both actor and session ID must match for a resume. Neither identifier is exported. The median averages the central pair for even sample sizes. The 90th percentile uses nearest rank. Empty samples have null percentiles.

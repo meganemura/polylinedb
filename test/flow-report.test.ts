@@ -21,20 +21,24 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
     CREATE TABLE issue_items(issue_id,kind,state,created_at,resolved_at);
     CREATE TABLE dependencies(dependent_id,blocker_id);
     INSERT INTO issues VALUES
+      ('owner-only','test',datetime(0,'unixepoch'),datetime(3610,'unixepoch'),'closed','["my-task"]','z','my','task',1),
       ('a','test',datetime(0,'unixepoch'),datetime(3600,'unixepoch'),'closed','[]','a','t','task',1),
       ('b','test',datetime(50,'unixepoch'),datetime(7200,'unixepoch'),'closed','[]','b','t','task',1),
       ('c','test',datetime(60,'unixepoch'),NULL,'open','[]','c','t','task',1),
       ('d','test',datetime(60,'unixepoch'),NULL,'open','[]','d','t','task',1),
       ('e','other',datetime(0,'unixepoch'),NULL,'open','[]','e','t','task',1);
-    INSERT INTO claim_requests(issue_id,created_at,outcome,generation,revision) VALUES ('a',100,'acquired',1,1),('a',150,'released',1,2),
+    INSERT INTO claim_requests(issue_id,created_at,outcome,generation,revision) VALUES ('owner-only',101,'acquired',1,1),('owner-only',111,'released',1,2),('owner-only',115,'acquired',2,1),('a',100,'acquired',1,1),('a',150,'released',1,2),
       ('a',230,'acquired',2,1),('b',250,'acquired',1,1),('e',180,'acquired',1,1);
     INSERT INTO issue_items VALUES
+      ('owner-only','ask','open',datetime(130,'unixepoch'),NULL),
       ('d','ask','answered',datetime(45,'unixepoch'),datetime(250,'unixepoch')),
       ('d','ask','answered',datetime(125,'unixepoch'),datetime(225,'unixepoch')),
       ('d','ask','open',datetime(7150,'unixepoch'),NULL);
   `);
   db.close();
-  const r=report(file,'test',100,7200);
+  const r=report(file,'test',100,7200,[{project:'test',ready_snapshot:{observed:300,count:2,ids:['owner-only','c']}}]);
+  assert.deepEqual(r.ready_history,[{observed:300,count:1,ids:['c']}]);
+  assert.ok(!JSON.stringify(r).includes('owner-only'));
   assert.deepEqual(r.closed_hours,[{hour:3600,count:1,ids:['a']}]);
   assert.equal(r.create_to_first_claim.median_seconds,150);
   assert.equal(r.create_to_first_claim.p90_seconds,200);

@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { projectWorklistIds } from '../records/persistence/persistence.ts';
 
-import { PolylinedbError } from '../records/index.ts';
+import { myTaskLabel, PolylinedbError } from '../records/index.ts';
 
 export type FlowSample = { id:string; seconds:number };
 function durations(samples: FlowSample[]) {
@@ -41,11 +41,18 @@ export function reportDatabase(db:DatabaseSync, project:string, from:number, unt
   if (!project.trim() || !Number.isSafeInteger(from) || !Number.isSafeInteger(until) ||
     from<0 || until<=from || until>Math.floor(Date.now()/1000))
     throw new Error('Expected a project and a past half-open window in Unix seconds');
-  const ready_history=readyHistory(project,from,until,saved);
+  const history=readyHistory(project,from,until,saved);
   // Anchor lease expiration to the first read of the same SQLite snapshot.
   const clock=db.prepare('SELECT unixepoch() observed FROM memory_store_identity WHERE singleton=1').get();
   if (!clock) throw new Error('Expected the store identity');
   const observed=Number(clock.observed);
+  // Apply today's owner-only boundary to all intervals, including saved observations.
+  const own = new Set(db.prepare(`SELECT id FROM issues WHERE project=? AND EXISTS
+    (SELECT 1 FROM json_each(issues.labels_json) WHERE value=?)`).all(project,myTaskLabel).map(row=>String(row.id)));
+  const ready_history=history.map(({observed,ids})=>{
+    const visible=ids.filter(id=>!own.has(id));
+    return {observed,count:visible.length,ids:visible};
+  });
   const issues = db.prepare('SELECT id,unixepoch(created_at) created,unixepoch(closed_at) closed FROM issues WHERE project=? ORDER BY id').all(project);
   const ready = db.prepare(projectWorklistIds)
     .all({project,tool:null,type:null,priority:null,label:null,after:'',state:'ready',limit:-1}).map(r=>String(r.id));
@@ -78,6 +85,7 @@ export function reportDatabase(db:DatabaseSync, project:string, from:number, unt
   const resumed:FlowSample[]=[], transferred:FlowSample[]=[];
   for (const row of claims.iterate(project,until)) {
     const id=String(row.issue_id), at=Number(row.created_at);
+    if (own.has(id)) continue;
     const session=JSON.stringify([row.actor,row.session_id]), generation=Number(row.generation);
     const key=(n:number)=>JSON.stringify([id,row.incarnation,n]);
     if (row.outcome==='released') { released.set(key(generation),{at,session}); continue; }
@@ -92,6 +100,7 @@ export function reportDatabase(db:DatabaseSync, project:string, from:number, unt
   }
   for (const issue of issues) {
     const id=String(issue.id), at=acquired.get(id);
+    if (own.has(id)) continue;
     if (at!==undefined && inside(at) && issue.created!==null) first.push({id,seconds:at-Number(issue.created)});
     if (issue.closed===null || !inside(Number(issue.closed))) continue;
     const closed=Number(issue.closed), hour=closed-closed%3600;
@@ -105,6 +114,7 @@ export function reportDatabase(db:DatabaseSync, project:string, from:number, unt
   let previous='',end=0;
   for (const row of asks.iterate(project)) {
     const id=String(row.issue_id);
+    if (own.has(id)) continue;
     if (id!==previous) { previous=id; end=from; }
     const start=Math.max(end,Number(row.start)), finish=Math.min(until,Number(row.finish??until));
     if (finish<=start) continue;
