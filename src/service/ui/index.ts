@@ -1,4 +1,4 @@
-import { boardAttention } from './attention.ts';
+import { ownerItems } from './attention.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory, projectPicker } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
@@ -26,6 +26,7 @@ export { bodyAfterTitle, title } from './html.ts';
 export { pageScript, speculationRules } from './assets.ts';
 export { issueActions, returnPath, type IssueAction, type WriteRoute } from './writes.ts';
 export type { ActivityCursor } from './pages.ts';
+export type { BoardLauncher } from './launch.ts';
 export type { DispatchControl, DispatchOutcome, ViewerRole } from './html.ts';
 export { uiTarget, type PostsQuery, type UiRoute, type UiTarget } from './routes.ts';
 
@@ -75,7 +76,7 @@ async function htmlHeaders(): Promise<Record<string, string>> {
 
 export async function uiNotFoundResponse(caller: UiCaller, labels: ReadonlyMap<string, string>): Promise<Response> {
   const viewer = viewerOf(caller, labels);
-  return new Response(messagePage('Not found', viewer.boardAvailable ? 'This page does not exist. <a href="/ui">Go to Board</a>.' : 'This page does not exist. <a href="/ui">Go to Today</a>.', viewer, { today: 0, stuck: 0 }), { status: 404, headers: await htmlHeaders() });
+  return new Response(messagePage('Not found', viewer.boardAvailable ? 'This page does not exist. <a href="/ui">Go to Organization</a>.' : 'This page does not exist. <a href="/ui">Go to Today</a>.', viewer, { today: 0, stuck: 0 }), { status: 404, headers: await htmlHeaders() });
 }
 
 async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Issue | null> {
@@ -114,8 +115,10 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
     const zone = viewer.zone ?? await readZone(db,room.current);
     const panel = projectPicker(directory,room.current,tab,!!viewer.roomsAvailable,undefined,'',zone);
-    const strip = viewer.roomsAvailable ? roster(await visualBoard(db,room.key),room.current) : undefined;
-    return [{...viewer,zone,panelProject:room.current,panel,strip},directory];
+    const board = viewer.roomsAvailable ? await visualBoard(db,room.key) : undefined;
+    const strip = board && roster(board,room.current);
+    const owner = await ownerItems(db,room.current,board);
+    return [{...viewer,owner,zone,panelProject:room.current,panel,strip},directory];
   }
   switch (route.page) {
     case 'today': {
@@ -125,8 +128,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
       }
       if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
-        const room=await roomProject(db,viewer.panelProject);
-        return decisionsPage(await boardAttention(db,room.current,room.key,null,true),viewer,room.current);
+        return decisionsPage(viewer,viewer.panelProject);
       }
       const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });

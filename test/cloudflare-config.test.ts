@@ -112,3 +112,14 @@ test('the Vite config switches remote bindings off for the dev server', () => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).remoteBindings, false);
 });
+
+test('the launcher takes its project from the build and keeps its secrets out', () => {
+  const result = evaluate({}, {
+    POLYLINEDB_LAUNCH_PROJECT: 'example',
+    POLYLINEDB_LAUNCH_URL: 'https://fixture.invalid/fire',
+    POLYLINEDB_LAUNCH_TOKEN: 'test-launch-token',
+  });
+  assert.equal(result.status, 0, result.output);
+  assert.equal(JSON.parse(result.stdout).LAUNCH_PROJECT.value, 'example');
+  for (const text of ['POLYLINEDB_LAUNCH', 'test-launch-token', 'fixture.invalid']) assert.equal(result.stdout.includes(text), false);
+});

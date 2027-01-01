@@ -4,9 +4,10 @@ import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks
 import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
-import { boardAttention, unanswered } from './attention.ts';
+import { ownerItems, delegatedReviewer, unanswered } from './attention.ts';
+import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { launches, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -35,24 +36,13 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .reply-load summary span{display:inline-flex;margin-inline-end:6px;align-items:center;max-width:100%;vertical-align:middle}.reply-load svg{flex:none;vertical-align:middle;margin-right:4px}.reply-load summary{padding:9px 0;font-weight:600}.reply-load table{border-collapse:collapse;width:100%;font-size:14px}
 .reply-load th,.reply-load td{padding:7px 2px;text-align:right;border-bottom:1px solid var(--hair)}
 .reply-load th:first-child{text-align:left;width:38%}.reply-load small{display:block;padding:6px 0}
-.decisions{margin:14px 0 8px;background:var(--surface);border-radius:var(--r2);border-left:4px solid var(--you);padding:10px 16px}
-.decisions h2{font-size:16px;margin:0;color:var(--you)}
-.decisions details{margin:0}.decisions summary,.waits summary{padding:9px 0;font-weight:600;color:var(--ink)}
-.decision>summary{display:flex;gap:8px;align-items:baseline}
-.decision>summary::-webkit-details-marker{display:none}
-.decision>summary:before{content:"▸"}.decision[open]>summary:before{content:"▾"}
-.decision:not([open])>summary>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.decision[open]>summary{white-space:pre-wrap}.decision p{white-space:pre-wrap}
-.clear{margin:16px 0;color:var(--ink2)}
+.waits summary{padding:9px 0;font-weight:600;color:var(--ink)}
 .waits{display:block;margin:14px 0;color:var(--ink2);font-size:14px}
 .waits h2{font-size:15px;margin:0 0 5px;color:var(--ink)}
 .waits ul{list-style:none;padding:0;margin:0}.waits li{padding:7px 0;border-bottom:1px solid var(--hair)}
 .waits b{color:var(--ink)}.waits strong{font-size:13px}
 .signal{display:block;font-size:14px;font-weight:700;color:var(--stuck);margin-top:5px}
 .signal.owner{color:var(--you)}
-.needs{padding:10px 14px;background:var(--surface);border:1px solid var(--hair);border-left:3px solid var(--stuck);border-radius:var(--r2);margin:8px 0}
-.needs.owner{border-left-color:var(--you)}.needs p{white-space:pre-wrap;margin:4px 0}
-.needs a{font-weight:600;color:var(--ink)}
 .event{border-top:1px solid var(--hair);padding-top:10px;margin-top:10px}.event p{white-space:pre-wrap}
 .question{border-left:3px solid var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
 em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid var(--hair)}
@@ -120,7 +110,6 @@ textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:i
 .handoff textarea{display:block;width:100%;margin-top:6px;resize:vertical;font:inherit;user-select:all}
 @media(min-width:971px) and (max-height:800px){
 main{padding-top:10px}main header{padding-bottom:6px}
-.decisions{margin:8px 0;padding-block:6px}
 .node{padding-block:9px}
 }
 @media(max-width:970px){
@@ -138,7 +127,7 @@ main{padding-top:10px}main header{padding-bottom:6px}
 
 // An older mission is one paragraph and keeps its look.
 const lead = (r: Record<string,unknown>) => text(missionParts(r.mission).lead || 'ミッション未設定');
-const brief = (r: Record<string,unknown>) => (missionParts(r.mission).details.length ? missionBlock(r.mission) : r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
+const brief = (r: Record<string,unknown>) => (missionParts(r.mission).details.length ? missionBlock(r.mission) : r.mission ? `<p class="pre"><strong>Mission</strong>　${text(r.mission)}</p>` : '');
 
 // Room membership follows the stable key, while shared notes use the current project name.
 async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
@@ -165,13 +154,13 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
     const line = `/pd-run project=${JSON.stringify(current)} role=${JSON.stringify(role)} agent=後任の名前 自分専用の新しいセッションで開始し、ミッションと許可範囲を確認してください。goal には、休止・退任・交代の完了を終わりの条件として入れてください。前の担当は、pd_run が休止を返したら goal を完了して止まってください。`;
     const absences = paused.filter(r=>r.role===role).map(r=>
       `<p><b>休止中 · ${text(r.name)}</b>（後任 ${text(r.successor)}）<br>${text(r.reason)}<br>復帰予定 · ${r.return_at == null || !Number.isFinite(new Date(Number(r.return_at)).getTime()) ? '未定' : boardTime(r.return_at)}</p>`).join('');
-    return `<div class="handoff">${absences}<strong>引き継ぎ</strong> · ${status}${hint}
-      <details><summary>後任用の開始文</summary><label>コピーして「後任の名前」を置き換えてください。
+    return `<div class="handoff">${absences}<strong>Handover</strong> · ${status}${hint}
+      <details><summary>Start text for a successor</summary><label>コピーして「後任の名前」を置き換えてください。
       <textarea readonly rows="7">${text(line)}</textarea></label></details></div>`;
   };
 }
 
-export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
+export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean, launcher?: BoardLauncher) {
   const url = new URL(request.url);
   const projects = await projectDirectory(db);
   const name = url.searchParams.get('project') ?? projects.find(p=>p.team)?.name ?? projects[0]?.name;
@@ -183,15 +172,18 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const picker = async () => current ? projectPicker(projects,current,'board',manage,url.searchParams,'',(await zoneSetting(db,current)).zone) : '';
   if (current && !projects.some(p=>p.name===current && p.team)) {
     if (request.method!=='GET') return new Response(null,{status:405});
-    return boardResponse(current,manage,'チームボード',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
-      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',await picker());
+    return boardResponse(current,manage,'Organization',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
+      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',await picker(),'',undefined,current ? await ownerItems(db,current) : []);
   }
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
     const form = new URLSearchParams(await request.text());
     let location = action;
-    if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
+    if (form.has('launch')) {
+      if (!launcher || !current) return new Response(null,{status:403});
+      location = await launchPress(db,project,current,launcher,form);
+    } else if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
       await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve',form.get('rootMission')??undefined);
     } else if (form.has('rootMission') && form.has('previous')) {
       const role=form.get('role')??'';
@@ -211,9 +203,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     if (!manage) return new Response(null,{status:403});
     if (!current || !project) return new Response('Unknown project',{status:404});
     const [content,board] = await Promise.all([capabilityList(db,project,current),visualBoard(db,project)]);
-    return boardResponse(current,manage,'起動・呼び起こし一覧 · '+current,
-      `<header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>${content}`,
-      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+await picker(),roster(board,current));
+    return boardResponse(current,manage,'Start and wake · '+current,
+      `<header><a href="${action}">← Organization</a><b>${text(current)}</b></header>${content}`,
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+await picker(),roster(board,current),undefined,await ownerItems(db,current,board));
   }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
@@ -222,21 +214,20 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const {terms,more} = await boardTerms(db,current,query,page);
     const link = (target: number, label: string) =>
       `<a href="${action}&amp;q=${encodeURIComponent(query)}&amp;page=${target}#glossary">${label}</a>`;
-    return boardResponse(current,manage,'用語集 · '+current, `
-      <header><a href="${action}">← チームボード</a><b>${text(current)}</b></header>
+    return boardResponse(current,manage,'Glossary · '+current, `
+      <header><a href="${action}">← Organization</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,await picker(),'',false);
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,await picker(),'',false,await ownerItems(db,current,manage && project ? await visualBoard(db,project) : null));
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
   if (memberName !== null && url.searchParams.has('dept')) return new Response('Choose one member or department',{status:400});
-  const [board,practices,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
+  const [board,practices,vocabulary,standing,requests,handoff,work,{zone,editable},started] = await Promise.all([
     project ? visualBoard(db,project) : null,
     project ? practiceRows(db,project) : [],
     current ? missionTerms(db,current) : [],
     current ? teamSummary(db,current) : null,
-    current && project ? boardAttention(db,current,project,memberName) : [],
     manage && project && !url.searchParams.has('records') && !url.searchParams.has('dept') ? unanswered(db,project,memberName) : [],
     manage && project && current && memberName===null ? roleHandoffs(db,project,current) : null,
     current ? db.batch([{
@@ -249,22 +240,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       params:[project!,current,memberName,memberName],
     }]) : [],
     zoneSetting(db,current),
+    launcher && project ? launches(db,project) : null,
   ]);
+  const launch = launchParts(started,!launcher ? 'hidden' : current && launcher.send(current) ? 'ready' : 'unset',action,value=>boardTime(value));
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const reviewed = project ? url.searchParams.get('dept') : null;
   const [reviews,reviewLog] = reviewed !== null ? await Promise.all([missionReviews(db,project!),reviewHistory(db,project!,reviewed)]) : [[],[]];
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
-  function delegatedReviewer(job: typeof jobs[number]) {
-    let parent = job.parent;
-    const seen = new Set<unknown>();
-    while (parent && !seen.has(parent)) {
-      seen.add(parent);
-      const manager = roles.find(r=>r.role===parent);
-      if (manager?.hiring && manager.leader) return String(manager.leader);
-      parent = manager?.parent;
-    }
-    return null;
-  }
   const draft=manage && current && (roles.some(r=>r.parent===null && !r.mission && r.role===url.searchParams.get('dept')) ||
     jobs.some(j=>j.kind==='role' && j.parent===null && j.state==='pending'))
     ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title IN ('Project mission draft','Project charter') ORDER BY title='Project mission draft' DESC,updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
@@ -280,7 +262,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <input type="hidden" name="job" value="${text(job.id)}">
       ${job.kind==='role' && job.parent===null ? missionField(job.mission || draft) : ''}
       <button name="decision" value="approve">募集を開始</button>
-      <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}</article>`).join('');
+      <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}
+    ${manage && (job.state==='open' || job.parent!==null) ? launch.opening(job) : ''}</article>`).join('');
+  // Only a writable human sees what agents asked; everyone sees the tickets.
+  const owner = current ? await ownerItems(db,current,manage ? board : null) : [];
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
   const consulting = (a: typeof agents[number]) => recent.has(a.name) && !!a.blocker;
@@ -297,10 +282,6 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const departments = members.filter(m=>m.name===name).map(m=>text(m.role)).join('・');
     return (departments || '部署未設定')+' / '+text(name);
   };
-  const visibleAttention = attention.slice(0,20);
-  const decisions = visibleAttention.map(item =>
-    `<details class="decision"><summary><span>${text(item.question ? item.reason : item.title || item.id)}</span></summary>
-      ${item.question ? '' : '<p>'+text(item.reason)+'</p>'}<a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title || item.id)} →</a></details>`);
   const waits = [];
   const short = (value: string) => {
     const chars = Array.from(value);
@@ -315,29 +296,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       {label:name+' に相談中',question:parts![2]} :
       {label:/^部署内[：:]/u.test(reason)?'部署内で待ち':'待ち',question:reason.replace(/^部署内[：:]/u,'')};
   };
-  for (const a of agents.filter(a=>consulting(a) && (memberName===null || a.name===memberName))) {
-    const reason = String(a.blocker);
-    if (/^オーナー確認[：:]/u.test(reason)) {
-      const question = reason.replace(/^オーナー確認[：:]/u,'').trim() || 'オーナーの確認が必要です';
-      decisions.push(`<details class="decision"><summary><span>${short(question)}</span></summary>
-        <p>${text(question)}</p>
-        <p>${who(a.name)} · オーナーの対応が必要</p></details>`);
-    } else {
-      const {label,question} = target(reason);
-      waits.push(`<li><details><summary><b>${who(a.name)}</b> · ${text(label)} · ${short(question)}</summary><p>${text(question)}</p></details></li>`);
-    }
+  // A question to the owner stands in the side panel, not in the page.
+  for (const a of agents.filter(a=>consulting(a) && !/^オーナー確認[：:]/u.test(String(a.blocker)))) {
+    const {label,question} = target(String(a.blocker));
+    waits.push(`<li><details><summary><b>${who(a.name)}</b> · ${text(label)} · ${short(question)}</summary><p>${text(question)}</p></details></li>`);
   }
-  for (const job of jobs.filter(j=>j.state==="pending" && !delegatedReviewer(j) && (memberName===null || j.proposer===memberName))) {
-    decisions.push(`<details class="decision"><summary><span>${text(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか</span></summary>
-      <a href="${action}&amp;records=1#job-${text(job.id)}">提案と募集を確認 →</a></details>`);
-  }
-  const priority = decisions.length
-    ? `<div class="decisions"><h2>オーナーの判断待ち　${decisions.length}件${attention.length>20?'以上':''}</h2>
-      ${decisions.slice(0,2).join('')}
-      ${decisions.length>2 ? '<details><summary>ほかの判断待ち '+(decisions.length-2)+'件</summary>'+decisions.slice(2).join('')+'</details>' : ''}
-      ${attention.length>20 ? '<small>チケットは優先順に20件まで表示しています。</small>' : ''}</div>`
-    : '<p class="clear">オーナーの判断待ちはありません</p>';
-  const waiting = waits.length ? '<details class="waits"><summary>返答・対応待ち '+waits.length+'人</summary><ul>'+waits.join('')+'</ul></details>' : '';
+  const waiting = waits.length ? '<details class="waits"><summary>Waiting between agents · '+waits.length+'</summary><ul>'+waits.join('')+'</ul></details>' : '';
   function replySummary() {
     if (!requests.length) return '';
     const totals = new Map<string,{incoming:number;outgoing:number;received:number;sent:number}>();
@@ -380,12 +344,6 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       }).join('')}</tbody></table>
       <small>${memberName===null?'各担当者':'本人'}が返す依頼と、頼んで返事を待つ依頼。公開の未着手・未返信分を宛先ごとに1件と数えます。</small></details>`;
   }
-  function notices(list: typeof attention) {
-    return list.map(item=>`<div class="needs owner">
-      <span class="signal owner">オーナーの返事待ち</span>
-      <a href="/ui/i/${encodeURIComponent(item.id)}">${text(item.title) || '詳細'}</a>
-      <p>${text(item.reason)}</p></div>`).join('');
-  }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
   const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable),zone) : "";
@@ -417,7 +375,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>${consulting(a) ? text(display.label==='オーナー待ち' ? display.label : target(String(a.blocker)).label) : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
-      <small>${a.standby ? display.label+requestInfo(a)+" · "+wake(a)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
+      <small>${a.standby ? display.label+requestInfo(a)+" · "+wake(a)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small>
+      ${manage ? takeover(a,leader!==undefined && a.name===leader) : ''}</div>`;
+  }
+  // The person sees what moves before the one confirmation.
+  function takeover(a: typeof agents[number],leads: boolean) {
+    const held = members.filter(m=>m.name===a.name);
+    return held.length===1 ? launch.takeover({member:String(a.name),kind:String(a.kind),role:String(held[0].role),leads,active:recent.has(a.name),
+      task:String(a.task ?? ''),claims:claims.filter(c=>c.name===a.name).map(issue).join('')}) : '';
   }
   const department = url.searchParams.get('dept');
   function pausedRole(role: unknown) {
@@ -436,7 +401,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const stamp = text(fullTime(at/1000,zone));
     const tag = `<span class="badge outlook${stale?" older":""}">${stale?'前回 · ':''}${label}</span>`;
     if (!detail) return tag+(stale?'<small>'+stamp+'</small>':'');
-    return `<section><h2>ミッションの自己申告</h2>${tag} <small>${stamp}</small>
+    return `<section><h2>Mission report</h2>${tag} <small>${stamp}</small>
       <p>達成状況　${text(r.progress)}</p><p>根拠　${text(r.evidence)}</p>
       ${r.need?'<p>必要なこと　'+text(r.need)+'</p>':''}
       <small>早めの申告は支援につながります。操作の承認は別途必要です。</small></section>`;
@@ -444,7 +409,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 
   const scopeName = memberName ?? department;
   const historyRows = manage && project && scopeName ? await pullHistory(db,project,memberName ? 'agent':'role',scopeName) : [];
-  const pullList = manage && scopeName ? `<section class="pulls"><h2>作成した PR</h2>
+  const pullList = manage && scopeName ? `<section class="pulls"><h2>Pull requests</h2>
     <small>登録前の分は含みません。最終確認時点の状態です。</small>
     ${['draft','open','merged','closed','unknown'].map((key,index)=>{
       const entries = historyRows.filter(row=>row.bucket===key);
@@ -462,11 +427,11 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
         <span class="preview"><span class="focus">${lead(j)}</span>
-        <span>提案者 ${text(j.proposer)} · 判断待ち ${text(delegatedReviewer(j) ?? "オーナー")}</span></span></a></li>`).join('');
+        <span>提案者 ${text(j.proposer)} · 判断待ち ${text(delegatedReviewer(roles,j) ?? "オーナー")}</span></span></a></li>`).join('');
     if (!children.length && !proposed) return '';
     return '<ul>'+children.map(r => {
       const group = members.filter(m => m.role === r.role);
-      const control = manage && group.length > 1 ? `<details><summary>リーダーを変更</summary>
+      const control = manage && group.length > 1 ? `<details><summary>Change leader</summary>
       <form method="post" action="${action}"><input type="hidden" name="role" value="${text(r.role)}">
       <select name="member" aria-label="次のリーダー">${group.filter(m=>m.name!==r.leader).map(m=>`<option>${text(m.name)}</option>`).join('')}</select>
       <button>変更する</button></form></details>` : '';
@@ -476,7 +441,6 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const names = new Set(group.map(m => m.name));
       const people = agents.filter(a => names.has(a.name))
         .sort((a,b)=>Number(b.name===r.leader)-Number(a.name===r.leader));
-      const needs = visibleAttention.filter(item=>item.member && names.has(item.member));
       const busy = people.filter(working);
       // A pause stops the count, never the question: that stays listed for its reader.
       const blocked = people.filter(a=>consulting(a) && !isPaused(a));
@@ -514,49 +478,50 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="previous" value="${text(r.mission)}">${fields}</form>` : '';
       return `<li><article><h1>${text(r.role)}</h1>${pullList}
-      <div class="detail">${dormant ? `<section><h2>休止中のロール</h2><p>担当者は全員、休止中です。続けるか終わりにするかは、${r.parent===null ? 'オーナー' : '上の部署（'+text(r.parent)+'）のリーダー'}が見直せます。</p></section>` : ''}${signalLabel(r,true)}
+      <div class="detail">${dormant ? `<section><h2>Paused role</h2><p>担当者は全員、休止中です。続けるか終わりにするかは、${r.parent===null ? 'オーナー' : '上の部署（'+text(r.parent)+'）のリーダー'}が見直せます。</p></section>` : ''}${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
-      ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
+      ${brief(r) || '<p>ミッション未設定</p>'}
       ${rootForm(missionField(r.mission || draft)+'<button>ミッションを保存</button>')}
       ${missionReview(reviews,r.role,reviewLog,boardTime,role=>action+'&amp;dept='+encodeURIComponent(role),
         former=>rootForm(`<input type="hidden" name="rootMission" value="${text(former)}"><button>変更前のミッションに戻す</button>`))}
       ${practices.filter(p=>p.target===r.role).map(p=>
         `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
         ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}
-      ${links ? `<p>用語集 · ${links}</p>` : ""}
+      ${links ? `<p>Glossary · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
+      ${launch.recent(r.role)}
       ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
-      ${manage && r.joined ? `<details><summary>採用権の管理</summary><form method="post" action="${action}">
+      ${manage && r.joined ? `<details><summary>Hiring rights</summary><form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="joined" value="${text(r.joined)}">
         <button name="hiring" value="${r.hiring?'revoke':'grant'}">${r.hiring?'採用権を取り消す':'採用権を委任'}</button>
         </form></details>` : r.hiring ? '<small> 採用権あり</small>' : ''}
-      ${control}</div></article>${branches ? '<h2>下位の部署</h2><nav class="org">'+branches+'</nav>' : ''}</li>`;
+      ${control}</div></article>${branches ? '<h2>Departments below</h2><nav class="org">'+branches+'</nav>' : ''}</li>`;
     }).join('')+proposed+'</ul>';
   }
   if (department !== null && current) {
     const detail = tree(undefined);
     if (!detail) return new Response('Unknown department',{status:404});
     return boardResponse(current,manage,department,
-      `<header><a href="${action}#dept-${encodeURIComponent(department)}">← 部署とミッション</a></header>
-      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip);
+      `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
+      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip,undefined,owner);
   }
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
   const events = history.map(event => `<li class="event"><b>${event.kind==='agent'?'退任':'部署廃止'} · ${text(event.name)}</b>
     <small>${boardTime(event.ended)}</small><p>${text(event.reason)}</p>${event.successor ? `<p>引き継ぎ先 · ${text(event.successor)}</p>` : ''}</li>`).join('');
   if (url.searchParams.has('records') && current) {
-    return boardResponse(current,manage,'組織の記録',`<header><a href="${action}">← 部署といまの仕事</a></header>
-  <h1>組織の記録</h1>
-  ${openings ? '<details class="history" open><summary>部署の提案と募集</summary>'+openings+'</details>' : ''}
-  <details class="history"><summary>全体の記録</summary>
+    return boardResponse(current,manage,'Organization records',`<header><a href="${action}">← Organization</a></header>
+  <h1>Organization records</h1>
+  ${openings ? '<details class="history" open><summary>Proposals and openings</summary>'+openings+'</details>' : ''}
+  <details class="history"><summary>Overall records</summary>
     <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
     <small>取り組み中・待ちは15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
-    <a href="/ui/agents">担当と未着手</a><a href="/ui/team">役割の一覧</a><a href="/ui/activity">変更履歴</a>
+    <a href="/ui/agents">Agents and ready work</a><a href="/ui/team">Roles</a><a href="/ui/activity">Activity</a>
   </nav></details>
-  ${events ? `<details class="history"><summary>退任・部署廃止の履歴（直近${history.length}件）</summary><ol>${events}</ol></details>` : ''}
-  `,'',panel,strip);
+  ${events ? `<details class="history"><summary>Retirements and closures (latest ${history.length})</summary><ol>${events}</ol></details>` : ''}
+  `,'',panel,strip,undefined,owner);
   }
   if (selected && project && current) {
     const name = String(selected.name);
@@ -570,7 +535,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const task = active && selected.task ? text(selected.task) : '';
     const clock = selected.last_check ? fullTime(Number(selected.last_check)/1000,zone) : '未確認';
     return boardResponse(current,manage,name,`
-      <header><a href="${action}">← 部署とミッション</a>${selected.last_check?'':`<small>${text(zoneLabel(zone))}</small>`}</header>
+      <header><a href="${action}">← Organization</a>${selected.last_check?'':`<small>${text(zoneLabel(zone))}</small>`}</header>
       <article class="member-overview">
         <div class="compact">${agentFace(name,display,24,board?.looks.get(name))}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
         <small>最終ルーム操作 ${clock}${requestInfo(selected)}</small>
@@ -578,41 +543,39 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <p class="current">${task || (selected.standby ? wake(selected) : tasks.length ? '' : '現在の仕事は未報告です')}</p>
         <div class="flag">${requests.alerts?'依頼 · '+requests.alerts:''}</div>
       </article>${pullList}
-      ${priority}
       <article>
-        <h2>部署とミッション</h2>
+        <h2>Departments and missions</h2>
         ${departments.map(r=>'<b>'+text(r.role)+(r.leader===name?' · リーダー':'')+'</b>'+brief(r)).join('') || '<p>部署未設定</p>'}
-        <details class="member-group"><summary>仕事と相談の詳細</summary>
+        <details class="member-group"><summary>Work and questions</summary>
           ${person(selected,roles.some(r=>r.leader===name)?name:undefined,true)}
           ${tasks.length===50 && (work[0]?.rows.length ?? 0)>50?'<small>担当中の仕事を50件まで表示しています。</small>':''}
           ${selected.reported_at ? `<p>自己申告 · ${fullTime(Number(selected.reported_at)/1000,zone)} · ${[
             selected.model && 'モデル '+text(selected.model),selected.effort && 'effort '+text(selected.effort),
           ].filter(Boolean).join(' · ')}</p>` : ''}
         </details>
-        <h2>エージェント間の依頼</h2>
+        <h2>Requests between agents</h2>
         <p><small>オーナーの対応は不要です。公開の依頼を相手ごとに表示します。</small></p>
         ${replySummary()}
         ${requests.groups}${conversation}
-      </article>`,'',panel,strip);
+      </article>`,'',panel,strip,undefined,owner);
   }
-  return boardResponse(current,manage,'チームボード', `
+  return boardResponse(current,manage,'Organization', `
 
-  ${current ? priority : ''}
   ${replySummary()}
-  <h1>部署といまの仕事</h1>
-  <nav aria-label="部署ツリー" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
+  <h1>Departments and current work</h1>
+  <nav aria-label="Department tree" class="org">${tree(null) || '<p>部署はまだありません。</p>'}</nav>
   ${waiting}
-  ${unassigned.length ? '<h2 id="unassigned">部署未設定</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
-  ${outside.length ? '<h2>ボード未参加の担当者</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
-  ${roleLinks ? '<h2>役割と担当状況</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
+  ${unassigned.length ? '<h2 id="unassigned">No department</h2><article>'+unassigned.map(a=>person(a)).join('')+'</article>' : ''}
+  ${outside.length ? '<h2>Agents outside the organization</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
+  ${roleLinks ? '<h2>Roles and holders</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
   ${(work[0]?.rows.length ?? 0)>50 ? '<p>担当中の仕事を50件まで表示しています。</p>' : ''}
-  `,'',panel,strip);
+  `,'',panel,strip,undefined,owner);
 }
 
-async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel) {
+async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel, owner: Awaited<ReturnType<typeof ownerItems>> = []) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}${reviewStyles}</style></head>
-  <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
+  <body>${pageHeader({ owner, tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});
 }

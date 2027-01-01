@@ -2,6 +2,7 @@ import { projectDirectory, projectPicker, panelSettings } from './project-picker
 import { faceSvg } from '../../faces/index.ts';
 import { knownIssues, linkText } from './links.ts';
 import { forumChannels, forumStyles } from './forum.ts';
+import { ownerItems } from './attention.ts';
 import { visualBoard, roster } from './roster.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { roomProject } from '../../records/index.ts';
@@ -157,14 +158,15 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     return (previous && day(previous)===day(m) ? '' : `<div class="day">${day(m).replaceAll('-','/')}</div>`)+message(m,36,previous);
   }).join('');
   const older = messages.rows.length>25 ? `<a href="${href(selected)}&amp;before=${text(visible[0]?.id)}">↑ 以前の会話</a>` : '';
-  const panel = `<nav class="context-links" aria-label="ルーム">${nav || '<p>ルームはありません</p>'}</nav>${forums.nav}`+(project && board?projectPicker(projects,project.current,'rooms',true,params,panelSettings(project.current,true,board.language,zone,editable,true),zone):'');
+  const panel = `<nav class="context-links" aria-label="Rooms">${nav || '<p>No rooms</p>'}</nav>${forums.nav}`+(project && board?projectPicker(projects,project.current,'rooms',true,params,panelSettings(project.current,true,board.language,zone,editable,true),zone):'');
+  const owner = project ? await ownerItems(db,project.current,board) : [];
   const strip = project && board ? roster(board,project.current) : '';
   const html = `<!doctype html><html lang="ja" data-theme="light">
     <head>${pageHeadMetadata('Rooms')}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
-    <body>${pageHeader({tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
-    <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">部署を見る</a>`:''}</div>
+    <body>${pageHeader({owner,tab:'rooms',roomsAvailable:true,panel,strip,project:project?.current})}<main id="main">
+    <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">Organization</a>`:''}</div>
     <div class="room-layout">
-    ${forums.content || `<h1>${selected?'# '+text(selected):'ルーム'}</h1>
+    ${forums.content || `<h1>${selected?'# '+text(selected):'Rooms'}</h1>
     <div class="room-note">ルームの全員に届いた会話だけを表示します。ここで読んでも既読は付きません。</div>
     ${older?'<p>'+older+'</p>':''}
     ${thread?'<div class="chat">'+thread+'</div>':'<p>表示できる会話はありません。</p>'}

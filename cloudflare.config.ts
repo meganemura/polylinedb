@@ -39,6 +39,8 @@ export default {
       ACCESS_AUD: { type: 'text', value: required('POLYLINEDB_ACCESS_AUD', '') },
       ACCESS_ACTORS: { type: 'text', value: required('POLYLINEDB_ACCESS_ACTORS', '[]', ['[]']) },
       PUBLIC_PULL_REPOSITORIES: { type: 'text', value: process.env.POLYLINEDB_PUBLIC_PULL_REPOSITORIES ?? '' },
+      // The launch address and token are Worker secrets, as the dispatch ones. This names the one project whose board shows the buttons.
+      LAUNCH_PROJECT: { type: 'text', value: process.env.POLYLINEDB_LAUNCH_PROJECT ?? '' },
       ALLOWED_ORIGINS: { type: 'text', value: required('POLYLINEDB_ALLOWED_ORIGINS', '[]') },
     },
   },

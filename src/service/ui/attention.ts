@@ -1,32 +1,61 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
-import { title } from './html.ts';
+import { title, type OwnerItem } from './html.ts';
+import type { visualBoard } from './roster.ts';
 
-// Issues use the current project name. Only a live claim identifies a current member.
-export async function boardAttention(db: SqlExecutor, project: string, roomKey: string, member: string | null = null, all=false) {
+type Board = Awaited<ReturnType<typeof visualBoard>>;
+
+/** The nearest leader above who may approve this opening. Null leaves it to the owner. */
+export function delegatedReviewer(roles: Board['roles'], job: Board['jobs'][number]) {
+  let parent = job.parent;
+  const seen = new Set<unknown>();
+  while (parent && !seen.has(parent)) {
+    seen.add(parent);
+    const manager = roles.find(r=>r.role===parent);
+    if (manager?.hiring && manager.leader) return String(manager.leader);
+    parent = manager?.parent;
+  }
+  return null;
+}
+
+// Every page with the side panel shows this one list, so no page can claim that
+// nothing waits while another lists work. Without a board only tickets count.
+export async function ownerItems(db: SqlExecutor, project: string, board?: Pick<Board,'agents'|'jobs'|'roles'|'members'> | null): Promise<OwnerItem[]> {
   const [result] = await db.batch([{
     sql: `WITH candidates AS (
-      SELECT i.id,i.body,i.priority,i.sort_key,s.name AS member,
+      SELECT i.id,i.body,i.priority,i.sort_key,
         (SELECT text FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open' ORDER BY n LIMIT 1) AS question,
         (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY value='owner-decision' DESC LIMIT 1) AS label
-      FROM issues i
-      LEFT JOIN issue_claims c ON c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch()
-        AND c.incarnation=(SELECT incarnation FROM memory_store_identity WHERE singleton=1)
-      LEFT JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
-      WHERE i.project=? AND i.status IN ('open','in_progress')
+      FROM issues i WHERE i.project=? AND i.status IN ('open','in_progress')
     )
-    SELECT id,body,member,question,label FROM candidates
-    WHERE (question IS NOT NULL OR label IS NOT NULL) AND (? IS NULL OR member=?)
-    ORDER BY priority,sort_key LIMIT ?`,
-    params: [roomKey,project,member,member,all?-1:21],
+    SELECT id,body,question,label FROM candidates
+    WHERE question IS NOT NULL OR label IS NOT NULL
+    ORDER BY priority,sort_key`,
+    params: [project],
   }]);
-  return result.rows.map(row => ({
-    id: String(row.id), title: title(String(row.body)),
-    question: row.question !== null,
-    section: row.question !== null ? "items" : row.label==="owner-decision" ? "decide" : "done",
-    reason: row.question !== null ? String(row.question)
-      : row.label === 'owner-decision' ? 'オーナーの判断待ち' : 'オーナーの対応待ち',
-    member: row.member === null ? null : String(row.member),
-  }));
+  const page = '/ui/board?project='+encodeURIComponent(project);
+  const items: OwnerItem[] = result.rows.map(row => {
+    const name = title(String(row.body)) || String(row.id);
+    const section = row.question !== null ? 'items' : row.label === 'owner-decision' ? 'decide' : 'done';
+    return { href:`/ui/i/${encodeURIComponent(String(row.id))}#${section}`, source:String(row.id),
+      text:row.question !== null ? String(row.question) : name, context:row.question !== null ? name : '',
+      action:section === 'items' ? '質問に答える' : section === 'decide' ? '判断する' : '完了を報告する' };
+  });
+  if (!board) return items;
+  // A blocker older than 15 minutes stays on the member page as an earlier one.
+  const cutoff = Date.now() - 15 * 60_000;
+  for (const agent of board.agents) {
+    const question = /^オーナー確認[：:]\s*(.*)$/su.exec(String(agent.blocker ?? ''))?.[1];
+    if (question === undefined || Number(agent.last_check) < cutoff) continue;
+    const roles = board.members.filter(m=>m.name===agent.name).map(m=>String(m.role)).join('・');
+    items.push({ href:page+'&agent='+encodeURIComponent(String(agent.name)), source:String(agent.name),
+      text:question || 'オーナーの確認が必要です', context:roles || '部署未設定', action:'担当者の質問を見る' });
+  }
+  for (const job of board.jobs) {
+    if (job.state !== 'pending' || delegatedReviewer(board.roles,job)) continue;
+    items.push({ href:page+'&records=1#job-'+String(job.id), source:String(job.role),
+      text:`${String(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか`, context:'提案者 '+String(job.proposer), action:'提案と募集を確認' });
+  }
+  return items;
 }
 
 // Use the Rooms audience and visibility rule. A direct message or a broadcast

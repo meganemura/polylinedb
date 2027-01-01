@@ -27,15 +27,15 @@ export function missionReview(rows: readonly Row[], role: unknown, history: read
   if (!row || (row.review===null && !row.last && !round.length)) return '';
   const done = round.filter(r=>r.state==='answered').length;
   const former = history.filter(entry=>entry.outcome==='changed');
-  return `<div class="review"><h2>ミッションの見直し</h2>
+  return `<div class="review"><h2>Mission review</h2>
     ${row.review!==null ? `<p class="open">${waiting(row,time)}</p>` : ''}
     ${row.last ? `<p>最後の見直し · ${answered(row.last,time)}</p>` : ''}
     ${round.length ? `<p>下の部署の回答 ${done} / ${round.length}${done===round.length ? ' · <b>そろいました</b>' : ''}</p>
       <ul>${round.map(({row:below,state})=>`<li><a href="${href(below.role)}">${escape(below.role)}</a>　${
         state==='later' ? '上の部署の回答のあとに届きます' : state==='answered' ? answered(below.last!,time) : waiting(below,time)}</li>`).join('')}</ul>` : ''}
-    ${former.length ? `<details><summary>変更前のミッションと見くらべる</summary>${former.map(entry=>
-      `<div class="change"><p>${answered(entry,time)}</p><h3>変更前</h3>${entry.before ? missionBlock(entry.before) : '<p>未設定</p>'}
-      <h3>変更後</h3>${missionBlock(entry.after)}${entry.before && entry.before!==row.mission ? restore(entry.before) : ''}</div>`).join('')}</details>` : ''}</div>`;
+    ${former.length ? `<details><summary>Compare with the earlier mission</summary>${former.map(entry=>
+      `<div class="change"><p>${answered(entry,time)}</p><h3>Before</h3>${entry.before ? missionBlock(entry.before) : '<p>未設定</p>'}
+      <h3>After</h3>${missionBlock(entry.after)}${entry.before && entry.before!==row.mission ? restore(entry.before) : ''}</div>`).join('')}</details>` : ''}</div>`;
 }
 
 export const reviewStyles = `

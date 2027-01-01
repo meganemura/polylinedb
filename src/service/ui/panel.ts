@@ -53,7 +53,14 @@ export const panelStyles = `
 .side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}
 .side-panel>*{flex:none}
 .side-panel>.context-links{flex:0 1 auto;overflow:auto;min-height:112px}
-.pending-link{display:flex;justify-content:space-between;padding:10px;border-radius:8px;background:var(--you-wash);color:var(--you);font-size:14px;text-decoration:none}
+.owner-items{margin:12px 0 4px;border-radius:9px;background:var(--you-wash)}
+.pending-link{display:flex;justify-content:space-between;padding:10px 13px 6px;color:var(--you);font-size:14px;font-weight:700;text-decoration:none}
+.owner-items ul{list-style:none;margin:0;padding:0 0 6px}
+.owner-items li a{display:block;padding:6px 13px;color:var(--ink);font-size:13px;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
+.owner-items li a:hover span,.owner-items .more:hover{text-decoration:underline}
+.owner-items li span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.owner-items small{display:block;color:var(--ink2);font-size:12px}
+.owner-items .more{display:block;padding:4px 13px 12px;color:var(--you);font-size:13px;text-decoration:none}
 .panel-bottom{margin-top:auto;padding-top:24px;overflow-wrap:anywhere}
 .panel-settings{padding:12px 8px;font-size:14px}
 .panel-settings summary{cursor:pointer}
@@ -87,7 +94,8 @@ export const panelStyles = `
   .top:has(.panel-toggle):not(:has(.who,.roster)){display:none}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
-  .panel-label{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
+  .panel-label{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
+  .panel-label b{position:absolute;top:2px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--you);color:var(--on);font-size:12px;line-height:18px;text-align:center}
   .panel-toggle:focus-visible+.panel-label{outline:2px solid var(--you)}
   .side-panel{display:none;top:calc(var(--head-h) + env(safe-area-inset-top));width:min(300px,100vw);box-shadow:8px 16px 25px #1016341a}
   body:has(.panel-toggle:checked) .side-panel{display:flex}

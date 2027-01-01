@@ -56,7 +56,7 @@ export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: 
       return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
         <span aria-hidden="true">${agentFace(name,display,24,board.looks.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
     });
-  return `<nav class="roster" aria-label="エージェント">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
+  return `<nav class="roster" aria-label="Agents in this project">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {
@@ -69,7 +69,7 @@ export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, pr
       return `<li><a href="${target}&amp;dept=${encodeURIComponent(name)}">${escape(name)}</a>${children ? '<ul>'+children+'</ul>' : ''}</li>`;
     }).join('');
   }
-  const others = board.agents.some(a => !assigned.has(a.name)) ? `<li><a href="${target}#unassigned">未所属</a></li>` : '';
+  const others = board.agents.some(a => !assigned.has(a.name)) ? `<li><a href="${target}#unassigned">No department</a></li>` : '';
   const links = departments(null) + others;
-  return `<nav class="context-links" aria-label="部署">${links ? '<ul>'+links+'</ul>' : '<p>部署はまだありません</p>'}</nav>`;
+  return `<nav class="context-links" aria-label="Departments">${links ? '<ul>'+links+'</ul>' : '<p>No departments yet</p>'}</nav>`;
 }
