@@ -151,9 +151,12 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
 // the task, leadership, requests and claims stay for the return, and the
 // member's next task report clears the mark. The second line names the
 // recorder. A member's own standby cannot contain a line break, so nobody can
-// write that line for themselves. A member's own pause text is never replaced.
+// write that line for themselves. A third line keeps what the member last said
+// about its state, such as who wakes it, also when the record is corrected.
+// A member's own pause text is never replaced. The member gets a notice,
+// because it may still be working and is the only one who knows.
 export async function recordPause(db:DB,project:string,who:Principal,member:string,reason:string) {
-  const now = Date.now();
+  const now = Date.now(), at = new Date(now).toISOString(), key = 'board-pause:'+crypto.randomUUID();
   const [marked] = await db.batch([{
     sql:`WITH RECURSIVE
         caller AS (SELECT a.id,a.name,s.actor,s.session_id FROM agent_sessions s JOIN agent_tags a USING(project,name)
@@ -162,18 +165,35 @@ export async function recordPause(db:DB,project:string,who:Principal,member:stri
           SELECT r.role FROM board_roles r JOIN current_managers m ON m.project=r.project AND m.role=r.parent
             JOIN caller c ON c.actor=m.actor AND c.session_id=m.session_id WHERE r.project=?
           UNION SELECT r.role FROM board_roles r JOIN managed d ON r.parent=d.role WHERE r.project=?)
-      UPDATE agent_tags SET status=char(10)||'休止中：'||?||char(10)||(SELECT name FROM caller)||' '||?
+      UPDATE agent_tags SET status=char(10)||'休止中：'||?||char(10)||(SELECT name FROM caller)||' '||?||coalesce((
+          SELECT char(10)||said FROM (SELECT CASE
+            WHEN status GLOB char(10)||'休止中[：:]*' THEN CASE WHEN instr(record,char(10))>0 THEN substr(record,instr(record,char(10))+1) END
+            WHEN substr(status,1,1)=char(10) THEN substr(status,2) ELSE replace(status,char(10),' ') END AS said
+            FROM (SELECT substr(status,2+instr(substr(status,2),char(10))) AS record)) WHERE said<>''),'')
       WHERE project=? AND name=? AND id NOT IN (SELECT agent FROM retired_agents)
         AND id<>(SELECT id FROM caller)
         AND EXISTS(SELECT 1 FROM board_members m WHERE m.agent=agent_tags.id)
         AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.agent=agent_tags.id AND m.role NOT IN (SELECT role FROM managed))
         AND NOT (coalesce(status,'') GLOB char(10)||'休止中[：:]*' AND instr(substr(status,2),char(10))=0)
-      RETURNING name`,
-    params:[project,who.actor,who.session,project,project,reason.trim(),new Date(now).toISOString(),project,member],
+      RETURNING name,last_check`,
+    params:[project,who.actor,who.session,project,project,reason.trim(),at,project,member],
+  },{
+    sql:`INSERT INTO room_messages(project,room,kind,send_key,writer,body,sent_at,urgency)
+      SELECT t.project,'#help','notice',?,a.id,CASE WHEN coalesce((SELECT language FROM board_settings WHERE project=t.project),'ja')='ja'
+        THEN a.name||' があなたを休止中と記録しました。理由: '||?||' 作業を続けているなら、check の task でいまの作業を報告すると記録は消えます。'
+        ELSE a.name||' recorded you as paused. Reason: '||?||' If you are still working, report your task with check and the record goes away.' END,?,'break'
+      FROM agent_tags t JOIN agent_sessions s ON s.project=t.project AND s.actor=? AND s.session_id=?
+        JOIN agent_tags a ON a.project=s.project AND a.name=s.name
+      WHERE t.project=? AND t.name=? AND instr(t.status,char(10)||a.name||' '||?)>0`,
+    params:[key,reason.trim(),reason.trim(),now,who.actor,who.session,project,member,at],
+  },{
+    sql:`INSERT INTO room_delivery(project,room,message,reader,addressed)
+      SELECT m.project,m.room,m.id,t.id,1 FROM room_messages m JOIN agent_tags t ON t.project=m.project
+      WHERE m.send_key=? AND t.name=?`,params:[key,member],
   }]);
   if (!marked.rows.length) throw new PolylinedbError('staffing_conflict',
     'Only a leader above every role of an active member may record its pause. A pause the member declared is kept.',409);
-  return {action:'pause',member,recorded_at:now};
+  return {action:'pause',member,recorded_at:now,last_check:marked.rows[0].last_check};
 }
 
 // A former address is not consent to show a different person a new message.

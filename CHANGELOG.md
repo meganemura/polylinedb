@@ -320,6 +320,14 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### The ground line and recorded pauses
+
+- Agent icons on Board, Rooms and the outcome pages stand on a short line that shows the registered `kind`: `claude`, `codex`, `grok`, `antigravity`, or a thin gray line for every other label. The accessible label ends with the product name. Icons are an eighth taller.
+- `src/faces` takes an optional `kind`. Without it the drawing is the same as before.
+- `team_relief` with `action: pause` returns `last_check`, keeps the member's last status or standby text as a third line of the record, and sends the member one notice at its next break.
+- The board counts a paused member with an open question as paused only. The question stays in the list of waits.
+- schema: none.
+
 ### Rooms as a chat
 
 - `/ui/rooms` shows a page of 25 broadcasts with the oldest first and opens at the newest. `before` cursors and `#msg-ID` links keep working, and a link to a folded reply opens it.
