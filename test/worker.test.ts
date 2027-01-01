@@ -1232,7 +1232,7 @@ test('ui: the owner answers an ask in the You lane and waives a check on the iss
     const page = await (await viewIssue(env, id, { 'cf-access-jwt-assertion': token })).text();
     assertPageScripts(page);
     assert.ok(page.includes('id="items"'));
-    assert.ok(page.includes('href="#items"'), 'the action bar leads to the answer');
+    assert.ok(page.includes('<span class="state you">要対応</span>'), 'the page says that it waits for the owner');
     assert.ok(textOf(page).includes('1 open ask'), 'the agent line says why it will not start');
 
     const answer = (value: string) => [['return', '/ui'], ['n', 1], ['to', 'answered'], ['note', ''], ['answer', value]] as const;
@@ -1478,6 +1478,8 @@ test('ui: the issue page and an ID search start their independent reads together
     const child = await createIssue(env, token, { tool: 'polylinedb', project: 'meganemura/polylinedb', body: 'Parallel child', parent: epic });
     const blocker = await createIssue(env, token, { tool: 'polylinedb', project: 'meganemura/polylinedb', body: 'Parallel blocker' });
     await operation(env, token, { op: 'dependency_add', dependent_id: child, blocker_id: blocker, expected_revision: 1, request_id: crypto.randomUUID() });
+    // A read of a missing table is asked again on its own, so the departments are there as they are in production.
+    sqlite.exec('CREATE TABLE departments(id INTEGER PRIMARY KEY, name TEXT, closed INTEGER); CREATE TABLE issue_departments(issue TEXT PRIMARY KEY, department INTEGER)');
     const counted = roundTrips(env);
     const detail = await counted.count(handleRequest(new Request(`https://issues.example/ui/i/${child}`, { headers: auth }), counted.env, authenticate));
     assert.equal(detail.response.status, 200);
@@ -2015,8 +2017,8 @@ test('ui: the issue page marks an edited comment with its edit time and offers a
     const changed = (await operate({ op: 'comment', id, body: 'retracted words' })).comment;
     const edited = (await operate({ op: 'comment_edit', id, comment_id: changed.id, body: 'corrected words', expected: 1 })).comment;
     const html = await (await viewIssue(env, id, { 'cf-access-jwt-assertion': token })).text();
-    assert.ok(html.includes(`edited <time datetime="${edited.updated_at.slice(0, 19)}.000Z">`));
-    assert.equal(html.split('>edited <time').length - 1, 1, `only the edited comment is marked: ${kept.id}`);
+    assert.ok(html.includes(`編集済み <time datetime="${edited.updated_at.slice(0, 19)}.000Z">`));
+    assert.equal(html.split('>編集済み <time').length - 1, 1, `only the edited comment is marked: ${kept.id}`);
     assert.ok(html.includes('corrected words')); assert.equal(html.includes('retracted words'), false);
     assert.equal(html.includes('comment_edit'), false);
     assert.equal(html.split(`action="/ui/i/${id}/comment-edit"`).length - 1, 2, 'both comments are the owner\'s own');
@@ -2044,9 +2046,9 @@ test('ui: the issue page shows the persona of a post and the star count of each 
     assert.equal((await operate({ op: 'star', id, comment_id: plain.id })).outcome, 'added');
     const html = await (await viewIssue(env, id, { 'cf-access-jwt-assertion': token })).text();
     const item = (body: string) => html.slice(html.lastIndexOf('<li', html.indexOf(body)), html.indexOf(body));
-    assert.ok(item('builder notes').includes('<span>as builder</span><span>2 stars</span>'), item('builder notes'));
-    assert.ok(item('plain note').includes('<span>1 star</span>'), item('plain note'));
-    assert.equal(item('plain note').includes('<span>as '), false);
+    assert.ok(item('builder notes').includes('>builder</b> <small>★2</small>'), item('builder notes'));
+    assert.ok(item('plain note').includes('<small>★1</small>'), item('plain note'));
+    assert.equal(item('plain note').includes('builder'), false);
   } finally { sqlite.close(); }
 });
 
@@ -2271,10 +2273,9 @@ test('ui: issue and owner text is escaped everywhere, and an owner marker line g
       assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;'), path);
     }
     const issue = await (await viewIssue(env, id, auth)).text();
-    assert.ok(issue.includes('<h1 class="issue-title">&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</h1>'));
-    assert.match(issue, /<h1 class="issue-title">[\s\S]*<div class="bar" role="toolbar"[\s\S]*<div class="issue-grid">/);
-    assert.doesNotMatch(issue, /\.bar\{[^}]*position:/, "the actions stay in the flow and cover nothing");
-    assert.ok(issue.includes('<div class="prose" lang="ja">要対応（owner-action）'));
+    assert.ok(issue.includes('<h1>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</h1>'));
+    assert.match(issue, /<h1>[\s\S]*id="done"[\s\S]*<h2>概要<\/h2>/, 'what the owner has to do stands above the text');
+    assert.ok(issue.includes('<p lang="ja">要対応（owner-action）'));
     assert.ok(issue.includes('&lt;b&gt;Owner&lt;/b&gt;'));
   } finally { sqlite.close(); }
 });

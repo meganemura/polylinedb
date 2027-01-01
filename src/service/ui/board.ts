@@ -420,7 +420,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const department = url.searchParams.get('dept');
   const sections = department !== null && project && current && roles.some(r=>r.role===department)
-    ? await departmentSections(db,{project,current,role:department,manage,action,zone}) : '';
+    ? await departmentSections(db,{project,current,role:department,manage,action,zone,board:manage ? board : null}) : '';
   function pausedRole(role: unknown) {
     const names = new Set(members.filter(m=>m.role===role).map(m=>m.name));
     const people = agents.filter(a=>names.has(a.name));
