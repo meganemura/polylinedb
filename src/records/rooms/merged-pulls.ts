@@ -9,24 +9,27 @@ export function todayJst(now:number) {
 
 export type Merge = {repository:string;number:number;merged:number;head:string;branch:string};
 
-// An integration handoff may be a relay. Require independent branch and lease evidence.
+// A relay needs branch corroboration. A direct declaration must lead the
+// comment and can only use the lease of the ticket it was posted on.
 async function credits(db:DB,project:string,rows:Merge[],now:number) {
   const [comments]=await db.batch([{
-    sql:`SELECT c.body,c.handle,c.created_at,c.created_by FROM comments c JOIN issues i ON i.id=c.issue_id
+    sql:`SELECT c.issue_id,c.body,c.handle,c.created_at,c.created_by FROM comments c JOIN issues i ON i.id=c.issue_id
       WHERE i.project=coalesce((SELECT current_name FROM room_projects WHERE project=?),?)
-      AND c.created_at>=? AND c.body GLOB '[[]HANDOFF] *' AND c.updated_at IS NULL`,
+      AND c.created_at>=? AND (c.body GLOB '[[]HANDOFF] *' OR c.body GLOB 'https://github.com/*/pull/*') AND c.updated_at IS NULL`,
     params:[project,project,new Date(todayJst(now)-7*day).toISOString()],
   }]);
   const merges=new Map(rows.map(m=>[m.repository+'#'+m.number,m]));
   const candidates=new Map<string,{issue:string;actor:string;name:string;at:number}|null>();
   for (const row of comments.rows) {
-    const match=/^\[HANDOFF\]\s+(?:([\w.-]+-\d+)\s+)?https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\s+head\s+([a-f0-9]{40})\b/.exec(String(row.body));
-    if (!match) continue;
-    const [,issue,repo,number,sha]=match;
+    const body=String(row.body);
+    const match=/^(?:(\[HANDOFF\])\s+(?:([\w.-]+-\d+)\s+)?)?https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\s+(?:head\s+([a-f0-9]{40})\b|\(([a-f0-9]{40})\))/.exec(body);
+    if (!match || body.includes('https://github.com/',match[0].length)) continue;
+    const [,relay,ticket,repo,number,head,parenthesized]=match;
+    const issue=relay ? ticket : String(row.issue_id),sha=head??parenthesized;
     const key=repo.toLowerCase()+'#'+number,m=merges.get(key),at=Date.parse(String(row.created_at));
-    if (!m || sha!==m.head || !Number.isFinite(at) || at>m.merged) continue;
+    if (!m || sha!==m.head || !Number.isFinite(at) || at>=m.merged) continue;
     const name=String(row.handle??''),actor=String(row.created_by),prior=candidates.get(key);
-    if (!issue || !name || !m.branch.startsWith(name+'/') || prior===null ||
+    if (!issue || !name || (relay && !m.branch.startsWith(name+'/')) || prior===null ||
         prior && (prior.issue!==issue || prior.actor!==actor || prior.name!==name)) candidates.set(key,null);
     else candidates.set(key,{issue,actor,name,at:Math.floor(at/1000)});
   }

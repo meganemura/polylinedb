@@ -1833,6 +1833,17 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await mergedPullCounts(db,project,start+86400000),null);
     await root('team_pull_register',{role:'HQ',url:'https://github.com/example/repo/pull/2'});
     assert.equal((await mergedPullCounts(db,project,now))?.today.unknown,1);
+    const direct=(n:number,tail='head '+sha,handle='chief',at=now-1000,actor=session.actor)=>
+      sqlite.prepare('INSERT INTO comments(id,issue_id,body,created_at,created_by,handle) VALUES(?,?,?,?,?,?)')
+        .run(randomUUID(),issue.id,'https://github.com/'+repo+'/pull/'+n+' '+tail,new Date(at).toISOString(),actor,handle);
+    direct(120); direct(121,'('+sha+')'); direct(122); direct(122,undefined,'other');
+    direct(123,undefined,'chief',now); direct(124,'head '+sha+'0'); direct(125,undefined,'chief',now-1000,'someone');
+    direct(126,'head '+sha+' https://github.com/example/repo/pull/33');
+    direct(127,undefined,'chief',now-600000); handoff(128,'chief');
+    const generic=Array.from({length:9},(_,i)=>({...pull(i+120),head:{ref:'shared/feature',sha}}));
+    await collectMergedPulls(db,project,repo,async()=>Response.json(generic),now+1);
+    assert.deepEqual((await mergedPullCounts(db,project,now+1))?.today,
+      {total:9,unknown:7,agents:[{name:'chief',count:2}],roles:[{name:'HQ',count:2}]});
     await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+2);
     assert.equal((await mergedPullCounts(db,project,now+2))?.today.total,0);
     sqlite.exec('UPDATE memory_store_identity SET incarnation=lower(hex(randomblob(16))) WHERE singleton=1');
