@@ -296,7 +296,7 @@ try {
   const rooms = await readFile(new URL('../migrations/agent-rooms.sql', import.meta.url), 'utf8');
   const legacy = rooms.replace(/^  kind TEXT NOT NULL .*$/m, "  kind TEXT NOT NULL CHECK(kind IN ('claude','codex','grok')),");
   assert.notEqual(legacy, rooms);
-  const migration = legacy + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8');
+  const migration = legacy + '\n' + await readFile(new URL('../migrations/pd-run.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/role-mission.sql', import.meta.url), 'utf8') + '\n' + await readFile(new URL('../migrations/opening-term.sql', import.meta.url), 'utf8');
   await database.batch(migration.split(';').filter(sql => sql.trim()).map(sql => database.prepare(sql)));
   const names = await readFile(new URL('../migrations/room-projects.sql', import.meta.url), 'utf8');
   await database.batch(names.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));

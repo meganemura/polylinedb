@@ -27,7 +27,12 @@ export function departmentForm(action: string, roles: readonly { role?: unknown;
 /** `need` is what the leader last said the role lacks. It is a draft, and nothing is saved before the owner sends the form. */
 export function openingForm(action: string, role: string, need: string, typed = blank, reason?: string): string {
   return `<form class="hire" method="post" action="${action}">${problem(reason)}${opened('opening',typed)}${hidden('role',role)}
-    <label>仕事の内容${need && typed.get('work') === null ? '（リーダーの申告を下書きに入れました）' : ''} ${area('work',2500,4,typed.get('work') ?? need)}</label>
+    <label>募集の期間 <select name="term" required>
+      <option value="">選んでください</option>
+      <option value="short"${typed.get('term')==='short'?' selected':''}>短期 · 1件ずつ成果を残す</option>
+      <option value="long"${typed.get('term')==='long'?' selected':''}>長期 · 部署のミッションを続ける</option>
+    </select></label>
+    <label>仕事の内容（短期は1件の単位も記入）${need && typed.get('work') === null ? '（リーダーの申告を下書きに入れました）' : ''} ${area('work',2500,4,typed.get('work') ?? need)}</label>
     <label>終わりの条件 ${area('end',1400,3,typed.get('end') ?? '')}</label>
     <button>募集を開始</button></form>`;
 }
@@ -46,7 +51,9 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
   try {
     if (form.get('add') === 'opening') {
       if (!field('work') || !field('end')) return { reason: '仕事の内容と終わりの条件を入力してください。', status: 400 };
-      return await openByOwner(db,project,key,{ kind: 'opening', role, purpose: `【仕事の内容】\n${field('work')}\n\n【終わりの条件】\n${field('end')}` });
+      const term = field('term');
+      if (term!=='short' && term!=='long') return {reason:'短期か長期を選んでください。',status:400};
+      return await openByOwner(db,project,key,{ kind: 'opening', role, term, purpose: `【仕事の内容】\n${field('work')}\n\n【終わりの条件】\n${field('end')}` });
     }
     // The saved form is one sentence, then one "- " line for each detail, as every screen reads it.
     if (!field('lead')) return { reason: 'ミッションの短い一文を入力してください。', status: 400 };

@@ -293,7 +293,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     <textarea name="rootMission" rows="10" maxlength="1000" required>${text(value)}</textarea></label>`;
   // The records list every job. A department shows its own, and its forms lead back to it.
   const jobCard = (job: typeof jobs[number], home?: string) => `<article id="job-${text(job.id)}">
-    <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
+    <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設 · 長期':'増員 · '+(job.term==='short'?'短期':job.term==='long'?'長期':'未設定')}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
     <small>提案者 ${text(job.proposer ?? 'オーナー')} · 優先度 ${text(job.priority)} · ${text(job.parent ?? '最上位')}</small>
     ${job.kind==='opening' ? `<p class="pre">${text(job.purpose)}</p>` : brief(job) || '<p><em>ミッション未設定</em></p>'}

@@ -70,7 +70,7 @@ function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
   return { sqlite, env };
 }
 
-const migrations = ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces'];
+const migrations = ['agent-rooms','pd-run','role-mission','opening-term','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces'];
 const project = 'test/launch';
 const board = 'https://pd.example/ui/board?project='+encodeURIComponent(project);
 const address = 'https://api.anthropic.com/v1/claude_code/routines/trig_1/fire';
@@ -175,7 +175,7 @@ it('hands the work of a Codex agent to one Claude after one confirmation',async 
 
 it('approves and fills an opening with a Claude',async t=>{
   const {post,page,sent,chief,caller,sqlite} = await fixture(t);
-  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening',term:'long'});
   assert.match(await page('&records=1'),/承認して Claude で始める/);
   assert.match((await post({launch:'opening',job:String(id)})).headers.get('location')!,new RegExp(`records=1#job-${id}$`));
   await post({launch:'opening',job:String(id)});
@@ -205,7 +205,7 @@ it('pauses the former member even when the Claude joined the role by hand first'
 
 it('lets one of two sessions into an opening',async t=>{
   const {post,chief,caller,register,sqlite} = await fixture(t);
-  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening',term:'long'});
   await post({launch:'opening',job:String(id)});
   const next = caller(), other = await register('helper','codex'), work = await next('team_launch',{action:'take'});
   await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
@@ -314,7 +314,7 @@ it('lets the owner add a department, open a place in it and start a Claude, from
   assert.doesNotMatch(own,/提案者 chief|name="add" value="opening"/);
 
   // An opening in a department that exists.
-  const opening = {add:'opening',key:key(await page('&dept=Build'),'opening'),role:'Build',work:'Answer <mail>',end:'No mail waits'};
+  const opening = {add:'opening',term:'long',key:key(await page('&dept=Build'),'opening'),role:'Build',work:'Answer <mail>',end:'No mail waits'};
   const places = await Promise.all([post(opening),post(opening)]);
   assert.equal(places[0]!.headers.get('location'),places[1]!.headers.get('location'));
   assert.equal(count("SELECT count(*) n FROM staffing_jobs WHERE role='Build' AND kind='opening' AND state='open'"),1);
@@ -354,14 +354,14 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   await refused({...department,lead:' '},400,/短い一文/);
   await refused({...department,details:'x'.repeat(1000)},400,/1000文字/);
   await refused({...department,key:'again'},400,/開き直して/);
-  await refused({add:'opening',role:'Nowhere',work:'a',end:'b'},409,/部署が変わりました/);
-  await refused({add:'opening',role:'Build',work:'a',end:''},400,/終わりの条件/);
+  await refused({add:'opening',term:'long',role:'Nowhere',work:'a',end:'b'},409,/部署が変わりました/);
+  await refused({add:'opening',term:'long',role:'Build',work:'a',end:''},400,/終わりの条件/);
   assert.equal((await post({key:randomUUID(),...department},'https://elsewhere.example')).status,403);
   assert.equal(jobs(),before);
 
   // A proposal that waits is decided where the department is shown.
-  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
-  await refused({add:'opening',role:'Build',work:'a',end:'b'},409,/枠がもう1つあります/);
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening',term:'long'});
+  await refused({add:'opening',term:'long',role:'Build',work:'a',end:'b'},409,/枠がもう1つあります/);
   assert.match(await page(''),/dept=Build#hire">承認待ちの枠を見る/);
   assert.match((await post({job:String(id),role:'Build',decision:'approve'})).headers.get('location')!,/dept=Build#hire$/);
   await chief('team_role_define',{role:'Support',purpose:'Answers',parent:'HQ'});
@@ -410,7 +410,7 @@ it('takes back what nobody filled, and never loses a text that was sent again',a
   assert.match(await stale.text(),/「Support」は、もう取り消されています/);
 
   // An opening goes alone, and a proposal that waits is refused the usual way.
-  const opening = job(await post({add:'opening',key:randomUUID(),role:'Build',work:'a',end:'b'}));
+  const opening = job(await post({add:'opening',term:'long',key:randomUUID(),role:'Build',work:'a',end:'b'}));
   assert.match((await post({withdraw:opening,role:'Build'})).headers.get('location')!,/dept=Build#hire$/);
   assert.match(await page('&dept=Build'),/name="add" value="opening"/);
   assert.equal(sqlite.prepare('SELECT state FROM staffing_jobs WHERE id=?').get(opening)!.state,'retired');
@@ -444,4 +444,48 @@ it('lets the owner add the first department, and shows a reader no form',async t
   reader.env.ACCESS_ACTORS = '[{"actor":"access:alice","role":"reader"}]';
   assert.doesNotMatch(await reader.page('')+await reader.page('&dept=Build'),/name="add"|メンバーを募集|部署を追加/);
   assert.equal((await reader.post({add:'department',key:randomUUID(),role:'Other',parent:'HQ',lead:'a',details:'',purpose:''})).status,403);
+});
+
+it('keeps a short assignment through resume and separates it from the next opening',async t=>{
+  const {post,page,chief,caller,sqlite}=await fixture(t);
+  const request={role:'Build',kind:'opening',purpose:'Review one change'};
+  await chief('team_role_define',request,true);
+  await chief('team_role_define',{...request,term:'short'},true);
+  const {id}=await chief('team_role_define',{...request,term:'short',finish:'Record a verdict',priority:'low'});
+  assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+  const long={add:'opening',role:'HQ',key:randomUUID(),work:'antigravity coordination',end:'Handover',term:'long'};
+  assert.equal((await post(long)).status,303);
+  assert.equal((await post({...long,term:'short'})).status,409);
+  const board=await page('&records=1');
+  assert.match(board,/増員 · 短期/);
+  assert.match(board,/増員 · 長期/);
+  const join=caller();
+  const terms=(run:any)=>run.choices.map((c:any)=>c.term);
+  assert.deepEqual(terms(await join('pd_run',{kind:'antigravity'})),['short','long']);
+  assert.deepEqual(terms(await join('pd_run',{kind:'codex'})),['long','short']);
+  await join('agent_register',{agent:'agy-one',kind:'antigravity',room:'general'});
+  await join('team_role_join',{role:'Build'});
+  assert.equal((await post({...long,key:randomUUID(),role:'Build'})).status,303);
+  const resumed=await join('pd_run');
+  assert.equal(resumed.roles[0].term,'short');
+  assert.match(resumed.roles[0].assignment,/Review one change[\s\S]*Record a verdict/);
+  await join('check',{task:'Reviewed one change'});
+  await join('check',{finished:true,standby:'Verdict recorded'});
+  await join('team_retire',{member:'agy-one',reason:'Verdict recorded'});
+  assert.equal((await join('pd_run')).next,'team_return');
+  sqlite.exec("UPDATE staffing_jobs SET term=NULL WHERE state='open' AND role='HQ'");
+  assert.match(await page('&records=1'),/増員 · 未設定/);
+  const legacy=(await caller()('pd_run',{role:'HQ'})).choices[0];
+  assert.equal(legacy.term,null);
+  const change={decision:'classify',job:legacy.opening,term:'short',finish:'One report'};
+  await (await fixtureMember())('team_job_review',change,true);
+  await chief('team_job_review',{...change,finish:undefined},true);
+  const classified=await chief('team_job_review',change);
+  assert.deepEqual([classified.term,classified.state],['short','open']);
+  await chief('team_job_review',{...change,term:'long',finish:undefined},true);
+  async function fixtureMember(){
+    const member=caller();
+    await member('agent_register',{agent:'peer',kind:'codex',room:'general'});
+    return member;
+  }
 });
