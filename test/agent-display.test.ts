@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { agentDisplay, agentFace, agentList, cardFaces, crew, roster } from '../src/service/ui/roster.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { faceSvg, states } from '../src/faces/index.ts';
+import { rosterStyles } from '../src/service/ui/panel.ts';
 
 test('board and roster use explicit signals and a shared activity cutoff', () => {
   const current = { last_check: 100, task: 'check a change' };
@@ -74,4 +77,27 @@ test('each mission lists its own agents and the list shows all of them by produc
   // The leader stays marked in whichever row it stands.
   assert.match(card,/★<\/span><span class="face-name" aria-hidden="true">rest</);
   assert.equal(card.split('★').length,2);
+});
+
+test('no colored bar stands on the left of a box', () => {
+  const folder = new URL('../src/service/ui/',import.meta.url);
+  // These lines draw a tree or a time line, not the edge of a box.
+  const lines = ['.org li li:after','.outcome-tree>li>ul,.outcome-tree li li>ul','.context-links ul ul','.tl'];
+  for (const file of readdirSync(folder)) {
+    const css = readFileSync(new URL(file,folder),'utf8');
+    for (const [,selector,rule] of css.matchAll(/([^{}\n]+)\{([^{}\n]*)\}/g)) {
+      assert.doesNotMatch(rule!,/inset [1-9]\d*px 0/,file+' '+selector);
+      if (/border-(?:left|inline-start)(?:-width|-color)?:(?!0)/.test(rule!)) assert.ok(lines.includes(selector!),file+' '+selector);
+    }
+  }
+});
+
+test('the ground below a face keeps its color in every state', () => {
+  for (const state of states) for (const motion of ['auto','hover','off'] as const) {
+    const svg = faceSvg({name:'one',kind:'claude',state,motion});
+    assert.doesNotMatch(svg.slice(0,svg.indexOf('>')),/opacity/,state);
+    assert.match(svg,/<path d="M6 48h36v6h-36z" fill="#d97757"><\/path><\/?(?:g|svg)/,state);
+  }
+  // A page fades the group that holds the face, never the whole drawing.
+  assert.doesNotMatch(rosterStyles,/\.(?:still|resting)[^{}]* svg\{/);
 });

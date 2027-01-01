@@ -179,7 +179,8 @@ export async function teamBoard(db: DB, project: string) {
       ) LEFT JOIN (
         SELECT d.reader,count(*) AS request_count,min(CASE WHEN d.state='started' THEN d.expected ELSE m.sent_at END) AS request_since
         FROM room_messages m JOIN room_delivery d ON d.message=m.id
-        WHERE m.project=? AND d.addressed=1 AND (d.state='delivered' OR (d.state='started' AND d.expected<?))
+        -- Only a request has a state. Saying so keeps the copies of every notice from being read.
+        WHERE m.project=? AND m.kind='request' AND d.addressed=1 AND (d.state='delivered' OR (d.state='started' AND d.expected<?))
         GROUP BY d.reader
       ) pending ON pending.reader=agent_tags.id
       WHERE agent_tags.project=? AND NOT EXISTS (SELECT 1 FROM retired_agents r WHERE r.agent=agent_tags.id)

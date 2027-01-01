@@ -49,7 +49,7 @@ test('the component builds native SVG elements through the host factory', () => 
   const tree = Face({ name: 'Nova', state: 'waiting', motion: 'off' });
   assert.equal(tree.tag, 'svg');
   assert.equal(tree.attrs['aria-label'], 'Nova, waiting for owner');
-  assert.equal(tree.children.length, 3);
+  assert.equal(tree.children.length, 2);
   assert.ok(faceSvg({ name: 'Nova', state: 'waiting', motion: 'off' }).includes(String(tree.attrs.className)));
 });
 
@@ -65,7 +65,7 @@ test('registration order keeps earlier faces and exhausts every color and outlin
         const eyes = new Set<string>();
         for (const state of states) {
           const svg = faceSvg({name,slot,size,state,motion:'off'});
-          backgrounds.add(svg.split('</title>')[1].split('<g ')[0]);
+          backgrounds.add(svg.split('</title>')[1].split('<g fill')[0].replace(/^<g[^>]*>/,''));
           eyes.add(svg.split('<g transform=')[1].match(/<path d="([^"]+)"/)![1]);
         }
         assert.equal(eyes.size,7);

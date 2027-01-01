@@ -198,12 +198,12 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   if (kind !== undefined) for (const [fill, d] of known?.strips ?? [plainGround]) children.push(element('path', { d, fill }));
   const face = element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
     element('g', { transform: `translate(${(hash >>> 8) % 3 - 1} ${small ? 2 : 0})` }, ...features));
-  if (motion === 'off') children.push(body, face);
-  else children.push(element('g', {}, body, face));
+  // Only the face pales, so the ground names the product in every state.
+  children.push(element('g', state === 'offline' ? { opacity: .65 } : {}, body, face));
   return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size,
     height: kind === undefined ? size : size * 1.125, viewBox: kind === undefined ? '0 0 48 48' : '0 0 48 54',
     // Gestures may leave the square by a few units. Never cut them at the edge.
-    overflow: 'visible', role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
+    overflow: 'visible', role: 'img', 'aria-label': title, className: cls }, ...children);
 }
 
 function escape(value: string) {
