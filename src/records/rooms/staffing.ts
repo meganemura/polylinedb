@@ -367,13 +367,18 @@ export async function reorganize(db: DB, project: string, who: Principal, source
       SELECT ?,?,?,?,?,?,a.id,? FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND EXISTS(SELECT 1 FROM tree x JOIN tree y USING(manager) WHERE x.role=? AND y.role=?) AND ? NOT IN below
       AND (? IS NULL OR EXISTS(SELECT 1 FROM board_members m JOIN agent_tags t ON t.id=m.agent
-        WHERE m.project=? AND m.role=? AND t.name=?)) AND ${stamp}=? RETURNING source,destination,member`,
+        WHERE m.project=? AND m.role=? AND t.name=?)) AND NOT EXISTS(
+        SELECT 1 FROM board_members src JOIN board_members dst USING(project,agent)
+        JOIN staffing_jobs j ON j.id=src.opening_id JOIN agent_tags t ON t.id=src.agent
+        WHERE src.project=? AND src.role=? AND dst.role=? AND j.term='short'
+          AND (? IS NULL OR t.name=?))
+      AND ${stamp}=? RETURNING source,destination,member`,
     params:[project,who.actor,who.session,project,source,project,token,project,source,destination,member ?? null,
       reason,Date.now(),project,who.actor,who.session,source,destination,destination,member ?? null,project,source,member ?? null,
-      project,project,seen.rows[0].stamp as string],
+      project,source,destination,member ?? null,member ?? null,project,project,seen.rows[0].stamp as string],
   },{
-    sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT m.project,?,m.agent,m.actor,m.session_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
+    sql:`INSERT INTO board_members(project,role,agent,actor,session_id,opening_id)
+      SELECT m.project,?,m.agent,m.actor,m.session_id,m.opening_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
       WHERE m.project=? AND m.role=? AND (? IS NULL OR a.name=?) AND ${guard}
       ORDER BY m.joined ON CONFLICT DO NOTHING`,
     params:[destination,project,source,member ?? null,member ?? null,token],

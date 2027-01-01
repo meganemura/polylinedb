@@ -10,6 +10,7 @@ The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
 [pd-run.sql](../migrations/pd-run.sql) and then
 [role-mission.sql](../migrations/role-mission.sql), followed by
+[opening-term.sql](../migrations/opening-term.sql),
 [room-projects.sql](../migrations/room-projects.sql),
 [team-retirement.sql](../migrations/team-retirement.sql) and finally
 [agent-aliases.sql](../migrations/agent-aliases.sql) once each to the target
@@ -745,7 +746,7 @@ role-mission.sql and before deploying this worker. Existing openings have
 a null term. The top leader can use `team_job_review` with `decision` set
 to `classify`, the job ID, and a term. Include `finish` for a short opening.
 This leaves approval unchanged. A classified opening cannot be reclassified.
- A writable human reviews
+A writable human reviews
 proposals at /ui/board. Only approved roles can be joined. The next new member
 fills an open request. Rejoining does not consume an opening.
 

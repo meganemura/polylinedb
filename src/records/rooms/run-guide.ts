@@ -359,7 +359,7 @@ on explicit request with the original session and confirmed assignment, then cal
    permission. One choice confirms the whole offer.
 4. Reuse registration or call agent_register with the same UUID, chosen name,
    host kind, team room (default general) and a public one-line goal of up to
-   160 characters. Keep the full mission for the session goal. Include model
+   160 characters. Keep the confirmed short scope or full mission for the session goal. Include model
    and effort only if already known and safe to share. Never seek them out.
    Run step 5 immediately after registration, before joining or waiting.
 5. On registration, relief, resume or rename_to check this conversation's

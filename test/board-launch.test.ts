@@ -489,3 +489,29 @@ it('keeps a short assignment through resume and separates it from the next openi
     return member;
   }
 });
+
+it('carries the short scope through a transfer and a merge without losing it to another membership',async t=>{
+  const {post,chief,register}=await fixture(t);
+  const approve=async (fields:Record<string,string>)=>{
+    const {id}=await chief('team_role_define',fields);
+    assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+  };
+  await approve({role:'Review',parent:'HQ',purpose:'Review',mission:'Check changes'});
+  await approve({role:'Build',kind:'opening',term:'short',purpose:'One change',finish:'Report outcome'});
+  const peer=await register('agy-review','antigravity');
+  await peer('team_role_join',{role:'Build'});
+  const move={source:'Build',destination:'Review',reason:'Move review work'};
+  await chief('team_reorganize',{...move,action:'transfer',member:'agy-review'});
+  const scope=async (role:string)=>{
+    const entry=(await peer('pd_run')).roles.find((r:{role:string})=>r.role===role);
+    assert.equal(entry.term,'short');
+    assert.match(entry.assignment,/One change[\s\S]*Report outcome/);
+  };
+  await scope('Review');
+  await chief('team_reorganize',{...move,source:'Review',destination:'Build',action:'merge'});
+  await scope('Build');
+  await approve({role:'Other',parent:'HQ',purpose:'Other',mission:'Separate work'});
+  await peer('team_role_join',{role:'Other'});
+  await chief('team_reorganize',{...move,destination:'Other',action:'merge'},true);
+  await scope('Build');
+});
