@@ -46,11 +46,11 @@ export async function metricsNote(db: SqlExecutor, project: string) {
 
 export function metricsBlock(note: Awaited<ReturnType<typeof metricsNote>>): string {
   if (!note || (!note.metrics.length && !note.unread.length)) return '';
-  const rows = note.metrics.map(({name,goal,values})=>`<li><b>${escape(name)}</b><span class="aim">${goal ? '目標 '+escape(goal) : '目標は未定'}</span>
+  const rows = note.metrics.map(({name,goal,values})=>`<li><b>${escape(name)}</b><span class="aim">${goal ? '目標 '+escape(goal) : '目標未設定'}</span>
     <ul>${(values.length ? values : [{subject:'',value:'',date:'',by:''}]).map(({subject,value,date,by})=>
       `<li><span>${escape(subject)}</span><strong${value?'':' class="none"'}>${value ? escape(value) : '未計測'}</strong><small>${value ? escape(date)+' · '+escape(by) : ''}</small></li>`).join('')}</ul></li>`).join('');
   return `<h2>Metrics</h2>${rows ? `<ul class="metrics" aria-label="Goal, current value and day of measurement">${rows}</ul>` : ''}
-    ${note.unread.length ? `<p role="note">共有メモ ${escape(note.id)} に、読めない行が${note.unread.length}行あります。書式は「- 対象 | 値 | 2027-01-31 | 測った人」です。<br>${note.unread.slice(0,3).map(escape).join('<br>')}</p>` : ''}
+    ${note.unread.length ? `<p role="note">共有メモ ${escape(note.id)} に、読み込めない行が${note.unread.length}行あります。書式は「- 対象 | 値 | 2027-01-31 | 記録者」です。<br>${note.unread.slice(0,3).map(escape).join('<br>')}</p>` : ''}
     ${note.several ? '<p role="note">同じ題名の共有メモが複数あります。最後に更新されたものを表示しています。</p>' : ''}`;
 }
 

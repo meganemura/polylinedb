@@ -18,7 +18,7 @@ test('a metric shows its goal, and each value with its day and author', () => {
   assert.match(html,/Writebook<\/span><strong>0\.8% \(7 \/ 887\)<\/strong><small>2027-01-01 · claude-types/);
   // Not measured is not zero, for one app and for a whole metric.
   assert.match(html,/Campfire<\/span><strong class="none">未計測/);
-  assert.match(html,/バグ検出率<\/b><span class="aim">目標は未定<\/span>\s*<ul><li><span><\/span><strong class="none">未計測/);
+  assert.match(html,/バグ検出率<\/b><span class="aim">目標未設定<\/span>\s*<ul><li><span><\/span><strong class="none">未計測/);
 });
 
 test('a measured zero stays a value', () => {
@@ -32,7 +32,7 @@ test('a value without a real day or an author is named, never shown as measured'
   }
   assert.deepEqual(readMetrics('- App | 3 | 2027-01-01 | dev').unread.length,1,'a value needs a metric');
   const html = metricsBlock(note('## Name\n<script>x</script>'));
-  assert.match(html,/読めない行が1行/);
+  assert.match(html,/読み込めない行が1行/);
   assert.doesNotMatch(html,/<script>/);
 });
 

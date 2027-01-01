@@ -267,7 +267,7 @@ it('breaks the line between conditions and lets the owner change a target on the
   assert.match(saved,/目標まで 5\.5 pt/);
   assert.match(saved,/&lt;b&gt;x/);
   assert.match((await post({target:'Typed share',subject:'app',value:'',role:'Types'})).headers.get('location')!,/&dept=Types$/);
-  assert.match(await get(types),/目標は未定[\s\S]*目標なし/);
+  assert.match(await get(types),/目標未設定[\s\S]*目標なし/);
 });
 
 it('department renames preserve membership, ancestry and former names', async t=>{

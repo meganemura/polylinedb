@@ -492,7 +492,7 @@ try {
   const profile = await profilePage.text();
   assert.match(profile,/一緒に確認します/);
   assert.match(profile,/antigravity/);
-  assert.match(beforeRetirement,/開発 \/ dev<\/b> · 待ち · 手順を確認したい/);
+  assert.match(beforeRetirement,/開発 \/ dev<\/b> · ブロック中 · 手順を確認したい/);
   await roomCall('dev','agent_register',{kind:'antigravity',room:'review',rename_to:'reviewer'});
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});

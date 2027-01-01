@@ -17,10 +17,10 @@ export function departmentForm(action: string, roles: readonly { role?: unknown;
   const chosen = typed.get('parent') ?? String(roles.find(r => r.parent === null)?.role ?? '');
   return `<form class="hire" method="post" action="${action}">${problem(reason)}${opened('department',typed)}
     <label>名前 <input type="text" ${attributes('role',160)} required value="${escape(typed.get('role') ?? '')}"></label>
-    ${roles.length ? `<label>上の部署 <select name="parent">${roles.map(r => `<option${r.role === chosen ? ' selected' : ''}>${escape(String(r.role))}</option>`).join('')}</select></label>` : ''}
+    ${roles.length ? `<label>上位の部署 <select name="parent">${roles.map(r => `<option${r.role === chosen ? ' selected' : ''}>${escape(String(r.role))}</option>`).join('')}</select></label>` : ''}
     <label>ミッション（短い一文） <input type="text" ${attributes('lead',120)} required value="${escape(typed.get('lead') ?? '')}"></label>
-    <label>ミッションの詳細（1行に1つ、なくてもよい） ${area('details',850,4,typed.get('details') ?? '',false)}</label>
-    <label>任せること（追う数、聞かずにしてよいこと、オーナーに聞くこと。なくてもよい） ${area('purpose',3900,4,typed.get('purpose') ?? '',false)}</label>
+    <label>ミッションの詳細（1行に1つ、任意） ${area('details',850,4,typed.get('details') ?? '',false)}</label>
+    <label>担当範囲（指標、確認なしで進めてよいこと、オーナー確認が必要なこと。任意） ${area('purpose',3900,4,typed.get('purpose') ?? '',false)}</label>
     <button>部署を追加</button></form>`;
 }
 
@@ -32,15 +32,15 @@ export function openingForm(action: string, role: string, need: string, typed = 
       <option value="short"${typed.get('term')==='short'?' selected':''}>短期 · 1件ずつ成果を残す</option>
       <option value="long"${typed.get('term')==='long'?' selected':''}>長期 · 部署のミッションを続ける</option>
     </select></label>
-    <label>仕事の内容（短期は1件の単位も記入）${need && typed.get('work') === null ? '（リーダーの申告を下書きに入れました）' : ''} ${area('work',2500,4,typed.get('work') ?? need)}</label>
-    <label>終わりの条件 ${area('end',1400,3,typed.get('end') ?? '')}</label>
+    <label>仕事の内容（短期は1件の単位も記入）${need && typed.get('work') === null ? '（リーダーの報告を下書きに入れました）' : ''} ${area('work',2500,4,typed.get('work') ?? need)}</label>
+    <label>完了条件 ${area('end',1400,3,typed.get('end') ?? '')}</label>
     <button>募集を開始</button></form>`;
 }
 
 /** Takes back an opening, or a department nobody joined. The first press only says what goes. */
 export function withdrawForm(action: string, job: { id?: unknown; kind?: unknown; role?: unknown }, home?: string): string {
   const made = job.kind === 'role', label = made ? '部署を取り消す' : '募集を取り消す';
-  return `<details class="withdraw"><summary>${label}</summary><p>${made ? escape(String(job.role))+' は誰も参加していないので、部署ごと消えます。' : 'この募集だけが消えます。部署はそのままです。'}</p>
+  return `<details class="withdraw"><summary>${label}</summary><p>${made ? escape(String(job.role))+' は誰も参加していないため、部署も削除されます。' : 'この募集だけを取り消します。部署は残ります。'}</p>
     <form method="post" action="${action}">${hidden('withdraw',String(job.id))}${home === undefined ? '' : hidden('role',home)}<button>${label}</button></form></details>`;
 }
 
@@ -50,7 +50,7 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
   const key = field('key'), role = field('role');
   try {
     if (form.get('add') === 'opening') {
-      if (!field('work') || !field('end')) return { reason: '仕事の内容と終わりの条件を入力してください。', status: 400 };
+      if (!field('work') || !field('end')) return { reason: '仕事の内容と完了条件を入力してください。', status: 400 };
       const term = field('term');
       if (term!=='short' && term!=='long') return {reason:'短期か長期を選んでください。',status:400};
       return await openByOwner(db,project,key,{ kind: 'opening', role, term, purpose: `【仕事の内容】\n${field('work')}\n\n【終わりの条件】\n${field('end')}` });
@@ -62,7 +62,7 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
     // Each detail is saved with a mark in front, so many short lines pass the field's own limit and still come out too long.
     if (mission.length > 1000) return { reason: `ミッションは、詳細の各行に付く「- 」も入れて1000文字以内です。いま${mission.length}文字なので、${mission.length-1000}文字減らしてください。`, status: 400 };
     return await openByOwner(db,project,key,{ kind: 'role', role, parent: field('parent') || null, mission,
-      purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上の部署のリーダーに確かめてから始めてください。' });
+      purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上位の部署のリーダーに確かめてから始めてください。' });
   } catch (error) {
     // The refused text comes back in a form of its own, so the next press can create it.
     if (error instanceof PolylinedbError && error.status < 500) {
