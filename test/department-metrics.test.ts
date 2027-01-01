@@ -341,6 +341,29 @@ it('department renames preserve membership, ancestry and former names', async t=
   await guest('team_role_join',{role:'Types'});
   assert.equal(count("board_members WHERE role='Syntax'"),2);
   assert.equal(count("board_roles WHERE parent='Mission Control'"),3);
+  const back={role:'Syntax',new_name:'Types'};
+  await chief(rename,back,true);
+  sqlite.exec(load('department-returns'));
+  await chief(rename,{...back,new_name:'types'},true);
+  await chief(rename,{role:'Tools',new_name:'Types'},true);
+  await typist(rename,back,true);
+  await chief(rename,back);
+  assert.equal(count("board_members WHERE role='Types'"),2);
+  assert.equal(count("memories WHERE title='Role handoff: Types' AND version=4"),1);
+  await chief(rename,{role:'Types',new_name:'Syntax'});
+  await chief(rename,back);
+  await chief(rename,{role:'Tools',new_name:'Syntax'},true);
+  assert.equal(count("department_rename_history WHERE old_name='Types'"),2);
+  assert.equal(count("department_rename_history WHERE old_name='Syntax'"),2);
+  assert.equal(count("department_renames WHERE old_name='Types'"),0);
+  assert.deepEqual(sqlite.prepare('SELECT id,parent FROM departments WHERE name=?').get('Types'),before);
+  const restore={role:'Mission Control',new_name:'HQ'};
+  await chief(rename,restore,true);
+  await chief(rename,{...restore,owner_words:'Restore HQ',approved_at:Date.now()});
+  assert.equal(count("board_roles WHERE parent='HQ'"),3);
+  assert.equal(count("department_rename_history WHERE owner_words IS NOT NULL"),2);
+  assert.equal(count("department_rename_history"),7);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
 it('orders the issues of a department inside one priority and keeps every change',async t=>{

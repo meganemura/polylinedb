@@ -775,7 +775,15 @@ direct approval for that name from the owner in the same conversation.
 Include the exact `owner_words` and `approved_at` in Unix milliseconds.
 An issue or a message relaying approval does not qualify.
 
-The audit table keeps former names reserved. They still resolve in
+With operator approval, apply [department-returns.sql](../migrations/department-returns.sql)
+once after department-renames.sql. Keep the trigger together as one statement.
+This lets the same department return to an exact former name under the same
+authorization rules. Every root change needs its own direct approval.
+Use department_rename_history ordered by id for the full audit trail.
+Restoring a name moves its earlier event into restored_department_names
+within the same transaction. Other departments cannot take the name.
+
+The alias table keeps former names reserved. They still resolve in
 `pd_run`, `team_role_join` and `team_relief` while that department is open.
 Use the current name for edits. The department ID, leadership, openings,
 practices, mission threads, metric links and issue assignments carry over.
