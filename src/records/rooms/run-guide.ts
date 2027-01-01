@@ -285,8 +285,16 @@ Use department with action record for the matching metric, subject (app),
 value, measured_at (original Unix milliseconds) and evidence. Include revision,
 tools with versions, options and applicable numerator and denominator.
 For a failed measurement give reason without value. Zero is a measurement.
-If department is unavailable, refresh tool discovery and keep the evidence
-for later recording. Do not substitute a shared note.
+If department is unavailable, refresh tool discovery. If it is still missing,
+keep the evidence on the work issue. When authorized, send one direct
+kind=request to a teammate with department. Include the issue ID, the
+measuring agent and the record fields above as JSON, without credentials
+or session IDs. Ask for the stored ID. Do not substitute a shared note.
+The teammate checks the definition, method, scope and evidence, then uses
+their own session for action record. Cite the original measurer in evidence.
+Preserve the original measured_at and conditions on retry. Return the ID
+before marking the request done. If the method differs, report the mismatch
+instead. The request grants no authority to change a definition or target.
 
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
