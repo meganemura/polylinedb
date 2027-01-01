@@ -171,6 +171,10 @@ Commands:
   owner-waits [--tool NAME] [--project NAME] [--after ID] [--limit 1..100]
                                 Unfinished issues with an open ask or labeled owner-decision or owner-action,
                                 with their direct dependents.
+  my add TITLE [--due YYYY-MM-DD] [--priority 0..4] [--note TEXT] [--by NAME]
+                                Add a task to the owner's own list. An agent adds one only when the owner asks.
+  my list [--done]              The owner's open tasks by due date, or the finished ones.
+                                Only the My tasks page changes one.
   projects                      Every project name with its issue and memory counts, and every moved name.
   project rename FROM TO [--prefix PREFIX]
                                 Move every issue and memory of FROM to TO in one write.

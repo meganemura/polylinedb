@@ -563,6 +563,44 @@ offered them. A target counts from its approval unless `starts_at` is given. Amo
 targets that have started, the newest approval stands.
 The person on the board can set a target, and add, remove or raise an issue.
 
+## Daily measurements from a public targets branch
+
+With operator approval, apply metrics.sql first, define the metrics on
+the board and verify the method and its current version with the measuring
+team. Set POLYLINEDB_PUBLIC_TARGET_METRICS at build time. For example,
+
+```json
+{"project":"board-key","repository":"example/measurements","from":1767225600000,"subjects":{"shop":"Shop"},"rename":{"metric":"Free names","version":1,"scarpFlags":["--exact-joins"]},"coverage":{"metric":"Value coverage","version":1}}
+```
+
+Enable a dedicated Worker cron trigger `15 1 * * *` (01:15 UTC). Leave
+the setting empty to disable the import. The project is the stable room
+key. Choose one or both mappings and up to ten app names. Set from to the
+first comparable measurement in Unix milliseconds. The Worker only writes
+to the named upward percentage metrics at the selected method versions.
+A method change stops additions until the operator checks compatibility.
+It never creates definitions or changes targets.
+
+Each run pins the public targets branch and uses unauthenticated requests.
+Renames use the last 20 kpi.jsonl rows with matching index.json app commits,
+the everything_on switches and recorded tool versions. Set rename.scarpFlags
+to the exact ordered flags agreed with the measuring team. Use [] only for
+runs with no flags. A different list skips that sample, even at the same
+commit. Verify all other settings before choosing the method version. The options retain
+the target patch identifier from the index, or patch=none when absent. The run ID gives UTC
+time to the minute. The denominator is methods minus fixed_names.
+The numerator is free_renamable, including permissions conditional on
+assumptions such as dynamic dispatch. This rate does not establish that
+a rename preserves behavior. Do not map it to a metric requiring
+unconditional permission. If the producer changes which permissions it
+counts, verify the new method and start a new series before importing.
+A failed run retains the failure reason even if an individual step passed.
+Coverage uses the last 100 generation.jsonl rows and only top-level
+value_coverage with inference and tests enabled. It checks the percentage
+against typed and total with truncation to two decimal places.
+Absent or incompatible results are skipped. A retry does not restore
+retracted samples. Review history after the first trigger.
+
 ## Project metrics without the tables
 
 This form applies until metrics.sql is in place. After that move the values and
@@ -814,7 +852,15 @@ direct approval for that name from the owner in the same conversation.
 Include the exact `owner_words` and `approved_at` in Unix milliseconds.
 An issue or a message relaying approval does not qualify.
 
-The audit table keeps former names reserved. They still resolve in
+With operator approval, apply [department-returns.sql](../migrations/department-returns.sql)
+once after department-renames.sql. Keep the trigger together as one statement.
+This lets the same department return to an exact former name under the same
+authorization rules. Every root change needs its own direct approval.
+Use department_rename_history ordered by id for the full audit trail.
+Restoring a name moves its earlier event into restored_department_names
+within the same transaction. Other departments cannot take the name.
+
+The alias table keeps former names reserved. They still resolve in
 `pd_run`, `team_role_join` and `team_relief` while that department is open.
 Use the current name for edits. The department ID, leadership, openings,
 practices, mission threads, metric links and issue assignments carry over.

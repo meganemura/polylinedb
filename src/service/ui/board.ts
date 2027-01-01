@@ -10,7 +10,7 @@ import { addByOwner, departmentForm, openingForm, withdrawForm, hireStyles } fro
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { departmentPress, departmentSections, departmentStyles } from './department.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { currentRole, launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -59,7 +59,6 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org li li:first-child:after{top:var(--joint)}.org li li:last-child:after{bottom:calc(100% - var(--joint))}
 .org details{margin:0}
 .node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
-.org>ul>li>.node,.org>ul>li>.dept>.node{background:var(--agents-wash);border-color:var(--agents)}
 .org .node.proposed{border:2px dotted var(--agents);background:var(--agents-wash)}
 .org .node.paused{background:var(--bg);border-style:dashed}
 .org .node.paused .badge{background:var(--surface);color:var(--ink);border:1px solid var(--edge)}
@@ -533,7 +532,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   if (department !== null && current) {
     const detail = tree(undefined);
-    if (!detail) return new Response('Unknown department',{status:404});
+    if (!detail) {
+      // A link written before a rename still says the former name.
+      const name = project ? await currentRole(db,project,department) : department;
+      if (name===department || !roles.some(r=>r.role===name)) return new Response('Unknown department',{status:404});
+      const to = new URL(url);
+      to.searchParams.set('dept',name);
+      return new Response(null,{status:302,headers:{location:to.pathname+to.search,'cache-control':'no-store'}});
+    }
     return boardResponse(current,manage,department,
       `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
       <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}'+(sections ? departmentStyles : ''),panel,strip);
@@ -607,7 +613,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', side?: SidePanel, strip = '', scripted = !!side, status = 200) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}${reviewStyles}${hireStyles}</style></head>
-  <body>${pageHeader({ owner: side?.owner, tab: 'board', roomsAvailable, project, panel: side?.panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
+  <body>${pageHeader({ owner: side?.owner, tasks: side?.tasks, store: side?.store, tab: 'board', roomsAvailable, project, panel: side?.panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{status,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});
 }

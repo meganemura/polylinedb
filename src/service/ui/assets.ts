@@ -1,4 +1,5 @@
 import { panelScript, panelStyles } from './panel.ts';
+import { myTaskStyles } from './quick-add.ts';
 /** The stylesheet, the one fixed script, the icon sprite, and the palette of /ui. Each is the same text on every page, so the page policy allows the script by one hash. */
 
 /** Lane colors carry meaning: violet is the owner, teal the agents, green landing, red-orange stuck. docs/cloud.md records the contrast of each pair. */
@@ -81,7 +82,7 @@ ul,ol{padding:0;list-style:none}
 .tabs a .i{color:var(--c,var(--ink));width:24px;height:24px}
 .tabs a[aria-current=page]{color:var(--ink)}
 .tabs a[aria-current=page]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--c,var(--ink))}
-.tabs .n{position:absolute;top:5px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--c);color:var(--on);
+.tabs .n{position:absolute;top:5px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--c,var(--ink));color:var(--on,var(--surface));
   font-size:12px;font-weight:800;line-height:18px;text-align:center}
 main{display:block;width:100%;max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
 .page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin:8px 0 16px}
@@ -312,7 +313,7 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .tabs a{padding:0 8px;gap:5px}
 }
 @media (min-width:1000px) and (max-width:1220px){.tabs a .i{display:none}}
-`;
+${myTaskStyles}`;
 
 /**
  * The only script on any page. It sends a form[data-live] with fetch and shows the server's sentence in the form's status line.
@@ -375,6 +376,7 @@ const icons: Record<string, string> = {
   chev: '<path d="M9 6l6 6-6 6"/>',
   back: '<path d="M15 6l-6 6 6 6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  task: '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16 9.5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   send: '<path d="M21 3L10 14"/><path d="M21 3l-6.5 18-4-8.5L2 8.5z"/>',

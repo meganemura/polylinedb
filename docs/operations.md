@@ -75,6 +75,8 @@ An agent's name is not the affected tool merely because that agent created the i
 | `item_add` | `id`, `kind` (`ask` or `check`), `text` (at most 4096 UTF-8 bytes), `request_id`; optional `options` (2 to 8 distinct, each at most 200 UTF-8 bytes) and `recommended` for an ask | `{ "id": ..., "item": ..., "items": [...], "wait_from": { "incarnation": ..., "since": ... } }` |
 | `item_resolve` | `id`, `n`, `to` (`answered`, `withdrawn`, `met`, or `waived`); `answer` with `answered`; `note` (required except with `answered`) | `{ "id": ..., "item": ..., "items": [...] }` |
 | `reopen` | `id`, `expected` status version | `{ "issue": ... }` |
+| `my_task_add` | `title` (one line, at most 200 characters), `added_by`, `request_id`; optional `due` (`YYYY-MM-DD`), `note`, `priority` | `{ "saved_to": ..., "task": ... }` |
+| `my_task_list` | optional `status` (`open`, the default, or `done`) | `{ "saved_to": ..., "tasks": [...], "more": ... }`, at most 200 tasks |
 | `actor` | None | `{ "actor": ... }` |
 | `dependency_list` | `dependent_id`; optional `after`, `limit` | `{ "dependent_id": ..., "revision": ..., "blockers": [...], "next_cursor": ... }` |
 | `dependency_add`, `dependency_remove` | `dependent_id`, `blocker_id`, `expected_revision`, `request_id` | `{ "dependency": { "dependent_id": ..., "blocker_id": ..., "revision": ..., "outcome": ... } }` |
@@ -629,6 +631,23 @@ An issue keeps its id, the key it was filed with, so claims, comments, dependenc
 Every result names an issue by its current key, and lists sort by it. Text, such as a body or a comment, keeps the keys as they were written.
 An operation that names an issue by an earlier key works on the issue, and its result adds `"key_moved": [{ "from", "to" }]`.
 A key that another issue holds, as an id or as a key, is never given out again. A child filed under a renamed parent gets a key under the parent's current key.
+
+## The owner's tasks
+
+The person who owns a store keeps their own tasks there, apart from the work of agents.
+`my_task_add` adds one, and `my_task_list` returns the open ones by due date, those without a date last, or the finished ones, newest first. `pd my add` and `pd my list` do the same.
+A `task` has `id`, `title`, `note`, `due`, `priority`, `added_by`, `status` and `done_at`. `added_by` is the name the client gives, and null for a task typed on the page.
+`saved_to` names the store that answered: `local`, or the first label of the Worker's host name. Two stores never share tasks.
+
+An agent adds a task only when the owner asks for it. Work that waits for the owner belongs on its issue, as an [ask](#asks-and-checks).
+Only the My tasks page (`/ui/my`) changes, finishes or brings back a task. Every other write that names one fails with `owner_task` (403), for a person's client as well, because a client does not show who is behind it.
+`blocker_id` and `discovered_from` may point at a task.
+
+The page can also give a task to agents. It then is an ordinary issue of the chosen project under the same key, without the label, and no longer the owner's own. Nothing turns an issue back into a task.
+
+A task is stored as an issue of the project `personal` with the label `my-task`, so a backup and a snapshot hold it. `create` and `update` refuse the label, and `project_rename` refuses the project while it holds a task. Giving a task to agents takes the label off and adds `ready`, so an agent can claim it at once.
+A store that already used this project or this label: an older issue labelled `my-task` leaves the lists from this version on, and only one of the tool `my` and the project `personal` shows on My tasks. Take the label off or rename the project before the update.
+`list`, `search`, `dependency_worklist`, `projects` and the activity page leave tasks out. `show` returns one by its key, `list` with the label `my-task` returns them, and `changes` reports one only when `issue_ids` names it.
 
 ## Roles
 

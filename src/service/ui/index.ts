@@ -3,20 +3,21 @@ import { outcomePage } from "./outcomes.ts";
 import { projectDirectory } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
 import { defaultZone, zoneSetting } from './zone.ts';
-import { escape } from './html.ts';
+import { escape, title } from './html.ts';
 import { agentList, roster } from './roster.ts';
 import { floorPage } from './floor.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { countMyTasks, storeName, myTaskLabel, departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
 import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, membersPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
+import { giveTaskPage, mayChange, myTasksPage } from './my-tasks.ts';
 import { composeLanes, readBadgeLanes, readHostedLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
 import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
@@ -50,12 +51,14 @@ async function sha256(text: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return btoa(String.fromCharCode(...digest));
 }
-// Workers forbid async work at module scope, so the policy is computed on the first request and kept.
-let policy: Promise<string> | undefined;
+// Workers forbid async work at module scope, so the first request computes the policy. Only the finished text is kept:
+// a promise belongs to the request that made it and never settles for the others once that one has ended.
+let policy: string | undefined;
 /** The page policy: the speculation rules and the one fixed script, each allowed by its hash. No inline style attribute is written, but style-src stays 'unsafe-inline' for the one <style> block. */
-export function contentSecurityPolicy(): Promise<string> {
-  policy ??= Promise.all([sha256(speculationRules), sha256(pageScript)]).then(([rules, script]) =>
-    `default-src 'none'; script-src 'sha256-${rules}' 'sha256-${script}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
+export async function contentSecurityPolicy(): Promise<string> {
+  if (policy !== undefined) return policy;
+  const [rules, script] = await Promise.all([sha256(speculationRules), sha256(pageScript)]);
+  policy = `default-src 'none'; script-src 'sha256-${rules}' 'sha256-${script}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
   return policy;
 }
 function allowImagePreviews(headers: Record<string,string>, html:string) {
@@ -93,7 +96,10 @@ async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Iss
 const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stuck', 'landing']);
 
 /** Every page with tab badges reads their lanes in the same parallel wave as its own reads. */
-async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
+async function pageHtml(db: SqlExecutor, route: UiRoute, caller: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
+  // A page with a side panel counts the owner's tasks beside its own reads. One without, as on a local store, counts them here.
+  const store = storeName(url.hostname);
+  const baseViewer = { ...caller, store, ...(caller.boardAvailable || !mayChange(caller) ? {} : { tasks: await countMyTasks(db) }) };
   const actor = baseViewer.actor;
   // Per-request data only. A single project always wins over a query hint.
   const selected = url.searchParams.get('project') ?? undefined;
@@ -126,6 +132,13 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   // A page about the whole store still shows the menu and the agents of one project: the one in its address, else the first.
   const framedRead = async (): Promise<Viewer> => (await withDirectory('projects',scope))[0];
   switch (route.page) {
+    case 'mine': {
+      // A hosted page already knows who waits in its project. A local store has issues alone.
+      const [viewer, reads] = await Promise.all([framedRead(), baseViewer.boardAvailable ? null : readLanes(db, actor)]);
+      const waiting = reads === null ? viewer.owner ?? [] : composeLanes(reads).you.map(({ issue }) => ({ href: `/ui/i/${encodeURIComponent(issue.id)}`, text: title(issue.body), source: issue.project }));
+      return myTasksPage(db, viewer, url, null, mayChange(viewer) ? waiting : []);
+    }
+    case 'mine-give': return giveTaskPage(db, await framedRead(), route.id);
     case 'today': {
       const [viewer,directory,board] = await withDirectory('today');
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
@@ -236,6 +249,8 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       const [viewer, reads, view, issue, images, department] = await Promise.all([framed(), lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id),
         baseViewer.boardAvailable ? issueDepartment(db, route.id) : null]);
       if (view === null) return null;
+      // An own task has one page, so a link to its id opens it there.
+      if (view.issue.labels.includes(myTaskLabel)) return myTasksPage(db, (await withDirectory('projects', selected))[0], url, view.issue.id);
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
       return issuePage(view, viewer, tabCounts(lanes), top, '', images, department);

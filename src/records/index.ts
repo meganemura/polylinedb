@@ -1,5 +1,7 @@
 // Exposes record commands and their domain types; storage and snapshot details use the persistence entry.
-export { executeOperation, parseOperation, operationSchemas } from './operations.ts';
+export { executeOperation, executeScreenOperation, parseOperation, operationSchemas } from './operations.ts';
+export { countMyTasks, givenAway, storeName, myTask, myTaskIssues, myTaskLabel, parseDue, parseTitle, taskBody, withDue } from './my-tasks/my-tasks.ts';
+export type { MyTask, MyTaskOperation, MyTaskResult } from './my-tasks/my-tasks.ts';
 export { recentlyClosedIssues, projectSummaries, recentProjects, projectTools, projectIssues, projectClosedIssues, activeClaimIssues, watchedLeases, startedWithoutClaim, blockedIssues, recentUpdates, issueParent, issueChildren, issueDispatchScope } from './issues/issues.ts';
 export { attentionIssues, noAttention } from './issues/attention.ts';
 export type { Attention, AttentionIssue, AttentionLabel, OpenIssue, OwnerGroup, OwnerLabel, OwnerQueue } from './issues/attention.ts';
@@ -47,11 +49,12 @@ export type {
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
 export { latestReleaseTimes } from './rooms/board.ts';
-export { mergedPullCounts, todayJst, saveMergedPulls, type Merge } from './rooms/board.ts';
+export { currentRole, mergedPullCounts, todayJst, saveMergedPulls, type Merge } from './rooms/board.ts';
 export { ownerAction, roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
 export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';
+export { saveTargetValues, type Sample } from './rooms/tools.ts';
 export { countStandings, followedMetrics, setTarget, departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './rooms/tools.ts';
 export type { Cause, Branch, Followed, Point, Standing } from './rooms/tools.ts';
 export { floorNow, issueDepartment } from './rooms/tools.ts';

@@ -163,6 +163,7 @@ Use the full tool catalog only when the task requires it.
 
 - Waiting, holding a standing role or coordinating across roles. Follow the
   role handoff procedure before transferring work.
+- Noting a task for the owner, when the owner asks for it.
 - Filing discoveries, asking for a decision, or recording acceptance checks.
 - Starting a worktree or creating external resources. Record planned resources
   first and keep secrets out of records.

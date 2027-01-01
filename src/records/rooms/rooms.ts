@@ -1,3 +1,4 @@
+import { withFormerNames, departmentNames, formerLabels } from './rename-role.ts';
 import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 
@@ -28,10 +29,16 @@ export function summary({ unread, urgent, other }: Record<string,unknown>, atBre
 type WorkScope = { roomKey:string; project:string; actor:string; session:string; previousTask:string; repeatedWait:boolean };
 
 async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
+  const aliases=await withFormerNames(async history=>{
+    if (!history) return [];
+    const [names]=await db.batch([departmentNames(scope.roomKey,true)]);
+    return formerLabels(names.rows);
+  });
   const [result] = await db.batch([{
-    sql: `WITH assignments(label) AS (
-      SELECT 'role:' || lower(replace(role,' ','-')) FROM board_members
-      WHERE project=? AND actor=? AND session_id=?
+    sql: `WITH membership AS (SELECT role,project FROM board_members
+      WHERE project=? AND actor=? AND session_id=?), assignments(label) AS (
+      SELECT 'role:' || lower(replace(role,' ','-')) FROM membership
+      UNION ALL SELECT 'role:' || lower(replace(a.value->>0,' ','-')) FROM membership m JOIN json_each(?) a ON m.role=(a.value->>1)
     )
     SELECT i.id FROM issues i
     WHERE EXISTS (SELECT 1 FROM assignments) AND i.project=? AND i.status='open'
@@ -47,7 +54,7 @@ async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
         ON s.singleton=1 AND s.incarnation=c.incarnation
         WHERE c.issue_id=i.id AND c.released_at IS NULL AND c.expires_at>unixepoch())
     ORDER BY i.priority,i.sort_key LIMIT 1`,
-    params:[scope.roomKey,scope.actor,scope.session,scope.project,
+    params:[scope.roomKey,scope.actor,scope.session,JSON.stringify(aliases),scope.project,
       JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+(?:\.[0-9]+)*/g) ?? [])],
   }]);
   return result.rows[0]?.id;

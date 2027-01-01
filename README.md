@@ -54,6 +54,7 @@ The actor identifies the caller for local attribution; filesystem permissions co
 
 To read and edit a local store in a browser, run `pd ui`. It serves the same `/ui` pages as the cloud Worker on `http://127.0.0.1:7330/ui` and prints that address as JSON; `--port 0` picks a free port.
 The pages write as the selected actor. The server answers only on the loopback address and only to a `Host` that names it, and a write from another site's page is refused.
+My tasks, at `/ui/my`, holds the tasks of the person who owns the store. A page of a local store loads nothing from outside the machine.
 Dispatch needs the Worker's webhook, so the local pages do not show it. Stop the server with Ctrl-C.
 With a cloud connection, `pd ui` prints the Worker's `/ui` address instead.
 

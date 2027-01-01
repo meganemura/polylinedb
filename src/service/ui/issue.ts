@@ -94,8 +94,8 @@ export function gist(text: string, limit = 120): { text: string; cut: boolean } 
   return {text:kept.length>limit*1.5 ? `${[...kept].slice(0,limit).join('')}…` : kept.trim(),cut:true};
 }
 
-// The writer's own heading stays in reach: one that says more than the label is shown, a plain synonym is its tip.
-const heading = (name: string, from?: Section) => `<h2${from ? ` title="${escape(from.name)}"` : ''}>${name}${from && (from.name !== plain(from.name) || from.name.length>8) ? `<small>${escape(from.name)}</small>` : ''}</h2>`;
+// The writer's own heading stands under the label whenever its words differ. A tip alone would hide it on a phone.
+const heading = (name: string, from?: Section, count = '') => `<h2>${name}${from && from.name !== name ? `<small class="own">${escape(from.name)}</small>` : ''}${count ? `<small>${count}</small>` : ''}</h2>`;
 const fold = (name: string, inner: string, count = '', open = false, id = '') => `<details class="fold"${id ? ` id="${id}"` : ''}${open ? ' open' : ''}><summary>${icon('chev',true)}<span>${escape(name)}</span><small>${count}</small></summary><div>${inner}</div></details>`;
 
 function historyEntry(comment: Comment, viewer: Viewer, edit: string): string {
@@ -134,7 +134,7 @@ export function issueDetail(view: IssueView, viewer: Viewer, page: { forms: Read
   const boxes = lines.map(line => /^\s*(?:[-*]|\d+\.)\s+\[([ xX])\]\s+(.*)$/.exec(line));
   const ticked = boxes.length>0 && boxes.every(Boolean);
   const rows = checks.length ? checks.map(item => ({done:item.state !== 'open',text:item.text})) : ticked ? boxes.map(box => ({done:box![1] !== ' ',text:box![2]!})) : [];
-  const goal = rows.length ? `<section class="goal"><h2>完了条件<small>${checks.length ? met : rows.filter(row => row.done).length} / ${rows.length}</small></h2><ul class="checks">${rows.map(row =>
+  const goal = rows.length ? `<section class="goal">${heading('完了条件',checks.length ? undefined : conditions,`${checks.length ? met : rows.filter(row => row.done).length} / ${rows.length}`)}<ul class="checks">${rows.map(row =>
     `<li${row.done ? ' class="done"' : ''}><i role="img" aria-label="${row.done ? '完了' : '未完了'}">${row.done ? icon('check',true) : ''}</i><span${lang(row.text)}>${inline(row.text)}</span></li>`).join('')}</ul></section>`
     : conditions ? `<section class="goal">${heading('完了条件',conditions)}<div class="written"${lang(conditions.text)}>${written(conditions.text)}</div></section>` : '';
   if (checks.length && conditions) rest.unshift(fold(conditions.name,`<div class="written"${lang(conditions.text)}>${written(conditions.text)}</div>`));
@@ -182,7 +182,7 @@ export const issueStyles = `
 .issue h1{margin:0;font-size:26px;line-height:1.4;overflow-wrap:anywhere}.issue .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;font-size:13px;color:var(--ink2)}.issue .facts b{color:var(--ink)}.issue .jump{display:none;margin:0}
 .issue article>.card{margin:0}.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.panels>div{min-width:0;padding:16px;border-radius:12px;background:var(--bg)}
 .panels h2{margin:0 0 6px;font-size:13px;color:var(--ink2)}.panels p{margin:0;font-size:16px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere}.panels .next{background:var(--ink);color:var(--surface)}.panels .next h2{color:inherit;opacity:.8}
-.goal h2,#history h2{display:flex;justify-content:space-between;margin:0 0 10px;font-size:15px}.panels h2 small{display:block;font-weight:400;font-size:12px;overflow-wrap:anywhere}.goal h2 small{font-size:13px;color:var(--ink2)}
+.goal h2,#history h2{display:flex;justify-content:space-between;margin:0 0 10px;font-size:15px}.panels h2 small{display:block;font-weight:400;font-size:12px;overflow-wrap:anywhere}.goal h2{gap:10px}.goal h2 .own{flex:1 1 0;min-width:0;font-weight:400;overflow-wrap:anywhere}.goal h2 small{font-size:13px;color:var(--ink2)}
 .checks{display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0}.checks li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;font-size:14px;line-height:20px;font-weight:700;overflow-wrap:anywhere}.checks li.done{font-weight:400;color:var(--ink2)}
 .checks i{display:grid;place-items:center;box-sizing:border-box;width:20px;height:20px;border:1.5px solid var(--edge);border-radius:5px}.checks .done i{border-color:var(--land);background:var(--land-wash);color:var(--land)}.checks svg{width:12px;height:12px}
 .fold{border-top:1px solid var(--hair)}.fold>summary{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;font-size:14px;font-weight:700}.fold>summary::-webkit-details-marker{display:none}

@@ -17,6 +17,8 @@ const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulu
   publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
 const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey);
 const jwksRequests: string[] = [];
+let firstKeysAsked = () => {};
+const firstKeys = new Promise<void>(resolve => { firstKeysAsked = resolve; });
 
 async function assertion(overrides: Record<string, unknown> = {}): Promise<string> {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -40,6 +42,8 @@ const runtime = new Miniflare({
         PUBLIC_RELEASE_REPOSITORIES: {type:'text',value:'example/parser'},
         PUBLIC_PULL_PROJECT: {type:'text',value:'parser'},
         PUBLIC_PULL_REPOSITORIES: {type:'text',value:'example/parser'},
+        PUBLIC_TARGET_METRICS: {type:'text',value:JSON.stringify({project:'parser',repository:'example/stats',from:1,
+          coverage:{metric:'Coverage',version:1},subjects:{app:'App'}})},
         IMAGES: { type:'r2', name:'test-images' },
         IMAGE_ACCOUNT: {type:'text',value:'a'.repeat(32)},
         IMAGE_BUCKET: {type:'text',value:'test-images'},
@@ -79,9 +83,20 @@ const runtime = new Miniflare({
             assert.equal(request.headers.get('Cookie'),null);
             return MiniflareResponse.json({number:17,state:'open',draft:false,merged:false});
           }
+          if(request.url==='https://api.github.com/repos/example/stats/branches/targets'){
+            assert.equal(request.headers.get('Authorization'),null);
+            return MiniflareResponse.json({commit:{sha:'c'.repeat(40)}});
+          }
+          if(request.url==='https://raw.githubusercontent.com/example/stats/'+'c'.repeat(40)+'/generation.jsonl'){
+            assert.equal(request.headers.get('Cookie'),null);
+            return MiniflareResponse.json({target:'app',pin:'a'.repeat(40),sha:'b'.repeat(40),versions:{ruby:'4.0'},
+              value_coverage:{typed:2,total:3,percentage:66.66,files:2,unread:0,templates_left_out:1,
+                measured_at:'2024-01-01T00:00:00Z',infer_types:true,check_tests:true}});
+          }
           assert.equal(request.url, `${issuer}/cdn-cgi/access/certs`, 'Unexpected Worker egress is forbidden');
           assert.equal(request.method, 'GET');
           jwksRequests.push(request.url);
+          if (jwksRequests.length === 1) { firstKeysAsked(); return new Promise<never>(() => {}); }
           return MiniflareResponse.json({ keys: [{ ...publicKey, kid: 'local-test', alg: 'RS256', use: 'sig' }] });
         },
       },
@@ -125,6 +140,14 @@ try {
     return record(message.result);
   };
 
+  // A client that hangs up while the Worker fetches the signing keys must not take the next requests down with it.
+  const hangup = new AbortController();
+  const gone = runtime.dispatchFetch('http://polylinedb.test/v1/version', { headers: { 'cf-access-jwt-assertion': owner }, signal: hangup.signal }).catch(() => {});
+  await firstKeys;
+  hangup.abort();
+  await gone;
+  for (let i = 0; i < 2; i++) assert.equal((await runtime.dispatchFetch('http://polylinedb.test/v1/version',
+    { headers: { 'cf-access-jwt-assertion': owner }, signal: AbortSignal.timeout(4000) })).status, 200);
   assert.equal((await post('/v1/operations', { op: 'actor' }, null)).status, 401);
   const denied = await post('/v1/operations', { op: 'actor' }, await assertion({ sub: 'intruder' }));
   assert.equal(denied.status, 403, await denied.text());
@@ -160,9 +183,25 @@ try {
   const notified = await post('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' });
   assert.equal(notified.status, 202);
   assert.equal(await notified.text(), '');
+  const rootsChanged = await post('/mcp', { jsonrpc: '2.0', method: 'notifications/roots/list_changed' });
+  assert.equal(rootsChanged.status, 202);
+  assert.equal(await rootsChanged.text(), '');
   const listed = await rpc('tools/list');
   assert.ok(Array.isArray(listed.tools));
   assert.ok(listed.tools.map((tool) => record(tool).name).includes('update'));
+  for (const [name, filters] of [['list',{}],['search',{query:'persistence'}],['dependency_worklist',{state:'ready'}]] as const) {
+    const compact = async (options: Record<string,unknown>) => {
+      const response = await rpc('tools/call', { name, arguments: { project:'parser', ...filters, ...options } });
+      assert.equal(response.isError,false,JSON.stringify(response));
+      return record(response.structuredContent);
+    };
+    const brief = await compact({view:'brief'});
+    assert.ok(Array.isArray(brief.issues));
+    assert.deepEqual(brief.issues.map(row=>record(row).id),[id]);
+    assert.equal('body' in record(brief.issues[0]),false);
+    assert.equal('matches' in brief,false);
+    assert.deepEqual(await compact({count_only:true}),{counts:[{status:'open',priority:2,count:1}]});
+  }
   const shown = await rpc('tools/call', { name: 'show', arguments: { id } });
   assert.equal(shown.isError, false);
   assert.equal(record(record(shown.structuredContent).issue).body, 'Built Worker persistence');
@@ -280,7 +319,7 @@ try {
   assert.equal(record(staleGraph.error).code, 'dependency_conflict'); assert.equal(record(record(record(staleGraph.error).details).current).revision, 3);
   const full = await rpc('tools/list', {}, owner, '/mcp?tools=all');
   assert.ok(Array.isArray(full.tools));
-  assert.equal(listed.tools.length, 41);
+  assert.equal(listed.tools.length, 43);
   const claimTools: Record<string, unknown>[] = full.tools.map(record);
   for (const name of ['claim_show', 'claim_list', 'claim_acquire', 'claim_renew', 'claim_release']) {
     const tool = claimTools.find(candidate => candidate.name === name); assert.ok(tool); assert.equal(typeof tool.description, 'string');
@@ -437,6 +476,14 @@ try {
   assert.ok((await pageInZone('today?project=parser')).includes('Wrong types'));
   const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  await roomCall('lead','department',{action:'define',metric:'Coverage',confirms:'Has types',method:'Value coverage',unit:'%',direction:'up'});
+  for(let i=0;i<2;i++){
+    const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled?cron=15+1+*+*+*');
+    assert.equal(response.status,200,await response.text());
+  }
+  const imported=await roomCall('dev','department',{action:'history',metric:'Coverage',subject:'App'});
+  assert.equal((imported.values as unknown[]).length,1);
+  assert.equal(record((imported.values as unknown[])[0]).value,66.66);
   const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
   assert.equal(attributed.registered_name,'dev');
   const tick=async()=>{const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled'); assert.equal(response.status,200,await response.text());};
@@ -538,6 +585,12 @@ try {
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
   await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering',approved_at:Date.now()});
+  assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
+  const returns = await readFile(new URL('../migrations/department-returns.sql', import.meta.url), 'utf8');
+  await database.batch(returns.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  await roomCall('dev','team_role_update',{role:'Engineering',new_name:'開発',owner_words:'Restore 開発',approved_at:Date.now()});
+  await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering again',approved_at:Date.now()});
+  assert.equal(await database.prepare("SELECT count(*) AS n FROM department_rename_history WHERE project='parser'").first('n'),3);
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
@@ -686,7 +739,8 @@ try {
   assert.equal(dispatchedHtml.includes('https://'), false);
   assert.equal(jwksRequests.length, egressBefore);
   assert.deepEqual(await database.prepare('SELECT status, body, tool_v, project_v, body_v, status_v, type_v, priority_v, labels_v FROM issues WHERE id = ?').bind(id).first(), beforeDispatch);
-  assert.deepEqual(jwksRequests, [`${issuer}/cdn-cgi/access/certs`]);
+  // The first fetch ended with its client, and the second served everybody after it.
+  assert.deepEqual(jwksRequests, Array(2).fill(`${issuer}/cdn-cgi/access/certs`));
   // Claude, an agent with no claim anywhere, posts to the gated project's timeline, which the first post creates closed.
   const lesson = record((await as(claude, { op: 'post', project: 'gated', body: 'A lesson with no issue', handle: 'scout', via: 'claude-code cloud' })).comment);
   assert.deepEqual([lesson.created_by, lesson.handle, lesson.via], ['service:claude-token', 'scout', 'claude-code cloud']);

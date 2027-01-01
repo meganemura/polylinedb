@@ -155,11 +155,40 @@ test('cache reuses keys while every request rechecks time and owner policy', asy
     return jwks();
   });
   const token = await signed();
-  assert.deepEqual((await Promise.all([verify(request(token), settings), verify(request(token), settings)])).map(caller => caller.actor.id), ['access:owner', 'access:owner']);
+  assert.equal((await verify(request(token), settings)).actor.id, 'access:owner');
   assert.equal((await verify(request(token), settings)).actor.id, 'access:owner');
   await rejects(verify(request(await signed({ exp: 1 })), settings), 401, 'invalid_assertion');
   await rejects(verify(request(token), { ...settings, ACCESS_ACTORS: '["access:another"]' }), 403, 'actor_not_allowed');
   assert.equal(count, 1);
+});
+
+test('a request that never gets its keys holds up no other request', async () => {
+  let count = 0;
+  // A Worker never settles what a request was waiting for once its client has hung up.
+  const verify = createAccessVerifier(() => ++count === 1 ? new Promise<Response>(() => {}) : Promise.resolve(jwks()));
+  const token = await signed();
+  void verify(request(token), settings).catch(() => {});
+  while (count === 0) await new Promise(resolve => setImmediate(resolve));
+  const late = new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('the second request waits for the first')), 1000).unref());
+  assert.equal((await Promise.race([verify(request(token), settings), late])).actor.id, 'access:owner');
+  assert.equal((await verify(request(token), settings)).actor.id, 'access:owner');
+  assert.equal(count, 2);
+});
+
+test('an older fetch that ends later does not bring back the keys from before a rotation', async context => {
+  context.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  let count = 0, finish = (_keys: Response) => {};
+  const verify = createAccessVerifier(() => ++count === 1 ? new Promise<Response>(resolve => { finish = resolve; })
+    : Promise.resolve(jwks({ ...publicKey, kid: 'initial' }, { ...rotatedKey, kid: 'rotated' })));
+  const rotated = await signed({}, { kid: 'rotated' }, rotatedPair.privateKey);
+  const slow = verify(request(await signed()), settings);
+  while (count === 0) await new Promise(resolve => setImmediate(resolve));
+  context.mock.timers.tick(1000);
+  assert.equal((await verify(request(rotated), settings)).actor.id, 'access:owner');
+  finish(jwks());
+  assert.equal((await slow).actor.id, 'access:owner');
+  assert.equal((await verify(request(rotated), settings)).actor.id, 'access:owner');
+  assert.equal(count, 2);
 });
 
 test('unknown kid refresh accepts rotation and throttles nonexistent keys', async () => {
