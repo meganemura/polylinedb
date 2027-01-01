@@ -1,10 +1,11 @@
-import { projectDirectory, projectPicker, panelSettings } from './project-picker.ts';
+import { projectDirectory } from './project-picker.ts';
+import { settingsReturn, sidePanel, type SidePanel } from './side-panel.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks } from './roster.ts';
 import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
-import { ownerItems, delegatedReviewer, unanswered } from './attention.ts';
+import { delegatedReviewer, unanswered } from './attention.ts';
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { launches, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
@@ -169,11 +170,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const current = room?.current;
   if (current !== undefined && !projects.some(p=>p.name===current)) return new Response('Unknown project',{status:404});
   const action = '/ui/board?project='+encodeURIComponent(current ?? '');
-  const picker = async () => current ? projectPicker(projects,current,'board',manage,url.searchParams,'',(await zoneSetting(db,current)).zone) : '';
+  const side = async (known: Pick<Parameters<typeof sidePanel>[1],'board'|'setting'> = {}) => room
+    ? sidePanel(db,{...known,projects,project:room,tab:'board',manage,url,links:board=>manage ? departmentLinks(board,room.current) : ''}) : undefined;
   if (current && !projects.some(p=>p.name===current && p.team)) {
     if (request.method!=='GET') return new Response(null,{status:405});
     return boardResponse(current,manage,'Organization',`<h1>${text(current)}</h1><p>チームはまだありません。</p>
-      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',await picker(),'',undefined,current ? await ownerItems(db,current) : []);
+      <a href="${text(projectHref(null,current))}">チケットを見る →</a>`,'',await side());
   }
   if (request.method === 'POST') {
     if (!manage || !project || request.headers.get('origin') !== url.origin) return new Response(null,{status:403});
@@ -194,7 +196,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     } else if (form.has('timezone') || form.has('language')) {
       if (form.has('timezone')) await saveZone(db,project,form.get('timezone')!);
       else await setLanguage(db,project,form.get('language')!);
-      if (url.searchParams.get('from') === 'rooms') location = '/ui/rooms?project='+encodeURIComponent(current ?? '');
+      location = settingsReturn(form.get('back'),url.origin,action);
     } else await appoint(db,project,null,form.get('role') ?? '',form.get('member') ?? '');
     return new Response(null,{status:303,headers:{location,'cache-control':'no-store'}});
   }
@@ -205,7 +207,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const [content,board] = await Promise.all([capabilityList(db,project,current),visualBoard(db,project)]);
     return boardResponse(current,manage,'Start and wake · '+current,
       `<header><a href="${action}">← Organization</a><b>${text(current)}</b></header>${content}`,
-      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',departmentLinks(board,current)+await picker(),roster(board,current),undefined,await ownerItems(db,current,board));
+      '.capabilities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:16px}.capabilities article{margin:0}',await side({board}),roster(board,current));
   }
   if (current && url.searchParams.has('q')) {
     const query = (url.searchParams.get('q') ?? '').trim();
@@ -217,13 +219,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return boardResponse(current,manage,'Glossary · '+current, `
       <header><a href="${action}">← Organization</a><b>${text(current)}</b></header>
       ${glossary(terms,current,query)}
-      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,await picker(),'',false,await ownerItems(db,current,manage && project ? await visualBoard(db,project) : null));
+      <nav class="board-row">${page ? link(page-1,'← 前の30件') : ''}${more ? link(page+1,'次の30件 →') : ''}</nav>`, glossaryStyles,await side(),'',false);
   }
   // Claims use the public issue project. Sessions keep the stable room key
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
   if (memberName !== null && url.searchParams.has('dept')) return new Response('Choose one member or department',{status:400});
-  const [board,practices,vocabulary,standing,requests,handoff,work,{zone,editable},started] = await Promise.all([
+  const [board,practices,vocabulary,standing,requests,handoff,work,setting,started] = await Promise.all([
     project ? visualBoard(db,project) : null,
     project ? practiceRows(db,project) : [],
     current ? missionTerms(db,current) : [],
@@ -242,11 +244,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     zoneSetting(db,current),
     launcher && project ? launches(db,project) : null,
   ]);
+  const { zone } = setting;
   const launch = launchParts(started,!launcher ? 'hidden' : current && launcher.send(current) ? 'ready' : 'unset',action,value=>boardTime(value));
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const reviewed = project ? url.searchParams.get('dept') : null;
   const [reviews,reviewLog] = reviewed !== null ? await Promise.all([missionReviews(db,project!),reviewHistory(db,project!,reviewed)]) : [[],[]];
-  const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
+  const { agents, roles, members, comments, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[]};
   const draft=manage && current && (roles.some(r=>r.parent===null && !r.mission && r.role===url.searchParams.get('dept')) ||
     jobs.some(j=>j.kind==='role' && j.parent===null && j.state==='pending'))
     ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title IN ('Project mission draft','Project charter') ORDER BY title='Project mission draft' DESC,updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
@@ -264,8 +267,6 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <button name="decision" value="approve">募集を開始</button>
       <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}
     ${manage && (job.state==='open' || job.parent!==null) ? launch.opening(job) : ''}</article>`).join('');
-  // Only a writable human sees what agents asked; everyone sees the tickets.
-  const owner = current ? await ownerItems(db,current,manage ? board : null) : [];
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
   const consulting = (a: typeof agents[number]) => recent.has(a.name) && !!a.blocker;
@@ -346,8 +347,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const selected = agents.find(a=>a.name===memberName);
   if (memberName !== null && !selected) return new Response('Unknown member',{status:404});
-  const switcher = current ? projectPicker(projects,current,'board',manage,url.searchParams,panelSettings(current,manage,language,zone,editable),zone) : "";
-  const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
+  const panel = await side({board:board ?? undefined,setting});
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   // The label already says 休止中, so the prefix is not repeated beside it.
   const wake = (a: typeof agents[number]) => {
@@ -505,7 +505,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     if (!detail) return new Response('Unknown department',{status:404});
     return boardResponse(current,manage,department,
       `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
-      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip,undefined,owner);
+      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip);
   }
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));
@@ -521,7 +521,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     <a href="/ui/agents">Agents and ready work</a><a href="/ui/team">Roles</a><a href="/ui/activity">Activity</a>
   </nav></details>
   ${events ? `<details class="history"><summary>Retirements and closures (latest ${history.length})</summary><ol>${events}</ol></details>` : ''}
-  `,'',panel,strip,undefined,owner);
+  `,'',panel,strip);
   }
   if (selected && project && current) {
     const name = String(selected.name);
@@ -557,7 +557,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <p><small>オーナーの対応は不要です。公開の依頼を相手ごとに表示します。</small></p>
         ${replySummary()}
         ${requests.groups}${conversation}
-      </article>`,'',panel,strip,undefined,owner);
+      </article>`,'',panel,strip);
   }
   return boardResponse(current,manage,'Organization', `
 
@@ -569,13 +569,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   ${outside.length ? '<h2>Agents outside the organization</h2><article>'+outside.map(c=>'<p>'+text(c.name ?? c.agent_label ?? '名前未登録')+issue(c)+'</p>').join('')+'</article>' : ''}
   ${roleLinks ? '<h2>Roles and holders</h2><article><ul>'+roleLinks+'</ul></article>' : ''}
   ${(work[0]?.rows.length ?? 0)>50 ? '<p>担当中の仕事を50件まで表示しています。</p>' : ''}
-  `,'',panel,strip,undefined,owner);
+  `,'',panel,strip);
 }
 
-async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel, owner: Awaited<ReturnType<typeof ownerItems>> = []) {
+async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', side?: SidePanel, strip = '', scripted = !!side) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}${reviewStyles}</style></head>
-  <body>${pageHeader({ owner, tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
+  <body>${pageHeader({ owner: side?.owner, tab: 'board', roomsAvailable, project, panel: side?.panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});
 }

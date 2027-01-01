@@ -20,10 +20,13 @@ const limitNote = (shown: number, total: number, noun: string): string => total 
 
 /** Everything that waits for the owner in one project, as the side panel counts it. */
 export function decisionsPage(viewer:Viewer,project:string):string {
+  // An empty list would say that nothing waits, and only the owner is shown what waits.
+  if(viewer.role!=='human') return document({title:'Waiting for you',viewer,tab:'today',counts:{today:0,stuck:0},
+    body:`<div class="outcomes" lang="ja"><h1>Waiting for you</h1><p>この一覧は、書き込み権限のあるオーナーにだけ表示します。</p></div>`});
   const items=viewer.owner ?? [];
   const cards=items.map(item=>`<section><h2>${escape(item.source)}</h2><h3>${escape(item.text)}</h3>
       ${item.context?'<p>'+escape(item.context)+'</p>':''}
-      <a href="${escape(item.href)}">${canWrite(viewer)?item.action:'内容を見る'} →</a></section>`).join('');
+      <a href="${escape(item.href)}">${item.action} →</a></section>`).join('');
   return document({title:'Waiting for you',viewer,tab:'today',counts:{today:items.length,stuck:0},
     body:`<div class="outcomes" lang="ja"><h1>Waiting for you</h1>
       <p>${escape(project)} · ${items.length}件</p>${cards||'<p>いまはありません。</p>'}

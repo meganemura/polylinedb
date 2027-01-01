@@ -120,7 +120,8 @@ not evidence of progress. It also provides a starter line.
    Complete the session goal and stop. Call no other tool. If the
    goal has no end condition and the host cannot complete it, tell the owner
    once how to stop the goal, then stop. The return time is advisory.
-   Use team_return on the full catalog only when ready. Returning leaves
+   When its user asks it to come back, the session calls team_return and
+   then pd_run. Returning leaves
    the person unassigned. Request an opening to help, or arrange the
    reverse handoff explicitly. Never resume the former task automatically.
    The successor sets the role mission as the goal and appends the same end
@@ -492,7 +493,11 @@ questions and owner labels on tickets, an agent's own オーナー確認： ques
 from the last 15 minutes, and openings that no leader above may approve. Each
 entry opens the place to settle it, and **Waiting for you** opens the whole
 list. On a narrow screen the menu button carries the count. With nothing
-waiting, no page says anything. A reader sees the tickets alone.
+waiting, no page says anything. Only a human who may write sees the list.
+
+Below it, every page with the project list shows the same parts in the same
+order: Records, Settings and Projects. Saving a setting returns to the page
+it was saved on.
 
 Headings and menus are in English whatever the project language is. Names,
 missions, reports, states and explanations stay in the language of the board.

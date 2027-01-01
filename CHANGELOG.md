@@ -320,6 +320,12 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### One side panel for every page with a project list
+
+- /ui pages only, no MCP tool, field or schema change. Organization and its sub-pages, Rooms, Outcomes, the waiting list and Projects build the owner's list, Records, Settings and Projects in one place, in one order. Outcomes, Projects, Glossary and Start and wake gain Settings.
+- The settings form posts `back`, the path of the page, to /ui/board, and the answer redirects there. Only a path of /ui on the same origin is taken, and anything else returns to Organization. The query `from=rooms` is gone.
+- The owner's list goes only to a human with write access. Readers and agents saw its tickets before. They still see the tickets on the issue pages.
+
 ### Organization and the owner's list in the side panel
 
 - /ui pages only, no MCP tool, field or schema change. The tab Board is named Organization. /ui/board, team_board and the sender name Board of mission notices are unchanged. Headings and menus are English for every project language. The side panel of Organization, Rooms, Outcomes and Projects lists what waits for the owner: open asks, tickets with owner-decision or owner-action, a blocker that starts with オーナー確認： from a check within 15 minutes, and pending openings without a delegated reviewer. /ui/today?tasks=1 with a project lists the same items. Department pages no longer repeat them. Agents keep declaring blockers as before.
