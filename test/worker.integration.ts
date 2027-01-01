@@ -440,8 +440,12 @@ try {
   const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
   assert.equal(attributed.registered_name,'dev');
   const tick=async()=>{const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled'); assert.equal(response.status,200,await response.text());};
+  await database.prepare('ALTER TABLE merged_pull_schedule RENAME TO pending_schedule').run();
   await tick();
+  assert.equal(scans,0);
+  assert.equal(releases,0);
   assert.equal(publicReads,1);
+  await database.prepare('ALTER TABLE pending_schedule RENAME TO merged_pull_schedule').run();
   assert.equal(await database.prepare("SELECT state FROM board_pulls WHERE number=17").first('state'),'open');
   await tick();
   assert.equal(publicReads,1);
