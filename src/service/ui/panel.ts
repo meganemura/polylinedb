@@ -17,8 +17,15 @@ const tip=document.createElement('div');
 tip.className='face-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');
 document.body.append(tip);
 for(const link of document.querySelectorAll('.face-link[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
+// The face with the keyboard focus, while the tip is its own.
+const held=()=>{
+  const link=document.activeElement?.closest('[data-tip]');
+  return link&&!tip.hidden&&tip.textContent===link.dataset.tip?link:null;
+};
 const point=event=>{
   const link=event.target.closest?.('[data-tip]');
+  // A scroll puts a resting pointer over something new, which must not take the tip of the focused face.
+  if(!link&&held())return;
   tip.hidden=!link;
   if(!link)return;
   tip.textContent=link.dataset.tip;
@@ -31,7 +38,11 @@ addEventListener('pointerover',point);
 addEventListener('focusin',point);
 addEventListener('focusout',unpoint);
 document.documentElement.addEventListener('pointerleave',unpoint);
-addEventListener('scroll',unpoint,{capture:true,passive:true});
+// Tab scrolls the page to a face outside the view, so the tip of the focused face follows it. Any other tip goes.
+addEventListener('scroll',()=>{
+  const link=held();
+  if(link)point({target:link});else unpoint();
+},{capture:true,passive:true});
 addEventListener('keydown',event=>{
   if(event.key==='Escape')unpoint();
   if(!modal?.open&&event.key==='Escape'&&toggle.checked){toggle.checked=false;toggle.focus()}
