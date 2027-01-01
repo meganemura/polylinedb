@@ -73,17 +73,25 @@ export function report(file:string, project:string, from:number, until:number, s
     const hours = new Map<number,string[]>();
     const first:Sample[]=[], completion:Sample[]=[], reclaim:Sample[]=[], waiting:Sample[]=[];
     const inside = (time:number)=>from<=time && time<until;
-    const claims = db.prepare(`SELECT issue_id,claim_requests.created_at,outcome FROM claim_requests JOIN issues ON issues.id=issue_id
+    const claims = db.prepare(`SELECT issue_id,claim_requests.created_at,outcome,incarnation,generation,session_id FROM claim_requests JOIN issues ON issues.id=issue_id
       WHERE project=? AND outcome IN ('released','acquired') AND claim_requests.created_at<?
       ORDER BY issue_id,claim_requests.created_at,generation,revision`);
-    const acquired = new Map<string,number>(), released = new Map<string,number>();
+    const acquired = new Map<string,number>();
+    const released = new Map<string,{at:number; session:string}>();
+    const resumed:Sample[]=[], transferred:Sample[]=[];
     for (const row of claims.iterate(project,until)) {
       const id=String(row.issue_id), at=Number(row.created_at);
-      if (row.outcome==='released') { released.set(id,at); continue; }
+      const session=String(row.session_id), generation=Number(row.generation);
+      const key=(n:number)=>JSON.stringify([id,row.incarnation,n]);
+      if (row.outcome==='released') { released.set(key(generation),{at,session}); continue; }
       if (!acquired.has(id)) acquired.set(id,at);
-      const prior=released.get(id);
-      if (prior!==undefined && inside(at)) reclaim.push({id,seconds:at-prior});
-      released.delete(id);
+      const prior=released.get(key(generation-1));
+      if (prior && inside(at)) {
+        const sample={id,seconds:at-prior.at};
+        reclaim.push(sample);
+        (prior.session===session ? resumed : transferred).push(sample);
+      }
+      released.delete(key(generation-1));
     }
     for (const issue of issues) {
       const id=String(issue.id), at=acquired.get(id);
@@ -110,6 +118,7 @@ export function report(file:string, project:string, from:number, until:number, s
     const closed_hours=[...hours].sort(([a],[b])=>a-b).map(([hour,ids])=>({hour,count:ids.length,ids}));
     return {project,from,until,closed_hours,closed_per_hour:closed_hours.reduce((sum,h)=>sum+h.count,0)*3600/(until-from),
       create_to_first_claim:durations(first),first_claim_to_close:durations(completion),release_to_reclaim:durations(reclaim),
+      reclaim_by_session:{same_session:durations(resumed),new_session:durations(transferred)},
       ask_wait:{total_issue_seconds:waiting.reduce((sum,w)=>sum+w.seconds,0),...durations(waiting)},
       ready_claims,ready_history,ready_snapshot:{observed,count:ready.length,ids:ready}};
   } finally { db.close(); }

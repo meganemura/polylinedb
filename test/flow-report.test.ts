@@ -17,7 +17,7 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
     CREATE TABLE memory_store_identity(singleton,incarnation);
     INSERT INTO memory_store_identity VALUES(1,'current');
     CREATE TABLE issue_claims(issue_id TEXT PRIMARY KEY,incarnation,released_at,expires_at);
-    CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision);
+    CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision,incarnation DEFAULT 'current',session_id DEFAULT 'private-session');
     CREATE TABLE issue_items(issue_id,kind,state,created_at,resolved_at);
     CREATE TABLE dependencies(dependent_id,blocker_id);
     INSERT INTO issues VALUES
@@ -26,7 +26,7 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
       ('c','test',datetime(60,'unixepoch'),NULL,'open','[]','c','t','task',1),
       ('d','test',datetime(60,'unixepoch'),NULL,'open','[]','d','t','task',1),
       ('e','other',datetime(0,'unixepoch'),NULL,'open','[]','e','t','task',1);
-    INSERT INTO claim_requests VALUES ('a',100,'acquired',1,1),('a',150,'released',1,2),
+    INSERT INTO claim_requests(issue_id,created_at,outcome,generation,revision) VALUES ('a',100,'acquired',1,1),('a',150,'released',1,2),
       ('a',230,'acquired',2,1),('b',250,'acquired',1,1),('e',180,'acquired',1,1);
     INSERT INTO issue_items VALUES
       ('d','ask','answered',datetime(45,'unixepoch'),datetime(250,'unixepoch')),
@@ -43,7 +43,22 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
   assert.equal(r.ask_wait.total_issue_seconds,200);
   assert.deepEqual(r.ready_snapshot.ids,['c']);
   assert.deepEqual(r.ready_claims.never_claimed,['c']);
+  assert.deepEqual(r.reclaim_by_session.same_session.samples,r.release_to_reclaim.samples);
   const update=new DatabaseSync(file);
+  update.exec(`
+    INSERT INTO claim_requests VALUES
+      ('a',240,'released',2,2,'current','private-session'),
+      ('a',240,'acquired',3,3,'current','other-session'),
+      ('a',250,'released',3,4,'current','other-session'),
+      ('a',260,'acquired',4,5,'restored','third-session'),
+      ('b',275,'released',1,2,'current','private-session'),
+      ('b',285,'acquired',3,4,'current','other-session');
+  `);
+  const split=report(file,'test',200,300);
+  assert.deepEqual(split.reclaim_by_session.same_session.samples,[{id:'a',seconds:80}]);
+  assert.deepEqual(split.reclaim_by_session.new_session.samples,[{id:'a',seconds:0}]);
+  assert.equal(split.release_to_reclaim.count,2);
+  assert.doesNotMatch(JSON.stringify(split),/private-session|other-session|third-session/);
   update.exec(`
     INSERT INTO issues SELECT value,'test',datetime(100,'unixepoch'),NULL,'open','[]',value,'t','task',1
       FROM json_each('["f","g","h","i","j"]');
@@ -56,7 +71,7 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
     active:['f'],never_claimed:['c'],invalidated:['h'],expired:['g'],
     released:[{id:'j',released_at:700},{id:'i',released_at:900}],
   });
-  assert.equal(report(file,'test',200,300).release_to_reclaim.count,1);
+  assert.equal(report(file,'test',200,240).release_to_reclaim.count,1);
   assert.equal(report(file,'none',100,7200).create_to_first_claim.p90_seconds,null);
   assert.throws(()=>report(file,'test',100,100));
 });
