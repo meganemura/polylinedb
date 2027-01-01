@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- The pd_run start guide checks for missing, completed and single-ticket goals on resume. The transitions template separates the first assignment from the role mission. Guide versions refresh automatically. No schema or tool changes.
+
 ### Agents have a page, and cards group them
 
 - `/ui/members` lists every agent of a project by product, the newest first, with its department, state, own words and when it was first seen. The side menu holds one Agents entry for it in place of the list. Only a person who may write sees either.

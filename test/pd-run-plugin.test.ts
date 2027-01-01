@@ -82,3 +82,17 @@ test('a stale tool list still gets a guide attempt and a resume-only fallback',(
   assert.match(text,/honor stops.*Never register a replacement/);
   assert.match(text,/denied access, report and stop/);
 });
+
+test('resuming a member restores the mission and separates ticket waits from goal completion', async () => {
+  const previous = '1e750ae1ef3145cdb0f162fe';
+  const start = await runGuide('start', 'codex', previous);
+  assert.notEqual(start.version, previous);
+  const text = start.body!.replace(/\s+/g, ' ');
+  assert.match(text, /members and leaders alike.*Keep an active mission goal/);
+  assert.match(text, /absent, completed or limited to one ticket, repeat step 6.*without reconfirming/);
+  assert.match(text, /Only role pause, retirement or replacement ends this goal/);
+  assert.match(text, /owner, review or CI.*take the next ready role task in the same turn/);
+  assert.match(text, /wake condition once and leave the mission goal active/);
+  const handoff = (await runGuide('transitions')).body!.replace(/\s+/g, ' ');
+  assert.match(handoff, /mission as the session goal.*First task:.*Continue.*pause, retirement or replacement/);
+});
