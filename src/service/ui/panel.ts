@@ -91,7 +91,7 @@ export const panelStyles = `
 .side-panel .scope{margin:16px 10px 4px;font-size:13px;overflow-wrap:anywhere;color:var(--ink2);font-weight:700}
 .panel-toggle,.panel-label{display:none}
 @media(min-width:971px){body:has(.side-panel){padding-left:224px}
-  .top:has(.panel-toggle):not(:has(.who,.roster)){display:none}}
+  .top:has(.panel-toggle):not(:has(.roster)){display:none}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
   .panel-label{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
@@ -118,7 +118,6 @@ export const rosterStyles = `
 .context-links small{color:var(--ink2);font-size:12px}
 .roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
 @media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
-.top:has(.roster) .who{flex:none;max-width:30%}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
 .context-links ul ul ul ul ul{margin-left:0;border:0}

@@ -789,7 +789,7 @@ describe('agent rooms over authenticated MCP', () => {
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fixed))).toString('base64');
     assert.ok(panelResponse.headers.get('content-security-policy')?.includes("'sha256-"+hash+"'"));
     for (const jwt of [reader,agent]) assert.doesNotMatch(await (await panelPage(memberPath,jwt)).text(),/Recent public messages|Review &lt;script/);
-    assert.match(await (await panelPage('projects?project=test%2Frooms',reader)).text(),/<span class="who">(?:<b>[^<]*<\/b> )?reader<\/span>/);
+    assert.doesNotMatch(await (await panelPage('projects?project=test%2Frooms',reader)).text(),/<span class="who">/);
     for (const path of ['board','rooms','projects']) {
       const pageHtml = await (await panelPage(path+'?project=test%2Frooms')).text();
       assert.match(pageHtml,/class="side-panel"/);
