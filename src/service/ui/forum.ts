@@ -40,7 +40,7 @@ export const forumStyles = `
 
 function phase(f: Row) {
   if (f.closed) return '終了';
-  if (f.round===0) return '集計中';
+  if (f.round===0) return '結論の作成中';
   return f.first ? '議論中' : '募集中';
 }
 

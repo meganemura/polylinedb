@@ -487,7 +487,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const dormant = pausedRole(r.role);
       const own = jobs.filter(j=>j.role===r.role);
       // The faces say what everybody does. Only what no face can say stands beside the name.
-      const notes = [dormant && '休止中', own.some(j=>j.state==='open') ? '募集中' : own.length > 0 && '承認待ち', !group.length && !own.some(j=>j.state==='open') && '担当者なし'].filter(Boolean);
+      const notes = [dormant && '休止中', own.some(j=>j.state==='open') ? '募集中' : own.length > 0 && '承認待ち', !group.length && !own.some(j=>j.state==='open') && '担当なし'].filter(Boolean);
       const front = busy[0] ?? blocked[0] ?? people[0];
       const task = busy[0]?.task || (blocked.length ? target(String(front.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
       const href = action+'&amp;dept='+encodeURIComponent(String(r.role));

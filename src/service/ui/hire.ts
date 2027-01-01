@@ -20,7 +20,7 @@ export function departmentForm(action: string, roles: readonly { role?: unknown;
     ${roles.length ? `<label>上位の部署 <select name="parent">${roles.map(r => `<option${r.role === chosen ? ' selected' : ''}>${escape(String(r.role))}</option>`).join('')}</select></label>` : ''}
     <label>ミッション（短い一文） <input type="text" ${attributes('lead',120)} required value="${escape(typed.get('lead') ?? '')}"></label>
     <label>ミッションの詳細（1行に1つ、任意） ${area('details',850,4,typed.get('details') ?? '',false)}</label>
-    <label>担当範囲（指標、自律で進めること、オーナー確認が必要なこと。任意） ${area('purpose',3900,4,typed.get('purpose') ?? '',false)}</label>
+    <label>担当範囲（指標、確認なしで進めてよいこと、オーナー確認が必要なこと。任意） ${area('purpose',3900,4,typed.get('purpose') ?? '',false)}</label>
     <button>部署を追加</button></form>`;
 }
 
@@ -62,7 +62,7 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
     // Each detail is saved with a mark in front, so many short lines pass the field's own limit and still come out too long.
     if (mission.length > 1000) return { reason: `ミッションは、詳細の各行に付く「- 」も入れて1000文字以内です。いま${mission.length}文字なので、${mission.length-1000}文字減らしてください。`, status: 400 };
     return await openByOwner(db,project,key,{ kind: 'role', role, parent: field('parent') || null, mission,
-      purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上の部署のリーダーに確かめてから始めてください。' });
+      purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上位の部署のリーダーに確かめてから始めてください。' });
   } catch (error) {
     // The refused text comes back in a form of its own, so the next press can create it.
     if (error instanceof PolylinedbError && error.status < 500) {

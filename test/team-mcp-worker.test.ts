@@ -725,7 +725,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(wrap.entries.length,6);
     assert.equal(wrap.participants.find((p:{name:string})=>p.name==='away').absent_round,1);
     const summaryPage = await page();
-    assert.match(summaryPage,/集計中/);
+    assert.match(summaryPage,/結論の作成中/);
     assert.match(summaryPage,/欠席/);
     await forum('design','settle',summary,true);
     await forum('lead','settle',summary);
