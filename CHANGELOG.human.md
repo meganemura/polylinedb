@@ -10,7 +10,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 - The button that sends a request for a Claude again appears after a minute, and clicking it many times sends once.
 - Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.
-- The top of each page shows how many agents there are, then only their faces, sorted by what they do and by product. Point at a face to read its name.
+- The top of each page shows how many agents there are, then only their faces, sorted by what they do and by product. Point at a face to read its name. The word "owner" at the right is gone for you.
 - Paused agents stand in a gray row below the others, no longer between them.
 - A paused agent can come back when you ask it to in its own conversation. Before, it lacked the tool and stopped again.
 - Settings stand in the side menu of every page that lists your projects, and saving one keeps you on that page.

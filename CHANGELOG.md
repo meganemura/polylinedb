@@ -335,6 +335,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - The roster on top of each page and the department cards put paused members in a second, gray row, and a department page lists them under `Paused`. They are no longer dimmed.
 - The roster shows faces only, after the count (`x30 Agents`). It is sorted by state, then product (claude, codex, grok, antigravity), then name. Each link keeps the name and state in `title` and `aria-label`.
+- The header names the signed-in person only to a reader or an agent, who can do less there.
 
 ### A paused session can come back with a listed tool
 

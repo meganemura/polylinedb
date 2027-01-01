@@ -265,7 +265,6 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
   { key: 'stuck', href: '/ui/stuck', label: 'Stuck', icon: 'stuck', lane: 'stuck' },
   { key: 'projects', href: '/ui/projects', label: 'Projects', icon: 'projects', lane: null },
 ];
-const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
 // Nothing waiting leaves no text. The whole list is one link away.
 function ownerList(items: readonly OwnerItem[], project: string): string {
@@ -296,7 +295,8 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string;
     return `<a${tab.lane === null || (hosted && tab.key==='today') ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
-  const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
+  // The owner knows who they are. Anybody else can do less here, so the header says why.
+  const who = page.viewer && page.viewer.role !== 'human' ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${page.viewer.role}</span>` : '';
   const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
