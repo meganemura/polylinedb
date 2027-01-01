@@ -802,6 +802,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - The pd_run start guide checks for missing, completed and single-ticket goals on resume. The transitions template separates the first assignment from the role mission. Guide versions refresh automatically. No schema or tool changes.
 
+### A newest-first Rooms list
+
+- Hosted Rooms keeps the existing visibility and before cursor. Each broadcast has a separate row. The page follows the system color scheme and can fetch older pages from the same origin. No delivery receipt or storage changes.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.

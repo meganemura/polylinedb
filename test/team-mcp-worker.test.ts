@@ -732,6 +732,56 @@ describe('agent rooms over authenticated MCP', () => {
     await forum('lead','settle',{...summary,body:'overwrite'},true);
   });
 
+  it('pages flat room rows newest first with a stable cursor and aligned metadata', async t => {
+    const {sqlite,env}=makeWorkerEnv(JSON.stringify(['access:owner',{actor:'access:member',role:'agent'}]));
+    t.after(()=>sqlite.close());
+    migrateRooms(sqlite);
+    const [owner,agent]=await Promise.all(['owner','member'].map(makeJwt));
+    const project='Studio',room='general';
+    const client=async(name:string)=>{
+      const session_id=randomUUID();
+      const call=async(tool:string,args:Record<string,unknown>={})=>{
+        const {json}=await callMcp(env,agent,'tools/call',{name:tool,arguments:{project,session_id,...args}});
+        assert.equal(json.result.isError,false,JSON.stringify(json));
+        return json.result.structuredContent;
+      };
+      await call('agent_register',{agent:name,kind:'codex',room});
+      return call;
+    };
+    const writer=await client('editor'),review=await client('reviewer');
+    await client('design'); await client('observer');
+    const ids:number[]=[];
+    for(let n=0;n<7;n++){
+      ids.push((await writer('send',{room,body:'Release notes ready'})).message);
+      const {message}=await writer('send',{room,kind:'request',mentions:n%2 ? ['reviewer','design'] : ['reviewer'],body:'Check the layout'});
+      ids.push(message);
+      if(n%3!==1){
+        await review('inbox');
+        await review('request_update',{message,state:'done'});
+      }
+      ids.push((await review('send',{room,reply_to:message,mentions:['editor'],body:'Checked at two widths'})).message);
+      ids.push((await review('send',{room,body:'Results available'})).message);
+    }
+    const render=async(path:string)=>{
+      const response=await handleRequest(new Request('https://pd.example'+path,{headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
+      assert.equal(response.status,200);
+      return response.text();
+    };
+    const first=await render('/ui/rooms?project=Studio&room=general');
+    const rows=(html:string)=>[...html.matchAll(/<details class="line" id="msg-(\d+)">/g)].map(match=>Number(match[1]));
+    assert.deepEqual(rows(first),ids.slice(-25).reverse());
+    assert.doesNotMatch(first,/以前の会話|class="answers"|class="notices"|room-end/);
+    assert.match(first,/design、reviewer/);
+    assert.match(first,/完了 1/);
+    for(const summary of first.matchAll(/<details class="line"[^>]*><summary>(.*?)<\/summary>/gs)){
+      assert.match(summary[1],/<time .*?class="kind">(依頼|連絡|返答)<.*?class="marks">.*?class="from">.*?→.*?class="to">/s);
+    }
+    const next=first.match(/class="room-more" href="([^"]+)"/)![1].replaceAll('&amp;','&');
+    const rest=await render(next);
+    assert.deepEqual(rows(rest),ids.slice(0,3).reverse());
+    assert.doesNotMatch(rest,/class="room-more"/);
+  });
+
   it('lets only a human owner inspect public room receipts without reading for members', async t => {
     const { sqlite, env } = makeWorkerEnv(JSON.stringify([
       'access:owner', {actor:'access:member',role:'agent'}, {actor:'access:viewer',role:'reader'},
@@ -877,12 +927,12 @@ describe('agent rooms over authenticated MCP', () => {
     const hidden=(await reviewer('send',{room,direct:true,mentions:['writer'],body:'direct original only'})).message;
     const late_reply=(await writer('send',{room,reply_to:hidden,mentions:['reviewer'],body:'After a hidden one, @reviewer @nobody and utf-8'})).message;
     const chat=await inspect();
-    // One closed line says who asked whom, and the answer stands under it, before newer messages.
     assert.doesNotMatch(chat,/<details class="line"[^>]* open/);
     const original=chat.slice(chat.indexOf('id="msg-'+message+'"'));
-    assert.match(original,/writer<\/span>[^]*?→[^]*?reviewer<\/span>[^]*?依頼<span class="mark wait">返事待ち<[^]*?<div class="answers"><details class="line"[^]*?reviewer<\/span>[^]*?writer<\/span>[^]*?返答<[^]*?Answered/);
-    assert.ok(chat.indexOf('id="msg-'+message+'"')<chat.indexOf('id="msg-'+extra.message+'"'));
-    assert.ok(chat.indexOf('id="msg-'+extra.message+'"')<chat.indexOf('id="msg-'+late_reply+'"'));
+    assert.match(original,/依頼<[^]*?返事待ち<[^]*?writer<[^]*?→[^]*?reviewer</);
+    assert.match(chat,/返答<[^]*?reviewer<[^]*?writer<[^]*?Answered/);
+    assert.ok(chat.indexOf('id="msg-'+message+'"')>chat.indexOf('id="msg-'+extra.message+'"'));
+    assert.ok(chat.indexOf('id="msg-'+extra.message+'"')>chat.indexOf('id="msg-'+late_reply+'"'));
     assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/返答<[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
     assert.ok(!chat.includes('direct original only') && !chat.includes('#msg-'+hidden));
     assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
