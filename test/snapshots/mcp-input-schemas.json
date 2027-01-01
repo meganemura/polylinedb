@@ -972,7 +972,8 @@
         "type": "string",
         "enum": [
           "up",
-          "down"
+          "down",
+          "neutral"
         ]
       },
       "stale_days": {

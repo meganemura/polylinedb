@@ -58,7 +58,7 @@ function standingRow(metric: Followed, standing: Standing, view: StandingsView):
     <span class="verdict"><span class="light" aria-hidden="true">${sign}</span> ${say}${standing.stale ? ` <em class="old">${Math.floor((view.now-measured!)/86_400_000)}日前の値</em>` : ''}</span>
     ${line}
     ${measured === null ? '' : `<details class="basis"><summary>${escape(compactTime(measured/1000,view.zone,view.now/1000))} · ${escape(standing.recorder ?? '')}</summary>
-      <p>${escape(standing.evidence ?? '')}${standing.numerator === null ? '' : `<br>${plain(standing.numerator)} / ${plain(standing.denominator!)}`}${conditions ? '<br>'+escape(conditions) : ''}</p>${standing.cause_evidence ? `<p>内訳: ${escape(standing.cause_evidence)} · ${escape(standing.cause_recorder ?? '')}</p>` : ''}${past ? `<ol>${past}</ol>` : ''}</details>`}${causeBars(standing,placed(metric))}</li>`;
+      <p>${escape(standing.evidence ?? '')}${standing.numerator === null ? '' : `<br>${plain(standing.numerator)} / ${plain(standing.denominator!)}`}${conditions ? '<br>'+escape(conditions) : ''}</p>${standing.cause_evidence ? `<p>内訳: ${escape(standing.cause_evidence)} · ${escape(standing.cause_recorder ?? '')}</p>` : ''}${past ? `<ol>${past}</ol>` : ''}</details>`}${metric.direction === 'neutral' ? '' : causeBars(standing,placed(metric))}</li>`;
 }
 
 // The form saves the owner's own target. It states the one meaning of an empty value.
@@ -79,11 +79,11 @@ function metricCard(metric: Followed, view: StandingsView, all: readonly Followe
     .map(department => `<a href="${view.action}&amp;dept=${encodeURIComponent(department.role)}">${escape(department.role)}</a> ${kinds[department.kind] ?? ''}`);
   const mine = metric.departments.find(department => department.role === view.department);
   const nobody = metric.departments.length ? '' : `<em>担当なし</em>${metric.former ? '（前は '+escape(metric.former.role)+(metric.former.successor ? '、候補は '+escape(metric.former.successor) : '')+'）' : ''}`;
-  return `<li id="${metricId(all,metric.name)}"><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${goal ? '目標 '+goal : '目標未設定'}</span>
+  return `<li id="${metricId(all,metric.name)}"><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${metric.direction === 'neutral' ? '観測のみ' : goal ? '目標 '+goal : '目標未設定'}</span>
     <small>${[mine ? kinds[mine.kind] ?? '' : '',...owners,nobody].filter(Boolean).join(' · ')}</small></div>
     <ul class="standing-rows">${metric.subjects.map(standing => standingRow(metric,standing,view)).join('')}</ul>${hopes(metric,all,trendLine)}
     <div class="metric-foot"><details class="about"><summary>内容・計測方法</summary><p>${escape(metric.confirms)}</p><p>${escape(metric.method)}${metric.version > 1 ? '（'+metric.version+'版）' : ''}</p></details>
-    ${view.manage ? targetForm(metric,view) : ''}</div></li>`;
+    ${view.manage && metric.direction !== 'neutral' ? targetForm(metric,view) : ''}</div></li>`;
 }
 
 export function standingsBlock(metrics: readonly Followed[], view: StandingsView): string {

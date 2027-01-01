@@ -459,6 +459,10 @@ try {
   const treeSql = await readFile(new URL('../migrations/metric-tree.sql',import.meta.url),'utf8');
   await database.batch(treeSql.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   await roomCall('lead','department',{action:'arrange',metric:'Wrong types',path:['Reliable','Correctness'],hypotheses:[]});
+  const neutralSql = await readFile(new URL('../migrations/neutral-metrics.sql',import.meta.url),'utf8');
+  await database.batch(neutralSql.trim().split(/;\s*\n\s*\n/).map(sql=>database.prepare(sql)));
+  await roomCall('lead','department',{action:'define',metric:'Composition',confirms:'Share by source',method:'Count each source',unit:'%',direction:'neutral'});
+  assert.ok(JSON.stringify(await roomCall('dev','department',{action:'metrics'})).includes('"direction":"neutral"'));
   const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,causes:[],measured_at:Date.now(),evidence:'run 1'};
   await roomCall('dev','department',measurement);
   await roomCall('dev','department',measurement);
