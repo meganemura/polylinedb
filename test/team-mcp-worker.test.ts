@@ -1841,6 +1841,20 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await mergedPullCounts(db,project,now+3))?.today.unknown,101,'old store leases cannot establish attribution');
     await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+1);
     assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
+    const writes=()=>Number(sqlite.prepare('SELECT total_changes() AS n').get()!.n);
+    const before=writes();
+    assert.equal(await collectMergedPulls(db,project,repo,paged,now+4),true);
+    assert.equal(writes()-before,1,'only the scan timestamp advances for identical pages');
+    assert.equal((await mergedPullCounts(db,project,now+4))?.checkedAt,now+4);
+    const changed=async(url:RequestInfo|URL)=>Response.json(String(url).endsWith('page=1')?page:[
+      {...pull(110),head:{ref:'chief/fix',sha:'c'.repeat(40)}},pull(111)]);
+    const prior=writes();
+    page.shift();
+    page.push(pull(110));
+    assert.equal(await collectMergedPulls(db,project,repo,changed,now+5),true);
+    assert.equal(writes()-prior,4,'one removal, one correction, one addition and the timestamp');
+    assert.equal(sqlite.prepare('SELECT branch FROM merged_pulls WHERE number=110').get()?.branch,'chief/fix');
+    assert.equal((await mergedPullCounts(db,project,now+5))?.week.total,101);
     assert.equal(await collectMergedPulls(db,project,'example/..',read,now+4),false);
     assert.equal(await collectMergedPulls(db,project,repo,async()=>Response.json([{}]),now+4),false);
   });
