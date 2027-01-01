@@ -460,7 +460,15 @@ try {
   assert.match(beforeRetirement,/開発 \/ dev<\/b> · 待ち · 手順を確認したい/);
   await roomCall('dev','agent_register',{kind:'antigravity',room:'review',rename_to:'reviewer'});
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
+  const standbyNotices = await readFile(new URL('../migrations/standby-notices.sql',import.meta.url),'utf8');
+  await database.prepare(standbyNotices.trim()).run();
+  await roomCall('lead','inbox');
+  await roomCall('dev','check',{finished:true,standby:'手空き：次の依頼'});
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
+  await database.prepare("UPDATE agent_tags SET last_check=1 WHERE name='reviewer'").run();
+  await database.prepare("UPDATE room_messages SET sent_at=1 WHERE id=?").bind(openReview.message).run();
+  assert.deepEqual((await roomCall('lead','check',{at_break:true})).standby_attention,['reviewer']);
+  assert.equal((await roomCall('lead','check',{at_break:true})).standby_attention,undefined);
   await roomCall("dev","team_retire",{member:"reviewer",reason:"Finished review",pending:'decline'});
   const summary = await roomCall('lead','check',{message:openReview.message});
   assert.equal(summary.seen,0);

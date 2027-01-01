@@ -1,3 +1,4 @@
+import { standbyAttention } from './standby.ts';
 import { ownerAction } from './owner-action.ts';
 export { ownerAction };
 import { guideNames, runGuide, entryUpdate } from './run-guide.ts';
@@ -440,9 +441,11 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       const report = await session.check(args.status,args.next_check,args,scope);
       const language = tags.rows[0].language ?? 'ja';
       const unclear = args.blocker && !/^(?:オーナー確認[：:]|部署内[：:][^：:]+[：:])\s*\S/u.test(args.blocker);
+      const attention = args.at_break && !report.unread ? await standbyAttention(db,project,who) : [];
       const reminder = args.standby && !tags.rows[0].on_standby && 'request' in report;
       return {
         ...report, language, ...context,
+        ...(attention.length ? {standby_attention:attention} : {}),
         ...(unclear && language==='ja' ? {blocker_hint:'「部署内：相手：質問」か「オーナー確認：質問」で書き、後日の確認は task に移してください。'} : {}),
         ...(args.standby && language==='ja' && !/^(?:呼ばれ待ち|司令室|結果待ち|オーナーのみ|手空き|休止中)[：:]/u.test(args.standby)
           ? {standby_hint:'standby は「呼ばれ待ち：」「結果待ち：」「オーナーのみ：」「手空き：」のどれかで始めると、待っている理由が画面に出ます。'} : {}),

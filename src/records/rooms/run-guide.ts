@@ -457,6 +457,8 @@ notes, cache updates and long threads see shared context (guide=context).
   inbox urgent_only=true when supported. At breaks use at_break=true
   when offered, drain addressed inbox pages and review relevant contacts
   with team_board (full=true for details). Never share private content.
+  For standby_attention, check recent activity before arranging coverage.
+  It signals a pending request, never permission to start a host or take a claim.
 - Use request_update for started with expected Unix milliseconds, then done
   or declined. Verify outcomes before done. Answer all requests to you at a
   break before the next issue. Until then a claim or task naming another

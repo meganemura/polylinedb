@@ -2038,6 +2038,42 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(page,/に記録/);
   });
 
+  it('alerts only the immediate leader once at a break without consuming a standby request',async t=>{
+    const {root,register,approve,sqlite}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const lead=await register('lead'),dev=await register('dev');
+    await lead('team_role_join',{role:'Build'});
+    await dev('team_role_join',{role:'Build'});
+    const ask=async(name:string)=>(await root('send',{room:'work',kind:'request',direct:true,mentions:[name],body:'Private review'})).message;
+    const check=async(call:typeof root)=>(await call('check',{at_break:true})).standby_attention;
+    const age=()=>sqlite.exec("UPDATE agent_tags SET last_check=1 WHERE name IN ('dev','lead'); UPDATE room_messages SET sent_at=1 WHERE kind='request'");
+    await dev('check',{finished:true,standby:'手空き：次の依頼'});
+    const first=await ask('dev');
+    age();
+    assert.equal(await check(lead),undefined,'older store');
+    sqlite.exec(readFileSync(new URL('../migrations/standby-notices.sql',import.meta.url),'utf8'));
+    assert.equal(await check(root),undefined);
+    assert.equal((await lead('check')).standby_attention,undefined);
+    assert.deepEqual(await check(lead),['dev']);
+    assert.equal(await check(lead),undefined);
+    assert.equal((await dev('inbox')).messages[0].id,first);
+    await dev('request_update',{message:first,state:'done'});
+    await dev('check',{finished:true,standby:'手空き：次の依頼',next_check:Date.now()+3600000});
+    await ask('dev');
+    age();
+    assert.equal(await check(lead),undefined);
+    sqlite.exec("UPDATE agent_tags SET next_check=1 WHERE name='dev'");
+    assert.deepEqual(await check(lead),['dev']);
+    await lead('check',{finished:true,standby:'休止中：休暇'});
+    await ask('lead');
+    age();
+    assert.equal(await check(root),undefined);
+    await lead('check',{finished:true,standby:'手空き：次の依頼'});
+    assert.equal(await check(root),undefined);
+    age();
+    assert.deepEqual(await check(root),['lead']);
+  });
+
   it('keeps declared standby visible and flags unanswered requests across shared rosters', async t => {
     const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
     const dev = await register('dev');

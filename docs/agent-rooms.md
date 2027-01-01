@@ -877,6 +877,19 @@ groups the faces by it: Working, Waiting for you, Waiting, On call, Free, Not se
 and Paused, each with its count. Text without such a start stays 待機中 in Waiting,
 and check returns standby_hint. The board never guesses a reason from the text. On entry to standby, review_request may
 identify a read, unfinished request. Verify its outcome before marking it done.
+With operator approval, apply [standby-notices.sql](../migrations/standby-notices.sql)
+once after pd-run.sql. At a break, check with at_break=true can return
+standby_attention, a list of member names. The immediate leader sees a
+member and the parent leader sees a child leader. The recipient must have
+declared standby, with no contact for 15 minutes and no future check
+scheduled. A request must be unstarted for 15 minutes or overdue by that
+long. Paused and retired agents are excluded. Unread mail takes priority.
+
+Each request and recipient pair is flagged at most once across leaders.
+The notice leaves delivery receipts untouched and includes no message text.
+Verify recent work before arranging cover. A notice neither wakes a host
+nor transfers a claim. Use the existing board to review pending requests.
+
 The prefix 休止中： declares a pause. Follow it with the start time, who
 decided it and what resumes it. Board, Rooms and Projects then show 休止中
 for the member even with open requests. A role whose members are all paused
