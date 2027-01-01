@@ -13,11 +13,32 @@ const now=Date.parse(measured_at)+1000;
 const value_coverage={typed:2,total:3,files:7,unread:0,templates_left_out:1,percentage:66.66,
   measured_at,infer_types:true,check_tests:true};
 const generation={target,pin,sha,versions:{ruby:'4.0'},value_coverage};
-const all={methods:6,fixed_names:2,free_renamable:3,share_of_free:0.75,
+const all={tydy_failed:0,methods:6,fixed_names:2,free_renamable:3,share_of_free:0.75,
   switches:['infer_types','check_templates','check_tests','check_db']};
 const run='2025-12-01T0000Z-bbbbbbb';
 const kpi={run,sigfactory:sha,targets:{app:{status:0,scarp:{version:'1.2',flags:[]},kpi:{version:1,everything_on:all}}}};
-const index=[{run,sigfactory:sha,targets:{app:{status:0,target_commit:pin,target_patch:'da9bb43d3e5b'}}}];
+const checked={status:0,asked:6,tydy_failed:0,fixed_names:2,free_renamable:3};
+const index=[{run,sigfactory:sha,targets:{app:{status:0,renamable_tests:checked,target_commit:pin,target_patch:'da9bb43d3e5b'}}}];
+
+it('requires a complete test-inclusive rename run in both saved sources',()=>{
+  const read=(fields:object,saved:unknown=checked)=>{
+    const app=kpi.targets.app;
+    const row={...kpi,targets:{app:{...app,kpi:{...app.kpi,rename:all,everything_on:{...all,...fields}}}}};
+    const meta={...index[0],targets:{app:{...index[0].targets.app,renamable:checked,renamable_tests:saved}}};
+    return renameSamples(source,pin,JSON.stringify(row),JSON.stringify([meta]),now);
+  };
+  for (const tydy_failed of [undefined,null,'0',false,1,-1]) {
+    assert.deepEqual(read({tydy_failed}),[]);
+    assert.deepEqual(read({},{...checked,tydy_failed}),[]);
+  }
+  for (const mismatch of [{status:1},{asked:7},{fixed_names:3},{free_renamable:4}])
+    assert.deepEqual(read({},{...checked,...mismatch}),[]);
+  assert.deepEqual(read({},null),[]);
+  assert.deepEqual(read({methods:2,free_renamable:0,share_of_free:0},{...checked,asked:2,free_renamable:0}),[]);
+  const [zero]=read({free_renamable:0,share_of_free:0},{...checked,free_renamable:0});
+  assert.equal(zero.value,0);
+  assert.match(zero.evidence,/asked=6 fixed_names=2 tydy_failed=0/);
+});
 
 it('keeps different Scarp settings apart at the same commit',async()=>{
   const flags=['--exact-joins'];

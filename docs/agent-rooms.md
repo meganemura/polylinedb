@@ -588,7 +588,12 @@ to the exact ordered flags agreed with the measuring team. Use [] only for
 runs with no flags. A different list skips that sample, even at the same
 commit. Verify all other settings before choosing the method version. The options retain
 the target patch identifier from the index, or patch=none when absent. The run ID gives UTC
-time to the minute. The denominator is methods minus fixed_names.
+time to the minute. For a percentage, everything_on and the index entry
+renamable_tests must both report numeric zero for tydy_failed. The latter
+must have succeeded and agree on asked (methods), fixed_names and
+free_renamable. Older rows without this evidence stay missing. A successful
+ordinary rename run cannot fill the gap. The denominator is asked minus
+fixed_names and must be positive.
 The numerator is free_renamable, including permissions conditional on
 assumptions such as dynamic dispatch. This rate does not establish that
 a rename preserves behavior. Do not map it to a metric requiring

@@ -39,11 +39,17 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
         if (k.share_of_free===null && label(reason)) samples.push({...base,reason});
         continue;
       }
-      const numerator=k.free_renamable,denominator=k.methods-k.fixed_names;
+      // The ordinary rename run can succeed while the test-inclusive run loses verdicts.
+      const checked=meta.renamable_tests;
+      if (k.tydy_failed!==0 || checked?.status!==0 || checked.tydy_failed!==0 ||
+          checked.asked!==k.methods || checked.fixed_names!==k.fixed_names ||
+          checked.free_renamable!==k.free_renamable) continue;
+      const numerator=k.free_renamable,denominator=checked.asked-k.fixed_names;
       if (![numerator,k.methods,k.fixed_names].every(n=>Number.isSafeInteger(n)&&n>=0) ||
           denominator<=0 || numerator>denominator || !Number.isFinite(k.share_of_free) ||
           Math.abs(k.share_of_free-numerator/denominator)>0.000051) continue;
-      samples.push({...base,numerator,denominator,value:100*numerator/denominator});
+      samples.push({...base,numerator,denominator,value:100*numerator/denominator,
+        evidence:base.evidence+' asked='+checked.asked+' fixed_names='+k.fixed_names+' tydy_failed=0'});
     }
   }
   return samples;
