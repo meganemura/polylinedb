@@ -291,7 +291,9 @@ not advertised, refresh tool discovery. If it is still missing, stop. Do
 not call team_retire to pause: a connector that drops unknown fields turns
 that call into a retirement. Check relief_offers before joining. Only the
 named successor, after confirming scope, uses team_relief with action
-accept, role and relieve set to the outgoing name. A successor that already
+accept, role and relieve set to the outgoing name. For short assignments, confirm
+the offer's assignment and finish before accepting. Choose a successor
+who has not joined that role. For continuous work a successor that already
 joined the role can receive and accept the offer without leaving it.
 team_role_join with relieve still accepts when that field is already advertised. Inspect
 recorded_work and role_handoffs. On relief, run step 5 immediately after

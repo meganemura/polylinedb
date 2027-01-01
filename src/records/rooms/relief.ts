@@ -10,7 +10,8 @@ const offerLife = 86400000;
 // Recheck authority, membership and the successor registration at acceptance.
 // Only the joining session can offer its own role. A different agent must lead
 // a strict ancestor. Each offer covers precisely one membership. A successor
-// that already joined the role keeps that membership when the same session did.
+// already in the role keeps that membership, so it cannot inherit a short
+// assignment. Recheck on acceptance in case the successor joined meanwhile.
 const eligible = `WITH RECURSIVE ancestors(role) AS (
     SELECT parent FROM board_roles WHERE project=? AND role=?
     UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
@@ -24,7 +25,8 @@ const eligible = `WITH RECURSIVE ancestors(role) AS (
       AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent IN (s.id,t.id))
       AND NOT EXISTS(SELECT 1 FROM board_members b WHERE b.agent=m.agent AND b.joined<>m.joined)
       AND NOT EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=m.role
-        AND (b.actor<>u.actor OR b.session_id<>u.session_id))
+        AND (b.actor<>u.actor OR b.session_id<>u.session_id
+          OR EXISTS(SELECT 1 FROM staffing_jobs j WHERE j.id=m.opening_id AND j.term='short')))
       AND (SELECT count(*) FROM agent_sessions WHERE project=s.project AND name=s.name)=1
   ), authorized AS (
     SELECT c.*,a.id AS manager,x.actor AS offered_by,x.session_id AS offered_session
@@ -41,15 +43,17 @@ const eligible = `WITH RECURSIVE ancestors(role) AS (
 async function conflict(db:DB,project:string,who:Principal,member:string,role:string,
   successor:string,action:'offer'|'accept',now:number) {
   const [roles,successors,offers] = await db.batch([{
-    sql:`SELECT m.role FROM board_members m JOIN agent_tags t ON t.id=m.agent
+    sql:`SELECT m.role,j.term FROM board_members m JOIN agent_tags t ON t.id=m.agent
+      LEFT JOIN staffing_jobs j ON j.id=m.opening_id
       WHERE m.project=? AND t.name=? ORDER BY m.role`,params:[project,member],
   },{
     sql:`SELECT u.actor=? AND u.session_id=? AS caller,
         EXISTS(SELECT 1 FROM retired_agents WHERE agent=s.id) AS retired,
+        EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=?) AS joined,
         EXISTS(SELECT 1 FROM board_members b WHERE b.agent=s.id AND b.role=?
           AND (b.actor<>u.actor OR b.session_id<>u.session_id)) AS elsewhere
       FROM agent_tags s JOIN agent_sessions u ON u.project=s.project AND u.name=s.name
-      WHERE s.project=? AND s.name=?`,params:[who.actor,who.session,role,project,successor],
+      WHERE s.project=? AND s.name=?`,params:[who.actor,who.session,role,role,project,successor],
   },{
     sql:`SELECT s.name AS successor,o.role,o.offered_at FROM agent_reliefs o
       JOIN agent_tags t ON t.id=o.member JOIN agent_tags s ON s.id=o.successor
@@ -64,6 +68,8 @@ async function conflict(db:DB,project:string,who:Principal,member:string,role:st
     : successors.rows.some(r=>r.retired) ? `${successor} has retired or is paused. Choose an active successor.`
     : successors.rows.length>1 ? `Several sessions are registered as ${successor}. The successor needs a name of its own.`
     : successors.rows[0].elsewhere ? `${successor} joined ${role} from another session. Use that session or another successor.`
+    : roles.rows[0]?.term==='short' && successors.rows[0].joined
+      ? `To preserve the short assignment, choose a successor who has not joined ${role}.`
     : action==='offer' ? `Offer from the session in which ${member} joined ${role}, or as the leader of a role above it.`
     : !offer || offer.role!==role ? `There is no open offer from ${member} for ${role}. Ask ${member} or a leader above the role to offer it.`
     : offer.successor!==successor || !successors.rows[0].caller ? `The open offer names ${offer.successor}. Only that agent can accept it.`
