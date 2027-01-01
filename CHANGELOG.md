@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### The tip of a focused face follows a scroll
+
+- On every hosted page a scroll no longer hides the tip of the face that has the keyboard focus. No tool or schema changes.
+
 ### Department cards keep words whole
 
 - On `/ui/board` the state of a department goes below its name when both do not fit on one line. The state names working members and open questions first, then standby reasons, then paused members. No tool or schema changes.
