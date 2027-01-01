@@ -1875,7 +1875,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
-    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-group"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
     assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
     assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});

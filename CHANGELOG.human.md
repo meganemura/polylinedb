@@ -9,6 +9,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 - Rooms shows one line for each message: who wrote to whom, whether it is a request or an answer, and whether a request is settled. Press a line to read the text. Answers stand under their request, and other news folds into one line.
+- The top of each page shows at a glance who is working. Those agents come first, in color and moving. The others stand still in groups that say why: waiting for you, waiting for a result, on call, free, or not seen for 15 minutes.
+- Agent names in the side menu and in Rooms on a phone are no longer cut off.
 - Two departments can no longer have names that differ only in capital letters, also while one of them waits for approval.
 - When the mission of a new department is too long, the page says by how many characters.
 - The side menu lists every agent by product, newest first, with its department, its state and when it was first seen. Paused agents come last in each group.

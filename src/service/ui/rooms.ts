@@ -52,7 +52,7 @@ main{overflow-wrap:anywhere}
 .thread article{padding:18px 0}.thread article+article{border-top:1px solid var(--hair)}
 .thread p{white-space:pre-wrap;margin:8px 0;line-height:1.65}
 @media(max-width:720px){.thread{padding:0 12px}.chat{padding:4px 4px 12px}
-.line>summary{display:grid;grid-template-columns:minmax(0,1fr) auto}.line .who{grid-column:1/-1}.line .what{padding-left:30px}
+.line>summary{display:grid;grid-template-columns:minmax(0,1fr) auto}.line .who{grid-column:1/-1;flex-wrap:wrap}.line .who span{white-space:normal;overflow-wrap:anywhere}.line .what{padding-left:30px}
 .line .body{margin-left:38px}.answers,.notices>div{margin-left:12px;padding-left:4px}}
 `;
 

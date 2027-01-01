@@ -73,8 +73,9 @@ handoff before closing it. Never infer completion from age, a read or a reply.
 If the whole list conflicts, inspect unfinished requests before correcting it.
 When work is finished and you are waiting to be called, use check with
 finished=true and standby describing who will wake you or when. Omit status.
-For a confirmed coordinator wake route start standby with 司令室：. Use
-オーナーのみ： only when nobody else can wake you. Otherwise use plain text.
+Start standby with what you wait for: 呼ばれ待ち： for a call from someone,
+結果待ち： for CI or another outside result, オーナーのみ： only when nobody else
+can wake you, 手空き： when you are finished and free for the next work.
 On review_request, compare the request with the delivered result before
 marking it done. Never ask the owner to close an agent request.
 When paused rather than waiting for work, start standby with 休止中：and give

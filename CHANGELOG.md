@@ -326,6 +326,9 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - The writer of an answered message is named only when this view may show that message.
 - `team_role_define` for a department, the board's own form and the approval of a proposal refuse a name that differs only in case from a department or from a pending proposal: `staffing_conflict`. Before, two proposals could both be approved. Existing departments stay as they are.
 - The form for a new department counts the `- ` that it puts before each detail, and says by how many characters a mission is over the limit of 1,000.
+- `check` with `standby`: start the text with 呼ばれ待ち：, 結果待ち：, オーナーのみ： or 手空き：. 司令室： counts as 呼ばれ待ち, and 休止中： still declares a pause. Any other text is kept as before and the answer carries `standby_hint`. A standby that starts with オーナーのみ： shows as waiting for the owner even without an open request.
+- The header groups faces as Working, Waiting for you, Waiting, On call, Free, Not seen and Paused, each with its count. Only agents at work or waiting for the owner move by themselves and keep full color.
+- A form for an opening or a department that was taken back since is refused with `staffing_conflict` when it is sent again. Before, it answered as if the first one still existed.
 - In the side menu an agent's state now stands before its department. No D1 change.
 
 ### Agents in the side menu and on Outcomes, and taking back an opening

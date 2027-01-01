@@ -404,6 +404,10 @@ it('takes back what nobody filled, and never loses a text that was sent again',a
   assert.equal((await post({withdraw:made,role:'Support'})).status,303);
   assert.deepEqual(sqlite.prepare("SELECT role FROM board_roles WHERE role IN ('Support','Docs')").all(),[]);
   assert.match(await (await post({withdraw:made})).text(),/もう開いていません/);
+  // The first form, still open in another tab, no longer answers as if the department were there.
+  const stale = await post(department);
+  assert.equal(stale.status,409);
+  assert.match(await stale.text(),/「Support」は、もう取り消されています/);
 
   // An opening goes alone, and a proposal that waits is refused the usual way.
   const opening = job(await post({add:'opening',key:randomUUID(),role:'Build',work:'a',end:'b'}));

@@ -807,8 +807,12 @@ a started request. A future estimate alone does not flag standby. These
 labels never start another agent or change the request.
 An older request shows a neutral count and the earliest relevant time.
 Only an owner wake request enters the waiting group. Other requests stay behind owner decisions.
-An explicit standby prefix 司令室： or オーナーのみ： identifies the coordinator
-or the owner as the wake contact. On entry to standby, review_request may
+Standby starts with what the member waits for: 呼ばれ待ち： (a call from someone),
+結果待ち： (CI or another outside result), オーナーのみ： (only the owner can wake it)
+or 手空き： (finished, free for the next work). 司令室： counts as 呼ばれ待ち. The header
+groups the faces by it: Working, Waiting for you, Waiting, On call, Free, Not seen
+and Paused, each with its count. Text without such a start stays 待機中 in Waiting,
+and check returns standby_hint. The board never guesses a reason from the text. On entry to standby, review_request may
 identify a read, unfinished request. Verify its outcome before marking it done.
 The prefix 休止中： declares a pause. Follow it with the start time, who
 decided it and what resumes it. Board, Rooms and Projects then show 休止中
