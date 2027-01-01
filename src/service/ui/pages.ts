@@ -676,8 +676,8 @@ export function issuePage(view: IssueView, viewer: Viewer, counts: TabCounts, to
     + `${view.parent === null ? '' : `<a href="${escape(issueHref(view.parent.id))}">${icon('link', true)}Parent ${escape(view.parent.id)}</a>`}</nav>`
     + `<h1 class="issue-title"${lang(text)}>${escape(text)}</h1><div class="chips">${statusChip(issue.status)}${priorityChip(issue.priority)}<span class="chip o">${escape(issue.type)}</span><span class="chip o mono">${escape(id)}</span></div>`
     + `<div class="chips" aria-label="Labels">${issue.labels.length === 0 ? '<span class="hint">No labels.</span>' : issue.labels.map(labelChip).join('')}</div>${since}`;
-  return document({ title: `${id} ${shortTitle(issue.body, 40)}`, viewer, counts, bar: bar === '' ? undefined : bar,
-    body: `${role}${top}${head}<div class="issue-grid"><div class="stack">${cards.join('')}</div><div class="stack">${aside.join('')}</div></div>` });
+  return document({ title: `${id} ${shortTitle(issue.body, 40)}`, viewer, counts,
+    body: `${role}${top}${head}${bar}<div class="issue-grid"><div class="stack">${cards.join('')}</div><div class="stack">${aside.join('')}</div></div>` });
 }
 
 /** A short page for a result the fixed script did not show in place: a refusal, or a note that did not save. */

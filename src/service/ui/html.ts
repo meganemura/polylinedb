@@ -322,7 +322,7 @@ ${dark ? `<meta name="theme-color" content="${palette.dark.bg}" media="(prefers-
 <link rel="icon" type="image/svg+xml" sizes="any" href="${faviconHref}">`;
 }
 
-export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; bar?: string; footer?: string }): string {
+export function document(page: { title: string; body: string; viewer: Viewer; counts: TabCounts; tab?: Tab; footer?: string }): string {
   const footer = page.footer ?? `As of ${escape(fullTime(page.viewer.now, page.viewer.zone))}. Every time on this page is ${escape(zoneLabel(page.viewer.zone))}.`;
   return `<!doctype html>
 <html lang="en">
@@ -331,10 +331,10 @@ ${pageHeadMetadata(page.title, true)}
 <script type="speculationrules">${speculationRules}</script>
 <style>${styles}${(page.viewer.panel || page.viewer.strip)?rosterStyles:''}</style>
 </head>
-<body${page.bar ? ' class="has-bar"' : ''}>
+<body>
 ${pageHeader(page)}
 <main id="main">
-${page.bar ?? ''}${page.body}
+${page.body}
 <p class="foot">${footer}</p>
 </main>
 <script>${pageScript}</script>

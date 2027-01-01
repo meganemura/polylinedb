@@ -33,7 +33,7 @@ ${panelStyles}
   color-scheme:light dark;
   --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
-  --head-h:56px;--tab-h:60px;--bar-h:60px;--r:16px;--r2:12px;
+  --head-h:56px;--tab-h:60px;--r:16px;--r2:12px;
   ${tokens(palette.light)}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){${tokens(palette.dark)}}}
@@ -42,7 +42,6 @@ html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);font-synthesis:none;-webkit-font-smoothing:antialiased;
   padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 24px)}
-body.has-bar{padding-bottom:calc(var(--tab-h) + var(--bar-h) + env(safe-area-inset-bottom) + 32px)}
 a{color:inherit}
 h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
 h1,h2,h3{line-height:1.2;letter-spacing:-.015em}
@@ -222,7 +221,7 @@ progress::-moz-progress-bar{background:var(--c,var(--agents));border-radius:4px}
 .issue-grid{display:grid;gap:16px;margin-top:16px}
 .issue-grid>*{min-width:0}
 .stack{display:grid;gap:16px;align-content:start}
-.card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:16px;scroll-margin:calc(var(--head-h) + 12px) 0 calc(var(--tab-h) + var(--bar-h) + 24px)}
+.card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:16px;scroll-margin:calc(var(--head-h) + 12px) 0 calc(var(--tab-h) + 24px)}
 .attachments img{display:block;max-width:100%;max-height:60vh;margin:12px 0 4px}
 .card>h2,.card summary h2{font-size:17px;font-weight:800;margin-bottom:12px}
 .card.themed{border:2px solid var(--c);background:var(--surface)}
@@ -235,12 +234,9 @@ progress::-moz-progress-bar{background:var(--c,var(--agents));border-radius:4px}
 .kv dd{overflow-wrap:anywhere}
 .since{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:8px 12px;border-radius:var(--r2);background:var(--cw);color:var(--ink);font-size:14px;font-weight:600}
 .since .i{color:var(--c)}
-.bar{position:fixed;left:0;right:0;z-index:25;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;height:var(--bar-h);padding:8px 12px;
-  background:var(--surface);border-top:1px solid var(--hair);box-shadow:0 -8px 20px rgba(15,18,32,.10)}
-.bar>.btn,.bar form{flex:1 1 0;min-width:0}
-.bar form .btn{width:100%}
-.bar .btn{min-height:44px;padding:0 8px;font-size:15px}
-.bar .grow{flex:1.4 1 0}
+/* In the flow of the page, so it covers nothing at any width. */
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.bar .btn{min-height:44px;padding:0 16px;font-size:15px}
 .tl{margin:0;padding:0 0 0 22px;border-left:2px solid var(--hair);margin-left:6px}
 .tl>li{position:relative;padding:0 0 18px;min-width:0}
 .tl>li::before{content:"";position:absolute;left:-30px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--surface);border:3px solid var(--c,var(--edge))}
@@ -280,7 +276,7 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .hero h1{font-size:36px}
 }
 @media (min-width:1000px){
-  body,body.has-bar{padding-bottom:48px}
+  body{padding-bottom:48px}
   .top{--head-h:64px;gap:8px;padding-inline:max(24px,env(safe-area-inset-left))}
   .brand span{display:inline}
   .tabs{position:static;display:flex;min-width:0;gap:2px;margin-left:16px;padding:0;background:none;border:0;view-transition-name:none}
@@ -291,8 +287,7 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
   .tabs .n{position:static;margin-left:2px}
   main{padding-top:24px}
   .issue-grid{grid-template-columns:minmax(0,1fr) 340px;align-items:start}
-  .bar{position:sticky;top:calc(var(--head-h) + 8px);bottom:auto;left:auto;right:auto;margin:0 0 16px;height:auto;padding:8px;border:1px solid var(--hair);border-radius:var(--r);box-shadow:none}
-  .card{scroll-margin:calc(var(--head-h) + 84px) 0 24px}
+  .card{scroll-margin:calc(var(--head-h) + 12px) 0 24px}
 }
 @media (min-width:1100px){
   main{padding-inline:32px}

@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### The actions of an issue page stay in the page
+
+- `/ui/i/ID` draws its toolbar (`.bar`) below the labels instead of fixing it over the page. `body.has-bar` is gone. The buttons and their forms are unchanged.
+
 ### One header over the side panel
 
 - Hosted `/ui` pages wrap the header and the side panel in `.frame`. The brand is in the header, and the panel hangs from the header's lower edge. Below 971px the agents scroll away and the menu button and the logo stay.

@@ -185,7 +185,7 @@ export const panelStyles = `
   .frame.small .side-panel{height:calc(100dvh - var(--home-h))}
   .side-panel{display:none;width:min(300px,100vw);box-shadow:8px 16px 25px #1016341a}
   body:has(.panel-toggle:checked) .side-panel{display:flex}
-  body:has(.side-panel):not(.has-bar){padding-bottom:24px}
+  body:has(.side-panel){padding-bottom:24px}
 }
 @media(prefers-reduced-motion:reduce){.home .brand b,.home .brand span,.frame .roster{transition:none!important}}
 `;
