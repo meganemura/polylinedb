@@ -93,7 +93,9 @@ not evidence of progress. It also provides a starter line.
    team_retire with pause_role still offers a pause for a connector that
    already shows that field.
    The outgoing agent must hold only this role. The successor must have
-   one registration. Refresh an offer by repeating it. It expires in 24 hours.
+   one registration. A short assignment requires a successor outside that
+   role. Joining the role separately makes a pending short offer ineligible.
+   Refresh an offer by repeating it. It expires in 24 hours.
 3. The successor checks pd_run.relief_offers, confirms the mission and
    scope with the owner once and calls team_relief with action accept, role
    and relieve (the outgoing name). team_role_join with relieve still
