@@ -794,7 +794,10 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(pageHtml,/class="side-panel"/);
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
-      assert.ok(head.includes("<b>writer</b>"));
+      const names = [...head.matchAll(/ title="([^" ]+) · [^"]+" aria-label="\1 · /g)].map(match=>match[1]);
+      assert.ok(names.includes('writer'));
+      assert.ok(head.includes('x'+names.length+' Agents'));
+      assert.doesNotMatch(head,/<b>|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.doesNotMatch(side,/agent=writer/);
@@ -1869,7 +1872,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
-    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-label">休止中 1人<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count">x1 Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
     assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
     assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});

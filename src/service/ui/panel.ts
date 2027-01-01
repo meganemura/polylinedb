@@ -105,20 +105,19 @@ export const panelStyles = `
 
 export const rosterStyles = `
 .top:has(.roster){position:relative;height:auto;min-height:var(--head-h);padding-block:6px}
-.roster{position:relative;flex:1;min-width:0;white-space:nowrap}
-.roster-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:3px}
-.roster-row.resting{margin-top:6px;padding:3px 6px;border-radius:10px;background:var(--hair)}
+.roster{display:flex;align-items:center;gap:12px;flex:1;min-width:0;white-space:nowrap}
+.roster>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0}
+.roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px;max-width:100%}
+.roster-row.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}
 .roster-row+.roster-row.resting a:hover{background:var(--surface)}
-.roster-label{align-self:center;padding-right:6px;color:var(--ink2);font-size:12px;flex:none}
-.roster a{min-width:0;width:max-content;max-width:148px;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;padding:3px 6px;min-height:46px;border-radius:9px;color:var(--ink);font-size:12px;line-height:1.25;text-decoration:none}
+.roster-count{flex:none;color:var(--ink2);font-size:13px;font-weight:600}
+.roster-row .roster-count{margin-right:6px;font-size:12px}
+.roster a{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:9px}
 .roster a:focus-visible{outline-offset:-3px}
 .roster svg{display:block}
-.roster b{max-width:100%;min-width:0;text-align:center;white-space:normal;overflow-wrap:anywhere}
-.roster small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .context-links small{color:var(--ink2);font-size:12px}
 .roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
-.roster-count{display:none}@media(max-width:970px){.roster-count{display:block;flex:none;align-self:center;font-size:11px}}
-@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster-row{gap:2px;flex-wrap:nowrap;overflow-x:auto}.roster a{width:max-content;flex:none}}
+@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .top:has(.roster) .who{flex:none;max-width:30%}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
