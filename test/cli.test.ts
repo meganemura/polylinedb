@@ -163,8 +163,9 @@ test('CLI wait returns a new commit within about 2 seconds and a timeout cursor 
   assert.equal(run(['wait', '--timeout', '1'], { status: 2 }).error.message, 'Wait requires --since');
   const pending = startCommand(cwd, directory, ['wait', '--since', String(quiet.next_since), '--incarnation', quiet.incarnation, '--timeout', '5', '--kind', 'commented']);
   await delay(1200);
-  const committedAt = Date.now();
   run(['comment', '1', '--body', 'while waiting']);
+  // Start the response clock once the writer confirms the commit.
+  const committedAt = Date.now();
   const finished = await pending;
   const waitedMs = Date.now() - committedAt;
   assert.equal(finished.status, 0, finished.stderr);
