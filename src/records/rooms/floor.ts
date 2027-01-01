@@ -3,7 +3,7 @@
  * users, done. It reads and decides nothing else: what a box looks like belongs to the page.
  */
 import type { SqlExecutor } from '../store/sql.ts';
-import { withFormerNames } from './rename-role.ts';
+import { withFormerNames, departmentNames, formerLabels, slug } from './rename-role.ts';
 import { metricsMissing } from './metrics.ts';
 import { latestReleaseTimes } from './pulls.ts';
 
@@ -29,7 +29,6 @@ export type FloorOptions = {
 const week = 7*86_400_000;
 const repository = 'repo:';
 // An issue nobody placed still names its department by a label such as role:owner-screens.
-const slug = (name: string) => name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu,'-');
 const time = (value: unknown) => value === null || value === undefined ? null : Date.parse(String(value));
 
 /** project is the board's key and current the name its issues carry. Null while migrations/metrics.sql is missing. */
@@ -37,9 +36,7 @@ export async function floor(db: DB, project: string, current: string, {released 
   // The oldest closing that can still matter: one in sight, or one that waits for the next release.
   const since = Math.min(now-doneFor,...released.values());
   const read = await withFormerNames(history=>db.batch([
-    {sql:`SELECT d.name,${history?'r.old_name':'NULL'} AS former FROM departments d
-      ${history?'LEFT JOIN department_renames r ON r.project=d.project AND r.department=d.id':''}
-      WHERE d.project=? AND d.closed IS NULL ORDER BY d.id`,params:[project]},
+    departmentNames(project,history),
     {sql:`WITH held(issue,name) AS (
         SELECT c.issue_id,s.name FROM issue_claims c JOIN memory_store_identity d ON d.singleton=1 AND d.incarnation=c.incarnation
         JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
@@ -56,10 +53,7 @@ export async function floor(db: DB, project: string, current: string, {released 
   if (!read) return null;
   const [departments,rows] = read as [typeof read[number],typeof read[number]];
   const bySlug = new Map(departments.rows.map(row => [slug(String(row.name)),String(row.name)]));
-  for (const row of departments.rows) if (row.former) {
-    const key=slug(String(row.former));
-    if (!bySlug.has(key)) bySlug.set(key,String(row.name));
-  }
+  for (const [key,name] of formerLabels(departments.rows)) bySlug.set(key,name);
   return rows.rows.flatMap((row): Box[] => {
     const labels = JSON.parse(String(row.labels_json)) as string[];
     const named = labels.filter(label => label.startsWith('role:')).map(label => bySlug.get(slug(label.slice(5)))).find(name => name !== undefined);

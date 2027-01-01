@@ -282,6 +282,14 @@ it('routes a ready label through successive department names without editing the
   assert.equal((await chief('check',{finished:true})).issue,undefined);
   assert.equal((await typist('check',{finished:true})).issue,id);
   assert.equal(sqlite.prepare('SELECT labels_json FROM issues WHERE id=?').get(id)?.labels_json,labels);
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run('["ready","role:first-name"]',id);
+  assert.equal(await department(),'Syntax');
+  await chief('team_role_update',{role:'Tools',new_name:'First-Name'});
+  assert.equal(await department(),'First-Name');
+  assert.equal((await typist('check',{finished:true})).issue,undefined);
+  await chief('team_role_update',{role:'First-Name',new_name:'Build'});
+  assert.equal(await department(),null);
+  assert.equal((await typist('check',{finished:true})).issue,undefined);
 });
 
 it('department renames preserve membership, ancestry and former names', async t=>{

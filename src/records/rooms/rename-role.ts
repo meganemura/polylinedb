@@ -13,6 +13,23 @@ export async function withFormerNames<T>(read:(history:boolean)=>Promise<T>):Pro
   }
 }
 
+export const slug = (name: string) => name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu,'-');
+export function departmentNames(project:string,history:boolean) {
+  return {sql:`SELECT d.name,${history?'r.old_name':'NULL'} AS former FROM departments d
+      ${history?'LEFT JOIN department_renames r ON r.project=d.project AND r.department=d.id':''}
+      WHERE d.project=? AND d.closed IS NULL ORDER BY d.id`,params:[project]};
+}
+
+export function formerLabels(rows:readonly Record<string,unknown>[]) {
+  const live=new Set(rows.map(row=>slug(String(row.name))));
+  const candidates=new Map<string,string|null>();
+  for (const row of rows) if (row.former) {
+    const key=slug(String(row.former)),name=String(row.name);
+    if (!live.has(key)) candidates.set(key,candidates.has(key) && candidates.get(key)!==name ? null : name);
+  }
+  return [...candidates].filter((entry):entry is [string,string]=>entry[1]!==null);
+}
+
 export async function currentRole(db:DB,project:string,role:string) {
   try {
     const [result] = await db.batch([{
