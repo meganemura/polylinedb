@@ -6,7 +6,7 @@
 // A close or update rejected for `resources_reason` is not retried either, because without it an older Worker would close with no recorded reason.
 // A create rejected for `discovered_from` is not retried either, because without it an older Worker would file the issue with no record of where it was found.
 import { PolylinedbError, type Comment, type Issue, type SearchMatch, type ShownComment, type Star } from '../records/index.ts';
-import { issueRow, commentRow, shownCommentRow, starRow, issueSortKey } from '../records/persistence/persistence.ts';
+import { briefRow, issueCounts, issueRow, commentRow, shownCommentRow, starRow, issueSortKey } from '../records/persistence/persistence.ts';
 import type { Operation, OperationResult } from '../records/index.ts';
 import { memoryRow } from '../records/persistence/persistence.ts';
 import { parseMemoryId, parseMemoryRevision, observedMemoryProject } from '../records/index.ts';
@@ -491,6 +491,40 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       return withLandOrder ? { ...output, land_order: landOrder(row.land_order, shown.id) } : output;
     }
     case 'list': case 'search': case 'dependency_worklist': {
+      if (operation.count_only || operation.view === 'brief') {
+        const accepts = (item: { status: string; priority: number }) =>
+          (operation.priority === undefined || operation.priority === item.priority) &&
+          (operation.op === 'dependency_worklist'
+            ? operation.state === 'ready' ? item.status === 'open' : item.status !== 'closed'
+            : operation.status === undefined || operation.status === item.status);
+        if (operation.count_only) {
+          const { counts } = known(value, ['counts']);
+          if (!Array.isArray(counts) || counts.length > statuses.length * 5) return invalid();
+          const page = issueCounts(counts.map(entry => {
+            const bucket = known(entry, ['status', 'priority', 'count']);
+            return { ...bucket, total: bucket.count };
+          }));
+          const keys = page.counts.map(bucket => bucket.status + ':' + bucket.priority);
+          if (new Set(keys).size !== keys.length || !page.counts.every(accepts)) return invalid();
+          return page;
+        }
+        const row = known(value, ['issues', 'next_cursor']);
+        if (!Array.isArray(row.issues) || row.issues.length > operation.limit) return invalid();
+        let previous = operation.after === undefined ? '' : issueSortKey(operation.after);
+        const issues = row.issues.map(entry => {
+          const fields = known(entry, ['id', 'title', 'status', 'priority', 'labels', 'claim_holder', 'updated_at']);
+          const item = briefRow(fields);
+          const key = issueSortKey(item.id);
+          if (key <= previous || !accepts(item) || JSON.stringify(fields.labels) !== JSON.stringify(item.labels)
+            || (operation.label !== undefined && !item.labels.includes(operation.label))
+            || (operation.op === 'list' && operation.claimed !== undefined && operation.claimed !== (item.claim_holder !== null))) return invalid();
+          previous = key;
+          return item;
+        });
+        const next_cursor = row.next_cursor === null ? null : parseIssueId(row.next_cursor);
+        if (next_cursor !== null && (issues.length !== operation.limit || next_cursor !== issues.at(-1)?.id)) return invalid();
+        return { issues, next_cursor };
+      }
       const withMatches = operation.op === 'search' && operation.with_matches === true;
       const withLandOrder = operation.op === 'list' && operation.with_land_order === true;
       const row = known(value, withMatches ? ['issues', 'next_cursor', 'matches'] : withLandOrder ? ['issues', 'next_cursor', 'land_order'] : ['issues', 'next_cursor']);

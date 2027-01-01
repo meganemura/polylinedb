@@ -157,3 +157,41 @@ export function storedCommentRow(row: Record<string, unknown>): StoredComment {
     || comment.handle === undefined || comment.via === undefined || comment.reply_to === undefined) throw new PolylinedbError('invalid_store', 'Stored comment is invalid', 500);
   return { ...comment, version: comment.version, updated_at: comment.updated_at, updated_by: comment.updated_by, handle: comment.handle, via: comment.via, reply_to: comment.reply_to };
 }
+
+export type BriefIssue = Pick<Issue,'id'|'status'|'priority'|'labels'|'updated_at'> & {
+  title: string; claim_holder: string | null;
+};
+export type BriefPage = { issues: BriefIssue[]; next_cursor: string | null };
+export type IssueCounts = { counts: { status: Status; priority: number; count: number }[] };
+export const compactSchemas = {
+  view: { const: 'brief', description: 'Only ID, first-line title, status, priority, labels, active claim holder and updated time.' },
+  count_only: { type: 'boolean', description: 'Count all matches after the cursor by status and priority, ignoring limit. No rows or cursor.' },
+};
+
+function heading(value: unknown): string {
+  if (typeof value !== 'string') return invalid('Missing issue heading');
+  const line = value.split(/[\r\n]/,1)[0].trim();
+  // encodeInto never writes a partial code point.
+  const {read} = new TextEncoder().encodeInto(line,new Uint8Array(120));
+  return line.slice(0,read);
+}
+
+export function briefRow(row: Record<string,unknown>): BriefIssue {
+  if (typeof row.title !== 'string' || /[\r\n\0]/.test(row.title) || new TextEncoder().encode(row.title).length > 120)
+    return invalid('Invalid brief title');
+  return { id:id(row.id), title:row.title, status:enumeration(row.status,'status',statuses),
+    priority:integer(row.priority,'priority',0,4), labels:labels(row.labels),
+    claim_holder:row.claim_holder === null ? null : name(row.claim_holder,'claim_holder'),
+    updated_at:text(row.updated_at,'updated_at') };
+}
+
+export function briefPage(rows: readonly Record<string,unknown>[], limit: number): BriefPage {
+  const issues = rows.slice(0,limit).map(row=>briefRow({...row,title:heading(row.heading),labels:JSON.parse(String(row.labels_json))}));
+  return { issues, next_cursor:rows.length > limit ? issues.at(-1)?.id ?? null : null };
+}
+
+export function issueCounts(rows: readonly Record<string,unknown>[]): IssueCounts {
+  const counts = rows.map(row=>({status:enumeration(row.status,'status',statuses),
+    priority:integer(row.priority,'priority',0,4),count:integer(row.total,'count',1,Number.MAX_SAFE_INTEGER)}));
+  return { counts };
+}

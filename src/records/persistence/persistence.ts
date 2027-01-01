@@ -1,6 +1,6 @@
 // Exposes the storage contract and record decoding shared by adapters; command dispatch uses the command entry.
 export type { SqlExecutor, SqlStatement } from '../store/sql.ts';
-export { issueRow, commentRow, storedCommentRow, shownCommentRow } from '../store/issue-record.ts';
+export { briefRow, issueCounts, issueRow, commentRow, storedCommentRow, shownCommentRow } from '../store/issue-record.ts';
 export { starRow } from '../posts/posts.ts';
 export { memoryRow, memorySortKey } from '../memories/memories.ts';
 export { claimRow, claimRequestRow } from '../claims/claims.ts';

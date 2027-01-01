@@ -175,6 +175,8 @@ Ordinary issue commands accept --observed-memory-revision TOKEN for a project me
 Unfiltered list/search check the token's project; current does not certify complete retrieval.
 
 STATUS: open, in_progress, deferred, closed.
+Use --view brief for titles instead of bodies, or --count-only for counts by status and priority
+after the cursor (ignores limit). Both omit matches and cannot include land order.
 FILTERS: --tool, --project, --status, --type, --priority, --label, --after, --limit.
 --tool identifies the affected tool or component, such as compiler or editor.
 create, comment, comment edit, post and update accept --body-file PATH instead of --body.

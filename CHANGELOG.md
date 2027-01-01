@@ -320,6 +320,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
+
 ### The top mission, approved in a conversation
 
 - `team_role_update` registers a mission of the top role that the owner approved in the caller's own conversation. It takes `mission`, `previous`, `owner_words` and `approved_at` (Unix ms), and returns `before`, `changed` and `asked`. The caller has to be a member of the top role in the session that joined it, leader or not.

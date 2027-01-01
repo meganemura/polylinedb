@@ -62,6 +62,9 @@ export function parseOperation(value: unknown): Operation {
 // The domains see issue ids and current project names. A caller sees current keys, and a note for each name that moved.
 // A key that is not an id makes the domains refuse, so only then are the keys read and the operation run again, and the
 // current keys are read beside the operation: a caller that names ids pays no read before or after it.
+export type FullResult = Exclude<OperationResult, import('./store/issue-record.ts').BriefPage | import('./store/issue-record.ts').IssueCounts>;
+export function executeOperation(db: SqlExecutor, operation: Operation & { op: 'list' | 'search' | 'dependency_worklist'; view?: never; count_only?: false }, caller: string | Actor, store?: MemoryStore): Promise<FullResult>;
+export function executeOperation(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult>;
 export async function executeOperation(db: SqlExecutor, operation: Operation, caller: string | Actor, store?: MemoryStore): Promise<OperationResult> {
   const { operation: placed, notes, beforeProjectMoves } = await routeProject(db, operation);
   if (beforeProjectMoves) db = {reads:db.reads, batch:db.batch.bind(db), beforeProjectMoves};

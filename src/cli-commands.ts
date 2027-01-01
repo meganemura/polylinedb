@@ -93,6 +93,7 @@ const commandFlags: Record<string, readonly string[]> = {
   list: ['tool', 'project', 'status', 'type', 'priority', 'label', 'after', 'limit', 'claimed', 'with-land-order'],
   search: ['tool', 'project', 'status', 'type', 'priority', 'label', 'after', 'limit'],
 };
+for (const command of ['list', 'search', 'ready', 'blocked']) commandFlags[command] = [...commandFlags[command], 'view', 'count-only'];
 for (const command of ['create', 'show', 'list', 'search', 'comment', 'comment_edit', 'update', 'close', 'reopen']) commandFlags[command] = [...(commandFlags[command] ?? []), 'observed-memory-revision'];
 // Each item verb names what the caller does; the first two add an item, the rest move one from open to the state named here.
 const itemAdds: Record<string, 'ask' | 'check'> = { item_ask: 'ask', item_check: 'check' };
@@ -140,6 +141,10 @@ function invalid(message: string): never { throw new PolylinedbError('invalid_in
 function writeOperationResult(operation: Operation, result: OperationResult, human: boolean): void {
   if (!human) {
     process.stdout.write(JSON.stringify(result) + '\n');
+    return;
+  }
+  if ('counts' in result) {
+    process.stdout.write(result.counts.map(row => row.status + '  P' + row.priority + '  ' + row.count).join('\n') + '\n');
     return;
   }
   const terminal = { stdoutIsTTY: process.stdout.isTTY, env: process.env };
@@ -229,7 +234,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'clear-blocker', 'decline', 'cancel', 'return'].includes(name) ? 'true' : args[++index];
+    const value = ['count-only', 'clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'clear-blocker', 'decline', 'cancel', 'return'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
     if (previous.length && !['label', 'expect', 'issue', 'kind', 'option', 'add', 'remove'].includes(name)) invalid(`Duplicate flag ${arg}`);
@@ -738,7 +743,9 @@ async function main(argv: readonly string[]): Promise<void> {
     return id;
   };
   if (one('observed-memory-revision') !== undefined) raw.observed_memory_revision = one('observed-memory-revision');
-  if (command === 'search') raw.with_matches = true;
+  if (one('view') !== undefined) raw.view = one('view');
+  if (flags.has('count-only')) raw.count_only = true;
+  if (command === 'search' && !raw.view && !raw.count_only) raw.with_matches = true;
   if (commentOperands) { raw.id = expandedId(operands[0]); raw.comment_id = operands[1]; }
   for (const [flag, key] of [['handle', 'handle'], ['via', 'via'], ['reply-to', 'reply_to']] as const) if (one(flag) !== undefined) raw[key] = one(flag);
   if (command === 'posts') {
