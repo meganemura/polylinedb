@@ -10,7 +10,25 @@ export type FaceOptions = {
   title?: string;
   state?: FaceState;
   motion?: 'auto' | 'always' | 'hover' | 'off';
+  // The product behind the agent. Any label other than these gets a plain line.
+  kind?: 'claude' | 'codex' | 'grok' | 'antigravity' | (string & {});
 };
+
+// The ground a face stands on, six units high under the 48-unit square, so the
+// line covers whole pixels at 16, 24 and 48. Each product has its own pattern,
+// because color alone fails for some readers. The colors come from each
+// product's own pages. No logo or mark is drawn.
+type Strip = readonly [fill: string, d: string];
+const bar = (x: number, width: number) => `M${x} 48h${width}v6h-${width}z`;
+const dot = (x: number) => `M${x} 51a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`;
+const grounds: Record<string, { label: string; strips: readonly Strip[] }> = {
+  claude: { label: 'Claude', strips: [['#d97757', bar(6, 36)]] },
+  codex: { label: 'Codex', strips: [['#6257ff', [6, 16, 26, 36].map(dot).join('')]] },
+  // Black and white in turn, so one of them shows on any background.
+  grok: { label: 'Grok', strips: [['#ffffff', bar(6, 6) + bar(21, 6) + bar(36, 6)], ['#000000', bar(12, 9) + bar(27, 9)]] },
+  antigravity: { label: 'Antigravity', strips: [['#3186ff', bar(6, 9)], ['#00b95c', bar(15, 9)], ['#fbbc04', bar(24, 9)], ['#fc413d', bar(33, 9)]] },
+};
+const plainGround: Strip = ['#8a91a8', 'M6 48h36v3h-36z'];
 
 const palette = ['#b9a5ff', '#64dac0', '#eda9d5', '#ffb66e', '#94cefb', '#f69eac'];
 const outlines = [
@@ -125,7 +143,10 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
   const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
   const ink = r * 299 + g * 587 + b * 114 < 126000 ? '#fff' : '#1b2436';
   const [eyes, width, mouth] = expressions[state];
-  const title = options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state);
+  const { kind } = options;
+  const known = kind !== undefined && Object.hasOwn(grounds, kind) ? grounds[kind] : undefined;
+  const product = known?.label ?? (kind === 'unknown' ? '' : kind);
+  const title = (options.title?.trim() || name + ', ' + (state === 'waiting' ? 'waiting for owner' : state)) + (product ? ' · ' + product : '');
   const small = size < 24;
   const children = [element('title', {}, title)];
   const body =
@@ -170,11 +191,15 @@ function draw<T>(element: ElementFactory<T>, options: FaceOptions): T {
     children.push(element('style', {}, frames.join('') +
       (motion === 'always' ? rule : '@media(prefers-reduced-motion:no-preference){' + rule + '}')));
   }
+  // Drawn beside the moving group, never inside it: the ground stays still
+  // while the face hops. A group here would catch the motion rules too.
+  if (kind !== undefined) for (const [fill, d] of known?.strips ?? [plainGround]) children.push(element('path', { d, fill }));
   const face = element('g', { fill: 'none', stroke: ink, strokeLinecap: 'round' },
     element('g', { transform: `translate(${(hash >>> 8) % 3 - 1} ${small ? 2 : 0})` }, ...features));
   if (motion === 'off') children.push(body, face);
   else children.push(element('g', {}, body, face));
-  return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size, height: size, viewBox: '0 0 48 48',
+  return element('svg', { xmlns: 'http://www.w3.org/2000/svg', width: size,
+    height: kind === undefined ? size : size * 1.125, viewBox: kind === undefined ? '0 0 48 48' : '0 0 48 54',
     // Gestures may leave the square by a few units. Never cut them at the edge.
     overflow: 'visible', role: 'img', 'aria-label': title, className: cls, opacity: state === 'offline' ? .65 : 1 }, ...children);
 }

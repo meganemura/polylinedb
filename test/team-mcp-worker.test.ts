@@ -1820,7 +1820,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(updated,/dept=Build">Build/);
     assert.match(updated,/id="dept-Build"/);
     assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="24"[^>]*pdface-waiting-/);
-    assert.match(updated,/aria-label="a-peer · オーナー待ち"/);
+    assert.match(updated,/aria-label="a-peer · オーナー待ち · [^"]+"/);
     assert.doesNotMatch(updated,/class="person"|採用権の管理/);
     assert.match(await html("Build"),/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });

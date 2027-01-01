@@ -76,6 +76,36 @@ test('registration order keeps earlier faces and exhausts every color and outlin
   assert.throws(()=>faceSvg({name:'a',slot:-1}),RangeError);
 });
 
+test('each product has its own ground that stays out of the motion and adds room below the face', () => {
+  const ground = (svg:string) => [...svg.matchAll(/<path d="(M\d+ (?:48h|51a)[^"]*)" fill="([^"]+)"/g)].map(m=>m[1]+m[2]).join();
+  const kinds = ['claude','codex','grok','antigravity','unknown'];
+  for (const size of [16,24,48]) {
+    const seen = new Set<string>(), shapes = new Set<string>();
+    for (const kind of kinds) {
+      const svg = faceSvg({name:'Nova',kind,size,state:'working'});
+      assert.match(svg,new RegExp(`width="${size}" height="${size*1.125}" viewBox="0 0 48 54"`));
+      // Only the direct group moves, so the ground must stand before it.
+      const drawn = svg.slice(0,svg.indexOf('<g>'));
+      assert.ok(ground(drawn),kind);
+      assert.equal(ground(svg.slice(svg.indexOf('<g>'))),'');
+      assert.equal(ground(faceSvg({name:'Echo',kind,size,slot:7})),ground(svg));
+      seen.add(ground(svg)); shapes.add(ground(svg).replace(/#\w{6}/g,''));
+    }
+    assert.equal(seen.size,kinds.length);
+    assert.equal(shapes.size,kinds.length,'patterns differ without color');
+  }
+  const plain = faceSvg({name:'Nova'});
+  assert.match(plain,/viewBox="0 0 48 48"/);
+  assert.equal(ground(plain),'');
+  assert.match(faceSvg({name:'Nova',kind:'claude',title:'作業中'}),/aria-label="作業中 · Claude"/);
+  assert.match(faceSvg({name:'Nova',kind:'unknown',title:'作業中'}),/aria-label="作業中"/);
+  // A label without a pattern of its own is named but not guessed.
+  for (const kind of ['cursor','constructor','__proto__']) {
+    assert.equal(ground(faceSvg({name:'Nova',kind})),ground(faceSvg({name:'Nova',kind:'unknown'})));
+    assert.match(faceSvg({name:'Nova',kind}),new RegExp(' · '+kind+'"'));
+  }
+});
+
 // Read the gesture back from the CSS that a browser would run.
 function motionOf(svg: string) {
   const cls = svg.match(/class="([^"]+)"/)![1];

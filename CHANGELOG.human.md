@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Each agent icon stands on a short line whose color and pattern show which product runs the agent.
 - Rooms read like a chat: icons on the left, the newest message at the end, replies folded under the original, and links for names, tickets and pull requests.
 - The outcomes page opens with a bar for each department, then lists the departments as a tree, with large names and lights.
 - A mission shows as one short line, with its details as a list you can open. Older missions look as before.
