@@ -1772,6 +1772,27 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
   });
 
+  it('ages each release from its own successful check across partial refreshes',async t=>{
+    const {sqlite,env,project}=await retirementFixture(t);
+    const db=d1Executor(env.DB),now=Date.now(),list='org/a.b,org/b,org/c';
+    sqlite.exec(readFileSync(new URL('../migrations/release-times.sql',import.meta.url),'utf8'));
+    const published_at='2020-01-01T00:00:00Z',stamp=Date.parse(published_at);
+    const good=async(url:RequestInfo|URL)=>Response.json({id:5,url:String(url).replace(/latest$/,'5'),published_at,draft:false,prerelease:false});
+    await refreshReleaseTimes(db,project,list,good,now);
+    for (const status of [403,429,503,0]) {
+      const at=now+(status===0?3500000:status*5000);
+      await refreshReleaseTimes(db,project,'org/a.b,org/b',async url=>{
+        if (String(url).includes('/b/')) return good(url);
+        if (!status) throw Error('offline');
+        return new Response(null,{status});
+      },at);
+      assert.deepEqual(await latestReleaseTimes(db,project,at),{'org/a.b':stamp,'org/b':stamp});
+    }
+    assert.deepEqual(await latestReleaseTimes(db,project,now+3600001),{'org/b':stamp});
+    await refreshReleaseTimes(db,project,list,good,now+3700000);
+    assert.deepEqual(await latestReleaseTimes(db,project,now+3700000),{'org/a.b':stamp,'org/b':stamp,'org/c':stamp});
+  });
+
   it('returns only confirmed public release times from the most recent scan',async t=>{
     const {sqlite,env,project}=await retirementFixture(t);
     const db=d1Executor(env.DB),now=Date.now(),published_at='2020-01-01T00:00:00Z';

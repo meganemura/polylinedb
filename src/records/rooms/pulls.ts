@@ -43,7 +43,9 @@ export async function latestReleaseTimes(db:DB,project:string,now=Date.now()):Pr
       sql:'SELECT published FROM release_times WHERE project=? AND checked_at BETWEEN ? AND ?',
       params:[project,now-3600000,now],
     }]);
-    return JSON.parse(String(scan.rows[0]?.published??'{}'));
+    const times:Record<string,number>=JSON.parse(String(scan.rows[0]?.published??'{}'));
+    return Object.fromEntries(Object.entries(times).filter(([key])=>
+      !key.startsWith('@') && (times['@'+key]??now)>=now-3600000));
   } catch (error) {
     if (/no such table: (main\.)?release_times\b/i.test(String(error))) return {};
     throw error;
