@@ -63,7 +63,7 @@ If the selected cloud product cannot broker the connection without exposing cred
 
 ## Refresh a connector's tool list
 
-The Worker advertises 38 daily tools for writers at `/mcp`, including `team_job_review`, forum discussions, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `dependency_owner_waits`, `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
+The Worker advertises 39 daily tools for writers at `/mcp`, including `team_job_review`, `team_launch`, forum discussions, reorganization, retirement and memory creation and updates. With images disabled this also includes team_leader_set, team_close_role and team_return. Use `show` for current claim details. The full catalog includes `dependency_owner_waits`, `server_info`, `projects`, `claim_list`, `memory_list`, `help_comment`, `claim_show`, `claim_handoff` and `search`. For the full catalog use `/mcp?tools=all` with the same identity. Both enforce the same permissions.
 A host can still show an older list, because a connector import can keep the tool list from the time the connector was created.
 After polylinedb adds tools, refresh that import in the host.
 Calls through the saved list still reach the current Worker, so issue data can be current while the import omits tools added later.
@@ -361,7 +361,7 @@ Check the Worker name, `DB` database name, Access domain, audience, actors, and 
 Complete this checklist before each deployment:
 
 1. Run the deployment as a dry run first. Find the dry-run flag with `cf deploy --help`. Confirm that the output shows nonempty values for `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_ACTORS`, and `ALLOWED_ORIGINS`. For `ALLOWED_ORIGINS`, the value `[]` is correct when no connector sends an Origin header.
-2. Check optional image secrets as described below. Confirm that the deployed Worker has both dispatch secrets, `POLYLINEDB_DISPATCH_WEBHOOK_URL` and `POLYLINEDB_DISPATCH_WEBHOOK_KEY`, or neither. `worker.config.json` does not contain their values. They are not text bindings. The remaining Access settings are text, and the inspection above does not show secret values.
+2. Check optional image secrets as described below. Confirm that the deployed Worker has both dispatch secrets, `POLYLINEDB_DISPATCH_WEBHOOK_URL` and `POLYLINEDB_DISPATCH_WEBHOOK_KEY`, or neither. The same holds for the launcher secrets, `POLYLINEDB_LAUNCH_URL` and `POLYLINEDB_LAUNCH_TOKEN`. `worker.config.json` does not contain their values. They are not text bindings. The remaining Access settings are text, and the inspection above does not show secret values.
 3. Record the current version ID outside Git with `cf workers versions get latest --worker-id "$POLYLINEDB_WORKER_NAME"`. A rollback is manual: you restore that version yourself.
 
 After approving those values, deploy:
@@ -523,6 +523,23 @@ cf workers versions get latest --worker-id "$POLYLINEDB_WORKER_NAME"
 ```
 
 The version lists the secret names and does not print their values.
+
+### Set the Claude launcher
+
+The board can start a Claude session for a handover or an opening.
+Apply [board-launches.sql](../migrations/board-launches.sql) once, and deploy with `POLYLINEDB_LAUNCH_PROJECT` set to the one project whose board shows the buttons.
+Every later build needs the same value. Without it the buttons are off.
+
+Then write these two secrets with `cf workers secrets bulk`, in the file form that the dispatch webhook uses:
+
+- `POLYLINEDB_LAUNCH_URL`: the fire address of one scheduled task. Only `https://api.anthropic.com/v1/claude_code/routines/ROUTINE/fire` is accepted.
+- `POLYLINEDB_LAUNCH_TOKEN`: the token of that task. It goes only to that address. Pages, records and logs do not contain it.
+
+With either secret missing or refused, the board says that the launcher is not set up.
+The prompt of the task tells the session to follow [Start a Claude from the board](agent-rooms.md#start-a-claude-from-the-board).
+To turn the buttons off, remove either secret. To roll back, restore the former Worker and keep the table.
+
+### Dispatch presses
 
 Only an Access human with write access can press Dispatch.
 The actor id has to start with `access:`.

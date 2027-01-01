@@ -126,6 +126,38 @@ not evidence of progress. It also provides a starter line.
    The successor sets the role mission as the goal and appends the same end
    condition: pause, retirement, or a completed handoff completes the goal.
 
+### Start a Claude from the board
+
+Two board buttons ask for a new Claude session: hand over the work of an agent
+of another product, and fill an opening. Only a signed-in person with write
+access sees them. With operator approval apply
+[board-launches.sql](../migrations/board-launches.sql) once after
+agent-relief.sql, then set the two secrets in [Cloud](cloud.md#set-the-claude-launcher).
+Without both, the board says that the launcher is not set up.
+
+A press is one record with its target and the successor's name. The service sends
+one empty request to one configured routine. No text, name or token travels with
+it. The same target cannot be pressed twice while a press is open. Sending again
+reuses the record, and only one session can take it. A press ends after an hour.
+
+The started session calls team_launch with project and a fresh session_id:
+
+1. action take returns the oldest waiting press: launch, operation (takeover or
+   opening), role, member or job, and register_as. launch null means that nothing
+   waits. Start nothing then. Repeating the call returns the same press.
+2. agent_register with agent set to register_as and kind claude.
+3. action join with launch. For a takeover the outgoing agent is paused now, and
+   not at the press, so a session that never starts leaves the work where it was.
+   Membership, leadership and unfinished requests move as in an accepted relief.
+   For an opening the session fills it.
+4. Continue with pd_run. If you cannot go on before the join, use action fail
+   with launch and a reason. The board shows that reason.
+
+A takeover needs an agent that holds one role and is not a Claude. Stop an agent
+that is still working before the press. Its claims stay until release or expiry.
+Pressing a pending opening approves it. The press gives the new session no
+permission beyond those of the role.
+
 ## Discuss a difficult decision
 
 Board managers can set a project time zone next to the language selector. Choose an IANA name such as America/New_York or UTC. A project keeps its setting across renames. Unconfigured projects and pages without a project use Asia/Tokyo. Only rendered dates change. Tool timestamps and stored deadlines stay unchanged.

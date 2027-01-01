@@ -5,8 +5,9 @@ import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
+import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { launches, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -171,7 +172,7 @@ async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
   };
 }
 
-export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean) {
+export async function serveBoard(request: Request, db: SqlExecutor, manage: boolean, launcher?: BoardLauncher) {
   const url = new URL(request.url);
   const projects = await projectDirectory(db);
   const name = url.searchParams.get('project') ?? projects.find(p=>p.team)?.name ?? projects[0]?.name;
@@ -191,7 +192,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new Response(null,{status:415});
     const form = new URLSearchParams(await request.text());
     let location = action;
-    if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
+    if (form.has('launch')) {
+      if (!launcher || !current) return new Response(null,{status:403});
+      location = await launchPress(db,project,current,launcher,form);
+    } else if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
       await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve',form.get('rootMission')??undefined);
     } else if (form.has('rootMission') && form.has('previous')) {
       const role=form.get('role')??'';
@@ -231,7 +235,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // across renames. A display label alone does not identify a session.
   const memberName = manage ? url.searchParams.get('agent') : null;
   if (memberName !== null && url.searchParams.has('dept')) return new Response('Choose one member or department',{status:400});
-  const [board,practices,vocabulary,standing,attention,requests,handoff,work,{zone,editable}] = await Promise.all([
+  const [board,practices,vocabulary,standing,attention,requests,handoff,work,{zone,editable},started] = await Promise.all([
     project ? visualBoard(db,project) : null,
     project ? practiceRows(db,project) : [],
     current ? missionTerms(db,current) : [],
@@ -249,7 +253,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       params:[project!,current,memberName,memberName],
     }]) : [],
     zoneSetting(db,current),
+    launcher && project ? launches(db,project) : null,
   ]);
+  const launch = launchParts(started,!launcher ? 'hidden' : current && launcher.send(current) ? 'ready' : 'unset',action,value=>boardTime(value));
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
   const reviewed = project ? url.searchParams.get('dept') : null;
   const [reviews,reviewLog] = reviewed !== null ? await Promise.all([missionReviews(db,project!),reviewHistory(db,project!,reviewed)]) : [[],[]];
@@ -280,7 +286,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       <input type="hidden" name="job" value="${text(job.id)}">
       ${job.kind==='role' && job.parent===null ? missionField(job.mission || draft) : ''}
       <button name="decision" value="approve">募集を開始</button>
-      <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}</article>`).join('');
+      <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}
+    ${manage && (job.state==='open' || job.parent!==null) ? launch.opening(job) : ''}</article>`).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));
   const consulting = (a: typeof agents[number]) => recent.has(a.name) && !!a.blocker;
@@ -417,7 +424,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${claims.filter(c=>c.name===a.name).map(issue).join('')}
       ${a.blocker ? `<div class="question"><em>${consulting(a) ? text(display.label==='オーナー待ち' ? display.label : target(String(a.blocker)).label) : '前回の相談'}</em><p>${text(a.blocker)}</p>
         ${replies.map(c=>'<div class="reply"><strong>'+text(c.writer)+'</strong>　'+text(c.body)+'</div>').join('')}</div>` : ''}
-      <small>${a.standby ? display.label+requestInfo(a)+" · "+wake(a)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small></div>`;
+      <small>${a.standby ? display.label+requestInfo(a)+" · "+wake(a)+" · " : ""}${a.status ? text(a.status)+" · " : ""}最終ルーム操作 ${seen}</small>
+      ${manage ? takeover(a,leader!==undefined && a.name===leader) : ''}</div>`;
+  }
+  // The person sees what moves before the one confirmation.
+  function takeover(a: typeof agents[number],leads: boolean) {
+    const held = members.filter(m=>m.name===a.name);
+    return held.length===1 ? launch.takeover({member:String(a.name),kind:String(a.kind),role:String(held[0].role),leads,active:recent.has(a.name),
+      task:String(a.task ?? ''),claims:claims.filter(c=>c.name===a.name).map(issue).join('')}) : '';
   }
   const department = url.searchParams.get('dept');
   function pausedRole(role: unknown) {
@@ -526,6 +540,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${links ? `<p>用語集 · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? people.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
+      ${launch.recent(r.role)}
       ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
       ${manage && r.joined ? `<details><summary>採用権の管理</summary><form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">

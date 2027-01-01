@@ -26,6 +26,7 @@ export { bodyAfterTitle, title } from './html.ts';
 export { pageScript, speculationRules } from './assets.ts';
 export { issueActions, returnPath, type IssueAction, type WriteRoute } from './writes.ts';
 export type { ActivityCursor } from './pages.ts';
+export type { BoardLauncher } from './launch.ts';
 export type { DispatchControl, DispatchOutcome, ViewerRole } from './html.ts';
 export { uiTarget, type PostsQuery, type UiRoute, type UiTarget } from './routes.ts';
 

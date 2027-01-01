@@ -1,0 +1,239 @@
+/** Verifies the board buttons that start a Claude: one press is sent once, taken by one session, and ends as a handover or a membership. */
+import { readFileSync } from 'node:fs';
+import { it, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { storageOf } from 'solarsql/node';
+import { createAccessVerifier } from '../src/service/access.ts';
+import { handleRequest } from '../src/service/index.ts';
+import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
+
+const pair = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+  true,
+  ['sign', 'verify'],
+);
+const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey);
+const issuer = 'https://polylinedb-test.cloudflareaccess.com';
+const authenticate = createAccessVerifier(async () =>
+  Response.json({ keys: [{ ...publicKey, kid: 'test', alg: 'RS256', use: 'sig' }] }),
+);
+
+async function makeJwt(sub: string): Promise<string> {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const encoded = `${encode({ alg: 'RS256', kid: 'test' })}.${encode({
+    iss: issuer,
+    aud: ['polylinedb-test'],
+    sub,
+    exp: Math.floor(Date.now() / 1000) + 300,
+  })}`;
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(encoded));
+  return `${encoded}.${Buffer.from(signature).toString('base64url')}`;
+}
+
+function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  sqlite.exec(readFileSync(new URL("../migrations/tool-usage.sql",import.meta.url),"utf8"));
+  const storage = storageOf(sqlite);
+  const prepare = (sql: string) => {
+    const make = (params: (string | number | null)[]) => ({
+      sql,
+      params,
+      bind: (...values: (string | number | null)[]) => make(values),
+      all: async () => ({ success: true, results: storage.sql.exec(sql, ...params).toArray() }),
+    });
+    return make([]);
+  };
+  const DB = {
+    prepare,
+    async batch(statements: ReturnType<typeof prepare>[]) {
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        const results = statements.map(({ sql, params }) => ({ success: true, results: storage.sql.exec(sql, ...params).toArray() }));
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  const env = {
+    DB,
+    ACCESS_TEAM_DOMAIN: 'polylinedb-test.cloudflareaccess.com',
+    ACCESS_AUD: 'polylinedb-test',
+    ACCESS_ACTORS: actors,
+    ALLOWED_ORIGINS: '["https://client.example"]',
+  };
+  return { sqlite, env };
+}
+
+const migrations = ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces'];
+const project = 'test/launch';
+const board = 'https://pd.example/ui/board?project='+encodeURIComponent(project);
+const address = 'https://api.anthropic.com/v1/claude_code/routines/trig_1/fire';
+const token = 'launch-secret-token';
+const session = 'https://claude.ai/code/session_1';
+
+// HQ is led by chief, and codex-build leads Build with one ticket in hand.
+async function fixture(t: TestContext,{settings = {},table = true,actors = '["access:alice"]'}: {settings?: Record<string,string>; table?: boolean; actors?: string} = {}) {
+  const made = makeWorkerEnv(actors), {sqlite} = made;
+  const env = {...made.env,POLYLINEDB_LAUNCH_URL:address,POLYLINEDB_LAUNCH_TOKEN:token,LAUNCH_PROJECT:project,...settings};
+  t.after(()=>sqlite.close());
+  for (const file of [...migrations,...(table ? ['board-launches'] : [])]) sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`,import.meta.url),'utf8'));
+  const sent: {url: string; init: RequestInit}[] = [];
+  const answers: (() => Response | Promise<Response>)[] = [];
+  t.mock.method(globalThis,'fetch',async (url: string,init: RequestInit)=>{
+    sent.push({url,init});
+    return (answers.shift() ?? (()=>Response.json({claude_code_session_id:'session_1',claude_code_session_url:session})))();
+  });
+  const jwt = await makeJwt('alice');
+  const caller = () => {
+    const session_id = randomUUID();
+    return async (name: string, args: Record<string,unknown> = {}, refused = false) => {
+      const response = await handleRequest(new Request('https://pd.example/mcp',{
+        method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',
+          'mcp-protocol-version':'2025-11-25','cf-access-jwt-assertion':jwt},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{project,session_id,...args}}}),
+      }),env,authenticate);
+      const json = await response.json() as any;
+      assert.equal(json.result?.isError,refused,JSON.stringify(json));
+      return refused ? JSON.stringify(json.result) : json.result.structuredContent;
+    };
+  };
+  const register = async (agent: string,kind: string) => {
+    const call = caller();
+    await call('agent_register',{agent,kind,room:'general'});
+    return call;
+  };
+  const post = (body: Record<string,string>,origin = 'https://pd.example') => handleRequest(new Request(board,{
+    method:'POST',headers:{origin,'cf-access-jwt-assertion':jwt},body:new URLSearchParams(body)}),env,authenticate);
+  const page = async (query: string) => {
+    const response = await handleRequest(new Request(board+query,{headers:{'cf-access-jwt-assertion':jwt}}),env,authenticate);
+    const html = await response.text();
+    assert.equal(response.status,200,html);
+    assert.doesNotMatch(html,new RegExp(token));
+    return html.slice(html.indexOf('<main'));
+  };
+  const chief = await register('chief','claude'), build = await register('codex-build','codex');
+  for (const [name,parent,member] of [['HQ',undefined,chief],['Build','HQ',build]] as const) {
+    const {id} = await chief('team_role_define',{role:name,purpose:name,mission:'Lead '+name,...(parent ? {parent} : {})});
+    if (actors === '["access:alice"]') assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+    else return {post,page,sent,sqlite,chief,build,caller,register,answers};
+    await member('team_role_join',{role:name});
+  }
+  await build('check',{task:'Write the parser'});
+  return {post,page,sent,sqlite,chief,build,caller,register,answers};
+}
+const press = {launch:'takeover',member:'codex-build',role:'Build'};
+const states = (sqlite: DatabaseSync) => sqlite.prepare('SELECT state FROM board_launches ORDER BY id').all().map(row=>row.state);
+
+it('hands the work of a Codex agent to one Claude after one confirmation',async t=>{
+  const {post,page,sent,sqlite,build,caller} = await fixture(t);
+  const before = await page('&dept=Build');
+  assert.match(before,/Claude に引き継ぐ[\s\S]*リーダーも引き継ぎます。[\s\S]*Write the parser[\s\S]*15分以内に動いています/);
+  assert.doesNotMatch(await page('&dept=HQ'),/Claude に引き継ぐ/,'a Claude needs no handover');
+
+  const pressed = await post(press);
+  assert.equal(pressed.status,303);
+  assert.match(pressed.headers.get('location')!,/&dept=Build#launches$/);
+  await post(press);
+  assert.equal(sent.length,1,'a second press sends nothing');
+  assert.equal(sent[0].url,address);
+  assert.equal(sent[0].init.body,'{}');
+  assert.equal(new Headers(sent[0].init.headers).get('authorization'),'Bearer '+token);
+  assert.equal(new Headers(sent[0].init.headers).get('anthropic-version'),'2023-06-01');
+  const waiting = await page('&dept=Build');
+  assert.match(waiting,/起動を頼みました/);
+  assert.match(waiting,new RegExp(session));
+  assert.doesNotMatch(waiting,/引き継ぎを始める/);
+  // Nothing moves before the successor is there.
+  await build('check',{task:'Still here'});
+
+  const next = caller(), late = caller();
+  const work = await next('team_launch',{action:'take'});
+  assert.deepEqual([work.operation,work.role,work.member,work.register_as,work.job],['takeover','Build','codex-build','claude-build',null]);
+  assert.deepEqual(await next('team_launch',{action:'take'}),work,'a repeated call returns the same press');
+  assert.equal((await late('team_launch',{action:'take'})).launch,null);
+  await late('team_launch',{action:'join',launch:work.launch},true);
+  await late('team_launch',{action:'fail',launch:work.launch,reason:'Not mine'},true);
+  assert.match(await next('team_launch',{action:'join',launch:work.launch},true),/agent_register: agent claude-build/);
+  await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
+  assert.equal((await next('team_launch',{action:'join',launch:work.launch})).state,'joined');
+  assert.equal((await next('team_launch',{action:'join',launch:work.launch})).state,'joined','a lost answer may be asked again');
+
+  const role = (await next('team_board',{full:true})).roles.find((r: any)=>r.role==='Build');
+  assert.equal(role.leader,'claude-build');
+  assert.match(JSON.stringify(sqlite.prepare('SELECT reason FROM agent_reliefs').all()),/オーナーが Board で/);
+  assert.match(await page('&dept=Build'),/Claude が参加しました（claude-build）[\s\S]*休止中 · codex-build/);
+  // The session has done its one press.
+  assert.equal((await next('team_launch',{action:'take'})).launch,null);
+});
+
+it('approves and fills an opening with a Claude',async t=>{
+  const {post,page,sent,chief,caller,sqlite} = await fixture(t);
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
+  assert.match(await page('&records=1'),/承認して Claude で始める/);
+  assert.match((await post({launch:'opening',job:String(id)})).headers.get('location')!,new RegExp(`records=1#job-${id}$`));
+  await post({launch:'opening',job:String(id)});
+  assert.equal(sent.length,1);
+  assert.match(await page('&records=1'),/募集中[\s\S]*起動を頼みました/);
+  const next = caller(), work = await next('team_launch',{action:'take'});
+  assert.deepEqual([work.operation,work.job,work.member,work.register_as],['opening',id,null,'claude-build']);
+  await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
+  await next('team_launch',{action:'join',launch:work.launch});
+  assert.equal(sqlite.prepare('SELECT state FROM staffing_jobs WHERE id=?').get(id)!.state,'filled');
+  const before = sent.length;
+  await post({launch:'opening',job:String(id)}).catch(()=>{});
+  assert.equal(sent.length,before,'a filled opening starts nobody');
+});
+
+it('ends a refused send, keeps an unknown one, and lets an old press go',async t=>{
+  const {post,page,sent,answers,caller,sqlite} = await fixture(t);
+  answers.push(()=>new Response(null,{status:429,headers:{'retry-after':'600'}}));
+  await post(press);
+  assert.match(await page('&dept=Build'),/引き継ぎを始める[\s\S]*上限に達しました\(429\)。10分後/);
+  assert.equal((await caller()('team_launch',{action:'take'})).launch,null,'a refused press waits for nobody');
+
+  answers.push(()=>{ throw new Error('timeout'); });
+  await post(press);
+  const unknown = await page('&dept=Build');
+  assert.match(unknown,/送信の結果は確かめられていません[\s\S]*もう一度送る/);
+  const id = String(sqlite.prepare("SELECT id FROM board_launches WHERE state='waiting'").get()!.id);
+  await post({launch:'again',id,role:'Build'});
+  assert.equal(sent.length,3);
+  assert.deepEqual(states(sqlite),['unsent','waiting']);
+
+  const first = caller();
+  await first('team_launch',{action:'take'});
+  await post({launch:'again',id,role:'Build'});
+  assert.equal(sent.length,3,'a taken press is not sent again');
+  await first('team_launch',{action:'fail',launch:Number(id),reason:'No access <b>'});
+  assert.match(await page('&dept=Build'),/失敗 · No access &lt;b&gt;/);
+
+  await post(press);
+  sqlite.exec('UPDATE board_launches SET pressed_at=pressed_at-3700000 WHERE id=(SELECT max(id) FROM board_launches)');
+  assert.equal((await caller()('team_launch',{action:'take'})).launch,null);
+  assert.match(await page('&dept=Build'),/1時間たっても/);
+  await post(press);
+  assert.deepEqual(states(sqlite),['unsent','failed','failed','waiting']);
+});
+
+it('sends nothing without the address, the table, the right project or the owner',async t=>{
+  const broken: {settings?: Record<string,string>; table?: boolean}[] = [{settings:{POLYLINEDB_LAUNCH_URL:''}},{settings:{POLYLINEDB_LAUNCH_TOKEN:' '}},{settings:{LAUNCH_PROJECT:'other'}},{table:false},
+    {settings:{POLYLINEDB_LAUNCH_URL:'https://api.anthropic.com.example/v1/claude_code/routines/trig_1/fire'}}];
+  for (const options of broken) {
+    const {post,page,sent,build} = await fixture(t,options);
+    assert.match(await page('&dept=Build'),/Claude の起動は未設定です/);
+    assert.equal((await post(press)).status,303);
+    assert.equal(sent.length,0);
+    assert.equal((await build('team_launch',{action:'take'})).launch,null);
+  }
+  const {post,sent} = await fixture(t);
+  assert.equal((await post(press,'https://elsewhere.example')).status,403);
+  const agent = await fixture(t,{actors:'[{"actor":"access:alice","role":"agent"}]'});
+  assert.equal((await agent.post(press)).status,403);
+  assert.equal(sent.length+agent.sent.length,0);
+});

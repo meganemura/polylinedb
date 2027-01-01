@@ -4,6 +4,7 @@ import { editPractice, practiceContext, type PracticeEdit } from './practices.ts
 import { registerPull } from './pulls.ts';
 import { discoverProjects } from './discovery.ts';
 import { relief, recordPause, checkPausedRecipients } from './relief.ts';
+import { takeLaunch, joinLaunch, failLaunch } from './launch.ts';
 import { missionReview, requireAnswered } from './mission-review.ts';
 import { missionText, saveRootMission } from './root-mission.ts';
 import { forum } from './forum.ts';
@@ -18,6 +19,8 @@ import { requestWaits } from './waits.ts';
 import { requireAnswersForTask } from './unanswered.ts';
 
 export { requireAnswersForClaim } from './unanswered.ts';
+export { launches, pressLaunch, resendLaunch, settleLaunch } from './launch.ts';
+export type { LaunchSent } from './launch.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
@@ -60,6 +63,9 @@ export const roomTools = [
   },['member','reason']),
   tool('team_relief','Offer or accept a temporary pause of one role. Offer with action offer, member, role, successor and reason. Optional return_at is future Unix ms. The offer does not remove anyone. Accept with action accept, role and relieve set to the outgoing name, after the owner confirms the successor scope. A connector that does not advertise this tool must refresh before pausing. Do not call team_retire to pause. Without a successor, a leader above every role of a member that stopped may use action pause with member and reason. Say who decided it and what resumes it. Nothing is reassigned, and the next task the member reports clears it.',{
     action:choice('offer','accept','pause'),member:label,role:line,successor:label,reason:line,return_at:number,relieve:label,
+  },['action']),
+  tool('team_launch','For a session that a board button started. action take gives you the oldest press of the owner that waits, and launch null means that nothing waits: then start nothing. Register with agent_register as register_as with kind claude, then use action join with launch. It completes the handover (takeover) or the membership (opening). If you cannot go on, use action fail with launch and reason. Your permissions are those of the role.',{
+    action:choice('take','join','fail'),launch:number,reason:line,
   },['action']),
   tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
   tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
@@ -143,7 +149,7 @@ function validate(at: string, field: Field, value: unknown): void {
 type Args = PracticeEdit & {
   guide?:string; known_version?:string; entry?:string; url?:string; known_practices?: string[];
   projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
-  job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
+  launch?:number; job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
   full?: boolean; known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
   project: string; session_id: string; agent: string; room: string; role?: string; goal?: string;
   body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
@@ -228,6 +234,15 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     return { ...run, ...await projectContext(db,current,focus) };
   }
   if (name === 'team_return') return returnMember(db,project,who);
+  if (name === 'team_launch') {
+    const {action,launch,reason} = args;
+    if (action === 'take') {
+      if (launch || reason) invalid('take goes without launch and reason');
+      return takeLaunch(db,project,who);
+    }
+    if (!launch || (action === 'fail') !== !!reason) invalid('join needs launch, and fail needs launch and reason');
+    return action === 'join' ? joinLaunch(db,project,who,launch) : failLaunch(db,project,who,launch,reason);
+  }
   if (name === 'team_retire') {
     if (args.pause_role) {
       if (!args.successor || args.pending) invalid('pause_role needs successor and goes without pending');

@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Start a Claude from the board
+
+- The board can ask for a Claude session, for a takeover of an agent of another product or for an opening. New daily MCP tool team_launch: action take returns launch, operation, role, member, job, register_as, pressed_at and state, or launch null when nothing waits. action join with launch completes the relief or the membership after agent_register as register_as with kind claude. action fail needs launch and reason. An outgoing agent is paused at the join, not at the press. Apply migrations/board-launches.sql once after agent-relief.sql. It adds one table and changes none. Set the secrets POLYLINEDB_LAUNCH_URL and POLYLINEDB_LAUNCH_TOKEN, and build with POLYLINEDB_LAUNCH_PROJECT (text binding LAUNCH_PROJECT). Without the table or the settings, the buttons are off and team_launch take returns launch null. Writers now see 39 daily tools. Refresh MCP schemas.
+
 ### The top mission, approved in a conversation
 
 - `team_role_update` registers a mission of the top role that the owner approved in the caller's own conversation. It takes `mission`, `previous`, `owner_words` and `approved_at` (Unix ms), and returns `before`, `changed` and `asked`. The caller has to be a member of the top role in the session that joined it, leader or not.

@@ -5,6 +5,7 @@ import { catalog, countHidden } from './tool-catalog.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
 import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispatch.ts";
+import { createLauncher, type LaunchSettings } from "./launch.ts";
 import { dailyLimitReached, failureExcerpt } from "./failures.ts";
 import { serveRooms, serveBoard, serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
 import { issueFieldsFor, operationFor } from "./released-issues.ts";
@@ -13,7 +14,7 @@ import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas,
 import type { Operation } from "../records/index.ts";
 import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts";
 
-export type Environment = AccessSettings & ImageEnvironment & {
+export type Environment = AccessSettings & ImageEnvironment & LaunchSettings & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
   PUBLIC_PULL_REPOSITORIES?: string;
@@ -342,7 +343,7 @@ export async function handleRequest(
       if (caller.actor.kind !== 'human' || caller.access !== 'write') return new Response(null,{status:403});
       return await serveRooms(request,d1Executor(env.DB));
     }
-    if (target.kind === 'board') return await serveBoard(request,d1Executor(env.DB),caller.actor.kind === 'human' && caller.access === 'write');
+    if (target.kind === 'board') return await serveBoard(request,d1Executor(env.DB),caller.actor.kind === 'human' && caller.access === 'write', createLauncher(env,caller));
     if (target.kind === 'version') {
       if (request.method !== 'GET') return json({ error: { code: 'method_not_allowed', message: 'Use GET.' } }, 405, { allow: 'GET' });
       return json(await readServerInfo(env.DB));

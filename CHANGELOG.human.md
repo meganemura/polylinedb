@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Press one button on the board to hand the work of a Codex, Grok or Antigravity agent to a new Claude, or to start a Claude for an opening. The board shows whether it was asked for, joined or failed, and a second press starts nothing twice.
 - Approve a new mission for the top department in your conversation with its agent, and the agent registers it. You no longer paste it into the board. The board keeps your words beside the former mission, and one button puts that mission back.
 - Icons at the top of the page stay in one line when a long agent name takes two rows.
 - Checks of a change finish sooner, because a newer push stops the checks of the commit it replaces.

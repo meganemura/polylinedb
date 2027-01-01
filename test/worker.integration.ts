@@ -264,7 +264,7 @@ try {
   assert.equal(record(staleGraph.error).code, 'dependency_conflict'); assert.equal(record(record(record(staleGraph.error).details).current).revision, 3);
   const full = await rpc('tools/list', {}, owner, '/mcp?tools=all');
   assert.ok(Array.isArray(full.tools));
-  assert.equal(listed.tools.length, 38);
+  assert.equal(listed.tools.length, 39);
   const claimTools: Record<string, unknown>[] = full.tools.map(record);
   for (const name of ['claim_show', 'claim_list', 'claim_acquire', 'claim_renew', 'claim_release']) {
     const tool = claimTools.find(candidate => candidate.name === name); assert.ok(tool); assert.equal(typeof tool.description, 'string');
@@ -319,6 +319,8 @@ try {
   await database.batch(pulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const faces = await readFile(new URL("../migrations/agent-faces.sql", import.meta.url), "utf8");
   await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const launches = await readFile(new URL('../migrations/board-launches.sql', import.meta.url), 'utf8');
+  await database.batch(launches.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
