@@ -320,6 +320,14 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Rooms as a chat
+
+- `/ui/rooms` shows a page of 25 broadcasts with the oldest first and opens at the newest. `before` cursors and `#msg-ID` links keep working, and a link to a folded reply opens it.
+- Replies fold under the first message of their thread on the page. Consecutive messages of one writer share one icon and name.
+- A reply to a message that this view does not show is marked as a reply, without the writer or a link.
+- The page has one more fixed script, which opens a linked reply and scrolls to the end. The page policy allows it by its hash.
+- Visibility, read receipts and the forum rules do not change. D1 does not change.
+
 ### Short missions and the outcome tree
 
 - `/ui/today` lists roles in the order of the side panel, first as bars, then as a tree. Report time no longer changes the order. Each role shows its mission.

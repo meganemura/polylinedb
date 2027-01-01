@@ -708,7 +708,12 @@ latest 50 retirements and closures. A return preserves the retirement record.
 
 The hosted Rooms tab is available to human writers. Viewing /ui/rooms does
 not consume delivery receipts. It shows the latest 25 broadcasts for a room
-and links to older pages. The existing delivery table has no direct flag.
+and links to older pages. The newest message is at the end, and the page opens
+there. A reply folds under the first message of its thread on the same page, with
+a count. A reply whose original is on an older page links to it, but only when this
+view may show that original. Names of active agents, stored ticket ids and GitHub
+pull requests become links. Receipts of each recipient sit under the read count.
+The existing delivery table has no direct flag.
 Only a delivery to someone outside the addressed list proves that a message
 was broadcast. Private messages, all-addressed sends, messages without a
 recipient and help threads stay out of this view. The counts cover visible

@@ -1,6 +1,7 @@
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { missionParts, missionBlock, missionDetails, missionStyles } from './mission.ts';
-import { document, escape, fullTime, issueHref, zoneLabel, type Viewer } from './html.ts';
+import { knownIssues, linkText } from './links.ts';
+import { document, escape, fullTime, zoneLabel, type Viewer } from './html.ts';
 // The reporting date is always Japanese local time, independent of the viewer.
 const oneDay=86400000;
 const jstDay=(ms:number)=>Math.floor((ms+9*3600000)/oneDay);
@@ -18,16 +19,6 @@ function comparison(row:Record<string,unknown>,week:boolean) {
 export function firstDay(now:number,zone:string|undefined,week:boolean) {
   const day=fullTime(now,zone).slice(0,10);
   return week ? new Date(Date.parse(day)-6*86400000).toISOString().slice(0,10) : day;
-}
-
-function evidence(value:string,issues:Set<string>) {
-  return value.split(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*\b|\b[a-z][a-z0-9]{0,15}-[1-9]\d*(?:\.\d+)*\b)/g)
-    .map((part,i)=>{
-      if(i%2===0) return escape(part);
-      if(part.startsWith('https:')) return `<a href="${escape(part)}">PR #${part.split('/').at(-1)}</a>`;
-      if(!issues.has(part)) return escape(part);
-      return `<a href="${issueHref(part)}">${escape(part)}</a>`;
-    }).join('');
 }
 
 export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,current:string,week:boolean) {
@@ -75,13 +66,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     if(fullTime(Number(row.reported)/1000,zone).slice(0,10)<start) continue;
     if(!rows.some(r=>r.progress===row.progress && r.current_report===row.current_report)) rows.push(row);
   }
-  const candidates=[...new Set([...groups.values()].flatMap(rows=>rows.flatMap(r=>
-    String(r.evidence).match(/\b[a-z][a-z0-9]{0,15}-[1-9]\d*(?:\.\d+)*\b/g) ?? [])))];
-  const issues=new Set<string>();
-  if(candidates.length){
-    const [found]=await db.batch([{sql:'SELECT id FROM issues WHERE id IN (SELECT value FROM json_each(?))',params:[JSON.stringify(candidates)]}]);
-    for(const row of found.rows) issues.add(String(row.id));
-  }
+  const issues=await knownIssues(db,[...groups.values()].flat().map(r=>String(r.evidence)));
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
@@ -117,7 +102,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     // A mission written as one paragraph has no short line to lead with.
     const mission=!lead ? '' : details.length || lead.length<=60 ? missionBlock(roles.get(role)!.mission)
       : '<div class="mission"><details><summary>ミッション</summary>'+missionDetails([lead])+'</details></div>';
-    const reports=rows.map(r=>`<div class="report">${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${evidence(String(r.evidence),issues)}</p>
+    const reports=rows.map(r=>`<div class="report">${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${linkText(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`);
     const below=children(role).map(node).join('');
     return `<li><section id="outcome-${order.indexOf(role)}"><h2><span class="sign" aria-hidden="true">${sign[0]}</span><a href="${board(role)}">${escape(role)}</a></h2>

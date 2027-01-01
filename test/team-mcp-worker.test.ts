@@ -823,6 +823,16 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await inspect(),/@reviewer · 取り下げ/);
     assert.doesNotMatch(await boardPage(),/No longer needed/);
     await reviewer('send',{room,reply_to:message,body:'Answered',mentions:['writer']});
+    const hidden=(await reviewer('send',{room,direct:true,mentions:['writer'],body:'direct original only'})).message;
+    const late_reply=(await writer('send',{room,reply_to:hidden,mentions:['reviewer'],body:'After a hidden one, @reviewer @nobody and utf-8'})).message;
+    const chat=await inspect();
+    // The answer sits folded inside the original, which comes before newer messages.
+    const original=chat.slice(chat.indexOf('id="msg-'+message+'"'));
+    assert.match(original,/<details class="replies"><summary>[^]*?返信 1件[^]*?<article[^]*?Answered/);
+    assert.ok(chat.indexOf('id="msg-'+message+'"')<chat.indexOf('id="msg-'+extra.message+'"'));
+    assert.ok(chat.indexOf('id="msg-'+extra.message+'"')<chat.indexOf('id="msg-'+late_reply+'"'));
+    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/<small>返信<\/small>[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
+    assert.ok(!chat.includes('direct original only') && !chat.includes('#msg-'+hidden));
     assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
     await writer('check',{resolved:true});
     assert.match(await boardPage(),/オーナーの判断待ちはありません/);
