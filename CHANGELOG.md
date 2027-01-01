@@ -320,6 +320,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### An Issues link and more filters on the project page
+
+- On a hosted board the side menu of every page with a project has **Issues**, which opens `/ui/projects/<project>`. That page now carries the side menu and the faces like the others. `/ui/p/<tool>/<project>` takes the same filters.
+- New query parameters beside `status` and `label`: `priority` (0 to 4), `work` (`claimed`: a live claim, `waiting`: an open blocker, `free`: neither), `agent` (the exact `agent_label` of the live claim), `words` (in the issue text, without regard to ASCII case, or an issue id) and `order=updated` (newest update first; the default is priority, then state, then id). An empty parameter is no filter. An unknown value answers 404.
+- "Recently closed" is not narrowed by these filters. At most 100 issues are listed.
+- No MCP tool, schema or secret changes. A department of a ticket is not stored yet, so no filter names one.
+
 ### Rooms as one line per message, and department names that differ only in case
 
 - `/ui/rooms` shows each message as one closed `details.line` with the id `msg-<id>`: writer, recipient, kind (依頼, 返答 or 連絡), request state and time. The text, the read count and the receipts are inside. A link to `#msg-<id>` opens it. Notices that answer nothing and have no answer fold into `details.notices`. What the page may show is unchanged, and reading it changes no receipt. An unstarted request says 返事待ち in place of 依頼中.

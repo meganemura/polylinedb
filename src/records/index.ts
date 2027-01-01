@@ -3,7 +3,7 @@ export { executeOperation, parseOperation, operationSchemas } from './operations
 export { recentlyClosedIssues, projectSummaries, recentProjects, projectTools, projectIssues, projectClosedIssues, activeClaimIssues, watchedLeases, startedWithoutClaim, blockedIssues, recentUpdates, issueParent, issueChildren, issueDispatchScope } from './issues/issues.ts';
 export { attentionIssues } from './issues/attention.ts';
 export type { Attention, AttentionIssue, AttentionLabel, OpenIssue, OwnerGroup, OwnerLabel, OwnerQueue } from './issues/attention.ts';
-export type { ProjectSummary, ProjectIssue, ActiveClaimIssue, BlockedIssue, StartedIssue, WatchedLease, IssueLink } from './issues/issues.ts';
+export type { ProjectSummary, ProjectFilters, ProjectIssue, ActiveClaimIssue, BlockedIssue, StartedIssue, WatchedLease, IssueLink } from './issues/issues.ts';
 export { claimDisplay } from './claims/claims.ts';
 export type { ClaimDisplay } from './claims/claims.ts';
 export { mcpAnnotationsFor, operationAccess, requiresExplicitLocalActor } from './operation-policy.ts';

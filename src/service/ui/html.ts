@@ -251,7 +251,7 @@ export function pageHead(heading: string, line = ''): string {
   return `<div class="page-head"><h1>${escape(heading)}</h1>${line === '' ? '' : `<p>${line}</p>`}</div>`;
 }
 
-export type Tab = 'today' | 'agents' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects';
+export type Tab = 'today' | 'agents' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects' | 'issues';
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
@@ -264,6 +264,7 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
   { key: 'landing', href: '/ui/landing', label: 'Landing', icon: 'land', lane: 'land' },
   { key: 'stuck', href: '/ui/stuck', label: 'Stuck', icon: 'stuck', lane: 'stuck' },
   { key: 'projects', href: '/ui/projects', label: 'Projects', icon: 'projects', lane: null },
+  { key: 'issues', href: '', label: 'Issues', icon: 'check', lane: null },
 ];
 
 // Nothing waiting leaves no text. The whole list is one link away.
@@ -278,17 +279,17 @@ function ownerList(items: readonly OwnerItem[], project: string): string {
 export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
-  const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : page.tab;
+  const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : !hosted && page.tab === 'issues' ? 'projects' : page.tab;
   const scope = page.project ?? page.viewer?.panelProject;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const owner = page.owner ?? page.viewer?.owner ?? [];
   const nav = tabs.filter(({key}) => hosted
-    ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
-    : key !== 'board' && key !== 'rooms').map(tab => {
+    ? key === 'board' || (key === 'issues' && scope) || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
+    : key !== 'board' && key !== 'rooms' && key !== 'issues').map(tab => {
     const label=hosted && tab.key==="today" ? "Outcomes" : tab.label;
     const count = !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
-    const path = hosted && tab.key === 'today' ? '/ui/today' : tab.href;
+    const path = tab.key === 'issues' && scope ? projectHref(null, scope) : hosted && tab.key === 'today' ? '/ui/today' : tab.href;
     const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
       ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';

@@ -2,12 +2,12 @@
  * Turns a /ui address and method into the page or write it names. Every host that serves /ui (the Worker and the local
  * `pd ui` server) reads the same table, so a link means the same page on both. Access and storage stay with the host.
  */
-import { parseRoleSlug, parseIssueId, type Status } from '../../records/index.ts';
+import { parseRoleSlug, parseIssueId, type ProjectFilters, type Status } from '../../records/index.ts';
 import type { ActivityCursor } from './pages.ts';
 import { issueActions, type IssueAction, type WriteRoute } from './writes.ts';
 
 export type UiRoute = { page: 'today' } | { page: 'agents' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
-  | { page: 'projects' } | { page: 'project'; tool: string | null; project: string; status?: Status; label?: string } | { page: 'search'; query: string }
+  | { page: 'projects' } | { page: 'project'; tool: string | null; project: string; filters: ProjectFilters } | { page: 'search'; query: string }
   | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery)
   | { page: 'team'; project: string | null } | { page: 'role'; project: string; slug: string };
 /** The posts filters as the address bar carries them; the read validates them, so a bad value becomes a sentence on the page. */
@@ -22,10 +22,19 @@ function scopeName(value: string): boolean {
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const satisfies readonly Status[];
 
-function projectFilters(url: URL): { status?: Status; label?: string } | 'invalid' {
-  const status = url.searchParams.get('status');
-  const label = url.searchParams.get('label');
-  const filters: { status?: Status; label?: string } = {};
+const works = ['claimed', 'waiting', 'free'] as const;
+
+// A form sends every field, so an empty one means no filter.
+function projectFilters(url: URL): ProjectFilters | 'invalid' {
+  const given = (name: string) => url.searchParams.get(name)?.trim() || null;
+  const status = given('status');
+  const label = given('label');
+  const priority = given('priority');
+  const work = given('work');
+  const agent = given('agent');
+  const words = given('words');
+  const order = given('order');
+  const filters: ProjectFilters = {};
   if (status !== null) {
     if (!projectStatuses.includes(status as Status)) return 'invalid';
     filters.status = status as Status;
@@ -33,6 +42,27 @@ function projectFilters(url: URL): { status?: Status; label?: string } | 'invali
   if (label !== null) {
     if (!scopeName(label)) return 'invalid';
     filters.label = label;
+  }
+  if (priority !== null) {
+    if (!/^[0-4]$/.test(priority)) return 'invalid';
+    filters.priority = Number(priority);
+  }
+  if (work !== null) {
+    const known = works.find(value => value === work);
+    if (known === undefined) return 'invalid';
+    filters.work = known;
+  }
+  if (agent !== null) {
+    if (!scopeName(agent)) return 'invalid';
+    filters.agent = agent;
+  }
+  if (words !== null) {
+    if (!scopeName(words)) return 'invalid';
+    filters.words = words;
+  }
+  if (order !== null) {
+    if (order !== 'updated') return 'invalid';
+    filters.newest = true;
   }
   return filters;
 }
@@ -50,7 +80,7 @@ function projectRoute(pathname: string): UiRoute | null {
   }
   const tool = decoded[0];
   if (tool === undefined) return null;
-  return { page: 'project', tool, project: decoded.slice(1).join('/') };
+  return { page: 'project', tool, project: decoded.slice(1).join('/'), filters: {} };
 }
 
 // A role address is the project's segments and then the slug, as /ui/p/ spells a project. A slug never holds a slash,
@@ -107,7 +137,7 @@ function activityCursor(url: URL): { after?: ActivityCursor | 'invalid' } {
 function withQuery(route: UiRoute, url: URL): UiTarget {
   if (route.page === 'project') {
     const filters = projectFilters(url);
-    return filters === 'invalid' ? { kind: 'not_found_page' } : { kind: 'ui', route: { ...route, ...filters } };
+    return filters === 'invalid' ? { kind: 'not_found_page' } : { kind: 'ui', route: { ...route, filters } };
   }
   if (route.page === 'team') {
     const project = url.searchParams.get('project');
@@ -136,7 +166,7 @@ export function uiTarget(url: URL, method: string): UiTarget | null {
   if (pathname.startsWith('/ui/projects/')) {
     let project: string;
     try { project = decodeURIComponent(pathname.slice('/ui/projects/'.length)); } catch { return { kind: 'missing' }; }
-    return scopeName(project) ? withQuery({ page: 'project', tool: null, project }, url) : { kind: 'missing' };
+    return scopeName(project) ? withQuery({ page: 'project', tool: null, project, filters: {} }, url) : { kind: 'missing' };
   }
   if (pathname.startsWith('/ui/p/')) {
     const route = projectRoute(pathname);
