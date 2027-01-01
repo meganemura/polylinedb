@@ -1791,6 +1791,11 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual(await latestReleaseTimes(db,project,now+3600001),{'org/b':stamp});
     await refreshReleaseTimes(db,project,list,good,now+3700000);
     assert.deepEqual(await latestReleaseTimes(db,project,now+3700000),{'org/a.b':stamp,'org/b':stamp,'org/c':stamp});
+    await refreshReleaseTimes(db,project,list,async url=>Response.json(
+      String(url).includes('/a.b/') ? null : String(url).includes('/b/') ? {id:1} :
+        {id:5,url:String(url).replace(/latest$/,'5'),published_at:[published_at],draft:false,prerelease:false}
+    ),now+3800000);
+    assert.deepEqual(await latestReleaseTimes(db,project,now+3800000),{});
   });
 
   it('returns only confirmed public release times from the most recent scan',async t=>{

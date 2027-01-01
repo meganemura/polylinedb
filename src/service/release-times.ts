@@ -16,7 +16,8 @@ export async function refreshReleaseTimes(db:Pick<SqlExecutor,'batch'>,project:s
         continue;
       }
       const release=await response.json() as {url:string;id:number;draft:boolean;prerelease:boolean;published_at:string};
-      if (!Number.isSafeInteger(release.id) || release.id<1 || release.url.toLowerCase()!==endpoint+release.id ||
+      if (!release || typeof release!=='object' || typeof release.url!=='string' || typeof release.published_at!=='string' ||
+          !Number.isSafeInteger(release.id) || release.id<1 || release.url.toLowerCase()!==endpoint+release.id ||
           release.draft!==false || release.prerelease!==false ||
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(release.published_at)) continue;
       const time=Date.parse(release.published_at);
