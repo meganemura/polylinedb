@@ -130,12 +130,21 @@ describe('pd claim keepalive', { concurrency: true }, () => {
   });
 
   test('ends in --pid mode when the watched process exits', async (t: TestContext) => {
-    const { acquire, keepalive, claim } = lane(t);
+    const { acquire, keepalive, claim, waitForRevision } = lane(t);
     const receipt = acquire('30');
-    const watched = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 2000)']);
-    const finished = await keepalive(['--claim-proof', JSON.stringify(receipt), '--ttl', '30', '--pid', String(watched.pid)]);
-    assert.deepEqual(finished, { status: 0, error: undefined });
-    assert.equal(claim().lease.revision, 2);
+    // Keep the process alive until the first renewal, even on a busy runner.
+    const watched = spawn(process.execPath, ['-e', 'process.stdin.resume()']);
+    const running = keepalive(['--claim-proof', JSON.stringify(receipt), '--ttl', '30', '--max-duration', '60', '--pid', String(watched.pid)]);
+    try {
+      const first = await Promise.race([waitForRevision(receipt.revision + 1).then(() => 'renewed'), running]);
+      assert.equal(first, 'renewed');
+    } finally {
+      watched.stdin.end();
+    }
+    assert.deepEqual(await running, { status: 0, error: undefined });
+    const after = claim();
+    assert.equal(after.lease.generation, receipt.generation);
+    assert.ok(after.lease.revision > receipt.revision);
   });
 
   test('refuses an issue labeled main-lock without renewing', async (t: TestContext) => {

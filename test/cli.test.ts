@@ -155,7 +155,9 @@ test('CLI wait returns a new commit within about 2 seconds and a timeout cursor 
   assert.deepEqual(quiet.changes, []);
   assert.equal(quiet.next_since, present.next_since);
   assert.equal(quiet.incarnation, present.incarnation);
-  assert.ok(quietMs < 2000, `timeout returned in ${quietMs}ms`);
+  // This includes starting Node and loading the CLI. changes.test.ts checks
+  // the one-second timeout against the two-second bound in process.
+  assert.ok(quietMs >= 900 && quietMs < 5000, `CLI timeout returned in ${quietMs}ms`);
   assert.equal(digest(), before);
   assert.equal(run(['wait', '--since', '0'], { status: 2 }).error.message, 'Wait requires --timeout');
   assert.equal(run(['wait', '--timeout', '1'], { status: 2 }).error.message, 'Wait requires --since');
