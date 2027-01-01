@@ -1,5 +1,5 @@
 /** What a department page adds from the records: its metrics, its issues in order, and the presses that change them. */
-import { assignIssues, departmentIssueIds, floor, followedMetrics, offeredIssues, projectIssues, raiseIssue, setTarget, PolylinedbError } from '../../records/index.ts';
+import { assignIssues, departmentIssueIds, floorNow, followedMetrics, offeredIssues, projectIssues, raiseIssue, setTarget, PolylinedbError } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape, projectHref, title } from './html.ts';
 import { floorDrawings, floorStyles, lane, laneHead } from './floor.ts';
@@ -34,7 +34,7 @@ export async function departmentPress(db: SqlExecutor, project: string, current:
 /** Empty where the tables are missing, so a Worker that runs before its tables shows the page of before. */
 export async function departmentSections(db: SqlExecutor, view: { project: string; current: string; role: string; manage: boolean; action: string; zone?: string; board: Awaited<ReturnType<typeof visualBoard>> | null }): Promise<string> {
   const {project,current,role,manage,action,zone,board} = view;
-  const [ids,metrics,boxes,held] = await Promise.all([departmentIssueIds(db,project,role),followedMetrics(db,project),floor(db,project,current),
+  const [ids,metrics,floor,held] = await Promise.all([departmentIssueIds(db,project,role),followedMetrics(db,project),floorNow(db,project,current),
     manage ? offeredIssues(db,project,current,role).catch(() => []) : []]);
   if (!ids || !metrics) return '';
   const rows = ids.length ? await projectIssues(db,null,current,shown+1,{},ids) : [];
@@ -49,7 +49,7 @@ export async function departmentSections(db: SqlExecutor, view: { project: strin
   const offered = held.map(row => `<li><span class="level"></span><a href="/ui/i/${encodeURIComponent(String(row.id))}">${escape(title(String(row.body)))}</a>
     <small>${escape(row.held_by ? '作業中 · '+String(row.held_by) : '前の部署 · '+String(row.former))}</small><span class="moves">${press({assign:String(row.id)},'入れる','この部署に入れる')}</span></li>`).join('');
   return `${standingsBlock(metrics.filter(metric => metric.departments.some(department => department.role === role)),{zone,now:Date.now(),action,manage,department:role})}
-    ${boxes ? floorDrawings+`<div class="floor" lang="ja">${laneHead(true)}${lane(boxes.filter(box => box.department === role),{project:current,department:role,named:false,board,now:Date.now(),releases:false})}</div>` : ''}
+    ${floor ? floorDrawings+`<div class="floor" lang="ja">${laneHead(true)}${lane(floor.boxes.filter(box => box.department === role),{project:current,department:role,named:false,board,now:Date.now(),releases:floor.releases})}</div>` : ''}
     <div class="department-issues" id="issues"><h2>Issues</h2>
     ${list ? `<ol>${list}</ol><p><small>優先度の順です。同じ優先度の中は、リーダーが決めた順です。</small> <a href="${escape(projectHref(null,current))}?view=list&amp;department=${encodeURIComponent(role)}">${rows.length>shown ? 'すべて見る' : '絞り込む'}</a></p>` : '<p>この部署のチケットはまだありません。</p>'}
     ${offered ? `<h3>この部署に入れる候補</h3><ul>${offered}</ul>` : ''}
