@@ -17,6 +17,8 @@ const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulu
   publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
 const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey);
 const jwksRequests: string[] = [];
+let firstKeysAsked = () => {};
+const firstKeys = new Promise<void>(resolve => { firstKeysAsked = resolve; });
 
 async function assertion(overrides: Record<string, unknown> = {}): Promise<string> {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -82,6 +84,7 @@ const runtime = new Miniflare({
           assert.equal(request.url, `${issuer}/cdn-cgi/access/certs`, 'Unexpected Worker egress is forbidden');
           assert.equal(request.method, 'GET');
           jwksRequests.push(request.url);
+          if (jwksRequests.length === 1) { firstKeysAsked(); return new Promise<never>(() => {}); }
           return MiniflareResponse.json({ keys: [{ ...publicKey, kid: 'local-test', alg: 'RS256', use: 'sig' }] });
         },
       },
@@ -125,6 +128,14 @@ try {
     return record(message.result);
   };
 
+  // A client that hangs up while the Worker fetches the signing keys must not take the next requests down with it.
+  const hangup = new AbortController();
+  const gone = runtime.dispatchFetch('http://polylinedb.test/v1/version', { headers: { 'cf-access-jwt-assertion': owner }, signal: hangup.signal }).catch(() => {});
+  await firstKeys;
+  hangup.abort();
+  await gone;
+  for (let i = 0; i < 2; i++) assert.equal((await runtime.dispatchFetch('http://polylinedb.test/v1/version',
+    { headers: { 'cf-access-jwt-assertion': owner }, signal: AbortSignal.timeout(4000) })).status, 200);
   assert.equal((await post('/v1/operations', { op: 'actor' }, null)).status, 401);
   const denied = await post('/v1/operations', { op: 'actor' }, await assertion({ sub: 'intruder' }));
   assert.equal(denied.status, 403, await denied.text());
@@ -657,7 +668,8 @@ try {
   assert.equal(dispatchedHtml.includes('https://'), false);
   assert.equal(jwksRequests.length, egressBefore);
   assert.deepEqual(await database.prepare('SELECT status, body, tool_v, project_v, body_v, status_v, type_v, priority_v, labels_v FROM issues WHERE id = ?').bind(id).first(), beforeDispatch);
-  assert.deepEqual(jwksRequests, [`${issuer}/cdn-cgi/access/certs`]);
+  // The first fetch ended with its client, and the second served everybody after it.
+  assert.deepEqual(jwksRequests, Array(2).fill(`${issuer}/cdn-cgi/access/certs`));
   // Claude, an agent with no claim anywhere, posts to the gated project's timeline, which the first post creates closed.
   const lesson = record((await as(claude, { op: 'post', project: 'gated', body: 'A lesson with no issue', handle: 'scout', via: 'claude-code cloud' })).comment);
   assert.deepEqual([lesson.created_by, lesson.handle, lesson.via], ['service:claude-token', 'scout', 'claude-code cloud']);
