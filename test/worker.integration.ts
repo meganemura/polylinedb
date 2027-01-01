@@ -458,7 +458,7 @@ try {
   await roomCall('lead','department',{action:'target',metric:'Wrong types',value:0,owner_words:'Zero',approved_at:Date.now()});
   const treeSql = await readFile(new URL('../migrations/metric-tree.sql',import.meta.url),'utf8');
   await database.batch(treeSql.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
-  await roomCall('lead','department',{action:'arrange',metric:'Wrong types',path:['Reliable','Correctness'],hypotheses:[]});
+  await roomCall('lead','department',{action:'arrange',metric:'Wrong types',path:JSON.stringify(['Reliable','Correctness']),hypotheses:'[]'});
   const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,causes:[],measured_at:Date.now(),evidence:'run 1'};
   await roomCall('dev','department',measurement);
   await roomCall('dev','department',measurement);
