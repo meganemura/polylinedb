@@ -386,7 +386,12 @@ export default {
           ON CONFLICT(project) DO UPDATE SET next_scan=excluded.next_scan
           WHERE next_scan<=? RETURNING project`,
         params:[env.PUBLIC_PULL_PROJECT,Date.now()+1800000,Date.now()],
-      }]);
+      }]).catch(error=>{
+        // A staged rollout may enable collection before merged-pulls.sql is applied.
+        if (!/no such table: (main\.)?merged_pull_schedule\b/i.test(String(error))) throw error;
+        console.warn({event:'merged_pull_scan_skipped',reason:'missing_schedule'});
+        return [{rows:[]}];
+      });
       if (due.rows.length) {
         await collectMergedPulls(db,env.PUBLIC_PULL_PROJECT,env.PUBLIC_PULL_REPOSITORIES);
         if (env.PUBLIC_RELEASE_REPOSITORIES)
