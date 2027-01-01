@@ -32,6 +32,13 @@ export function openingForm(action: string, role: string, need: string, typed = 
     <button>募集を開始</button></form>`;
 }
 
+/** Takes back an opening, or a department nobody joined. The first press only says what goes. */
+export function withdrawForm(action: string, job: { id?: unknown; kind?: unknown; role?: unknown }, home?: string): string {
+  const made = job.kind === 'role', label = made ? '部署を取り消す' : '募集を取り消す';
+  return `<details class="withdraw"><summary>${label}</summary><p>${made ? escape(String(job.role))+' は誰も参加していないので、部署ごと消えます。' : 'この募集だけが消えます。部署はそのままです。'}</p>
+    <form method="post" action="${action}">${hidden('withdraw',String(job.id))}${home === undefined ? '' : hidden('role',home)}<button>${label}</button></form></details>`;
+}
+
 /** Creates what the form asks for. A refusal comes back as its reason, so the page can show the typed text again. */
 export async function addByOwner(db: SqlExecutor, project: string, form: URLSearchParams): Promise<{ id: number; role: string } | { reason: string; status: number }> {
   const field = (name: string) => (form.get(name) ?? '').trim();
@@ -48,7 +55,11 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
     return await openByOwner(db,project,key,{ kind: 'role', role, parent: field('parent') || null, mission,
       purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上の部署のリーダーに確かめてから始めてください。' });
   } catch (error) {
-    if (error instanceof PolylinedbError && error.status < 500) return { reason: error.message, status: error.status };
+    // The refused text comes back in a form of its own, so the next press can create it.
+    if (error instanceof PolylinedbError && error.status < 500) {
+      form.delete('key');
+      return { reason: error.message, status: error.status };
+    }
     throw error;
   }
 }
@@ -58,4 +69,5 @@ main form.hire{display:block;max-width:720px}main .hire-box{display:block}main .
 .add-department{margin:0 0 12px}.add-department>summary{list-style:none;width:max-content}.add-department>summary::-webkit-details-marker{display:none}.add-department>summary:hover{text-decoration:underline}.add-department>summary,.hire-link{color:var(--you);font-weight:600;font-size:14px;padding:10px 2px;min-height:44px;box-sizing:border-box}
 .hire-link{display:flex;align-items:center;text-decoration:none}.hire-link:hover{text-decoration:underline}
 .dept{min-width:0}
+main .withdraw button{background:transparent;color:var(--stuck);border-color:var(--stuck)}
 `;

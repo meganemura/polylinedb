@@ -320,6 +320,15 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Agents in the side menu and on Outcomes, and taking back an opening
+
+- `/ui` pages with the side menu list the project's agents for a person with write access: grouped by `kind`, newest first, paused agents last. The time is the agent's first message in a room or its earliest model report, whichever is older. No table records when an agent registered or started, so an agent with neither shows no time.
+- Outcomes shows the members of each department beside its mission, with the leader marked and paused agents counted apart. Members of lower departments are not counted for the one above.
+- A face link has its state, product and name on separate lines in `title`. The page script shows them as one tip for pointer and keyboard. `aria-label` is `name · state · product`.
+- A person with write access takes back an open job on `/ui/board` (form field `withdraw`). The job becomes `retired` with `reviewer` `human`. An open job of kind `role` also removes its department, which never had a member. It is refused with HTTP 409 while a launch for it is live, or while a department, a job or a member stands below or in it.
+- Sending a used department or opening form again with other text is refused with HTTP 409 in place of returning the first record. The page keeps the text under a new form key. Adding to a project with no registered agent says that an agent has to register first.
+- No new tool and no D1 change.
+
 ### Departments and openings from the Organization page
 
 - A person with write access adds a department (name, department above, mission, optional job description) and an opening (the work and its end condition) on the Organization page and on each department's page. Before, only an agent could propose them, and the page showed nothing while no proposal waited.

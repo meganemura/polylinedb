@@ -6,10 +6,10 @@ import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { delegatedReviewer, unanswered } from './attention.ts';
-import { addByOwner, departmentForm, openingForm, hireStyles } from './hire.ts';
+import { addByOwner, departmentForm, openingForm, withdrawForm, hireStyles } from './hire.ts';
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { launches, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -197,6 +197,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     } else if (form.has('launch')) {
       if (!launcher || !current) return new Response(null,{status:403});
       location = await launchPress(db,project,current,launcher,form);
+    } else if (form.has('withdraw')) {
+      let gone;
+      try { gone = await withdrawJob(db,project,Number(form.get('withdraw'))); }
+      catch (error) {
+        if (!(error instanceof PolylinedbError) || error.status >= 500) throw error;
+        return boardResponse(current,manage,'Openings',`<header><a href="${action}">← Organization</a></header><article><p role="alert"><strong>${text(error.message)}</strong></p></article>`,'',await side(),'',true,error.status);
+      }
+      if (form.has('role') && gone.kind==='opening') location += '&dept='+encodeURIComponent(gone.role)+'#hire';
     } else if (form.has('job') && ['approve','reject'].includes(form.get('decision') ?? '')) {
       await decideJob(db,project,null,Number(form.get('job')),form.get('decision')==='approve',form.get('rootMission')??undefined);
       if (form.has('role')) location += '&dept='+encodeURIComponent(form.get('role')!)+'#hire';
@@ -280,7 +288,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${job.kind==='role' && job.parent===null ? missionField(job.mission || draft) : ''}
       <button name="decision" value="approve">募集を開始</button>
       <button name="decision" value="reject" formnovalidate>見送る</button></form>` : ''}
-    ${manage && (job.state==='open' || job.parent!==null) ? launch.opening(job,home) : ''}</article>`;
+    ${manage && (job.state==='open' || job.parent!==null) ? launch.opening(job,home) : ''}${manage && job.state==='open' ? withdrawForm(action,job,home) : ''}</article>`;
   const openings = jobs.map(job => jobCard(job)).join('');
   const cutoff = Date.now() - 15 * 60_000;
   const recent = new Set(agents.filter(a => Number(a.last_check) >= cutoff).map(a => a.name));

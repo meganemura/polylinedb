@@ -104,7 +104,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
   const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
-  async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?]> {
+  async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
     // Issue-only stores may not have installed the optional rooms tables.
     const [[schema],viewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
@@ -115,14 +115,14 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
     const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url});
     const strip = viewer.roomsAvailable ? roster(board,room.current) : undefined;
-    return [{...viewer,...side,panelProject:room.current,strip},directory];
+    return [{...viewer,...side,panelProject:room.current,strip},directory,board];
   }
   switch (route.page) {
     case 'today': {
-      const [viewer,directory] = await withDirectory('today');
+      const [viewer,directory,board] = await withDirectory('today');
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
         const room=await roomProject(db,viewer.panelProject);
-        return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
+        return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7',viewer.roomsAvailable ? board : undefined);
       }
       if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
         return decisionsPage(viewer,viewer.panelProject);

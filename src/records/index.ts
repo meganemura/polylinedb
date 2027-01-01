@@ -50,5 +50,5 @@ export { roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tool
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
 export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';
-export { launches, pressLaunch, resendLaunch, settleLaunch } from './rooms/tools.ts';
+export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './rooms/tools.ts';
 export type { LaunchSent } from './rooms/tools.ts';

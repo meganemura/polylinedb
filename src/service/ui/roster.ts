@@ -1,16 +1,23 @@
-import { faceSvg, type FaceState } from '../../faces/index.ts';
+import { faceSvg, productName, type FaceState } from '../../faces/index.ts';
 import { teamBoard } from '../../records/index.ts';
-import { escape } from './html.ts';
+import { compactTime, escape } from './html.ts';
 
 // What stays the same about an agent on every page: its face and its product.
-type Look = { slot?: number; kind: string };
+// `seen` is the first time the records show the agent at work. No table keeps when it registered or started.
+type Look = { slot?: number; kind: string; seen?: number };
 
 // Read the saved identity independently of activity or display order.
 export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:string) {
   const [board,[faces]] = await Promise.all([teamBoard(db,project),db.batch([{
-    sql:'SELECT a.name,a.kind,f.slot FROM agent_tags a LEFT JOIN agent_faces f ON f.agent=a.id WHERE a.project=?',params:[project],
+    sql:`SELECT a.name,a.kind,f.slot,
+      (SELECT sent_at FROM room_messages WHERE writer=a.id ORDER BY id LIMIT 1) AS wrote,
+      (SELECT min(reported_at) FROM agent_sessions s WHERE s.project=a.project AND s.name=a.name) AS reported
+      FROM agent_tags a LEFT JOIN agent_faces f ON f.agent=a.id WHERE a.project=?`,params:[project],
   }])]);
-  const looks = new Map(faces.rows.map(row=>[String(row.name),{slot:row.slot===null ? undefined : Number(row.slot),kind:String(row.kind)}]));
+  const looks = new Map<string,Look>(faces.rows.map(row=>{
+    const times = [row.wrote,row.reported].filter(time=>time!=null).map(Number);
+    return [String(row.name),{slot:row.slot===null ? undefined : Number(row.slot),kind:String(row.kind),seen:times.length ? Math.min(...times) : undefined}];
+  }));
   return {...board,looks};
 }
 
@@ -43,27 +50,69 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
 }
 
 export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24, look: Look = { kind: 'unknown' }) {
-  return faceSvg({ name, ...look, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
+  return faceSvg({ name, slot: look.slot, kind: look.kind, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
 }
 
-export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
+type Board = Awaited<ReturnType<typeof visualBoard>>;
+const states: readonly string[] = ['waiting','thinking','working','idle','offline'] satisfies FaceState[], kinds: readonly string[] = ['claude','codex','grok','antigravity'];
+// A value outside the list comes last.
+const rank = (list: readonly string[], value: string) => (list.indexOf(value)+list.length+1) % (list.length+1);
+
+/** The agents of a board in the one order every list of faces uses: state, then product, then name. */
+function sorted(board: Pick<Board,'agents'|'looks'>, cutoff: number) {
+  return board.agents.map(a => {
+    const name = String(a.name), look = board.looks.get(name);
+    return {name,display:agentDisplay(a,cutoff),look,kind:look?.kind ?? 'unknown',paused:isPaused(a)};
+  }).sort((a,b) => rank(states,a.display.state)-rank(states,b.display.state) || rank(kinds,a.kind)-rank(kinds,b.kind) || (a.name < b.name ? -1 : 1));
+}
+type Person = ReturnType<typeof sorted>[number];
+const agentHref = (project: string, name: string) => `/ui/board?project=${encodeURIComponent(project)}&amp;agent=${encodeURIComponent(name)}`;
+const counted = (count: number, label: string) => `<span class="roster-count"><b>x${count}</b> ${label}</span>`;
+
+// Only the face shows. The panel script turns the title into a tip that also follows the keyboard.
+function faceLink({name,display,look,kind}: Person, project: string, selected = false, leads = false): string {
+  const words = [display.label,productName(kind) || 'kind 未登録',name,...(leads ? ['リーダー'] : [])].map(escape);
+  const label = [name,...(leads ? ['リーダー'] : []),display.label,productName(kind)].filter(Boolean).map(escape).join(' · ');
+  return `<a class="face-link" href="${agentHref(project,name)}" data-state="${display.label}" title="${words.join('&#10;')}" aria-label="${label}"${selected ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}${leads ? '<span class="leads">★</span>' : ''}</span></a>`;
+}
+
+export function roster(board: Board, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
   if (!board.agents.length) return '';
-  const states: FaceState[] = ['waiting','thinking','working','idle','offline'], kinds = ['claude','codex','grok','antigravity'];
-  const rank = (list: readonly string[], value: string) => (list.indexOf(value)+list.length+1) % (list.length+1);
-  const people = board.agents.map(a => {
-    const name = String(a.name), display = agentDisplay(a,cutoff), look = board.looks.get(name);
-    return {name,display,look,paused:isPaused(a),state:states.indexOf(display.state),kind:rank(kinds,look?.kind ?? '')};
-  }).sort((a,b) => a.state-b.state || a.kind-b.kind || (a.name < b.name ? -1 : 1));
+  const people = sorted(board,cutoff);
   // People who rest stand in a row of their own, so the first row holds only people who may act.
   const row = (paused: boolean) => {
     const group = people.filter(person => person.paused === paused);
-    return group.length ? `<div class="roster-row${paused ? ' resting' : ''}">${paused ? `<span class="roster-count">x${group.length} Paused</span>` : ''}${group.map(({name,display,look}) => {
-      // Only the face shows. Its name and state stay for the pointer and for a screen reader.
-      const label = escape(name)+' · '+display.label;
-      return `<a href="/ui/board?project=${encodeURIComponent(project)}&amp;agent=${encodeURIComponent(name)}" data-state="${display.label}" title="${label}" aria-label="${label}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}</span></a>`;
-    }).join('')}</div>` : '';
+    return group.length ? `<div class="roster-row${paused ? ' resting' : ''}">${paused ? counted(group.length,'Paused') : ''}${group.map(person => faceLink(person,project,selected === person.name)).join('')}</div>` : '';
   };
-  return `<nav class="roster" aria-label="Agents in this project"><span class="roster-count">x${people.length} Agents</span><div>${row(false)}${row(true)}</div></nav>`;
+  return `<nav class="roster" aria-label="Agents in this project">${counted(people.length,'Agents')}<div>${row(false)}${row(true)}</div></nav>`;
+}
+
+/** The agents who carry one mission. Departments below carry their own, so nobody is counted for the one above. */
+export function crew(board: Board, project: string, role: string, cutoff = Date.now() - 15 * 60_000): string {
+  const names = new Set(board.members.filter(member => member.role === role).map(member => String(member.name)));
+  const leader = board.roles.find(one => one.role === role)?.leader;
+  const people = sorted(board,cutoff).filter(person => names.has(person.name));
+  const row = (paused: boolean) => {
+    const group = people.filter(person => person.paused === paused);
+    return paused && !group.length ? '' : `<div class="crew${paused ? ' resting' : ''}">${counted(group.length,paused ? 'Paused' : 'Agents')}${group.map(person => faceLink(person,project,false,person.name === leader)).join('')}</div>`;
+  };
+  return row(false)+row(true);
+}
+
+/** The side menu's list of agents: one group for each product, the newest first, and those who rest last. */
+export function agentMenu(board: Board, project: string, zone: string, selected?: string | null, cutoff = Date.now() - 15 * 60_000): string {
+  if (!board.agents.length) return '';
+  const groups = new Map<string,Person[]>();
+  for (const person of sorted(board,cutoff)) groups.set(person.kind,[...groups.get(person.kind) ?? [],person]);
+  const item = ({name,display,look,paused}: Person) => {
+    const roles = board.members.filter(member => member.name === name).map(member => String(member.role)).join('・') || 'No department';
+    return `<li${paused ? ' class="resting"' : ''}><a href="${agentHref(project,name)}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,16,look)}</span>
+      <b>${escape(name)}</b><small>${escape(roles)} · ${display.label}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
+  };
+  return `<nav class="context-links agent-menu" aria-label="Agents"><h2 class="menu-heading">Agents <small>first seen, newest first</small></h2>${
+    [...groups].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>
+      `<h3 class="menu-heading">${escape(productName(kind) || 'Other')} <small>x${people.length}</small></h3><ul>${people.sort((a,b) =>
+        Number(a.paused)-Number(b.paused) || (b.look?.seen ?? 0)-(a.look?.seen ?? 0)).map(item).join('')}</ul>`).join('')}</nav>`;
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {
