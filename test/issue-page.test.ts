@@ -27,7 +27,7 @@ it('answers what, why, where it stands and what comes next, whatever heading the
 });
 
 // What a reader sees: the tags are gone, and the edit form, which a reader does not get, is not there.
-const seen = (html: string) => html.replace(/<h2 title="([^"]*)">/g,'$1 ').replace(/<[^>]+>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&amp;','&');
+const seen = (html: string) => html.replace(/<[^>]+>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&amp;','&');
 
 it('loses nothing a reader could miss, whatever a line starts or ends with',()=>{
   // Each line, and the words that must still be read from it.
@@ -78,7 +78,7 @@ it('counts conditions only where something says which are met',()=>{
   const body = '# T\n\n## 終わりの条件\n- [x] One\n- [ ] Two';
   assert.match(page(view(body)),/完了条件<small>1 \/ 2<\/small>/);
   const loose = page(view('# T\n\n## 終わりの条件\n- One\n- Two'));
-  assert.match(loose,/>完了条件<\/h2>/); assert.doesNotMatch(loose,/class="checks"/);
+  assert.match(loose,/>完了条件<small>終わりの条件<\/small><\/h2>/); assert.match(page(view("# T\n\n## 完了条件\n- One")),/>完了条件<\/h2>/); assert.doesNotMatch(loose,/class="checks"/);
   const check = (n: number, state: string) => ({n,kind:'check',text:`Check ${n}`,state,options:null,recommended:null,answer:null,note:null,created_by:'a',resolved_by:null});
   assert.match(page(view(body,{items:[check(1,'met'),check(2,'open'),check(3,'withdrawn')]})),/完了条件<small>1 \/ 2<\/small>/);
 });

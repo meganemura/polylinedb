@@ -94,8 +94,8 @@ export function gist(text: string, limit = 120): { text: string; cut: boolean } 
   return {text:kept.length>limit*1.5 ? `${[...kept].slice(0,limit).join('')}…` : kept.trim(),cut:true};
 }
 
-// The writer's own heading stays in reach: one that says more than the label is shown, a plain synonym is its tip.
-const heading = (name: string, from?: Section) => `<h2${from ? ` title="${escape(from.name)}"` : ''}>${name}${from && (from.name !== plain(from.name) || from.name.length>8) ? `<small>${escape(from.name)}</small>` : ''}</h2>`;
+// The writer's own heading stands under the label whenever its words differ. A tip alone would hide it on a phone.
+const heading = (name: string, from?: Section) => `<h2>${name}${from && from.name !== name ? `<small>${escape(from.name)}</small>` : ''}</h2>`;
 const fold = (name: string, inner: string, count = '', open = false, id = '') => `<details class="fold"${id ? ` id="${id}"` : ''}${open ? ' open' : ''}><summary>${icon('chev',true)}<span>${escape(name)}</span><small>${count}</small></summary><div>${inner}</div></details>`;
 
 function historyEntry(comment: Comment, viewer: Viewer, edit: string): string {
