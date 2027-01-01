@@ -791,6 +791,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - MCP check with message returns first_read_seconds and unread_seconds for addressed readers. Null means no matching observation. No CLI, schema, binding, secret or migration changes. Update the Worker for timing fields.
 
+### Resuming a department mission
+
+- The pd_run start guide checks for missing, completed and single-ticket goals on resume. The transitions template separates the first assignment from the role mission. Guide versions refresh automatically. No schema or tool changes.
+
 ## 0.8.1 (2026-12-23)
 
 Version 0.8.1 fixes two answers of the team commands. It keeps schema 17 and snapshot 14, so a 0.8.0 store or database needs no upgrade.
