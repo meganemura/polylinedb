@@ -1236,8 +1236,11 @@ of merges twice per hour, budget 30 reads per hour before individual checks.
 Do not infer a publication date from a tag, a draft or a prerelease.
 
 The records function latestReleaseTimes returns Unix milliseconds keyed by
-lowercase owner/repository for the board key. A failed read, missing release,
-absent table or snapshot older than an hour gives no time for that repository.
+lowercase owner/repository for the board key. On a network or decoding failure, HTTP
+403, 408, 429 or a server error, keep the last confirmed publication time
+for at most an hour from that repository's last successful check. Refreshing
+other repositories does not extend it. A removed repository, missing release,
+redirect, invalid release record or absent table gives no time.
 Without a confirmed time, leave completed work in its usual group.
 
 The first scan includes today and the preceding six calendar days in Japan.
