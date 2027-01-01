@@ -22,5 +22,13 @@ it('keeps the order of the page whatever the counts are, and says what has no kn
   assert.match(text(html),/9本.*Zoo 1本 Apps 4本 &lt;Gone&gt; 2本 担当不明 2本.*ann 1本 bob 6本/);
   assert.match(html,/href="\/ui\/board\?dept=Zoo"/);
   assert.doesNotMatch(html,/<Gone>|dept=<|dept=&lt;/);
-  assert.match(text(mergedBlock(counts,{...view,week:true})),/20本 今日までの7日間.*担当不明 13本/);
+  const half = {...counts,week:{...today,total:20,unknown:10}};
+  assert.match(text(mergedBlock(half,{...view,week:true})),/20本 今日までの7日間.*Zoo 1本.*担当不明 10本/);
+});
+
+it('shows the total alone while most merged pulls have no known author',()=>{
+  const week = {total:20,unknown:11,agents:[{name:'ann',count:9}],roles:[{name:'Zoo',count:9}]};
+  const shown = text(mergedBlock({checkedAt:Date.UTC(2027,0,1,7),today:empty,week},{...view,week:true}));
+  assert.match(shown,/20本 今日までの7日間/);
+  assert.doesNotMatch(shown,/Zoo|ann|11本/);
 });
