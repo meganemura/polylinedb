@@ -92,7 +92,7 @@ test('resuming a member restores the mission and separates ticket waits from goa
   assert.match(text, /absent, completed or limited to one ticket, repeat step 6.*without reconfirming/);
   assert.match(text, /Only role pause, retirement or replacement ends this goal/);
   assert.match(text, /owner, review or CI.*take the next ready role task in the same turn/);
-  assert.match(text, /wake condition once and leave the mission goal active/);
+  assert.match(text, /wake condition once and leave the mission goal active, then end the turn/);
   const handoff = (await runGuide('transitions')).body!.replace(/\s+/g, ' ');
   assert.match(handoff, /mission as the session goal.*First task:.*Continue.*pause, retirement or replacement/);
 });

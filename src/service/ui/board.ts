@@ -8,6 +8,7 @@ import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { delegatedReviewer, unanswered } from './attention.ts';
 import { addByOwner, departmentForm, openingForm, withdrawForm, hireStyles } from './hire.ts';
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
+import { departmentPress, departmentSections, departmentStyles } from './department.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
@@ -198,6 +199,15 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
           await side({board:shown}),'',true,made.status);
       }
       location += '&dept='+encodeURIComponent(made.role)+'#job-'+made.id;
+    } else if (['target','raise','assign','unassign'].some(field=>form.has(field))) {
+      const role = form.get('role');
+      try { await departmentPress(db,project,current!,form); }
+      catch (error) {
+        if (!(error instanceof PolylinedbError) || error.status >= 500) throw error;
+        return boardResponse(current,manage,'Organization',`<header><a href="${action}${role ? '&amp;dept='+encodeURIComponent(role) : ''}">← ${role ? text(role) : 'Organization'}</a></header><article><p role="alert"><strong>${text(error.message)}</strong></p></article>`,'',await side(),'',true,error.status);
+      }
+      if (form.has('target') && !role) location = '/ui/today?project='+encodeURIComponent(current!);
+      else location += '&dept='+encodeURIComponent(role ?? '')+(form.has('target') ? '' : '#issues');
     } else if (form.has('launch')) {
       if (!launcher || !current) return new Response(null,{status:403});
       location = await launchPress(db,project,current,launcher,form);
@@ -412,6 +422,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       task:String(a.task ?? ''),claims:claims.filter(c=>c.name===a.name).map(issue).join('')}) : '';
   }
   const department = url.searchParams.get('dept');
+  const sections = department !== null && project && current && roles.some(r=>r.role===department)
+    ? await departmentSections(db,{project,current,role:department,manage,action,zone}) : '';
   function pausedRole(role: unknown) {
     const names = new Set(members.filter(m=>m.role===role).map(m=>m.name));
     const people = agents.filter(a=>names.has(a.name));
@@ -513,6 +525,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
         ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}
       ${links ? `<p>Glossary · ${links}</p>` : ""}
+      ${r.role===department ? sections : ''}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
       ${people.length ? awake.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
       ${resting.length ? '<section class="resting-people"><h2>Paused</h2>'+resting.map(a=>person(a,r.leader,true)).join('')+'</section>' : ''}
@@ -533,7 +546,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     if (!detail) return new Response('Unknown department',{status:404});
     return boardResponse(current,manage,department,
       `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
-      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}',panel,strip);
+      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}'+(sections ? departmentStyles : ''),panel,strip);
   }
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));

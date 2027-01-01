@@ -320,7 +320,14 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
-- The pd_run start guide checks for missing, completed and single-ticket goals on resume. The transitions template separates the first assignment from the role mission. Guide versions refresh automatically. No schema or tool changes.
+### Metrics, targets and the department of an issue are data
+
+- Operator step: apply `migrations/metrics.sql` once, after every other board file. It adds the tables `departments`, `metrics`, `metric_methods`, `metric_links`, `metric_targets`, `metric_values`, `issue_departments` and `issue_department_changes` with their triggers, and numbers the departments that exist. It changes no existing row. Without it every page works as before and the new tool answers `metrics_unavailable`. To roll back, restore the former Worker and keep the tables.
+- New MCP tool `department`, in the daily list. `action` is `metrics`, `history`, `record`, `retract`, `target`, `define`, `follow`, `unfollow`, `issues`, `assign` or `order`. A field that the action does not take is refused. Recording needs no approval and is idempotent. A target from an agent needs `owner_words` and `approved_at`. `define`, `follow`, `unfollow` and `order` need a leader.
+- A stored value cannot change; a wrong one is withdrawn with a reason. Renaming, moving, merging or closing a department leaves every value and target as it was.
+- Outcomes and a department's page show each metric with its value, its distance to the target, its trend, and how many are met, missed or cannot be judged. With the tables in place the `Project metrics` memory is no longer read.
+- A department's page lists its unfinished issues in order, with forms to add, remove and raise one. `/ui/projects/PROJECT` takes `department`.
+- The CLI has no command for metrics yet.
 
 ### Agents have a page, and cards group them
 
@@ -770,6 +777,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Use `/polylinedb:pd-run` and agent rooms. The kitchen plugin and shared landing workflow are deprecated. Existing claim and handoff records remain supported. This guidance change requires no schema migration.
 
 - MCP check with message returns first_read_seconds and unread_seconds for addressed readers. Null means no matching observation. No CLI, schema, binding, secret or migration changes. Update the Worker for timing fields.
+
+### Resuming a department mission
+
+- The pd_run start guide checks for missing, completed and single-ticket goals on resume. The transitions template separates the first assignment from the role mission. Guide versions refresh automatically. No schema or tool changes.
 
 ## 0.8.1 (2026-12-23)
 

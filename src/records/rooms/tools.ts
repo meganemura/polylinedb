@@ -13,6 +13,8 @@ import { closeRole } from './close-role.ts';
 import { retire, returnMember } from './retirement.ts';
 import { runContext, decideJob, propose, reorganize } from './staffing.ts';
 import { roomProject, focusedBoard, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
+import { metricAction, type MetricArgs } from './metrics.ts';
+import { departmentIssueAction } from './department-issues.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { requestWaits } from './waits.ts';
@@ -21,6 +23,9 @@ import { requireAnswersForTask } from './unanswered.ts';
 export { requireAnswersForClaim } from './unanswered.ts';
 export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './launch.ts';
 export type { LaunchSent } from './launch.ts';
+export { countStandings, followedMetrics, setTarget } from './metrics.ts';
+export type { Followed, Point, Standing } from './metrics.ts';
+export { departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './department-issues.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
@@ -87,6 +92,15 @@ export const roomTools = [
   tool('team_mission_review','Review missions from the top down, one answer per role. A request reaches you in the inbox and as mission_reviews in pd_run, with the missions above. Weigh them against the current state, then use action keep with message and reason, or action propose with message, mission and reason to send a draft to the leader above, who writes it with team_role_update. Either answer asks the roles below. A leader above may answer for a role whose leader is paused or missing. Use action ask with your own role to start a review without changing its mission, with an optional reason. Nothing here widens a permission.',{
     action:choice('ask','keep','propose'),role:line,message:number,mission,reason:line,
   },['action']),
+  tool('department','What a department follows and works on. Times are Unix ms. Metrics: action metrics reads every metric with current value, target and standing (role narrows it). history reads the values of one metric, oldest first. record stores one measured value and needs no approval: metric, value, measured_at, evidence, and subject (the app) when there are several. Add numerator and denominator, revision of the app, tools with versions, and options. Give reason without value when the measurement failed. Sending the same twice stores one. retract withdraws a wrong value by id with a reason. target stores a goal only in the words of the owner (owner_words, approved_at), for one subject or for all. A leader uses define for a metric and follow or unfollow to tie it to a role. A changed method starts a new version. Issues: action issues lists the unfinished issues of a role in order, assign puts issues into a role (without role, into none), and the leader uses order to put issues first among those of equal priority.',{
+    action:choice('metrics','history','record','retract','target','define','follow','unfollow','issues','assign','order'),
+    role:line,metric:line,subject:line,value:{type:'number'},numerator:{type:'number'},denominator:{type:'number'},measured_at:number,
+    revision:line,tools:line,options:line,evidence:{type:'string',minLength:1,maxLength:1000},reason:line,id:number,
+    owner_words:mission,approved_at:number,starts_at:number,due:number,
+    confirms:{type:'string',minLength:1,maxLength:400},method:{type:'string',minLength:1,maxLength:1000},unit:line,direction:choice('up','down'),
+    stale_days:{...number,maximum:3650},kind:choice('result','leading','guard'),pair:line,
+    from:number,until:number,after:number,issues:{type:'array',items:line,minItems:1,maxItems:50,uniqueItems:true},
+  },['action']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
@@ -133,6 +147,8 @@ function validate(at: string, field: Field, value: unknown): void {
     const least = field.minimum ?? 1;
     const most = field.maximum ?? Number.MAX_SAFE_INTEGER;
     if (!Number.isSafeInteger(value) || Number(value) < least || Number(value) > most) invalid(`${at}: expected an integer from ${least} to ${most}`);
+  } else if (field.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) invalid(`${at}: expected a number`);
   } else if (field.type === 'boolean') {
     if (typeof value !== 'boolean') invalid(`${at}: expected true or false`);
   } else {
@@ -146,7 +162,8 @@ function validate(at: string, field: Field, value: unknown): void {
   }
 }
 
-type Args = PracticeEdit & {
+type Args = PracticeEdit & MetricArgs & {
+  issues?: string[];
   guide?:string; known_version?:string; entry?:string; url?:string; known_practices?: string[];
   projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
   launch?:number; job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
@@ -221,6 +238,24 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
     return move ? {...result,project_moved:{from:move.previous_name,to:move.current_name}} : result;
   }
   return current === args.project ? result : {...result,project_moved:{from:args.project,to:current}};
+}
+
+// What each action may carry. A stray argument is refused, since it shows that the caller meant another action.
+const departmentFields: Record<string,readonly string[]> = {
+  metrics:['role'], history:['metric','subject','from','until','after'],
+  record:['metric','subject','value','numerator','denominator','measured_at','revision','tools','options','evidence','reason'],
+  retract:['id','reason'], target:['metric','subject','value','starts_at','due','owner_words','approved_at'],
+  define:['metric','confirms','method','unit','direction','stale_days'],
+  follow:['metric','role','kind','pair','reason'], unfollow:['metric','role','reason'],
+  issues:['role'], assign:['role','issues'], order:['role','issues'],
+};
+function departmentTool(db: Pick<SqlExecutor,'batch'>, project: string, current: string, who: {actor:string;session:string}, agent: string, args: Args) {
+  const allowed = departmentFields[args.action];
+  const stray = Object.keys(args).filter(field => !['project','session_id','action',...allowed].includes(field));
+  if (stray.length) invalid(`action ${args.action} takes ${allowed.join(', ')}, and not ${stray.join(', ')}`);
+  return ['issues','assign','order'].includes(args.action)
+    ? departmentIssueAction(db,project,current,who,agent,args.action,args.role,args.issues)
+    : metricAction(db,project,who,agent,args.action,args);
 }
 
 async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, args: Args, project: string, current: string) {
@@ -308,6 +343,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   const agent = String(tags.rows[0].name);
   const id = Number(tags.rows[0].id);
   if (name === 'forum') return forum(db,project,current,who,id,args as unknown as Record<string,unknown>);
+  if (name === 'department') return departmentTool(db,project,current,who,agent,args);
   if (name === 'team_pull_register') return registerPull(db,project,who,args.role!,args.url!);
   if (name === 'team_board') {
     if (args.full) return {...await teamBoard(db,project),project:current,waits:await requestWaits(db,project)};

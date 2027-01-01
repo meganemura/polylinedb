@@ -468,7 +468,7 @@ notes, cache updates and long threads see shared context (guide=context).
   next step and take the next ready role task in the same turn. Do not
   mark waiting work finished. Never spend a turn polling. If all work
   waits on others, record the wake condition once and leave the mission
-  goal active. Respect user stops.
+  goal active, then end the turn. Respect user stops.
 `;
 }
 

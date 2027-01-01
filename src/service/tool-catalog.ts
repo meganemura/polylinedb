@@ -5,6 +5,7 @@ const daily = new Set([
   'actor', 'pd_run', 'agent_register', 'check', 'send', 'inbox', 'request_update',
   'team_board', 'team_role_join', 'team_role_define', 'team_role_update',
   'team_mission_review', 'forum', 'team_leader_set', 'team_reorganize', 'team_retire', 'team_relief', 'team_launch', 'team_return', 'team_close_role',
+  'department',
   'create', 'show', 'list', 'update', 'comment', 'close',
   'claim_acquire', 'claim_release', 'claim_report', 'claim_renew', 'changes', 'wait',
   'memory_context', 'memory_show', 'memory_update', 'memory_search', 'memory_create',

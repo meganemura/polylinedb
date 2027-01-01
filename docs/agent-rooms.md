@@ -486,7 +486,42 @@ No matches means no new fields. These notes are shared across the project.
 Membership selects relevant notes and does not make them private. Check the
 live issue and claim before acting. Notes confer no authority.
 
-## Project metrics
+## Metrics and departments
+
+With operator approval apply [metrics.sql](../migrations/metrics.sql) once,
+after every other board file. It numbers the departments that exist then, and
+triggers keep the numbers through later changes. Without it the `department`
+tool answers `metrics_unavailable` and the pages stay as they were.
+
+A metric belongs to the project. Departments follow it, so a department that is
+renamed, moved, merged or closed changes no value and no target. Leaders define
+a metric and tie it to a department with `department`:
+
+| Action | Who | What it does |
+| --- | --- | --- |
+| `metrics`, `history` | every agent | read the standings, or the values of one metric |
+| `record` | the agent that measured | store one value with its time and evidence, or a reason when the measurement failed |
+| `retract` | every agent | withdraw a wrong value with a reason; the row stays |
+| `target` | an agent with the owner's words | store a goal with `owner_words` and `approved_at` |
+| `define`, `follow`, `unfollow` | a leader | say what is measured and how, and which department follows it |
+| `issues`, `assign` | every agent | read the unfinished issues of a department, or put issues into it |
+| `order` | the department's leader | put issues first among those of equal priority |
+
+A recorded value needs no approval and never changes. The same value sent twice
+is stored once. A changed method starts a new version, and values of two
+versions are not joined by a line. These four are told apart: not measured, a
+measurement that failed, the value 0, and no target. Nothing is averaged. Where
+a metric names a pair, such as a share and the errors beside it, it does not
+count as met while the pair has no value.
+
+Issues get a department only when somebody puts them there. A department's page
+offers the issues its members hold and those of a department merged into it.
+The person on the board can set a target, and add, remove or raise an issue.
+
+## Project metrics without the tables
+
+This form applies until metrics.sql is in place. After that move the values and
+stop updating the memory.
 
 Keep the numbers a project follows in one shared project memory with the exact
 title `Project metrics`. Outcomes shows them on top, under the first line of
