@@ -912,7 +912,9 @@ The bundled CLI supports local SQLite and public-client OAuth for the Worker. It
 Apply [tool-usage.sql](../migrations/tool-usage.sql) once before enabling the
 daily catalog. A client with a cached schema can continue calling a hidden tool
 by name. Clients that require discovery can switch the same endpoint to
-`/mcp?tools=all` and refresh. No access role changes.
+`/mcp?tools=all` and refresh. Such a client may send an argument added
+since as JSON text. The Worker reads it as the array, object, number or boolean
+the tool asks for, and leaves an argument that may be text as it was sent. No access role changes.
 
 For each authenticated, recognized MCP call outside the daily set with an
 argument object or no arguments, increment one UTC day and tool counter before

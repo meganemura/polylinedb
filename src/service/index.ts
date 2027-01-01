@@ -5,6 +5,7 @@ import { collectTargetValues } from './target-values.ts';
 import { refreshPublicPull } from './pull-refresh.ts';
 import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
 import { catalog, countHidden } from './tool-catalog.ts';
+import { toolArguments } from './tool-arguments.ts';
 import { AccessError, actorLabels, createAccessVerifier, type AccessSettings, type Caller } from "./access.ts";
 import { d1Executor, type D1DatabaseLike } from "./d1.ts";
 import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispatch.ts";
@@ -269,7 +270,8 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
     case 'tools/call': {
       if (typeof params.name !== 'string' || (params.name !== 'server_info' && !images.some(t=>t.name===params.name) && !agentTools.some(tool => tool.name === params.name) && !Object.hasOwn(operationSchemas, params.name))) return rpcError(id, -32602, 'Unknown tool.');
       if (params.arguments !== undefined && !object(params.arguments)) return rpcError(id, -32602, 'Tool arguments must be an object.');
-      const args = params.arguments ?? {};
+      const named = [...images, ...agentTools].find(tool => tool.name === params.name)?.inputSchema ?? (mcpSchemas as Record<string, unknown>)[params.name];
+      const args = toolArguments(named, params.arguments ?? {});
       await countHidden(env.DB,params.name,images);
       try {
         if (images.some(t=>t.name===params.name)) return result(await imageCall(env,caller.actor.id,params.name,args));
