@@ -31,7 +31,7 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
       const options=[...switches,...target.scarp.flags,'patch='+patch].join(' ');
       if (!label(options)) continue;
       const base={subject,measured,revision:meta.target_commit,tools:'sigfactory '+row.sigfactory+' scarp '+target.scarp.version,
-        options,evidence:`https://github.com/${source.repository}/blob/${pin}/kpi.jsonl ${row.run} ${app} everything_on`};
+        options,evidence:`https://github.com/${source.repository}/blob/${pin}/kpi.jsonl ${row.run} ${app} everything_on free_renamable (may include conditional permissions)`};
       const reason=k.reasons?.share_of_free;
       if (target.status!==0 || reason) {
         if (k.share_of_free===null && label(reason)) samples.push({...base,reason});

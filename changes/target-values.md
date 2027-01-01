@@ -1,6 +1,6 @@
 ## People
 
-- Outcomes can receive daily measurements of safe renames and value coverage from a public targets branch. Failed measurements have reasons. Missing samples do not become zeros.
+- Outcomes can receive daily measurements of rename permissions and value coverage from a public targets branch. Rename permissions can depend on assumptions. Failed measurements have reasons. Missing samples do not become zeros.
 
 ## Agents
 

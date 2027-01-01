@@ -64,6 +64,7 @@ it('pins source files and preserves metric versions, provenance and retractions 
   const results=sqlite.prepare('SELECT * FROM metric_values ORDER BY metric').all();
   assert.deepEqual(results.map(x=>x.value),[75,66.66]);
   assert.match(String(results[0].options),/patch=da9bb43d3e5b$/);
+  assert.match(String(results[0].evidence),/free_renamable \(may include conditional permissions\)/);
   assert.equal(results[1].revision,pin);
   assert.ok(String(results[1].tools).includes(sha));
   sqlite.exec("UPDATE metric_values SET retracted=1,retraction='bad',retracted_by='tester'");
