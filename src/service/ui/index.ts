@@ -10,7 +10,7 @@ import { floorPage } from './floor.ts';
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { departmentIssueIds, floor, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
@@ -178,8 +178,8 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         frame.catch(() => {});
         const [known,tables] = await Promise.all([roomProject(db,route.project).catch(() => null),numberedRead]);
         if (known && tables) {
-          const [[viewer,,board],reads,boxes] = await Promise.all([frame,lanesRead(),floor(db,known.key,known.current)]);
-          if (board?.roles.length && boxes) return floorPage({boxes,board,project:known.current,department,releases:false},viewer,tabCounts(composeLanes(reads)));
+          const [[viewer,,board],reads,floor] = await Promise.all([frame,lanesRead(),floorNow(db,known.key,known.current)]);
+          if (board?.roles.length && floor) return floorPage({...floor,board,project:known.current,department},viewer,tabCounts(composeLanes(reads)));
         }
       }
       const chosen = async (project: string) => {

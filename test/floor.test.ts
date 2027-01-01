@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { storageOf } from 'solarsql/node';
 import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
-import { floor } from '../src/records/rooms/floor.ts';
+import { floor, floorNow } from '../src/records/rooms/floor.ts';
 
 const load = (name: string) => readFileSync(new URL(`../migrations/${name}.sql`,import.meta.url),'utf8');
 const migrations = ['tool-usage','agent-rooms','pd-run','role-mission','opening-term','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces','board-launches'];
@@ -26,7 +26,7 @@ function store() {
       VALUES(?,?,'pd',?,?,?,'task',2,?,?,'a',?,'a',?,?)`).run(id,String(next).padStart(6,'0'),project,body,status,JSON.stringify(labels),at(40),at(updated),closed === null ? null : at(closed),closed === null ? null : 'a');
     return id;
   };
-  return {sqlite,issue,read:async(options = {}) => (await floor(db as never,'key','shop',{now,...options}))!};
+  return {sqlite,issue,db,read:async(options = {}) => (await floor(db as never,'key','shop',{now,...options}))!};
 }
 
 it('puts an issue where its state says, and a stopped one on the bench with the day it stopped',async()=>{
@@ -81,4 +81,15 @@ it('answers nothing in a store without the department tables',async()=>{
   const {sqlite,read} = store();
   sqlite.exec('DROP TABLE issue_departments');
   assert.equal(await read(),null);
+});
+
+it('reads the releases the scheduled scan kept, and says when it knows none',async()=>{
+  const {sqlite,issue,db} = store();
+  issue('Closed after the release',{status:'closed',closed:(now-Date.now())/day+1,labels:['repo:A/App']});
+  const unknown = (await floorNow(db as never,'key','shop'))!;
+  assert.deepEqual([unknown.releases,unknown.boxes[0]!.stage],[false,'done'],'the table is optional');
+  for (const name of ['merged-pulls','release-times']) sqlite.exec(load(name));
+  sqlite.prepare('INSERT INTO release_times VALUES(?,?,?)').run('key',Date.now(),JSON.stringify({'a/app':Date.now()-2*day}));
+  const known = (await floorNow(db as never,'key','shop'))!;
+  assert.deepEqual([known.releases,known.boxes[0]!.stage],[true,'release']);
 });

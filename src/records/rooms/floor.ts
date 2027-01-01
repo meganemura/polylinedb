@@ -4,6 +4,7 @@
  */
 import type { SqlExecutor } from '../store/sql.ts';
 import { metricsMissing } from './metrics.ts';
+import { latestReleaseTimes } from './pulls.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 export type Stage = 'waiting' | 'bench' | 'release' | 'done';
@@ -17,7 +18,7 @@ export type Box = {
   closed: number | null;
 };
 export type FloorOptions = {
-  /** By repository, when its users last got a new version. A repository without a release hands a closed issue over at once. */
+  /** By repository in lowercase, when its users last got a new version. A repository without a release hands a closed issue over at once. */
   released?: ReadonlyMap<string,number>;
   /** How long a done issue stays in sight. */
   doneFor?: number;
@@ -57,11 +58,18 @@ export async function floor(db: DB, project: string, current: string, {released 
     const named = labels.filter(label => label.startsWith('role:')).map(label => bySlug.get(slug(label.slice(5)))).find(name => name !== undefined);
     const department = row.placed ?? row.working ?? named ?? null;
     const closed = time(row.closed_at), holder = row.holder === null || closed !== null ? null : String(row.holder);
-    const last = labels.filter(label => label.startsWith(repository)).map(label => released.get(label.slice(repository.length))).find(at => at !== undefined);
+    const last = labels.filter(label => label.startsWith(repository)).map(label => released.get(label.slice(repository.length).toLowerCase())).find(at => at !== undefined);
     const stage: Stage = closed !== null ? last !== undefined && closed>last ? 'release' : 'done'
       : holder !== null || row.status === 'in_progress' || row.status === 'deferred' ? 'bench' : 'waiting';
     if (stage === 'done' && closed!<now-doneFor) return [];
     return [{id:String(row.id),text:String(row.body),priority:Number(row.priority),stage,
       department:department === null ? null : String(department),holder,stopped:stage === 'bench' && holder === null ? time(row.updated_at) : null,closed}];
   });
+}
+
+/** The floor as the pages show it. releases is false while no repository has a known release, so a page can tell an unknown number from a zero. */
+export async function floorNow(db: DB, project: string, current: string): Promise<{ boxes: Box[]; releases: boolean } | null> {
+  const released = new Map(Object.entries(await latestReleaseTimes(db,project)));
+  const boxes = await floor(db,project,current,{released});
+  return boxes && {boxes,releases:released.size > 0};
 }
