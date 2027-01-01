@@ -62,9 +62,10 @@ async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
 
 // The task line names the work. One that names no further issue is a new wording.
 // An issue beside the current one still counts: "finish pd-1, then pd-2" starts pd-2.
+// So does a planned issue that moves to the front.
 export async function requireAnswersForTask(db: Db, who: Who, prior: string, task: string, now = Date.now()): Promise<void> {
-  const known = new Set(issuesIn(prior));
-  const issues = [...new Set(issuesIn(task))].filter(id => !known.has(id));
+  const before = issuesIn(prior);
+  const issues = [...new Set(issuesIn(task))].filter((id, at) => !before.includes(id) || (at === 0 && id !== before[0]));
   if (!issues.length) return;
   if (await startsNewWork(db,who,issues)) await requireAnswers(db,who,now);
 }

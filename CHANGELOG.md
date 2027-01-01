@@ -337,7 +337,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ### Requests come before the next work
 
-- errors: `requests_waiting` (409) from `claim_acquire` and `team_start` on an issue (MCP and `/v1/operations`) and from `check` with a `task` that adds another existing issue, also beside the current one, while a request addressed to the session's agent waits. The message lists up to five IDs with senders and projects. It has no details, so released CLIs can show it. A refused call writes no task or claim.
+- errors: `requests_waiting` (409) from `claim_acquire` and `team_start` on an issue (MCP and `/v1/operations`) and from `check` with a `task` that adds another existing issue, also beside the current one, or puts a planned one first, while a request addressed to the session's agent waits. The message lists up to five IDs with senders and projects. It has no details, so released CLIs can show it. A refused call writes no task or claim.
 - A request waits when it has neither a state nor a reply from the agent and is read, urgent or at least 10 minutes old, or when it was started and its estimate passed.
 - Never refused: an issue this session claimed before or named first in its current task, a forum seat, a task without another issue ID, `finished`, mail, renewal, release, handoff, and sessions without a registered agent.
 - `request_update` takes `messages` (1 to 25 distinct IDs) in place of `message` for `done` and `declined`, all or none. `message` is no longer a required field of the schema. A started request can be started again once its estimate passed.

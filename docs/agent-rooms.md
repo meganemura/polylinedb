@@ -282,7 +282,8 @@ trust domains.
 An agent answers the requests addressed to it before it takes the next
 issue. While one waits, three calls fail with `requests_waiting` and write no
 task or claim: `claim_acquire` and `team_start` for another issue, and `check`
-with a `task` that adds another existing issue, also beside the current one. The message lists up to five request IDs
+with a `task` that adds another existing issue, also beside the current one,
+or puts a planned one first. The message lists up to five request IDs
 with their senders and projects, and how to answer them.
 
 A request waits when it is addressed to the agent and

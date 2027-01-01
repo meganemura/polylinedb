@@ -2811,6 +2811,9 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await start(next)).error.code,'requests_waiting');
     sqlite.prepare("UPDATE agent_tags SET task=? WHERE name='dev'").run(`${current}, then ${next}`);
     assert.equal((await claim(next)).error.code,'requests_waiting');
+    // A plan written before the request does not let the next issue start.
+    await dev('check',{task:`${next}: start`},true);
+    await dev('check',{task:`${current}, later ${next}`});
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims WHERE issue_id=?').get(next)!.n,0);
 
     // Current work, its handoff and every way to answer stay open.
