@@ -173,9 +173,11 @@ it('keeps measured values apart from targets, and a missing one apart from 0',as
   assert.deepEqual([(await standing(chief,'app')).state,(await standing(chief,'app')).distance],['missed',10],'a target of one app stands before the common one');
   await typist('department',{...goal,subject:'app',value:50,owner_words:'50%',approved_at:now-2*day});
   assert.equal((await standing(chief,'app')).target.value,100,'an older approval stored late stays below a newer one');
-  await typist('department',{...goal,subject:'app'});
+  await typist('department',{...goal,subject:'app',value:95,approved_at:now-500,starts_at:now-3*day});
+  assert.equal((await standing(chief,'app')).target.value,95,'a newer approval stands though its start lies further back');
+  await typist('department',{...goal,subject:'app',approved_at:now-100});
   assert.equal((await standing(chief,'app')).state,'no_target','a withdrawn target leaves none');
-  assert.equal(count('metric_targets'),4,'earlier targets stay');
+  assert.equal(count('metric_targets'),5,'earlier targets stay');
 
   await typist('department',{action:'retract',id:first.id,reason:'Wrong app'});
   await typist('department',{action:'retract',id:first.id,reason:'Again'},true);

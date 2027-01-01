@@ -867,7 +867,7 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
       assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/today','/ui/projects'], path);
-      assert.match(html, /<div class="frame"><header class="top">\s*<div class="lead"><input[^>]*>[\s\S]*?<\/label><a class="brand" href="\/ui\/board" aria-label="pd, Organization"/, path);
+      assert.match(html, /<div class="frame"><header class="top">\s*<div class="home"><input[^>]*>[\s\S]*?<\/label><a class="brand" href="\/ui\/board" aria-label="pd, Organization"/, path);
       const header = html.match(/<header class="top">[\s\S]*?<\/header>/)?.[0];
       assert.ok(header?.includes('panel-toggle'), path);
       assert.doesNotMatch(header ?? '', /\/ui\/search|type="search"/, path);

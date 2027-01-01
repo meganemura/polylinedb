@@ -40,7 +40,7 @@ CREATE TABLE metric_targets (
   approved INTEGER NOT NULL, recorder TEXT NOT NULL, created INTEGER NOT NULL
 );
 
-CREATE INDEX newest_target ON metric_targets(metric,subject,starts DESC,id DESC);
+CREATE INDEX newest_target ON metric_targets(metric,subject,approved DESC,id DESC);
 
 CREATE TABLE metric_values (
   id INTEGER PRIMARY KEY, metric INTEGER NOT NULL, version INTEGER NOT NULL, subject TEXT NOT NULL DEFAULT '',

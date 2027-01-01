@@ -303,7 +303,7 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
 ${hosted ? '<div class="frame">' : ''}<header class="top">
-${hosted ? '<div class="lead"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
+${hosted ? '<div class="home"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${plus}
 </header>

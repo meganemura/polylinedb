@@ -325,12 +325,20 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Hosted `/ui` pages wrap the header and the side panel in `.frame`. The brand is in the header, and the panel hangs from the header's lower edge. Below 971px the agents scroll away and the menu button and the logo stay.
 - `/ui/i/ID` shows the side panel and the agents of the issue's project. The project picker of `/ui/members` lists projects with an organization. No MCP, CLI or D1 change.
 
+### A wait for the owner names its question and its place
+
+- check rejects new オーナー確認 blockers or オーナーのみ standby requests without a question plus either a direct HTTPS URL (no credentials) or at least two distinct choices. Existing records remain readable. Owner actions appear on face tips and the owner list. No migration.
+
+### Short lists
+
+- list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
+- Brief titles skip leading whitespace and blank lines before stripping heading markers.
+
 ### Issues of a closed department stay in sight
 
 - `department` with `action=issues` offers the unfinished issues of a closed department to the one that took over in the end, also after several merges, and to the top department when nobody took over. Nothing is assigned by itself. The heir of a metric follows the same chain.
-- `department` with `action=target` counts a target from `approved_at` when `starts_at` is left out. An older approval stored late no longer stands above a newer one.
+- `department` with `action=target` counts a target from `approved_at` when `starts_at` is left out. An older approval stored late no longer stands above a newer one. Among the targets that have started, the newest approval stands. metrics.sql changes one index for it.
 - The Issues page shows the department filter only where metrics.sql is in place. No schema change.
-- check rejects new オーナー確認 blockers or オーナーのみ standby requests without a question plus either a direct HTTPS URL (no credentials) or at least two distinct choices. Existing records remain readable. Owner actions appear on face tips and the owner list. No migration.
 
 ### Metrics, targets and the department of an issue are data
 
@@ -340,8 +348,6 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Outcomes and a department's page show each metric with its value, its distance to the target, its trend, and how many are met, missed or cannot be judged. With the tables in place the `Project metrics` memory is no longer read.
 - A department's page lists its unfinished issues in order, with forms to add, remove and raise one. `/ui/projects/PROJECT` takes `department`.
 - The CLI has no command for metrics yet.
-- Brief titles skip leading whitespace and blank lines before stripping heading markers.
-- list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
 
 ### Agents have a page, and cards group them
 
