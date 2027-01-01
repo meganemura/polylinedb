@@ -5,7 +5,7 @@
  */
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
-import { departmentNamed, metricsMissing, requireLeader, withTables } from './metrics.ts';
+import { departmentNamed, heirs, metricsMissing, requireLeader, withTables } from './metrics.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Who = { actor: string; session: string };
@@ -34,11 +34,11 @@ export async function departmentIssueIds(db: DB, project: string, role: string):
 
 /**
  * Issues a department could take: those its members hold now without a department, and those of a department that was
- * merged into it. They are offered, and never assigned by themselves.
+ * merged into it. What a closed department left to nobody is offered to the top one. Nothing is assigned by itself.
  */
 export async function offeredIssues(db: DB, project: string, current: string, role: string) {
   const [rows] = await db.batch([{
-    sql:`WITH held(issue,name) AS (
+    sql:`WITH RECURSIVE ${heirs},held(issue,name) AS (
         SELECT c.issue_id,s.name FROM issue_claims c JOIN memory_store_identity d ON d.singleton=1 AND d.incarnation=c.incarnation
         JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
         JOIN agent_tags a ON a.project=s.project AND a.name=s.name JOIN board_members m ON m.project=s.project AND m.agent=a.id AND m.role=?
@@ -46,9 +46,11 @@ export async function offeredIssues(db: DB, project: string, current: string, ro
       )
       SELECT i.id,coalesce(k.key,i.id) AS key,substr(i.body,1,160) AS body,h.name AS held_by,o.name AS former FROM issues i
       LEFT JOIN held h ON h.issue=i.id LEFT JOIN issue_departments p ON p.issue=i.id LEFT JOIN departments o ON o.id=p.department
-      LEFT JOIN departments n ON n.id=o.successor AND n.name=? AND n.closed IS NULL LEFT JOIN issue_keys k ON k.issue_id=i.id AND k.current=1
+      LEFT JOIN heirs heir ON heir.former=o.id
+      LEFT JOIN departments n ON n.project=? AND n.name=? AND n.closed IS NULL AND o.closed IS NOT NULL
+        AND (n.id=heir.id OR (heir.id IS NULL AND n.parent IS NULL)) LEFT JOIN issue_keys k ON k.issue_id=i.id AND k.current=1
       WHERE i.project=? AND i.status<>'closed' AND (o.id IS NULL OR o.closed IS NOT NULL) AND (h.issue IS NOT NULL OR n.id IS NOT NULL)
-      ORDER BY i.priority,p.position,i.sort_key LIMIT 20`,params:[project,role,role,current],
+      ORDER BY i.priority,p.position,i.sort_key LIMIT 20`,params:[project,project,role,project,role,current],
   }]);
   return rows.rows;
 }

@@ -515,7 +515,9 @@ a metric names a pair, such as a share and the errors beside it, it does not
 count as met while the pair has no value.
 
 Issues get a department only when somebody puts them there. A department's page
-offers the issues its members hold and those of a department merged into it.
+offers the issues its members hold and those of a department merged into it,
+also through several merges. When nobody took over, the top department is
+offered them. A target counts from its approval unless `starts_at` is given.
 The person on the board can set a target, and add, remove or raise an issue.
 
 ## Project metrics without the tables
