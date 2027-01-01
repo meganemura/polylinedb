@@ -1867,12 +1867,18 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'休止中');
     assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
     assert.doesNotMatch(await html(),/class="node paused"/);
+    // A paused member stands in a gray row of its own, below the people who may act.
+    const split = await html();
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-label">休止中 1人<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
+    assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});
     assert.equal(await face('one'),'休止中');
     await two('check',{finished:true,standby:'休止中：使用量'});
     const page = await html();
     assert.equal(await badge('Alpha'),'休止中');
     assert.match(page,/class="node paused"/);
+    assert.doesNotMatch(page,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=one/);
     assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
     assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
     assert.match(page,/<b>one<\/b>　08:12/);
@@ -3075,6 +3081,15 @@ describe('agent rooms over authenticated MCP', () => {
       return res.text();
     };
     assert.match(await view(),/まだ報告なし/);
+    assert.doesNotMatch(await view(),/<h2>Metrics/);
+    const metric=(app:string)=>'## Places without a type\n目標: 0\n- '+app+' | 2 | 2027-01-01 | dev';
+    const {memory}=(await callHttp(env,owner,{op:'memory_create',prefix:'pd',project,title:'Project metrics',body:metric('First'),request_id:randomUUID()})).json;
+    assert.equal((await callHttp(env,owner,{op:'memory_update',project,id:memory.id,title:memory.title,body:metric('Second'),expected:memory.version})).status,200);
+    for(const query of ['','&days=7']){
+      const page=await view(query);
+      assert.match(page,/<h1>Outcomes[^]*<h2>Metrics[^]*Places without a type[^]*目標 0[^]*Second[^]*2027-01-01 · dev[^]*Progress by department/);
+      assert.doesNotMatch(page,/First/);
+    }
     const {issue}=(await callHttp(env,owner,{op:'create',prefix:'pd',tool:'demo',project,body:'Review outcome',labels:['owner-decision'],request_id:randomUUID()})).json;
     await dev('check',{signal_role:'Build',signal:'blue',progress:'Faster <b>builds',evidence:issue.id+' utf-8 https://github.com/sample/test/pull/8'});
     const current=await view();

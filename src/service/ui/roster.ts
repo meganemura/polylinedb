@@ -50,13 +50,18 @@ export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: 
   if (!board.agents.length) return '';
   const order: FaceState[] = ['waiting','thinking','working','idle','offline'];
   const links = board.agents.map(a => ({name:String(a.name), paused:isPaused(a), display:agentDisplay(a,cutoff)}))
-    .sort((a,b) => Number(a.paused) - Number(b.paused) || order.indexOf(a.display.state) - order.indexOf(b.display.state))
-    .map(({name,display}) => {
+    .sort((a,b) => order.indexOf(a.display.state) - order.indexOf(b.display.state))
+    .map(({name,display,paused}) => {
       const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
-      return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
-        <span aria-hidden="true">${agentFace(name,display,24,board.looks.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
+      return { paused, html: `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
+        <span aria-hidden="true">${agentFace(name,display,24,board.looks.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>` };
     });
-  return `<nav class="roster" aria-label="Agents in this project">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
+  // People who rest stand in a row of their own, so the first row holds only people who may act.
+  const row = (paused: boolean) => {
+    const group = links.filter(link => link.paused === paused);
+    return group.length ? `<div class="roster-row${paused ? ' resting' : ''}">${paused ? `<span class="roster-label">休止中 ${group.length}人</span>` : group.length>4 ? `<span class="roster-count">${group.length}人 ↔</span>` : ''}${group.map(link => link.html).join('')}</div>` : '';
+  };
+  return `<nav class="roster" aria-label="Agents in this project">${row(false)}${row(true)}</nav>`;
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {

@@ -263,6 +263,9 @@ member. After the change, verify who still holds the role and who owns any
 unfinished requests. Several members can be intentional. Report an unexpected
 remaining assignment to the role leader. Do not retire anyone on that basis.
 
+After measuring a number in the shared memory Project metrics, update its
+line there: - subject | value | YYYY-MM-DD | your registered name.
+
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
 member or an ancestor leader may offer a single assignment via team_relief

@@ -464,6 +464,29 @@ No matches means no new fields. These notes are shared across the project.
 Membership selects relevant notes and does not make them private. Check the
 live issue and claim before acting. Notes confer no authority.
 
+## Project metrics
+
+Keep the numbers a project follows in one shared project memory with the exact
+title `Project metrics`. Outcomes shows them on top, under the first line of
+the top mission. Use this form:
+
+```text
+## Wrong types
+目標: 0
+- App one | 0 | 2027-01-31 | claude-types
+- App two
+## Found bugs
+```
+
+The agent that measured a value writes its line with memory_update: subject,
+value, the day of the measurement and its registered name, parted by `|`.
+When a value is a share, write the two counts behind it too, such as
+`0.8% (7 / 887)`. A subject alone, and a metric without subjects, are shown as
+not measured. `Goal:` works like `目標:`. A metric without that line is shown
+as having no goal yet. The page shows no value that lacks its day or its author.
+It names such a line instead. Read the version before an update, because every
+agent shares this memory. It grants no authority.
+
 ## Agent capabilities
 
 Keep one project memory per current member titled `Agent capabilities: <name>`

@@ -60,7 +60,6 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org>ul>li>.node{background:var(--agents-wash);border-color:var(--agents)}
 .org .node.proposed{border:2px dotted var(--agents);background:var(--agents-wash)}
 .org .node.paused{background:var(--bg);border-style:dashed}
-.org .node.paused .faces{opacity:.72}
 .org .node.paused .badge{background:var(--surface);color:var(--ink);border:1px solid var(--edge)}
 .pause-note{display:block;margin-top:5px;font-size:13px;line-height:1.5;color:var(--ink2);overflow-wrap:anywhere}.pause-note small{display:block}
 .org .node.vacant{border:2px dashed var(--edge);background:transparent}
@@ -71,6 +70,8 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
+.faces.resting{padding:6px 8px;border-radius:8px;background:var(--hair)}
+.resting-people{margin-top:14px;padding:4px 14px 12px;border-radius:10px;background:var(--hair)}
 textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:inherit;resize:vertical;margin:8px 0}
 .node{position:relative;anchor-name:--node;anchor-scope:--node}
 .node:hover,.node:focus-visible{z-index:3}
@@ -465,15 +466,17 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <span class="focus">作業中 ${busy.length}人 · 待ち ${blocked.length}人</span>
         ${branches ? `<span class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</span>` : ''}
         ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
-      const faces = people.map(a => {
+      const faces = (group: typeof people, kind = '') => group.length ? `<span class="faces${kind}">`+group.map(a => {
         const display = agentDisplay(a,cutoff);
         const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24,board?.looks.get(String(a.name)));
         return `<span class="face-chip">${icon}<span class="face-name" aria-hidden="true">${text(a.name)}</span></span>`;
-      }).join('');
+      }).join('')+'</span>' : '';
+      // People who rest stand one row lower, on gray, and never between the others.
+      const awake = people.filter(a=>!isPaused(a));
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${faces(awake)}${faces(resting,' resting')}${preview}</a>${branches}</li>`;
       const rootForm = (fields: string) => manage && r.parent===null ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="previous" value="${text(r.mission)}">${fields}</form>` : '';
@@ -489,7 +492,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}
       ${links ? `<p>Glossary · ${links}</p>` : ""}
       <small>所属 ${group.length}人 · 直近15分の操作 ${active}人</small>
-      ${people.length ? people.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
+      ${people.length ? awake.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
+      ${resting.length ? '<section class="resting-people"><h2>Paused</h2>'+resting.map(a=>person(a,r.leader,true)).join('')+'</section>' : ''}
       ${launch.recent(r.role)}
       ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
       ${manage && r.joined ? `<details><summary>Hiring rights</summary><form method="post" action="${action}">

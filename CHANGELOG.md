@@ -320,6 +320,16 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### The numbers a project follows, on top of Outcomes
+
+- Outcomes reads one shared project memory with the exact title `Project metrics` and shows each metric with its goal, and each value with its day and author. Above them stands the first line of the top mission. Without that memory the page is unchanged.
+- Form: `## name`, one `目標: …` or `Goal: …` line, and `- subject | value | YYYY-MM-DD | who`. A subject alone reads as not measured, and a metric without a goal line as having no goal yet. Any other line is counted and named on the page, never shown as a value.
+- No new tool and no D1 change: agents use memory_create and memory_update. The run guide asks whoever measures a number to update its line.
+
+### Paused members in a row of their own
+
+- The roster on top of each page and the department cards put paused members in a second, gray row, and a department page lists them under `Paused`. They are no longer dimmed.
+
 ### A paused session can come back with a listed tool
 
 - `team_return` stays on the daily list of /mcp when images are on, which then has 40 tools for writers. `team_leader_set` and `team_close_role` are still on /mcp?tools=all only.

@@ -8,6 +8,8 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.
+- Paused agents stand in a gray row below the others, no longer between them.
 - A paused agent can come back when you ask it to in its own conversation. Before, it lacked the tool and stopped again.
 - Settings stand in the side menu of every page that lists your projects, and saving one keeps you on that page.
 - Only you see the list of what waits for you. Someone with read access no longer does.
