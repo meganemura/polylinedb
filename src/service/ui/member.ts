@@ -43,9 +43,9 @@ export async function memberConversation(db: SqlExecutor, roomKey: string, proje
     return `<li><a class="message-line speech" href="${roomLink(project,m)}"><b># ${escape(String(m.room))}</b>
       <span>${headline(m.body)}</span><small>${timeTag(seconds,compactTime(seconds,zone))}</small></a></li>`;
   }).join('');
-  return `<div class="member-conversation"><details class="member-group"><summary>最近の公開発言</summary>
+  return `<div class="member-conversation"><details class="member-group"><summary>Recent public messages</summary>
     ${items ? '<ol>'+items+'</ol>' : '<p>表示できる公開発言はありません。</p>'}</details>
-    <details class="member-group"><summary>起動・呼び起こし</summary>
+    <details class="member-group"><summary>Start and wake</summary>
     <p>${escape(declaration)}</p>
     <small>プロジェクトで共有している申告です。採用や操作の許可は別に確認します。</small></details></div>`;
 }
@@ -72,7 +72,7 @@ export async function capabilityList(db: SqlExecutor, roomKey: string, project: 
     return `<article><b><a href="${href}">${escape(name)}</a></b>
       <p class="pre">${escape(report)}</p>${preview.length>500?`<a href="${href}">全文を見る</a>`:''}</article>`;
   }).join('');
-  return `<h1>起動・呼び起こし一覧</h1>
+  return `<h1>Start and wake</h1>
     <p>申告を表示できる人　${reported} / ${result.rows.length}人</p>
     <p>起動できる種類、呼び起こせる相手、自分が起きる契機についての共有申告です。未登録は「できない」という意味ではありません。操作の許可は別に確認します。</p>
     <div class="capabilities">${cards}</div>`;
@@ -113,7 +113,7 @@ export async function memberRequests(db: SqlExecutor, roomKey: string, project: 
       return `<li><a class="message-line" href="${roomLink(project,r)}"><b>${escape(String(r.peer))}</b>
         <span>${headline(r.heading)}</span><small>${state}</small><small>${elapsed}</small></a></li>`;
     }).join('');
-    return `<details class="member-group"><summary>${direction?'頼まれた依頼':'頼んだ依頼'}　${total}件</summary>
+    return `<details class="member-group"><summary>${direction?'Requests received':'Requests sent'} · ${total}</summary>
       ${items?'<ol>'+items+'</ol>':''}${total>20?'<small>予定超過、未読の順に20件まで表示</small>':''}</details>`;
   });
   return {alerts,groups:groups.join('')};

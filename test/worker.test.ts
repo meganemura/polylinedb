@@ -866,7 +866,7 @@ test('ui: every page answers under the hashed policy with one fixed script, Serv
       assert.match(response.headers.get('etag') ?? '', /^"[0-9a-f]{32}"$/, path);
       const html = await response.text();
       assert.deepEqual(mainTabs(html), ['/ui/board','/ui/rooms','/ui/today','/ui/projects'], path);
-      assert.match(html, /<aside class="side-panel"[^>]*><a class="brand" href="\/ui\/board" aria-label="pd, Board"/, path);
+      assert.match(html, /<aside class="side-panel"[^>]*><a class="brand" href="\/ui\/board" aria-label="pd, Organization"/, path);
       const header = html.match(/<header class="top">[\s\S]*?<\/header>/)?.[0];
       assert.ok(header?.includes('panel-toggle'), path);
       assert.doesNotMatch(header ?? '', /class="brand"|\/ui\/search|type="search"/, path);
@@ -1085,7 +1085,7 @@ test('ui: Today composes the lanes by rule, and the dedupe rules keep each issue
     assert.ok(stuck.includes(`/ui/i/${act}"`), 'a blocked You item still shows as blocked');
     assert.match(you, /<span class="count">2<\/span>/);
     assert.match(stuck, /<span class="count">2<\/span>/);
-    assert.match(html, /aria-label="Board"/);
+    assert.match(html, /aria-label="Organization"/);
     assert.doesNotMatch(html, /aria-label="(Agents|Team)"/);
 
     // An expired claim on an owner item stays in You and off Stuck.

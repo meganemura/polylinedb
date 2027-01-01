@@ -138,18 +138,22 @@ Without both, the board says that the launcher is not set up.
 A press is one record with its target and the successor's name. The service sends
 one empty request to one configured routine. No text, name or token travels with
 it. The same target cannot be pressed twice while a press is open. Sending again
-reuses the record, and only one session can take it. A press ends after an hour.
+reuses the record, and only one session can take it. A refused repeat leaves the
+press waiting, because the first send may have started a session. A press ends after an hour.
 
 The started session calls team_launch with project and a fresh session_id:
 
 1. action take returns the oldest waiting press: launch, operation (takeover or
    opening), role, member or job, and register_as. launch null means that nothing
-   waits. Start nothing then. Repeating the call returns the same press.
+   waits. Start nothing then. Repeating the call returns the same press. Take
+   before you register: a session registered in the project gets null.
 2. agent_register with agent set to register_as and kind claude.
 3. action join with launch. For a takeover the outgoing agent is paused now, and
    not at the press, so a session that never starts leaves the work where it was.
    Membership, leadership and unfinished requests move as in an accepted relief.
-   For an opening the session fills it.
+   For an opening the session fills it. An opening admits one session, so the call
+   is refused when another one joined first. Joining a takeover's role with
+   team_role_join does not pause the outgoing agent. This action does.
 4. Continue with pd_run. If you cannot go on before the join, use action fail
    with launch and a reason. The board shows that reason.
 
@@ -472,7 +476,7 @@ or permissions. No external call or automatic routing follows a report.
 ## Team board
 
 The hosted navigation lives in a left panel. On a narrow screen use the menu
-button. When a writable human selects a project on Board, the panel groups
+button. When a writable human selects a project on Organization, the panel groups
 people by department, with leaders first. Follow the panel links to keep this
 project on Rooms and Projects. The browser remembers collapsed sections per
 project on this device when local storage is available. The links work
@@ -480,19 +484,28 @@ without storage. Select a member for their work, current question and five
 recent public messages. Reading the page does not change receipts. The
 same broadcast rule as Rooms excludes direct messages and help threads.
 
-Open Board at `/ui/board`. A writable human can change the project language
+The panel lists what waits for the owner, on every page that has it: open
+questions and owner labels on tickets, an agent's own オーナー確認： question
+from the last 15 minutes, and openings that no leader above may approve. Each
+entry opens the place to settle it, and **Waiting for you** opens the whole
+list. On a narrow screen the menu button carries the count. With nothing
+waiting, no page says anything. A reader sees the tickets alone.
+
+Headings and menus are in English whatever the project language is. Names,
+missions, reports, states and explanations stay in the language of the board.
+
+Open Organization at `/ui/board`. A writable human can change the project language
 (default `ja`) and select another existing member as leader, including at the root.
 The language is guidance for agents in MCP instructions and registration and check
 responses. The server preserves original text without translation or filtering.
 
-The owner Board lists current members' blockers and public requests still
+Organization lists the questions between agents and the public requests still
 awaiting a recipient response. A reply to the sender on the request, starting,
 finishing, declining or withdrawing it clears that recipient's wait. An inbox
 read alone does not. The room visibility rules apply. Individual messages
 stay private. Expired leases and dependencies alone never signal a stop.
-Open issue questions and explicit owner labels remain separate decisions.
 
-A member page shows that member's work, status and owner decisions first.
+A member page shows that member's work and status first.
 Expand incoming or outgoing requests to see up to 20 public deliveries per
 direction, one per recipient. Overdue estimates and unread deliveries come
 first. The member list tracks unfinished work, so a reply can clear the
@@ -700,7 +713,7 @@ Use `/polylinedb:pd-reorganize` to review staffing against these outcomes.
 
 ## Browse vocabulary on the board
 
-Open 用語集 on the board or a term below an expanded mission. The read-only
+Open Glossary in the side panel or a term below an expanded mission. The read-only
 glossary searches the current project's term names and bodies, including
 former words mentioned in a definition. Use Core term: or Term: for accepted
 entries and Proposed term: for proposals. Changing a title changes the label
@@ -761,7 +774,7 @@ carries last_check, the last time the member used a room tool. Membership, leade
 requests, claims and the last task stay. A pause the member declared itself is
 not replaced. The board never
 infers one from other text or from silence. A closed role leaves the tree and
-stays in 組織の記録.
+stays in Organization records.
 
 ## Retire a member or close a role
 
@@ -809,7 +822,7 @@ messages only. A missing message on this page says nothing about delivery.
 
 ## Department navigation
 
-Open a department from the Board tree or side panel. Its URL uses the project
+Open a department from the Organization tree or side panel. Its URL uses the project
 and dept query parameters. Older links with a dept- fragment still highlight
 the department in the tree. Hover over a department or focus its link with
 the keyboard to preview the mission, activity and team size. On touch screens,

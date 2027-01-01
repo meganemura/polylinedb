@@ -21,7 +21,7 @@ test('classify static rendering without treating nearby words as operations',()=
 });
 
 test('verify actual mixed renderer files including nested templates',()=>{
-  for(const [file,part] of [['html','In progress</span>'],['rooms','<p>ルームはありません'],['board','.pulls{margin:16px'],['project-picker','<p>資料'],['outcomes','<small>前回の'],['glossary','<small>関連語']]){
+  for(const [file,part] of [['html','In progress</span>'],['rooms','<p>No rooms'],['board','.pulls{margin:16px'],['project-picker','<p>Records'],['outcomes','<small>前回の'],['glossary','<small>Related terms']]){
     const path='src/service/ui/'+file+'.ts';
     const src=readFileSync(new URL('../'+path,import.meta.url),'utf8');
     assert.equal(scope(src,src.replace(part,part.endsWith('px')?'.pulls{margin:20px':part.replace('In progress','Working')+(file==='html'?'':'一覧')),path),'ui',path);

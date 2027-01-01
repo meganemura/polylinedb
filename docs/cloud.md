@@ -536,6 +536,8 @@ Then write these two secrets with `cf workers secrets bulk`, in the file form th
 - `POLYLINEDB_LAUNCH_TOKEN`: the token of that task. It goes only to that address. Pages, records and logs do not contain it.
 
 With either secret missing or refused, the board says that the launcher is not set up.
+Both values come from the scheduled task on claude.ai/code/routines: open the task, choose **Edit**, press **+** under Trigger and choose **API**.
+The page then shows the fire URL, and **Generate token** shows the token once.
 The prompt of the task tells the session to follow [Start a Claude from the board](agent-rooms.md#start-a-claude-from-the-board).
 To turn the buttons off, remove either secret. To roll back, restore the former Worker and keep the table.
 
@@ -735,7 +737,7 @@ Only **Today** and **Stuck** show a count on their tab.
 
 | Path | Page |
 | --- | --- |
-| `/ui` | **Board** on room-enabled Workers. Preserves `?project=`. Issue-only stores and the local UI keep Today. |
+| `/ui` | **Organization** on room-enabled Workers. Preserves `?project=`. Issue-only stores and the local UI keep Today. |
 | `/ui/today` | **Today**: the brief, then the four lanes You, Agents, Landing, and Stuck, then **Since yesterday**. |
 | `/ui/agents` | Active claims with lease bars and the last agent note, then the ready issues no agent holds (`#ready`). |
 | `/ui/activity` | The agent feed: every change event, newest first, at most 50. An `after` link lists only later events. |

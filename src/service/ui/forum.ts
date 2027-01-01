@@ -64,9 +64,9 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const active = list.rows.filter(f=>!f.closed);
   const history = list.rows.filter(f=>f.closed);
   const current = list.rows.find(f=>f.issue_id===selected);
-  const nav = list.rows.length ? `<nav class="context-links forums" aria-label="フォーラム"><h2>フォーラム</h2>
+  const nav = list.rows.length ? `<nav class="context-links forums" aria-label="Forums"><h2>Forums</h2>
     ${active.map(channel).join('')}
-    ${history.length ? `<details${current?.closed?' open':''}><summary>決着した議題　${history.length}件</summary>
+    ${history.length ? `<details${current?.closed?' open':''}><summary>Settled topics · ${history.length}</summary>
       ${history.map(channel).join('')}</details>` : ''}</nav>` : '';
   if (!current || !selected) return {nav,content:''};
 
@@ -113,15 +113,15 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
     <div class="byline"><span class="phase">${state}${live?'　'+progress:''}</span>${issueLink(selected)}</div>
     <h1>${text(title(body))}</h1>
     <div class="byline"><span class="who">まとめ役　${face(f.moderator)}${text(f.moderator)}</span>${live?'<b>'+turn+'</b>':''}</div>
-    ${f.conclusion!==null ? `<h2>まとめ</h2><div class="thread"><article><p>${text(f.conclusion)}</p>
+    ${f.conclusion!==null ? `<h2>Conclusion</h2><div class="thread"><article><p>${text(f.conclusion)}</p>
       <div class="byline"><span class="who">担当　${face(f.assignee)}${text(f.assignee)} · ${issueLink(f.action_issue)}</span>
       <span>方針・採用条件の変更　${f.changed?'あり':'なし'}</span></div></article></div>` : ''}
-    <details><summary>前提を確認する（第${text(f.body_v)}版）</summary><p>${text(bodyAfterTitle(body) || body)}</p></details>
+    <details><summary>Premises (version ${text(f.body_v)})</summary><p>${text(bodyAfterTitle(body) || body)}</p></details>
     <div class="byline"><span>1周目の締切　${when(f.first_due,zone)}</span><span>2周目の締切　${when(f.second_due,zone)}</span></div>
-    <h2>参加状況</h2>
-    <table class="forum-grid" aria-label="参加状況"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">1周目</th><th scope="col">2周目</th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Participation</h2>
+    <table class="forum-grid" aria-label="Participation"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">1周目</th><th scope="col">2周目</th></tr></thead><tbody>${rows}</tbody></table>
     ${f.conclusion===null ? '<p class="room-note">各自の意見は決着後にここで読めます。</p>' : ''}
-    ${posts.rows.length ? `<h2>公開された意見</h2><div class="thread">${posts.rows.map(p=>`<article>
+    ${posts.rows.length ? `<h2>Published opinions</h2><div class="thread">${posts.rows.map(p=>`<article>
       <div class="byline"><b class="who">${face(p.name)}${text(p.name)} · ${text(p.round)}周目</b><small>前提 第${text(p.premise_version)}版</small></div><p>${text(p.body)}</p>
     </article>`).join('')}</div>` : ''}
   </section>`;

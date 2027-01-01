@@ -320,8 +320,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Organization and the owner's list in the side panel
+
+- /ui pages only, no MCP tool, field or schema change. The tab Board is named Organization. /ui/board, team_board and the sender name Board of mission notices are unchanged. Headings and menus are English for every project language. The side panel of Organization, Rooms, Outcomes and Projects lists what waits for the owner: open asks, tickets with owner-decision or owner-action, a blocker that starts with オーナー確認： from a check within 15 minutes, and pending openings without a delegated reviewer. /ui/today?tasks=1 with a project lists the same items. Department pages no longer repeat them. Agents keep declaring blockers as before.
+
 ### Start a Claude from the board
 
+- team_launch action take returns launch null for a session that is already registered in the project. Take first, then register. action join completes the takeover even after team_role_join by the successor. An opening admits one session: join returns staffing_conflict when another one joined first. A refused repeat of a send leaves the press waiting.
 - The board can ask for a Claude session, for a takeover of an agent of another product or for an opening. New daily MCP tool team_launch: action take returns launch, operation, role, member, job, register_as, pressed_at and state, or launch null when nothing waits. action join with launch completes the relief or the membership after agent_register as register_as with kind claude. action fail needs launch and reason. An outgoing agent is paused at the join, not at the press. Apply migrations/board-launches.sql once after agent-relief.sql. It adds one table and changes none. Set the secrets POLYLINEDB_LAUNCH_URL and POLYLINEDB_LAUNCH_TOKEN, and build with POLYLINEDB_LAUNCH_PROJECT (text binding LAUNCH_PROJECT). Without the table or the settings, the buttons are off and team_launch take returns launch null. Writers now see 39 daily tools. Refresh MCP schemas.
 
 ### The top mission, approved in a conversation
