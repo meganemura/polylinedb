@@ -171,6 +171,9 @@ try {
   const notified = await post('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' });
   assert.equal(notified.status, 202);
   assert.equal(await notified.text(), '');
+  const rootsChanged = await post('/mcp', { jsonrpc: '2.0', method: 'notifications/roots/list_changed' });
+  assert.equal(rootsChanged.status, 202);
+  assert.equal(await rootsChanged.text(), '');
   const listed = await rpc('tools/list');
   assert.ok(Array.isArray(listed.tools));
   assert.ok(listed.tools.map((tool) => record(tool).name).includes('update'));
