@@ -7,7 +7,7 @@ import { collectTargetValues,coverageSamples,renameSamples } from '../src/servic
 import type { SqlExecutor } from '../src/records/store/sql.ts';
 
 const source={project:'example',repository:'example/measurements',from:1,subjects:{app:'App'},
-  rename:{metric:'Free names',version:1},coverage:{metric:'Values',version:1}};
+  rename:{metric:'Free names',version:1,scarpFlags:[]},coverage:{metric:'Values',version:1}};
 const pin='a'.repeat(40),sha='b'.repeat(40),target='app',measured_at='2025-12-01T00:00:00Z';
 const now=Date.parse(measured_at)+1000;
 const value_coverage={typed:2,total:3,files:7,unread:0,templates_left_out:1,percentage:66.66,
@@ -18,6 +18,21 @@ const all={methods:6,fixed_names:2,free_renamable:3,share_of_free:0.75,
 const run='2025-12-01T0000Z-bbbbbbb';
 const kpi={run,sigfactory:sha,targets:{app:{status:0,scarp:{version:'1.2',flags:[]},kpi:{version:1,everything_on:all}}}};
 const index=[{run,sigfactory:sha,targets:{app:{status:0,target_commit:pin,target_patch:'da9bb43d3e5b'}}}];
+
+it('keeps different Scarp settings apart at the same commit',async()=>{
+  const flags=['--exact-joins'];
+  const configured={...source,rename:{...source.rename,scarpFlags:flags}};
+  const read=(actual:string[])=>renameSamples(configured,pin,JSON.stringify({...kpi,targets:{
+    app:{...kpi.targets.app,scarp:{version:'1.2',flags:actual}},
+  }}),JSON.stringify(index),now);
+  assert.equal(read(flags).length,1);
+  assert.deepEqual(read([]),[]);
+  assert.deepEqual(read(['--split-arguments','--narrow-values','--untyped-answers']),[]);
+  for(const scarpFlags of [undefined,'--exact-joins',[42]]) {
+    const config=JSON.stringify({...source,rename:{...source.rename,scarpFlags}});
+    await assert.rejects(collectTargetValues({batch:async()=>[]},config,async()=>assert.fail('unexpected fetch')),/Invalid metric source/);
+  }
+});
 
 it('takes only complete test-inclusive measurements and records explicit failure separately',()=>{
   const values=(v:unknown)=>coverageSamples(source,pin,JSON.stringify({...generation,on:{value_coverage},value_coverage:v}),now);

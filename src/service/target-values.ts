@@ -2,10 +2,12 @@ import {saveTargetValues,type Sample} from '../records/index.ts';
 import type { SqlExecutor } from '../records/persistence/persistence.ts';
 
 type Mapping={metric:string;version:number};
-type Source={project:string;repository:string;rename?:Mapping;coverage?:Mapping;from:number;subjects:Record<string,string>};
+type Source={project:string;repository:string;rename?:Mapping & {scarpFlags:string[]};coverage?:Mapping;from:number;subjects:Record<string,string>};
 const switches=['infer_types','check_templates','check_tests','check_db'];
 const sha=/^[a-f0-9]{40}$/;
 const simple=/^[a-zA-Z0-9._-]{1,64}$/;
+const validFlags=(flags:unknown):flags is string[]=>Array.isArray(flags) &&
+  flags.every(flag=>typeof flag==='string' && /^--[a-z0-9-]+$/.test(flag));
 const label=(s:unknown)=>typeof s==='string' && s.trim()!=='' && s.length<=160 && !/[\x00-\x1f]/.test(s);
 
 export function renameSamples(source:Source,pin:string,lines:string,index:string,now:number) {
@@ -24,8 +26,8 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
       const target=row.targets?.[app],meta=entry.targets?.[app],k=target?.kpi?.everything_on;
       if (!k || !meta || meta.status!==target.status || !sha.test(meta.target_commit) ||
           target.kpi.version!==1 || JSON.stringify(k.switches)!==JSON.stringify(switches) ||
-          !simple.test(target.scarp?.version??'') || !Array.isArray(target.scarp?.flags) ||
-          !target.scarp.flags.every((flag:unknown)=>typeof flag==='string' && /^--[a-z0-9-]+$/.test(flag))) continue;
+          !simple.test(target.scarp?.version??'') || !validFlags(target.scarp?.flags) ||
+          JSON.stringify(target.scarp.flags)!==JSON.stringify(source.rename?.scarpFlags)) continue;
       const patch=meta.target_patch??'none';
       if (typeof patch!=='string' || !simple.test(patch)) continue;
       const options=[...switches,...target.scarp.flags,'patch='+patch].join(' ');
@@ -82,7 +84,7 @@ export async function collectTargetValues(db:Pick<SqlExecutor,'batch'>,config:st
   const source:Source=JSON.parse(config);
   const repo=source.repository;
   const mappings=[source.rename,source.coverage].filter((v):v is Mapping=>!!v);
-  if (!label(source.project) || !mappings.length || mappings.some(v=>!label(v.metric)||!Number.isSafeInteger(v.version)||v.version<1) ||
+  if ((source.rename && !validFlags(source.rename.scarpFlags)) || !label(source.project) || !mappings.length || mappings.some(v=>!label(v.metric)||!Number.isSafeInteger(v.version)||v.version<1) ||
       new Set(mappings.map(v=>v.metric)).size!==mappings.length ||
       !Number.isSafeInteger(source.from) || source.from<1 || typeof repo!=='string' ||
       !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(repo) || /\/\.{1,2}$/.test(repo) ||

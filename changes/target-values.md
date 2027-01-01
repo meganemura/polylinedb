@@ -4,4 +4,4 @@
 
 ## Agents
 
-- An operator can enable the daily target import after metrics.sql. Select the matching method versions and app names in POLYLINEDB_PUBLIC_TARGET_METRICS. See docs/agent-rooms.md for the schedule and conditions.
+- An operator can enable the daily target import after metrics.sql. Set rename.scarpFlags to match the measured command exactly. Select the matching method versions and app names in POLYLINEDB_PUBLIC_TARGET_METRICS. See docs/agent-rooms.md for the schedule and conditions.
