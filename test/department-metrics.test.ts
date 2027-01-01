@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { storageOf } from 'solarsql/node';
 import { createAccessVerifier } from '../src/service/access.ts';
 import { handleRequest } from '../src/service/index.ts';
+import { floor } from '../src/records/rooms/floor.ts';
+import { d1Executor } from '../src/service/d1.ts';
 import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
 
 const pair = await crypto.subtle.generateKey(
@@ -119,7 +121,7 @@ async function fixture(t: TestContext,{tables = true} = {}) {
       body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
     return (await response.json() as any).issue.id as string;
   };
-  return {caller,sqlite,chief,typist,post,get,define,count,issue};
+  return {caller,sqlite,env,chief,typist,post,get,define,count,issue};
 }
 const typed = {metric:'Typed share',confirms:'How much of the code has a type',method:'Value coverage of all places',unit:'%',direction:'up'};
 const wrong = {metric:'Wrong types',confirms:'No type is false',method:'Count of false types',unit:'件',direction:'down'};
@@ -264,6 +266,22 @@ it('breaks the line between conditions and lets the owner change a target on the
   assert.match(saved,/&lt;b&gt;x/);
   assert.match((await post({target:'Typed share',subject:'app',value:'',role:'Types'})).headers.get('location')!,/&dept=Types$/);
   assert.match(await get(types),/目標は未定[\s\S]*目標なし/);
+});
+
+it('routes a ready label through successive department names without editing the issue',async t=>{
+  const {sqlite,env,chief,typist,issue}=await fixture(t);
+  const id=await issue('Former name');
+  const labels='["ready","role:types"]';
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run(labels,id);
+  const department=async()=> (await floor(d1Executor(env.DB),project,project))?.find(box=>box.id===id)?.department;
+  assert.equal(await department(),'Types');
+  sqlite.exec(load('department-renames'));
+  await chief('team_role_update',{role:'Types',new_name:'First Name'});
+  await chief('team_role_update',{role:'First Name',new_name:'Syntax'});
+  assert.equal(await department(),'Syntax');
+  assert.equal((await chief('check',{finished:true})).issue,undefined);
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  assert.equal(sqlite.prepare('SELECT labels_json FROM issues WHERE id=?').get(id)?.labels_json,labels);
 });
 
 it('department renames preserve membership, ancestry and former names', async t=>{

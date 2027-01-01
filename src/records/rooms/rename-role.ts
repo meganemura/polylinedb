@@ -4,6 +4,15 @@ import { PolylinedbError } from '../store/errors.ts';
 type DB = Pick<SqlExecutor,'batch'>;
 const missing = (error:unknown) => /no such table: (main\.)?department_renames\b/i.test(String(error));
 
+// Older stores can still route current labels before the rename migration.
+export async function withFormerNames<T>(read:(history:boolean)=>Promise<T>):Promise<T> {
+  try { return await read(true); }
+  catch (error) {
+    if (missing(error) || /no such table: (main\.)?departments\b/i.test(String(error))) return read(false);
+    throw error;
+  }
+}
+
 export async function currentRole(db:DB,project:string,role:string) {
   try {
     const [result] = await db.batch([{

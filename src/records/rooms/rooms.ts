@@ -1,3 +1,4 @@
+import { withFormerNames } from './rename-role.ts';
 import { PolylinedbError } from '../store/errors.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 
@@ -28,10 +29,15 @@ export function summary({ unread, urgent, other }: Record<string,unknown>, atBre
 type WorkScope = { roomKey:string; project:string; actor:string; session:string; previousTask:string; repeatedWait:boolean };
 
 async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
-  const [result] = await db.batch([{
-    sql: `WITH assignments(label) AS (
-      SELECT 'role:' || lower(replace(role,' ','-')) FROM board_members
-      WHERE project=? AND actor=? AND session_id=?
+  const [result] = await withFormerNames(history=>db.batch([{
+    sql: `WITH membership AS (SELECT role,project FROM board_members
+      WHERE project=? AND actor=? AND session_id=?), assignments(label) AS (
+      SELECT 'role:' || lower(replace(role,' ','-')) FROM membership
+      ${history?`UNION ALL SELECT 'role:' || lower(replace(r.old_name,' ','-'))
+        FROM membership m JOIN departments d ON d.project=m.project AND d.name=m.role AND d.closed IS NULL
+        JOIN department_renames r ON r.project=d.project AND r.department=d.id
+        WHERE NOT EXISTS (SELECT 1 FROM departments live WHERE live.project=d.project AND live.closed IS NULL
+          AND lower(replace(live.name,' ','-'))=lower(replace(r.old_name,' ','-')))`:''}
     )
     SELECT i.id FROM issues i
     WHERE EXISTS (SELECT 1 FROM assignments) AND i.project=? AND i.status='open'
@@ -49,7 +55,7 @@ async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
     ORDER BY i.priority,i.sort_key LIMIT 1`,
     params:[scope.roomKey,scope.actor,scope.session,scope.project,
       JSON.stringify(scope.previousTask.match(/[a-zA-Z][a-zA-Z0-9_-]*-[0-9]+(?:\.[0-9]+)*/g) ?? [])],
-  }]);
+  }]));
   return result.rows[0]?.id;
 }
 type Notice = { room: string; body: string; mentions: number[]; urgency: 'now' | 'break'; kind?: 'notice' | 'request'; replyTo?: number; direct?: boolean };
