@@ -263,6 +263,9 @@ member. After the change, verify who still holds the role and who owns any
 unfinished requests. Several members can be intentional. Report an unexpected
 remaining assignment to the role leader. Do not retire anyone on that basis.
 
+After measuring a number in the shared memory Project metrics, update its
+line there: - subject | value | YYYY-MM-DD | your registered name.
+
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
 member or an ancestor leader may offer a single assignment via team_relief
@@ -301,7 +304,7 @@ function start(kind?:string) {
   return `A project can span repositories. Keep the user's exact project across checkouts,
 including slashes. Never guess, create a room to probe, or ask for a repository.
 For missing tools use /mcp?tools=all with the same identity. Only use team_return
-on explicit request with the original session and confirmed assignment.
+on explicit request with the original session and confirmed assignment, then call pd_run again.
 
 1. Retain this conversation's UUID across restarts. Never infer it from a name
    or account. If lost on resume, ask for the UUID or a new assignment.

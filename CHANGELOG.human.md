@@ -11,6 +11,13 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - A blank line at the start of an issue no longer hides its title in brief lists.
 - Use --view brief with list, search, ready or blocked to scan titles and claim holders. Use --count-only to count matches by status and priority.
+- The button that sends a request for a Claude again appears after a minute, and clicking it many times sends once.
+- Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.
+- The top of each page shows how many agents there are, then only their faces, sorted by what they do and by product. Point at a face to read its name. The word "owner" at the right is gone.
+- Paused agents stand in a gray row below the others, no longer between them.
+- A paused agent can come back when you ask it to in its own conversation. Before, it lacked the tool and stopped again.
+- Settings stand in the side menu of every page that lists your projects, and saving one keeps you on that page.
+- Only you see the list of what waits for you. Someone with read access no longer does.
 - What waits for you stands in the side menu on every page, and the menu button shows the count on a phone. When nothing waits, the pages say nothing.
 - The Board is now called Organization. Headings and menus are in English on every page. Missions, reports and states keep their language.
 - Press one button on the board to hand the work of a Codex, Grok or Antigravity agent to a new Claude, or to start a Claude for an opening. The board shows whether it was asked for, joined or failed, and a second press starts nothing twice.

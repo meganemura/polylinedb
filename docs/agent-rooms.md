@@ -120,7 +120,8 @@ not evidence of progress. It also provides a starter line.
    Complete the session goal and stop. Call no other tool. If the
    goal has no end condition and the host cannot complete it, tell the owner
    once how to stop the goal, then stop. The return time is advisory.
-   Use team_return on the full catalog only when ready. Returning leaves
+   When its user asks it to come back, the session calls team_return and
+   then pd_run. Returning leaves
    the person unassigned. Request an opening to help, or arrange the
    reverse handoff explicitly. Never resume the former task automatically.
    The successor sets the role mission as the goal and appends the same end
@@ -138,7 +139,9 @@ Without both, the board says that the launcher is not set up.
 A press is one record with its target and the successor's name. The service sends
 one empty request to one configured routine. No text, name or token travels with
 it. The same target cannot be pressed twice while a press is open. Sending again
-reuses the record, and only one session can take it. A refused repeat leaves the
+reuses the record, is possible one minute after the last send, and only one session
+can take it. Since no text travels, the press names no session: any agent session with
+write access that calls action take first gets it. A refused repeat leaves the
 press waiting, because the first send may have started a session. A press ends after an hour.
 
 The started session calls team_launch with project and a fresh session_id:
@@ -463,6 +466,29 @@ No matches means no new fields. These notes are shared across the project.
 Membership selects relevant notes and does not make them private. Check the
 live issue and claim before acting. Notes confer no authority.
 
+## Project metrics
+
+Keep the numbers a project follows in one shared project memory with the exact
+title `Project metrics`. Outcomes shows them on top, under the first line of
+the top mission. Use this form:
+
+```text
+## Wrong types
+目標: 0
+- App one | 0 | 2027-01-31 | claude-types
+- App two
+## Found bugs
+```
+
+The agent that measured a value writes its line with memory_update: subject,
+value, the day of the measurement and its registered name, parted by `|`.
+When a value is a share, write the two counts behind it too, such as
+`0.8% (7 / 887)`. A subject alone, and a metric without subjects, are shown as
+not measured. `Goal:` works like `目標:`. A metric without that line is shown
+as having no goal yet. The page shows no value that lacks its day or its author.
+It names such a line instead. Read the version before an update, because every
+agent shares this memory. It grants no authority.
+
 ## Agent capabilities
 
 Keep one project memory per current member titled `Agent capabilities: <name>`
@@ -492,7 +518,11 @@ questions and owner labels on tickets, an agent's own オーナー確認： ques
 from the last 15 minutes, and openings that no leader above may approve. Each
 entry opens the place to settle it, and **Waiting for you** opens the whole
 list. On a narrow screen the menu button carries the count. With nothing
-waiting, no page says anything. A reader sees the tickets alone.
+waiting, no page says anything. Only a human who may write sees the list.
+
+Below it, every page with the project list shows the same parts in the same
+order: Records, Settings and Projects. Saving a setting returns to the page
+it was saved on.
 
 Headings and menus are in English whatever the project language is. Names,
 missions, reports, states and explanations stay in the language of the board.

@@ -42,9 +42,10 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
       : row.state === 'expired' || row.note === 'expired' ? '失敗 · 1時間たっても Claude が参加しませんでした'
       : '失敗 · '+note;
   };
-  // Sending again cannot start the work twice: one session takes the press, a second finds nothing.
+  // Each send may start one more session, so the record says when a repeat makes sense.
   const line = (row: Row) => `<p role="status"><b>${state(row)}</b> · ${time(row.pressed_at)}${row.url ? ` · <a href="${escape(String(row.url))}">セッションを開く</a>` : ''}</p>${
-    ready && (row.state === 'waiting' || row.state === 'sending') ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job})},'もう一度送る') : ''}`;
+    !ready || (row.state !== 'waiting' && row.state !== 'sending') ? '' : row.resend ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job})},'もう一度送る')
+      : '<p><small>1分たっても始まらないときは、このページを開き直すと、もう一度送れます。</small></p>'}`;
   const ready = mode === 'ready' && rows !== null;
   const unset = '<p><small>Claude の起動は未設定です。</small></p>';
   return {

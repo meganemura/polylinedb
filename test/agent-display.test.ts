@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentDisplay, agentFace } from '../src/service/ui/roster.ts';
+import { agentDisplay, agentFace, roster } from '../src/service/ui/roster.ts';
 
 test('board and roster use explicit signals and a shared activity cutoff', () => {
   const current = { last_check: 100, task: 'check a change' };
@@ -20,4 +20,14 @@ test('board and roster use explicit signals and a shared activity cutoff', () =>
     assert.match(faces[0], /:hover>g/);
     assert.doesNotMatch(faces[1], /:hover>g/);
   }
+});
+
+test('the roster is sorted by state, then product, then name', () => {
+  const agents = [['b-claude','claude','Work'],['a-grok','grok','Work'],['z-codex','codex','Work'],['a-claude','claude','Work'],['c-idle','claude',''],['d-other','cursor','Work'],['e-rest','claude',null]]
+    .map(([name,kind,task]) => ({name,kind,last_check:100,task,...(task === null ? {standby:'休止中：使用量'} : {})}));
+  const order = (list: typeof agents) => [...roster({agents:list,looks:new Map(list.map(a=>[a.name,{kind:a.kind}]))} as unknown as Parameters<typeof roster>[0],'demo',undefined,100)
+    .matchAll(/ title="([^ ]+) · /g)].map(match => match[1]);
+  const expected = ['a-claude','b-claude','z-codex','a-grok','d-other','c-idle','e-rest'];
+  assert.deepEqual(order(agents),expected);
+  assert.deepEqual(order([...agents].reverse()),expected);
 });

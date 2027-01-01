@@ -48,15 +48,22 @@ export function agentFace(name: string, display: ReturnType<typeof agentDisplay>
 
 export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
   if (!board.agents.length) return '';
-  const order: FaceState[] = ['waiting','thinking','working','idle','offline'];
-  const links = board.agents.map(a => ({name:String(a.name), paused:isPaused(a), display:agentDisplay(a,cutoff)}))
-    .sort((a,b) => Number(a.paused) - Number(b.paused) || order.indexOf(a.display.state) - order.indexOf(b.display.state))
-    .map(({name,display}) => {
-      const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
-      return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
-        <span aria-hidden="true">${agentFace(name,display,24,board.looks.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
-    });
-  return `<nav class="roster" aria-label="Agents in this project">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
+  const states: FaceState[] = ['waiting','thinking','working','idle','offline'], kinds = ['claude','codex','grok','antigravity'];
+  const rank = (list: readonly string[], value: string) => (list.indexOf(value)+list.length+1) % (list.length+1);
+  const people = board.agents.map(a => {
+    const name = String(a.name), display = agentDisplay(a,cutoff), look = board.looks.get(name);
+    return {name,display,look,paused:isPaused(a),state:states.indexOf(display.state),kind:rank(kinds,look?.kind ?? '')};
+  }).sort((a,b) => a.state-b.state || a.kind-b.kind || (a.name < b.name ? -1 : 1));
+  // People who rest stand in a row of their own, so the first row holds only people who may act.
+  const row = (paused: boolean) => {
+    const group = people.filter(person => person.paused === paused);
+    return group.length ? `<div class="roster-row${paused ? ' resting' : ''}">${paused ? `<span class="roster-count">x${group.length} Paused</span>` : ''}${group.map(({name,display,look}) => {
+      // Only the face shows. Its name and state stay for the pointer and for a screen reader.
+      const label = escape(name)+' · '+display.label;
+      return `<a href="/ui/board?project=${encodeURIComponent(project)}&amp;agent=${encodeURIComponent(name)}" data-state="${display.label}" title="${label}" aria-label="${label}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}</span></a>`;
+    }).join('')}</div>` : '';
+  };
+  return `<nav class="roster" aria-label="Agents in this project"><span class="roster-count">x${people.length} Agents</span><div>${row(false)}${row(true)}</div></nav>`;
 }
 
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {

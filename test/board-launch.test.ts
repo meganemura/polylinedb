@@ -226,21 +226,37 @@ it('ends a refused send, keeps an unknown one, and lets an old press go',async t
   answers.push(()=>{ throw new Error('timeout'); });
   await post(press);
   const unknown = await page('&dept=Build');
-  assert.match(unknown,/送信の結果は確かめられていません[\s\S]*もう一度送る/);
+  assert.match(unknown,/送信の結果は確かめられていません[\s\S]*1分たっても/);
+  assert.doesNotMatch(unknown,/もう一度送る/);
   const id = String(sqlite.prepare("SELECT id FROM board_launches WHERE state='waiting'").get()!.id);
-  await post({launch:'again',id,role:'Build'});
+  const again = () => post({launch:'again',id,role:'Build'});
+  const minute = () => sqlite.exec('UPDATE board_launches SET pressed_at=pressed_at-61000,taken_at=taken_at-61000');
+  await again();
+  assert.equal(sent.length,2,'no repeat in the first minute');
+  minute();
+  assert.match(await page('&dept=Build'),/もう一度送る/);
+  await Promise.all([again(),again(),again()]);
+  await again();
   assert.equal(sent.length,3);
   assert.deepEqual(states(sqlite),['unsent','waiting']);
 
   answers.push(()=>new Response(null,{status:429,headers:{'retry-after':'600'}}));
-  await post({launch:'again',id,role:'Build'});
+  minute();
+  await again();
   assert.deepEqual(states(sqlite),['unsent','waiting'],'a refused repeat leaves the first send its session');
-  assert.match(await page('&dept=Build'),/もう一度の送信は断られました。[^<]*429[\s\S]*もう一度送る/);
+  assert.match(await page('&dept=Build'),/もう一度の送信は断られました。[^<]*429[\s\S]*1分たっても/);
+
+  // A Worker that stopped in the middle of a send leaves the press open, and a repeat goes out later.
+  sqlite.exec("UPDATE board_launches SET state='sending' WHERE state='waiting'");
+  minute();
+  await again();
+  assert.equal(sent.length,5);
 
   const first = caller();
   await first('team_launch',{action:'take'});
-  await post({launch:'again',id,role:'Build'});
-  assert.equal(sent.length,4,'a taken press is not sent again');
+  minute();
+  await again();
+  assert.equal(sent.length,5,'a taken press is not sent again');
   await first('team_launch',{action:'fail',launch:Number(id),reason:'No access <b>'});
   assert.match(await page('&dept=Build'),/失敗 · No access &lt;b&gt;/);
 
