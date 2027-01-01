@@ -264,7 +264,7 @@ try {
   assert.equal(record(staleGraph.error).code, 'dependency_conflict'); assert.equal(record(record(record(staleGraph.error).details).current).revision, 3);
   const full = await rpc('tools/list', {}, owner, '/mcp?tools=all');
   assert.ok(Array.isArray(full.tools));
-  assert.equal(listed.tools.length, 37);
+  assert.equal(listed.tools.length, 38);
   const claimTools: Record<string, unknown>[] = full.tools.map(record);
   for (const name of ['claim_show', 'claim_list', 'claim_acquire', 'claim_renew', 'claim_release']) {
     const tool = claimTools.find(candidate => candidate.name === name); assert.ok(tool); assert.equal(typeof tool.description, 'string');

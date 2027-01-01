@@ -1,5 +1,6 @@
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { deliverReviews } from './mission-review.ts';
 
 export async function closeRole(db: Pick<SqlExecutor,'batch'>, project: string,
   who: { actor: string; session: string }, role: string, reason: string) {
@@ -25,7 +26,7 @@ export async function closeRole(db: Pick<SqlExecutor,'batch'>, project: string,
     sql:`DELETE FROM board_roles WHERE project=? AND role=?
       AND EXISTS(SELECT 1 FROM closed_roles WHERE token=? AND project=board_roles.project AND role=board_roles.role)`,
     params:[project,role,token],
-  }]);
+  },...deliverReviews(project)]);
   if (!archive.rows.length) throw new PolylinedbError('staffing_conflict',
     'Only an ancestor manager can close an empty non-root leaf with no pending or open jobs.',409);
   return archive.rows[0];

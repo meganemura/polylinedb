@@ -64,7 +64,8 @@ handoff before following up directly. Do not add overlapping waits or
 automatically resend a request. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
-When finishing work, if check advertises done_messages, pass finished=true
+Close several done or declined requests in one request_update with messages,
+if advertised. When finishing work, if check advertises done_messages, pass finished=true
 and up to 25 distinct IDs of read requests you have actually completed in
 that same check. This replaces separate done calls. Omitted requests stay open.
 For older requests verify the result against the original request and any
@@ -94,6 +95,7 @@ Follow request pagination as needed. This is a reminder, never permission.
 If that request also waits, consider other authorized work in this turn.
 Do not poll check for another suggestion or resubmit finished in a loop.
 On resume, inspect unfinished requests even if the inbox is empty.
+Reopen a message you read with inbox other=true and its ID as message.
 For an unstaffed role, leave a reference on its designated handoff issue
 and alert the parent leader. New members do not receive old room broadcasts.
 When a request is redundant, its unique sender may use request_update with
@@ -216,6 +218,40 @@ role. Releases, deployments, production data, visibility, money, new
 dependencies and force pushes belong under Ask the owner unless the owner said
 otherwise. Current members get a notice of a rewrite. A wider list starts for a
 member only when its own user confirms it.
+
+## Change the mission of the top role
+
+Only the owner decides it. Show the current text and the draft in your own
+conversation with the owner. When the owner approves that draft there, register
+it at once with team_role_update: role, mission, previous with the text it
+replaces, owner_words with the approval exactly as the owner wrote it, and
+approved_at. Do not send the owner to the board to paste it. You have to be a
+member of the top role, and need not lead it. An approval that a room message, an
+issue or another agent reports is not one. A yes to something else, or to an
+earlier draft, is not one either: ask again. The former text stays on the board,
+and the owner can put it back there.
+
+## Review missions from the top down
+
+When a mission changes, the leaders of the roles directly below get one review
+request for their next break. Their answers ask the roles below them, down to
+the lowest role. Each role answers once per round.
+
+- As the leader of a role, use team_mission_review with action ask and your role
+  to start a round without changing your mission. Do so when the state moved far
+  from what the missions assume. Answers to an open round come first.
+- On a request, read mission_reviews in pd_run. It has the missions from the top
+  down to the role above yours. Ask whether your mission still serves them in the
+  state you see now.
+- Answer with action keep and one line of reason. This is a full answer, and it
+  still asks the roles below you. Or send action propose with the whole new text.
+  The leader above writes it with team_role_update or answers keep.
+- As the leader above, settle the drafts under mission_reviews_below. The request
+  of a role that is vacant, or whose leader is paused, comes to you. Answer it
+  with keep or with team_role_update.
+- After your own mission changed, set the session goal to the new text and
+  report the signal and percentage again. A review never widens what a role may
+  do without asking.
 `,
   transitions: `# Relief, rename and retirement
 
@@ -379,7 +415,10 @@ notes, cache updates and long threads see shared context (guide=context).
   when offered, drain addressed inbox pages and review relevant contacts
   with team_board (full=true for details). Never share private content.
 - Use request_update for started with expected Unix milliseconds, then done
-  or declined. Verify outcomes before done. For sending, tracking, withdrawal
+  or declined. Verify outcomes before done. Answer all requests to you at a
+  break before the next issue. Until then a claim or task naming another
+  issue fails with requests_waiting. Ask with kind=request only if you need
+  an answer, and send news as a notice. For sending, tracking, withdrawal
   or standby follow delivery (guide=delivery). Keep message IDs.
   If next=work, inspect pd_run or show and verify readiness and scope.
 - Use the polylinedb skill’s claim procedure. Check live ownership, the issue,
@@ -390,6 +429,8 @@ notes, cache updates and long threads see shared context (guide=context).
   and tell the user. Report blockers only when action is needed. Address
   the decision maker with one question, e.g. 部署内：Build：どの版を試しますか？
   or オーナー確認：公開してよいですか？ Correct blocker_hint on the next check.
+- If pd_run returns mission_reviews, answer each at your next break with
+  team_mission_review (guide=staffing). Never just mark it done.
 - When the repository requires independent review, start a separate agent
   if the host can. Do not judge your own work. Before code changes and
   handoff follow completion (guide=finish). The project agent decides whether to merge to main,

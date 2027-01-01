@@ -170,16 +170,17 @@ export function roomSession(db: Pick<SqlExecutor, 'batch'>, agent: number, now =
       return next;
     },
 
-    async openPreview(message:number) {
-      // Only a previously returned broadcast copy belongs to this reader.
-      // Addressed deliveries have their own receipt and request lifecycle.
+    async reopen(message:number) {
+      // A reader whose conversation was compacted has lost what the inbox gave it once.
+      // An unread delivery stays hidden, so that only the inbox page writes a receipt.
       const [messages,counts]=await db.batch([{
-        sql:`SELECT m.id,m.room,m.topic,m.kind,m.reply_to,a.name AS writer,m.body,m.urgency,m.sent_at
+        sql:`SELECT m.id,m.room,m.topic,m.kind,m.reply_to,
+            CASE WHEN m.send_key GLOB 'board-mission:*' THEN 'Board' ELSE a.name END AS writer,m.body,m.urgency,m.sent_at,d.state,d.expected
           FROM room_delivery d JOIN room_messages m ON m.id=d.message JOIN agent_tags a ON a.id=m.writer
-          WHERE d.reader=? AND d.message=? AND d.addressed=0 AND d.read_at IS NOT NULL`,
+          WHERE d.reader=? AND d.message=? AND d.read_at IS NOT NULL`,
         params:[agent,message],
       },unreadCounts(agent)]);
-      return {messages:messages.rows,...summary(counts.rows[0],true)};
+      return {messages:messages.rows.map(({state,expected,...row})=>({...row,...(state ? {state} : {}),...(expected ? {expected} : {})})),...summary(counts.rows[0],true)};
     },
 
     async inbox(addressed = true, urgentOnly = false) {

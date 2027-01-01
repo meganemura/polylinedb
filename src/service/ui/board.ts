@@ -2,10 +2,11 @@ import { projectDirectory, projectPicker, panelSettings } from './project-picker
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks } from './roster.ts';
 import { missionParts, missionBlock, missionStyles } from './mission.ts';
+import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -250,6 +251,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     zoneSetting(db,current),
   ]);
   const boardTime = (value: unknown) => compactTime(Number(value)/1000,zone);
+  const reviewed = project ? url.searchParams.get('dept') : null;
+  const [reviews,reviewLog] = reviewed !== null ? await Promise.all([missionReviews(db,project!),reviewHistory(db,project!,reviewed)]) : [[],[]];
   const { agents, roles, members, comments, language, jobs, history } = board ?? {history:[],jobs:[],agents:[],roles:[],members:[],comments:[],language:'ja'};
   function delegatedReviewer(job: typeof jobs[number]) {
     let parent = job.parent;
@@ -507,15 +510,16 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
         ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+      const rootForm = (fields: string) => manage && r.parent===null ? `<form method="post" action="${action}">
+        <input type="hidden" name="role" value="${text(r.role)}">
+        <input type="hidden" name="previous" value="${text(r.mission)}">${fields}</form>` : '';
       return `<li><article><h1>${text(r.role)}</h1>${pullList}
       <div class="detail">${dormant ? `<section><h2>休止中のロール</h2><p>担当者は全員、休止中です。続けるか終わりにするかは、${r.parent===null ? 'オーナー' : '上の部署（'+text(r.parent)+'）のリーダー'}が見直せます。</p></section>` : ''}${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
       ${notices(needs)}${brief(r) || '<p>ミッション未設定</p>'}
-      ${manage && r.parent===null ? `<form method="post" action="${action}">
-        <input type="hidden" name="role" value="${text(r.role)}">
-        <input type="hidden" name="previous" value="${text(r.mission)}">
-        ${missionField(r.mission || draft)}
-        <button>ミッションを保存</button></form>` : ''}
+      ${rootForm(missionField(r.mission || draft)+'<button>ミッションを保存</button>')}
+      ${missionReview(reviews,r.role,reviewLog,boardTime,role=>action+'&amp;dept='+encodeURIComponent(role),
+        former=>rootForm(`<input type="hidden" name="rootMission" value="${text(former)}"><button>変更前のミッションに戻す</button>`))}
       ${practices.filter(p=>p.target===r.role).map(p=>
         `<p><strong>${p.scope==='project'?'プロジェクト共通':p.scope==='department'?'部署配下共通':'ロール共通'} · ${text(p.role)}</strong>
         ${text(p.practice)} <small>${text(p.source)} · ${text(p.decided_on)}</small></p>`).join('')}
@@ -607,7 +611,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 
 async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
-  <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}</style></head>
+  <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}${reviewStyles}</style></head>
   <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});

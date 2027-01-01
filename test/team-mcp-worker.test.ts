@@ -120,7 +120,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
         return result.json.result.tools.map((tool: { name: string }) => tool.name) as string[];
       };
       const writer = await list(await makeJwt('alice'));
-      assert.equal(writer.length,37);
+      assert.equal(writer.length,38);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
       assert.ok(!writer.includes('dependency_owner_waits'));
@@ -1487,7 +1487,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await post('HQ','Ship','Ship')).status,303);
     const inbox=await root('inbox');
     assert.deepEqual(inbox.messages.map((m:{writer:string})=>m.writer),['Board']);
-    assert.equal((await dev('inbox')).messages.length,0);
+    assert.deepEqual((await dev('inbox')).messages.map((m:{kind:string})=>m.kind),['request'],'only the review request reaches the role below');
     assert.equal((await root('pd_run')).roles[0].mission,'Ship');
     const report={signal:'blue',progress:'Ready',evidence:'Passed',target:'All ready'};
     await root('check',{...report,signal_role:'HQ',percent:35});
@@ -2778,6 +2778,94 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims').get()?.n,1);
   });
 
+  it('refuses the next work until the requests to an agent are answered',async t=>{
+    const {root,register,env,owner,sqlite,project}=await retirementFixture(t);
+    const dev=await register('dev');
+    const issue=async()=>(await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'pd',request_id:randomUUID(),body:'Work'})).json.issue.id as string;
+    const [current,next,later]=[await issue(),await issue(),await issue()];
+    const incarnation=(await callHttp(env,owner,{op:'show',id:current})).json.claim.store_incarnation;
+    const session=String(sqlite.prepare("SELECT session_id FROM agent_sessions WHERE name='dev'").get()!.session_id);
+    const claim=async(issue_id:string,session_id=session)=>(await callHttp(env,owner,{op:'claim_acquire',issue_id,incarnation,session_id,request_id:randomUUID(),ttl:30})).json;
+    const ask=async(extra={})=>(await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Private question',...extra})).message as number;
+    const age=(id:number)=>sqlite.prepare('UPDATE room_messages SET sent_at=sent_at-700000 WHERE id=?').run(id);
+    await dev('check',{task:`${current}: start`});
+    assert.ok((await claim(current)).claim_receipt);
+
+    // A request that just arrived waits for the break. An old or urgent one does not.
+    const first=await ask();
+    await dev('check',{task:`${next}: start`});
+    await dev('check',{task:`${current}: again`});
+    age(first);
+    const refused=(await dev('check',{task:`${next}: start`},true)).error;
+    assert.equal(refused.code,'requests_waiting');
+    assert.match(refused.message,new RegExp(`Answer 1 waiting request before new work: ${first} from chief in ${project}\\.`));
+    assert.doesNotMatch(refused.message,/Private question/);
+    assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()!.task,`${current}: again`);
+    const blocked=await claim(next);
+    assert.equal(blocked.error.code,'requests_waiting');
+    assert.equal(blocked.error.details,undefined);
+
+    // The next issue counts beside the current one, and team_start is a claim too.
+    await dev('check',{task:`Finish ${current}, then ${next}`},true);
+    const start=async(target:string)=>(await callHttp(env,owner,{op:'team_start',project,target,session_id:session,request_id:randomUUID()})).json;
+    assert.equal((await start(next)).error.code,'requests_waiting');
+    sqlite.prepare("UPDATE agent_tags SET task=? WHERE name='dev'").run(`${current}, then ${next}`);
+    assert.equal((await claim(next)).error.code,'requests_waiting');
+    // A plan written before the request does not let the next issue start.
+    await dev('check',{task:`${next}: start`},true);
+    await dev('check',{task:`${current}, later ${next}`});
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims WHERE issue_id=?').get(next)!.n,0);
+
+    // Current work, its handoff and every way to answer stay open.
+    assert.equal((await start(current)).error?.code,undefined);
+    await dev('check',{task:'Answer the waiting requests'});
+    assert.ok((await claim(current)).error.code!=='requests_waiting');
+    await dev('check',{finished:true});
+    await dev('check',{task:`${current}: back to it`});
+    assert.ok((await claim(next,randomUUID())).claim_receipt,'a session without an agent');
+
+    // A reply answers, and so does a start until its estimate passes.
+    await dev('inbox');
+    await dev('send',{room:'work',body:'Yes',reply_to:first});
+    const original=sqlite.prepare('SELECT send_key FROM room_messages WHERE id=?').get(first)!.send_key as string;
+    const key=(value:string)=>sqlite.prepare('UPDATE room_messages SET send_key=? WHERE id=?').run(value,first);
+    key('mission-review:1:Build');
+    await dev('check',{task:`${later}: start`},true);
+    key(original);
+    await dev('check',{task:`${later}: start`});
+    await dev('check',{task:`${current}: again`});
+    const second=await ask({urgency:'now'});
+    await dev('check',{task:`${later}: start`},true);
+    await dev('inbox');
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+60000});
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+90000},true);
+    await dev('check',{task:`${later}: start`});
+    await dev('check',{task:`${current}: again`});
+    sqlite.prepare('UPDATE room_delivery SET expected=1 WHERE message=?').run(second);
+    await dev('send',{room:'work',body:'Later',reply_to:second});
+    await dev('check',{task:`${later}: start`},true);
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+60000});
+    await dev('check',{task:`${later}: start`});
+  });
+
+  it('answers several read requests in one call, all or none',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const dev=await register('dev'),peer=await register('peer');
+    const ask=async(name='dev')=>(await root('send',{room:'work',kind:'request',mentions:[name],body:'Old'})).message as number;
+    const ids=[await ask(),await ask()];
+    await dev('request_update',{messages:ids,state:'declined'},true);
+    await dev('inbox');
+    const foreign=await ask('peer');
+    await peer('inbox');
+    await dev('request_update',{messages:[...ids,foreign],state:'done'},true);
+    for (const bad of [{state:'done'},{message:ids[0],messages:ids,state:'done'},{messages:ids,state:'started',expected:Date.now()+60000}])
+      await dev('request_update',bad,true);
+    assert.equal((await root('check',{message:ids[0]})).done,0);
+    assert.deepEqual((await dev('request_update',{messages:ids,state:'done'})).messages,ids);
+    assert.equal((await root('check',{message:ids[1]})).done,1);
+    assert.equal((await root('check',{message:foreign})).done,0);
+  });
+
   it('suggests just one remaining addressed request at a stop without changing receipts',async t=>{
     const {root,register}=await retirementFixture(t);
     const dev=await register('dev');
@@ -2824,8 +2912,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(copies.messages[2].truncated,true);
   });
 
-  it('opens a room preview only through its own non-addressed read receipt',async t=>{
-    const {root,register}=await retirementFixture(t);
+  it('reopens only what the reader already read, without moving a receipt',async t=>{
+    const {root,register,sqlite}=await retirementFixture(t);
     const dev=await register('dev'),review=await register('review'),other=await register('other');
     const body='📌'.repeat(81)+'\nFull details';
     const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body});
@@ -2843,7 +2931,17 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual((await dev('inbox',open)).messages,[]);
     assert.equal((await dev('check')).unread,1);
     assert.equal((await dev('inbox')).messages[0].body,body);
-    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    // A request stays readable through its whole life, and reading it again moves nothing.
+    const receipt=()=>sqlite.prepare('SELECT * FROM room_delivery WHERE message=? ORDER BY reader').all(message);
+    const before=receipt();
+    const [again]=(await dev('inbox',open)).messages;
+    assert.deepEqual([again.id,again.writer,again.body,again.state,again.expected],[message,'chief',body,'delivered',undefined]);
+    assert.deepEqual(receipt(),before);
+    const expected=Date.now()+60_000;
+    await dev('request_update',{message,state:'started',expected});
+    assert.deepEqual((await dev('inbox',open)).messages.map((m:{state:string;expected:number})=>[m.state,m.expected]),[['started',expected]]);
+    await dev('request_update',{message,state:'done'});
+    assert.equal((await dev('inbox',open)).messages[0].state,'done');
     await review('inbox',{message},true);
     await review('inbox',{...open,urgent_only:true},true);
     const direct=await root('send',{room:'work',direct:true,mentions:['dev'],body:'Direct'});
@@ -2983,6 +3081,37 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(historical,/Build 未申告 /);
     assert.match(historical,/Faster/);
     assert.doesNotMatch(historical,/Build 継続 /);
+  });
+  it('measures how long requests waited beside the unread ones',async t=>{
+    const {root,register,approve,sqlite}=await retirementFixture(t);
+    const empty={requests:0,unread:0,median_first_read_seconds:null};
+    assert.deepEqual((await root('team_board',{full:true})).waits,{hours:24,recent:empty,previous:empty,roles:[]});
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await register('guest');
+    await dev('team_role_join',{role:'Build'});
+    const ask=async(mentions:string[],hoursAgo:number,readAfter:number|null)=>{
+      const {message}=await root('send',{room:'work',kind:'request',mentions,body:'Please look'});
+      const sent=Date.now()-hoursAgo*3_600_000;
+      sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(sent,message);
+      sqlite.prepare('UPDATE room_delivery SET read_at=? WHERE message=? AND addressed=1').run(readAfter===null?null:sent+readAfter*1000,message);
+      return message;
+    };
+    await ask(['dev'],1,10);
+    await ask(['dev'],2,40);
+    await ask(['dev','guest'],3,100);
+    await ask(['dev'],4,null);
+    await ask(['dev'],30,600);
+    await ask(['dev'],60,9);
+    const withdrawn=await ask(['dev'],1,null);
+    await root('request_update',{message:withdrawn,state:'withdrawn',recipient:'dev'});
+    await root('send',{room:'work',mentions:['dev'],body:'A notice'});
+    const {waits}=await root('team_board',{full:true});
+    assert.deepEqual(waits,{hours:24,
+      recent:{requests:5,unread:1,median_first_read_seconds:70},
+      previous:{requests:1,unread:0,median_first_read_seconds:600},
+      roles:[{role:'Build',requests:4,unread:1,median_first_read_seconds:40},{role:null,requests:1,unread:0,median_first_read_seconds:100}]});
+    assert.equal('waits' in await root('team_board'),false);
   });
   it('says which argument to repair without repeating private text',async t=>{
     const {root,register,sqlite}=await retirementFixture(t);
