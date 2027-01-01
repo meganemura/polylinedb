@@ -99,7 +99,7 @@ export const panelStyles = `
 .outcomes nav{display:flex;padding:4px;background:var(--surface);border:1px solid var(--hair);border-radius:12px}
 .outcomes nav a{padding:9px 14px;text-decoration:none;border-radius:8px;font-weight:600}
 .outcomes nav a[aria-current]{background:var(--you-wash);color:var(--you)}
-.outcomes section{padding:18px 0;scroll-margin-top:90px}
+.outcomes section{padding:18px 0}
 .outcomes h2{justify-content:flex-start;margin:0}
 .outcomes h2 a{font-size:clamp(21px,2.4vw,26px);line-height:1.35;color:var(--ink);font-weight:700;text-decoration:none;min-width:0}
 .outcomes h2 a:hover{color:var(--you);text-decoration:underline}
@@ -235,6 +235,5 @@ export const rosterStyles = `
 @media(max-width:970px){.agent-list a{grid-template-columns:24px minmax(0,1fr) auto}.agent-list a>span:first-child{grid-row:1/4;align-self:start}.agent-list b{grid-column:2}.agent-list .state{grid-area:1/3}.agent-list .of{grid-area:2/2}.agent-list small{grid-area:2/3}.agent-list .doing{grid-column:2/-1}}
 .context-links a:hover,.face-link:hover{background:var(--bg)}
 .context-links a[aria-current],.face-link[aria-current]{background:var(--you-wash);color:var(--you)}
-[id^="dept-"],#unassigned{scroll-margin-top:calc(76px + env(safe-area-inset-top))}
 [id^="dept-"]:target>.node,#unassigned:target{outline:2px solid var(--you);outline-offset:2px}
 `;

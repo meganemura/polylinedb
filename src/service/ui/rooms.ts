@@ -48,7 +48,7 @@ main{overflow-wrap:anywhere}
 .line .body small a{color:var(--ink2)}
 .receipts{font-size:13px;color:var(--ink2)}
 .receipts span{background:var(--agents-wash);border-radius:var(--r2);padding:4px 8px}
-.line:target>summary{background:var(--you-wash)}.line{scroll-margin-top:90px}
+.line:target>summary{background:var(--you-wash)}
 .room-more{display:block;margin:16px auto;text-align:center;color:var(--you)}
 .thread{margin:16px 0;padding:0 18px;border:1px solid var(--hair);border-radius:var(--r);background:var(--surface)}
 .thread article{padding:18px 0}.thread article+article{border-top:1px solid var(--hair)}
