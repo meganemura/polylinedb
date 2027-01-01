@@ -458,6 +458,10 @@ try {
   await roomCall('lead','department',{action:'target',metric:'Wrong types',value:0,owner_words:'Zero',approved_at:Date.now()});
   const treeSql = await readFile(new URL('../migrations/metric-tree.sql',import.meta.url),'utf8');
   await database.batch(treeSql.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const neutralSql = await readFile(new URL('../migrations/neutral-metrics.sql',import.meta.url),'utf8');
+  await database.batch(neutralSql.trim().split(/;\s*\n\s*\n/).map(sql=>database.prepare(sql)));
+  await roomCall('lead','department',{action:'define',metric:'Composition',confirms:'Share by source',method:'Count each source',unit:'%',direction:'neutral'});
+  assert.ok(JSON.stringify(await roomCall('dev','department',{action:'metrics'})).includes('"direction":"neutral"'));
   await roomCall('lead','department',{action:'arrange',metric:'Wrong types',path:JSON.stringify(['Reliable','Correctness']),hypotheses:'[]'});
   const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,causes:[],measured_at:Date.now(),evidence:'run 1'};
   await roomCall('dev','department',measurement);

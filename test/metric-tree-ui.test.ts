@@ -71,3 +71,11 @@ it('keeps five causes in sight and counts the ones behind the line',()=>{
   assert.match(behind,/^ 7種類、28,000件/); assert.equal(behind.match(/<b>[\d,]+件 <i>/g)!.length,7);
   assert.doesNotMatch(show([metric('Typed',{path:['Safe'],subjects:[at('Shop',50,causes(6))]})]),/ほかの原因/,'one more row is shorter than the line that hides it');
 });
+
+it('shows observations without an edit target form',()=>{
+  const observed=metric('Composition',{direction:'neutral',subjects:[at('Shop',40,undefined,[30,40])]});
+  const html=standingsBlock([observed],{now,action:'/b',manage:true});
+  assert.match(html,/観測のみ/);
+  assert.match(html,/40%/);
+  assert.doesNotMatch(html,/目標を編集|目標未設定|name="target"/);
+});
