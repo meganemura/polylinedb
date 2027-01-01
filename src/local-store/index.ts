@@ -14,6 +14,22 @@ import type { Snapshot, SnapshotImport } from "../records/persistence/persistenc
 import { issueSortKey } from "../records/persistence/persistence.ts";
 import { memoryRow, memorySortKey } from "../records/persistence/persistence.ts";
 
+import { reportDatabase } from './flow-report.ts';
+export { reportDatabase, readyHistory, type ReadyObservation, type FlowSample } from './flow-report.ts';
+
+export function localReport(location: StoreLocation, project: string, from: number, until: number, observations: readonly unknown[]) {
+  try {
+    const { database_path } = approvedPath(location);
+    if (!existsSync(database_path)) throw new PolylinedbError('uninitialized_store', 'Run init for this data directory first', 400);
+    const database = readOnly(database_path);
+    try {
+      database.exec('BEGIN');
+      if (schemaVersion(database) === 'empty') throw new PolylinedbError('uninitialized_store', 'Run init for this data directory first', 400);
+      return reportDatabase(database,project,from,until,observations);
+    } finally { database.close(); }
+  } catch (error) { rethrow(error); }
+}
+
 export type LocalStore = { db: SqlExecutor; exportSnapshot(): Snapshot; importSnapshot(snapshot: Snapshot): SnapshotImport; close(): void };
 
 type StoreLocation = { directory: string; cwd?: string };

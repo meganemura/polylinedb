@@ -68,6 +68,24 @@ function retire(directory: string, connectionName = 'archive'): DatabaseSync {
   } catch (error) { database.close(); throw error; }
 }
 
+test('local report reads a project and saved observations without changing the store', t => {
+  const {run,directory}=fixture(t);
+  const args=['report','--project','demo','--from','1','--until','100'];
+  run(['init']);
+  const {issue}=run(['create','--tool','test','--project','demo','--body','private content']);
+  run(['create','--tool','test','--project','other','--body','private content']);
+  const path=join(directory,'polylinedb.sqlite');
+  const before=readFileSync(path);
+  const saved={project:'demo',ready_snapshot:{observed:50,count:1,ids:[issue.id]}};
+  const result=run([...args,'--file','-'],{actor:false,input:JSON.stringify([saved])});
+  assert.deepEqual(result.ready_snapshot.ids,[issue.id]);
+  assert.deepEqual(result.ready_history,[saved.ready_snapshot]);
+  assert.ok(!JSON.stringify(result).includes('private content'));
+  assert.equal(run([...args,'--file','-'],{status:2,input:'[{}]'}).error.code,'invalid_input');
+  assert.equal(run([...args.slice(0,-1),'1'],{status:2}).error.code,'invalid_input');
+  assert.deepEqual(readFileSync(path),before);
+});
+
 test('CLI persists issues, exposes conflicts, and appends comments', t => {
   const { run, cwd } = fixture(t);
   const initialized = run(['init']);

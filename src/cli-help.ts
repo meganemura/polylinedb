@@ -69,6 +69,8 @@ Commands:
                                 Read a host stop event and answer "keep going" when a watched
                                 issue changed, otherwise allow the stop. For a host with no
                                 watcher tool. It never fails the host.
+  report --project NAME --from SECONDS --until SECONDS [--file SAVED_REPORTS_JSON]
+                                Local read-only flow report. Unix seconds, start inclusive and end exclusive.
   upgrade                       Explicitly upgrade a local schema 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16 store to schema 17.
   snapshot convert --from 2|3|4|5|6|7|8|9|10|11|12|13 --file PATH|- [--output PATH|-]
                                 Convert an older snapshot to v14 without touching a store.

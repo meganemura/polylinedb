@@ -1,6 +1,19 @@
 # Find where work waited
 
-Run this script from a source checkout with the project dependencies installed. The npm package includes this guide, but the script itself lives in the repository.
+Run the read-only report against a local store. It accepts a project and a past
+window in Unix seconds. The command refuses cloud connections.
+
+```sh
+pd report --project example --from 1798675200 --until 1798761600
+```
+
+Save reports at observation time. For a history of the ready inventory, pass
+`--file observations.json` with a JSON array of those reports from the same project
+(up to 16 MiB), or use `--file -` for standard input. Without saved observations,
+`ready_history` is empty and `ready_snapshot` still shows the current inventory.
+
+The source checkout also includes a script for reading a database file directly.
+Install the project dependencies before running it.
 
 Use a local SQLite store or a consistent SQLite backup. Use the project currently stored on the issues and two Unix timestamps in seconds. The example covers one day.
 

@@ -13,7 +13,7 @@ import type { Operation, OperationResult } from './records/index.ts';
 import { parseMemoryId } from './records/index.ts';
 import { renderHumanIssueRead, renderHumanRoleRead } from './cli-human.ts';
 import { describeUnexpectedError } from './cli-diagnostics.ts';
-import { initializeStore, openStore, upgradeStore, exportHistoricalSnapshot } from "./local-store/index.ts";
+import { initializeStore, localReport, openStore, upgradeStore, exportHistoricalSnapshot } from "./local-store/index.ts";
 import { readRepositoryDefaults, writeRepositoryDefaults, repositoryConfigPath, validateRepositoryDefaults, useRepositoryConnection } from "./workspace/index.ts";
 import type { RepositoryConfiguration, SelectedConnection } from "./workspace/index.ts";
 import { addConnection, defaultConnection, readConnections, requireConnection, selectConnection } from "./workspace/index.ts";
@@ -47,6 +47,7 @@ const fields = ['tool', 'project', 'body', 'status', 'type', 'priority', 'labels
 const globals = ['connection', 'data-dir', 'actor', 'actor-kind', 'prefix'];
 const commandFlags: Record<string, readonly string[]> = {
   auth: [],
+  report: ['project','from','until','file'],
   upgrade: [], snapshot_convert: ['file', 'output', 'from'],
   resource_list: [], resource_live: ['tool', 'project', 'after', 'limit'], resource_add: ['kind', 'name', 'expected-revision', 'request-id'],
   resource_update: ['seq', 'expected-revision', 'external-id', 'mark', 'evidence', 'claim-proof', 'request-id'],
@@ -592,6 +593,25 @@ async function main(argv: readonly string[]): Promise<void> {
     : Object.hasOwn(itemAdds, command) ? 'item_add' : Object.hasOwn(itemMoves, command) ? 'item_resolve' : command;
   if (selected.kind === 'local' && (command === 'import' || command === 'upgrade' || command === 'claim_keepalive' || requiresExplicitLocalActor(policyName))
     && one('actor') === undefined && !process.env.POLYLINEDB_ACTOR && !defaults?.actor) invalid('An explicit --actor, POLYLINEDB_ACTOR, or repository actor is required');
+  if (command === 'report') {
+    if (selected.kind !== 'local') invalid('Report requires a local store');
+    if (!project || !project.trim()) invalid('Report requires a project');
+    const from = integer(one('from') ?? '');
+    const until = integer(one('until') ?? '');
+    if (until <= from || until > Math.floor(Date.now()/1000)) invalid('Use a past window with --from before --until in Unix seconds');
+    const file = one('file');
+    let observations: unknown[] = [];
+    if (file !== undefined) {
+      const input = await readInput(file,16 * 1024 * 1024);
+      let parsed: unknown;
+      try { parsed = JSON.parse(input); }
+      catch { invalid('Expected a JSON array of saved reports'); }
+      if (!Array.isArray(parsed)) invalid('Expected a JSON array of saved reports');
+      observations = parsed;
+    }
+    process.stdout.write(JSON.stringify(localReport({directory:selected.directory},project,from,until,observations)) + '\n');
+    return;
+  }
   if (command === 'upgrade') {
     if (selected.kind !== 'local') invalid('Use the documented operator procedure to upgrade D1');
     process.stdout.write(JSON.stringify(upgradeStore({ directory: selected.directory })) + '\n');
