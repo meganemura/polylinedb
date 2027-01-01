@@ -9,6 +9,7 @@ type Counts = Awaited<ReturnType<typeof mergedPullCounts>>;
 
 /** order is the departments as the page lists them. One the page no longer has keeps its count, at the end. */
 export function mergedBlock(counts: Counts, view: { week: boolean; order: readonly string[]; zone?: string; href: (role: string) => string }): string {
+  if (counts===undefined) return '';
   const head = `<section class="merged"><h2>Pull requests merged</h2>`;
   // No count is not a count of 0.
   if (!counts) return head+'<p>今日の分はまだ集めていません。</p></section>';

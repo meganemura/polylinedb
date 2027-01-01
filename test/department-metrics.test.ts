@@ -95,8 +95,9 @@ async function fixture(t: TestContext,{tables = true} = {}) {
     };
   };
   const post = (body: Record<string,string>) => handleRequest(new Request(board,{method:'POST',headers:{origin:site,'cf-access-jwt-assertion':jwt},body:new URLSearchParams(body)}),env,authenticate);
+  const visit = (path: string) => handleRequest(new Request(site+path,{headers:{'cf-access-jwt-assertion':jwt}}),env,authenticate);
   const get = async (path: string) => {
-    const response = await handleRequest(new Request(site+path,{headers:{'cf-access-jwt-assertion':jwt}}),env,authenticate);
+    const response = await visit(path);
     const html = await response.text();
     assert.equal(response.status,200,html);
     return html.slice(html.indexOf('<main'));
@@ -119,7 +120,7 @@ async function fixture(t: TestContext,{tables = true} = {}) {
       body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
     return (await response.json() as any).issue.id as string;
   };
-  return {caller,sqlite,chief,typist,post,get,define,count,issue};
+  return {caller,sqlite,chief,typist,post,get,visit,define,count,issue};
 }
 const typed = {metric:'Typed share',confirms:'How much of the code has a type',method:'Value coverage of all places',unit:'%',direction:'up'};
 const wrong = {metric:'Wrong types',confirms:'No type is false',method:'Count of false types',unit:'件',direction:'down'};
@@ -271,7 +272,9 @@ it('breaks the line between conditions and lets the owner change a target on the
 });
 
 it('department renames preserve membership, ancestry and former names', async t=>{
-  const {sqlite,chief,typist,caller,count,issue} = await fixture(t);
+  const {sqlite,chief,typist,caller,visit,count,issue} = await fixture(t);
+  const page = (role: string) => '/ui/board?project='+encodeURIComponent(project)+'&dept='+role;
+  assert.equal((await visit(page('Nobody'))).status,404,'a store without the table of renames');
   sqlite.exec(load('department-renames'));
   const rename = 'team_role_update', edit = {role:'Types',new_name:'Languages'};
   const approval = {owner_words:'Rename HQ to Mission Control',approved_at:Date.now()};
@@ -307,6 +310,13 @@ it('department renames preserve membership, ancestry and former names', async t=
   assert.equal(count("room_messages WHERE topic='mission-review:Syntax' AND body='Types'"),1);
   assert.ok(JSON.stringify(await typist('department',{action:'issues',role:'Syntax'})).includes(ticket));
   assert.ok(JSON.stringify(await typist('department',{action:'metrics',role:'Syntax'})).includes('Typed share'));
+  for (const former of ['Types','Languages']) {
+    const moved = await visit(page(former));
+    assert.equal(moved.status,302);
+    assert.equal(moved.headers.get('location'),page('Syntax'));
+  }
+  assert.equal((await visit(page('Syntax'))).status,200);
+  assert.equal((await visit(page('Nobody'))).status,404);
   const guest = caller();
   assert.equal((await guest('pd_run',{role:'Types'})).choices[0].role,'Syntax');
   await guest('agent_register',{agent:'guest',kind:'codex',room:'general'});

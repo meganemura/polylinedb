@@ -10,7 +10,7 @@ import { addByOwner, departmentForm, openingForm, withdrawForm, hireStyles } fro
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { departmentPress, departmentSections, departmentStyles } from './department.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
-import { launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
+import { currentRole, launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { styles as sharedStyles } from './assets.ts';
 import { compactTime, escape, projectHref, fullTime, pageHeadMetadata, pageHeader, title, zoneLabel } from './html.ts';
@@ -533,7 +533,14 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   if (department !== null && current) {
     const detail = tree(undefined);
-    if (!detail) return new Response('Unknown department',{status:404});
+    if (!detail) {
+      // A link written before a rename still says the former name.
+      const name = project ? await currentRole(db,project,department) : department;
+      if (name===department || !roles.some(r=>r.role===name)) return new Response('Unknown department',{status:404});
+      const to = new URL(url);
+      to.searchParams.set('dept',name);
+      return new Response(null,{status:302,headers:{location:to.pathname+to.search,'cache-control':'no-store'}});
+    }
     return boardResponse(current,manage,department,
       `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
       <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}'+(sections ? departmentStyles : ''),panel,strip);
