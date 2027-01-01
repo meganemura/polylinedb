@@ -513,6 +513,11 @@ try {
   assert.ok((await memberPage.text()).includes('example/parser#17'));
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const available = record((await http({op:'create',labels:['ready','role:開発'],prefix:'pd',tool:'compiler',project:'parser',body:'Prepare release notes',request_id:crypto.randomUUID()})).issue);
+  // The explicit department assignment outranks a legacy label at equal priority.
+  const assigned = await roomCall('dev','check',{finished:true});
+  assert.equal(assigned.next,'work');
+  assert.equal(assigned.issue,forumIssue);
+  await roomCall('dev','check',{task:String(forumIssue)});
   const suggestion = await roomCall('dev','check',{finished:true});
   assert.equal(suggestion.next,'work');
   assert.equal(suggestion.issue,available.id);
@@ -667,12 +672,13 @@ try {
   await database.prepare('UPDATE issues SET labels_json = ? WHERE id = ?').bind('["owner-action"]', id).run();
   assert.equal((await view(null)).status, 401);
   assert.equal((await view(viewer, 'POST')).status, 405);
+  const pageMinute = Math.floor(Date.now()/60_000);
   const page = await view(viewer);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.match(page.headers.get('server-timing') ?? '', /^worker;dur=\d+\.\d$/);
   assert.equal(page.headers.get('cache-control'), 'private, no-cache');
-  const etag = page.headers.get('etag');
+  let etag = page.headers.get('etag');
   assert.match(etag ?? '', /^"[0-9a-f]{32}"$/);
   const html = await page.text();
   const rulesBody = html.match(/<script type="speculationrules">([\s\S]*?)<\/script>/)?.[1];
@@ -688,7 +694,18 @@ try {
   assert.equal(page.headers.get('content-security-policy'), `default-src 'none'; script-src 'sha256-${rulesHash}' 'sha256-${scriptHash}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
   assert.equal(page.headers.get('cache-control')?.includes('public'), false);
   assert.match(html, /@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}/);
-  const revalidated = await runtime.dispatchFetch('http://polylinedb.test/ui/today?tasks=1', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
+  const revalidate = () => runtime.dispatchFetch('http://polylinedb.test/ui/today?tasks=1', { headers: { 'cf-access-jwt-assertion': viewer, 'if-none-match': `W/${etag}` } });
+  let revalidated = await revalidate();
+  // The page clock advances once a minute. A changed page deserves a new
+  // validator, then the next request must still return an empty 304.
+  if (revalidated.status === 200 && Math.floor(Date.now()/60_000) > pageMinute) {
+    const next = revalidated.headers.get('etag');
+    assert.match(next ?? '', /^"[0-9a-f]{32}"$/);
+    assert.notEqual(next, etag);
+    assert.notEqual(await revalidated.text(), html);
+    etag = next;
+    revalidated = await revalidate();
+  }
   assert.equal(revalidated.status, 304);
   assert.equal(await revalidated.text(), '');
   assert.equal(revalidated.headers.get('etag'), etag);

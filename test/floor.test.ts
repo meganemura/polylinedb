@@ -93,3 +93,14 @@ it('reads the releases the scheduled scan kept, and says when it knows none',asy
   const known = (await floorNow(db as never,'key','shop'))!;
   assert.deepEqual([known.releases,known.boxes[0]!.stage],[true,'release']);
 });
+
+it('reads no old closed issue that its own repository has released since, nor more of a closed one than its title',async()=>{
+  const {issue,db} = store(), long = 'x'.repeat(900);
+  issue('Waits '+long,{status:'closed',closed:15,labels:['repo:A/Slow']}); issue('Released',{status:'closed',closed:15,labels:['repo:a/quick']});
+  issue('No repository',{status:'closed',closed:15}); issue('Open '+long);
+  let rows: any[] = [];
+  const counted = {batch:async (list: {sql: string; params: any[]}[]) => { const answer = await db.batch(list); rows = answer[1]!.rows; return answer; }};
+  const boxes = await floor(counted as never,'key','shop',{now,released:new Map([['a/slow',now-20*day],['a/quick',now-10*day]])});
+  assert.deepEqual(rows.map(row=>[String(row.body).slice(0,5),String(row.body).length]),[['Waits',200],['Open ',400]]);
+  assert.deepEqual(boxes!.map(box=>box.stage),['release','waiting']);
+});

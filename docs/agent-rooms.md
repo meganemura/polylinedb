@@ -385,12 +385,15 @@ If no addressed request remains, the same check may return one issue ID
 as `next=work, issue=...`. The same hint applies on repeating an identical
 task ending in CI 待ち, 完了待ち or waiting for CI. Ordinary checks skip this
 lookup. Work must be open in the current project, explicitly marked ready,
-and labeled role: followed by a joined role in ASCII lowercase with spaces
-replaced by hyphens. For example, Build Team matches role:build-team.
+and assigned to a department the session joined. Reassignment overrides
+old labels. Removing an assignment or closing its department suppresses
+the old label. For an issue without an assignment record, or before the
+department tables exist, the role label still routes the hint. For example,
+Build Team matches role:build-team.
 The session must itself hold that role. A shared display name is insufficient.
 Open asks, active claims, unresolved dependencies, owner waits, main-lock,
-main-wait and IDs in the current task are excluded. Priority then issue order
-break ties. Use show to verify the suggestion before claiming it. It never
+main-wait and IDs in the current task are excluded. Priority comes first. Within a priority, assigned issues follow
+department position, then unassigned legacy issues follow issue order. Use show to verify the suggestion before claiming it. It never
 starts a session, assigns work, changes an issue or authorizes an action.
 
 To complete incoming requests when reporting finished work, include
@@ -592,7 +595,7 @@ the board and verify the method and its current version with the measuring
 team. Set POLYLINEDB_PUBLIC_TARGET_METRICS at build time. For example,
 
 ```json
-{"project":"board-key","repository":"example/measurements","from":1767225600000,"subjects":{"shop":"Shop"},"rename":{"metric":"Free names","version":1,"scarpFlags":["--exact-joins"]},"coverage":{"metric":"Value coverage","version":1}}
+{"project":"board-key","repository":"example/measurements","from":1767225600000,"subjects":{"shop":"Shop"},"rename":{"metric":"Free names","version":1,"scarpFlags":[],"callFlags":["--exact-joins"]},"coverage":{"metric":"Value coverage","version":1}}
 ```
 
 Enable a dedicated Worker cron trigger `15 1 * * *` (01:15 UTC). Leave
@@ -606,11 +609,18 @@ It never creates definitions or changes targets.
 Each run pins the public targets branch and uses unauthenticated requests.
 Renames use the last 20 kpi.jsonl rows with matching index.json app commits,
 the everything_on switches and recorded tool versions. Set rename.scarpFlags
-to the exact ordered flags agreed with the measuring team. Use [] only for
+to the exact ordered scarp.flags and rename.callFlags to the separate
+renamable_tests.scarp_flags used for the call list. Both are required
+for a percentage. Update earlier configurations before use. Use [] only for
 runs with no flags. A different list skips that sample, even at the same
 commit. Verify all other settings before choosing the method version. The options retain
 the target patch identifier from the index, or patch=none when absent. The run ID gives UTC
-time to the minute. The denominator is methods minus fixed_names.
+time to the minute. For a percentage, everything_on and the index entry
+renamable_tests must both report numeric zero for tydy_failed. The latter
+must have succeeded and agree on asked (methods), fixed_names and
+free_renamable. Older rows without this evidence stay missing. A successful
+ordinary rename run cannot fill the gap. The denominator is asked minus
+fixed_names and must be positive.
 The numerator is free_renamable, including permissions conditional on
 assumptions such as dynamic dispatch. This rate does not establish that
 a rename preserves behavior. Do not map it to a metric requiring
@@ -1250,8 +1260,11 @@ of merges twice per hour, budget 30 reads per hour before individual checks.
 Do not infer a publication date from a tag, a draft or a prerelease.
 
 The records function latestReleaseTimes returns Unix milliseconds keyed by
-lowercase owner/repository for the board key. A failed read, missing release,
-absent table or snapshot older than an hour gives no time for that repository.
+lowercase owner/repository for the board key. On a network or decoding failure, HTTP
+403, 408, 429 or a server error, keep the last confirmed publication time
+for at most an hour from that repository's last successful check. Refreshing
+other repositories does not extend it. A removed repository, missing release,
+redirect, invalid release record or absent table gives no time.
 Without a confirmed time, leave completed work in its usual group.
 
 The first scan includes today and the preceding six calendar days in Japan.
@@ -1260,10 +1273,13 @@ intact. An absent snapshot for today differs from a successful empty scan.
 Use the timestamp to judge freshness. The totals measure volume only.
 
 Missing attribution remains in the total. To infer a contributor the Worker
-requires a project comment in the form `[HANDOFF] ticket-id URL head SHA`
-before merge, an exact 40-character head, the same handle at the start of
-the branch followed by a slash, and a matching ticket lease, actor, session
-and single membership. Conflicting handoffs stay unassigned. The role is
+accepts an unedited comment starting with `URL head SHA` or `URL (SHA)`
+on the contributor's own work ticket labeled `repo:owner/repository` in
+lowercase. A `main-lock` ticket cannot make this declaration. Post it before merge, using one
+GitHub pull URL and the exact 40-character head. For a relay in the form
+`[HANDOFF] ticket-id URL head SHA`, the branch must also start with the
+handle followed by a slash. Both paths require a matching ticket lease,
+actor, session and single membership. Conflicting declarations stay unassigned. The role is
 captured when first attributed. Use team_pull_register in the full catalog
 for missing credit. This cannot overwrite a prior attribution.
 
