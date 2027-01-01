@@ -2,14 +2,14 @@
  * My tasks: the owner's own list, and the form posts that change a task.
  * The marks that make an issue a task, and who may change one, belong to records/my-tasks. Nothing here reads a live agent or a claim.
  */
-import { executeScreenOperation, parseOperation, myTask, myTaskIssues, myTaskLabel, parseDue, parseIssueId, parseTitle, PolylinedbError, taskBody, withDue, type Issue, type MyTask } from '../../records/index.ts';
+import { executeScreenOperation, parseOperation, myTask, myTaskIssues, myTaskLabel, givenAway, projectSummaries, parseDue, parseIssueId, parseTitle, PolylinedbError, taskBody, withDue, type Issue, type MyTask } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { canWrite, compactTime, document, escape, hidden, icon, localDay, secondsOf, type Viewer } from './html.ts';
 import { messagePage } from './pages.ts';
 import { addTaskForm } from './quick-add.ts';
 import type { WriteAnswer } from './writes.ts';
 
-export type MyTaskRoute = { kind: 'my'; action: 'add' } | { kind: 'my'; action: 'done' | 'undo' | 'edit'; id: string };
+export type MyTaskRoute = { kind: 'my'; action: 'add' } | { kind: 'my'; action: 'done' | 'undo' | 'edit' | 'give'; id: string };
 const none = { today: 0, stuck: 0 };
 const shownDone = 20;
 const limit = 200;
@@ -27,7 +27,7 @@ function editForm(issue: Issue, task: MyTask): string {
     <div class="task-pair"><div class="field"><label for="${at}-due">期限</label><input id="${at}-due" type="date" name="due" value="${task.due ?? ''}"></div>
     <div class="field"><label for="${at}-priority">優先度</label><select id="${at}-priority" name="priority">${priorities.map((word, value) => `<option value="${value}"${value === task.priority ? ' selected' : ''}>${word}</option>`).join('')}</select></div></div>
     <div class="field"><label for="${at}-note">メモ</label><textarea id="${at}-note" name="note" rows="4">${escape(task.note)}</textarea></div>
-    <button class="btn sm">保存</button></form>`;
+    <div class="task-pair"><button class="btn sm">保存</button><a class="btn sm ghost" href="${act(task.id, 'give')}">エージェントに渡す</a></div></form>`;
 }
 const priorities = ['最優先', '高', 'ふつう', '低', 'いつか'] as const;
 
@@ -57,7 +57,7 @@ function flash(url: URL, tasks: readonly Issue[], viewer: Viewer): string {
   return '';
 }
 
-export async function myTasksPage(db: SqlExecutor, viewer: Viewer, url: URL, open: string | null = null): Promise<string> {
+export async function myTasksPage(db: SqlExecutor, viewer: Viewer, url: URL, open: string | null = null, waiting: readonly Wait[] = []): Promise<string> {
   const [active, finished] = await Promise.all([myTaskIssues(db, 'open', limit), myTaskIssues(db, 'done', shownDone)]);
   const today = localDay(viewer.now, viewer.zone);
   const groups: [string, string, Issue[]][] = [['late', '期限切れ', []], ['now', '今日', []], ['next', 'これから', []], ['', '期限なし', []]];
@@ -71,10 +71,38 @@ export async function myTasksPage(db: SqlExecutor, viewer: Viewer, url: URL, ope
     const task = myTask(issue);
     return `<li class="task"><span class="task-title">${escape(task.title)}</span><small>${task.done_at === null ? '' : compactTime(secondsOf(task.done_at), viewer.zone, viewer.now)}</small>${mayChange(viewer) ? `<form method="post" action="${act(task.id, 'undo')}"><button class="btn sm ghost">戻す</button></form>` : ''}</li>`;
   }).join('');
-  const body = `<div class="my-tasks"><h1>My tasks</h1>${flash(url, [...active.issues, ...finished.issues], viewer)}${mayChange(viewer) ? addTaskForm('page') : ''}
+  const body = `<div class="my-tasks"><h1>My tasks <small>${escape(viewer.store ?? '')}</small></h1>${flash(url, [...active.issues, ...finished.issues], viewer)}${mayChange(viewer) ? addTaskForm('page') : ''}${waits(waiting)}
     ${lists || '<p class="task-none">いまあるタスクはありません。</p>'}${active.more ? `<p>先の${limit}件を表示しています。</p>` : ''}
     ${past === '' ? '' : `<details class="tasks-done"${open !== null && finished.issues.some(issue => issue.id === open) ? ' open' : ''}><summary>完了したもの</summary><ul>${past}</ul>${finished.more ? `<p>新しい${shownDone}件を表示しています。</p>` : ''}</details>`}</div>`;
   return document({ title: 'My tasks', viewer, counts: none, tab: 'mine', body });
+}
+
+/** The other list the owner acts on: what agents wait for. It carries no count into the menu, which counts the owner's own tasks alone. */
+const waits = (items: readonly Wait[]): string => items.length === 0 ? '' : `<section class="tasks waits"><h2>エージェントがあなたを待っています <small>${items.length}</small></h2><ul>${
+  items.map(item => `<li class="task"><a href="${escape(item.href)}"><span class="task-title">${escape(item.text)}</span><small>${escape(item.source)}</small></a></li>`).join('')}</ul></section>`;
+export type Wait = { href: string; text: string; source: string };
+
+/** Asks which project takes the task. Agents see it from then on and may change it, so it is a page of its own and not one press in the list. */
+export async function giveTaskPage(db: SqlExecutor, viewer: Viewer, id: string): Promise<string> {
+  const back = '<p><a class="btn ghost" href="/ui/my">My tasks へ</a></p>';
+  if (!mayChange(viewer)) return messagePage('エージェントに渡す', '自分のタスクを渡せるのはオーナーだけです。', viewer, none, back);
+  const [issue, projects] = await Promise.all([read(db, viewer, parseIssueId(id)), places(db)]);
+  const task = myTask(issue);
+  if (projects.size === 0) return messagePage('エージェントに渡す', 'まだプロジェクトがありません。', viewer, none, back);
+  const body = `<div class="my-tasks"><h1>エージェントに渡す</h1><form method="post" action="${act(task.id, 'give')}" class="task-give">
+    <p class="task-title">${escape(task.title)}</p>
+    <div class="field"><label for="give-project">渡すプロジェクト</label><select id="give-project" name="project" required>${[...projects.keys()].map(project => `<option${project === viewer.panelProject ? ' selected' : ''}>${escape(project)}</option>`).join('')}</select></div>
+    <p>番号 ${escape(task.id)} のまま、そのプロジェクトのチケットになります。エージェントが読んで変えられるようになり、My tasks からは消えます。</p>
+    <div class="task-pair"><button class="btn">渡す</button><a class="btn ghost" href="/ui/my">やめる</a></div></form></div>`;
+  return document({ title: 'エージェントに渡す', viewer, counts: none, tab: 'mine', body });
+}
+/** Each project with the tool its issues use most, the last changed first. */
+async function places(db: SqlExecutor): Promise<Map<string, string>> {
+  const rows = await projectSummaries(db, 50, 'projects');
+  const size = ({ counts }: (typeof rows)[number]): number => counts.open + counts.in_progress + counts.deferred + counts.closed;
+  const found = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) { const best = found.get(row.project); if (best === undefined || size(row) > size(best)) found.set(row.project, row); }
+  return new Map([...found].map(([project, row]) => [project, row.tool]));
 }
 
 async function read(db: SqlExecutor, viewer: Viewer, id: string): Promise<Issue> {
@@ -117,6 +145,13 @@ export async function myTaskWrite(db: SqlExecutor, viewer: Viewer, route: MyTask
     const id = parseIssueId(route.id);
     if (route.action === 'edit') { await change(db, viewer, id, form); return done('saved', id); }
     const issue = await read(db, viewer, id);
+    if (route.action === 'give') {
+      const project = field(form, 'project');
+      const tool = (await places(db)).get(project);
+      if (tool === undefined) return refuse(400, '渡すプロジェクトを選んでください。');
+      await executeScreenOperation(db, givenAway(issue, tool, project), viewer.actor);
+      return { status: 303, location: `/ui/i/${encodeURIComponent(id)}` };
+    }
     const close = route.action === 'done';
     if ((issue.status === 'closed') !== close) await executeScreenOperation(db, parseOperation({ op: close ? 'close' : 'reopen', id, expected: issue.versions.status }), viewer.actor);
     return done(close ? 'finished' : 'reopened', id);

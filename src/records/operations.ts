@@ -33,7 +33,7 @@ import { executeRoleOperation, parseRoleOperation, roleSchemas } from './roles/r
 import type { RoleOperation, RoleResult } from './roles/roles.ts';
 import { executeTeamOperation, parseTeamOperation, teamSchemas } from './team/team.ts';
 import type { TeamOperation, TeamResult } from './team/team.ts';
-import { executeMyTaskOperation, guardMyTasks, myTaskSchemas, parseMyTaskOperation } from './my-tasks/my-tasks.ts';
+import { executeMyTaskOperation, guardMyTasks, myTaskSchemas, storeName, parseMyTaskOperation } from './my-tasks/my-tasks.ts';
 import type { MyTaskOperation, MyTaskResult } from './my-tasks/my-tasks.ts';
 export type Operation = MyTaskOperation | (Exclude<IssueOperation, { op: 'actor' }> & { observed_memory_revision?: MemoryRevision }) | Extract<IssueOperation, { op: 'actor' }> | MemoryOperation | DependencyOperation | ClaimOperation | ChangesOperation | WaitOperation | LandOrderOperation | ResourceOperation | PostOperation | ItemOperation | ProjectOperation | RoleOperation | TeamOperation;
 /** show and list add land_order only on request; list aligns it with issues. show always adds the issue's items. */
@@ -133,7 +133,7 @@ async function dispatch(db: SqlExecutor, operation: Operation, actor: Actor, sto
     case 'item_add': case 'item_resolve':
       return executeItemOperation(db, operation, actor);
     case 'my_task_add': case 'my_task_list':
-      return executeMyTaskOperation(db, operation, actor, store?.kind === 'cloud' ? new URL(store.url).hostname.split('.')[0] ?? 'cloud' : 'local');
+      return executeMyTaskOperation(db, operation, actor, store?.kind === 'cloud' ? storeName(new URL(store.url).hostname) : 'local');
     case 'projects': case 'project_rename':
       return executeProjectOperation(db, operation, actor);
     case 'role_put': case 'role_show': case 'role_list': case 'role_hold': case 'role_report': case 'role_leave':

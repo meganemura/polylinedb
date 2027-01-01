@@ -19,6 +19,8 @@ const titleLimit = 200;
 const shownTasks = 200;
 
 export type MyTask = { id: string; title: string; note: string; due: string | null; priority: number; added_by: string | null; status: 'open' | 'done'; done_at: string | null };
+/** The short name a person knows a store by: `local`, or the first label of the host that serves it. */
+export const storeName = (hostname: string): string => /^(?:localhost|127\.0\.0\.1|\[?::1\]?)$/.test(hostname) ? 'local' : hostname.split('.')[0] || 'cloud';
 /** `saved_to` names the store, so an agent that reaches two of them can say which one holds the task. */
 export type MyTaskResult = { saved_to: string; task: MyTask } | { saved_to: string; tasks: MyTask[]; more: boolean };
 /** Every client but the pages must say who adds the task; the owner's own needs no name. */
@@ -92,6 +94,13 @@ export async function countMyTasks(db: SqlExecutor): Promise<number> {
   return Number((await db.reads.all(issueQueries.myTaskCount, {}))[0]?.total ?? 0);
 }
 
+/** What turns a task into an agent's work: an ordinary issue of `project` under the same key. The day stays, as the label agents read it from. */
+export const givenAway = (issue: Issue, tool: string, project: string): Extract<IssueOperation, { op: 'update' }> => ({ op: 'update', id: issue.id, changes: [
+  { field: 'tool', value: tool, expected: issue.versions.tool },
+  { field: 'project', value: project, expected: issue.versions.project },
+  { field: 'labels', value: issue.labels.filter(label => label !== myTaskLabel && !label.startsWith('added-by:')), expected: issue.versions.labels },
+] });
+
 export async function executeMyTaskOperation(db: SqlExecutor, operation: MyTaskOperation, actor: Actor, savedTo: string): Promise<MyTaskResult> {
   if (operation.op === 'my_task_list') {
     const { issues, more } = await myTaskIssues(db, operation.status);
@@ -123,7 +132,10 @@ export async function guardMyTasks(db: SqlExecutor, operation: { op: string }, s
   const ids = written.flatMap(field => typeof input[field] === 'string' && (input[field] as string).startsWith(place.prefix + '-') ? [input[field] as string] : []);
   const own = ids.length > 0 && (await db.reads.all(issueQueries.myTasksNamed, { ids })).length > 0;
   if (own && !screen) throw new PolylinedbError('owner_task', "This is the owner's own task. You can add and list these, and only the owner changes one, on the My tasks page.", 403);
-  if (relabel !== undefined && marks(relabel.value) !== own) throw new PolylinedbError('invalid_input', `The label ${myTaskLabel} cannot be added to an issue or taken from one.`, 400);
+  // The page gives a task to agents by taking the label off and naming another project in the same write, so none is left between the two.
+  const given = own && relabel !== undefined && !marks(relabel.value)
+    && (input.changes as { field: string; value: unknown }[]).some(change => change.field === 'project' && change.value !== place.project);
+  if (relabel !== undefined && marks(relabel.value) !== own && !given) throw new PolylinedbError('invalid_input', `The label ${myTaskLabel} cannot be added to an issue or taken from one.`, 400);
 }
 async function countAll(db: SqlExecutor): Promise<number> {
   return (await db.reads.all(issueQueries.myTasksDone, { limit: 1 })).length + await countMyTasks(db);

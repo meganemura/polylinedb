@@ -22,7 +22,7 @@ export type DispatchOutcome =
 export type ViewerRole = 'human' | 'agent' | 'reader';
 /** One thing only the owner can settle: a ticket, an agent's question to the owner, or an opening nobody else may approve. */
 export type OwnerItem = { destination?: string; href: string; source: string; text: string; context: string; action: string };
-export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; /** The owner's open tasks. Set for the person who may change them. */ tasks?: number; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; /** The owner's open tasks. Set for the person who may change them. */ tasks?: number; /** The short name of the store this page reads. */ store?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -283,7 +283,7 @@ function ownerList(items: readonly OwnerItem[], project: string): string {
     items.length>5 ? `<a class="more" href="${escape(all)}">Show all ${items.length}</a>` : ''}</nav>`;
 }
 
-export function pageHeader(page: { owner?: readonly OwnerItem[]; tasks?: number; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+export function pageHeader(page: { owner?: readonly OwnerItem[]; tasks?: number; store?: string; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
   const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : !hosted && page.tab === 'issues' ? 'projects' : page.tab;
@@ -291,6 +291,7 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; tasks?: number;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const owner = page.owner ?? page.viewer?.owner ?? [];
   const tasks = page.tasks ?? page.viewer?.tasks;
+  const store = page.store ?? page.viewer?.store ?? '';
   const nav = tabs.filter(({key}) => key === 'mine' ? tasks !== undefined : hosted
     ? key === 'board' || (key === 'issues' && scope) || (key === 'rooms' && rooms) || (key === 'members' && rooms && scope) || key === 'today' || (key === 'projects' && !panel)
     : key !== 'board' && key !== 'rooms' && key !== 'issues' && key !== 'members').map(tab => {
@@ -304,12 +305,12 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; tasks?: number;
     return `<a${tab.lane === null || (hosted && tab.key==='today') ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
   }).join('');
   const issue = !hosted && page.viewer && canWrite(page.viewer);
-  const plus = tasks !== undefined ? quickAdd(issue ? '<a href="/ui/new">New issue</a>' : '') : issue ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
-  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
+  const plus = tasks !== undefined ? quickAdd(store, issue ? '<a href="/ui/new">New issue</a>' : '') : issue ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
+  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>${store === 'local' ? '<em class="store">local</em>' : ''}`;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
-${hosted ? '<div class="frame">' : ''}<header class="top">
+${hosted ? '<div class="frame">' : ''}<header class="top${store === 'local' ? ' local' : ''}">
 ${hosted ? '<div class="home"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">'+icon('menu')+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${plus}

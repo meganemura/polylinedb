@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { initializeStore, openStore } from '../src/local-store/index.ts';
-import { executeOperation, operationAccess, operationSchemas, parseOperation, PolylinedbError, type Operation } from '../src/records/index.ts';
+import { executeOperation, executeScreenOperation, storeName, operationAccess, operationSchemas, parseOperation, PolylinedbError, type Operation } from '../src/records/index.ts';
 import { serveUi, uiTarget, type UiCaller } from '../src/service/ui/index.ts';
 
 const agent = { id: 'agent:one', kind: 'agent' } as const;
@@ -125,6 +125,44 @@ test('My tasks adds, finishes, brings back and edits, and the count stands in th
   assert.doesNotMatch((await ui('/ui/my', undefined, agent)).html, /<form|quick-add"/);
   const work = (await run({ op: 'create', tool: 'demo', project: 'web', body: 'Work', prefix: 'pd', request_id: randomUUID() })).issue.id;
   assert.equal((await ui(`/ui/my/${work}/done`, {})).status, 404, 'an issue is no task of this page');
+});
+
+test('a page gives a task to the agents of a project, and no other write does', async t => {
+  const { db, run, add, ui } = fixture(t);
+  await run({ op: 'create', tool: 'demo', project: 'web', body: 'Work', prefix: 'pd', request_id: randomUUID() });
+  const { id } = await add('調べもの', { due: '2030-01-31', note: '安いほう' });
+  const page = await ui(`/ui/my/${id}/give`);
+  assert.match(page.html, /<option>web<\/option>/);
+  assert.doesNotMatch(page.html, /personal/);
+  assert.equal((await ui(`/ui/my/${id}/give`, { project: 'web' }, agent)).status, 403);
+  assert.doesNotMatch((await ui(`/ui/my/${id}/give`, undefined, agent)).html, /調べもの/);
+  for (const project of ['', 'personal', 'nowhere']) assert.equal((await ui(`/ui/my/${id}/give`, { project })).status, 400, project);
+  const relabel = [{ field: 'labels', value: [], expected: 1 }];
+  for (const changes of [relabel, [...relabel, { field: 'project', value: 'personal', expected: 1 }]]) {
+    await assert.rejects(executeScreenOperation(db, parseOperation({ op: 'update', id, changes }), person), refused('invalid_input'));
+  }
+  await assert.rejects(run({ op: 'update', id, changes: [...relabel, { field: 'project', value: 'web', expected: 1 }] }, person), refused('owner_task'));
+
+  assert.equal((await ui(`/ui/my/${id}/give`, { project: 'web' })).location, `/ui/i/${id}`);
+  const { issue } = await run({ op: 'show', id });
+  assert.deepEqual([issue.project, issue.tool, issue.labels, issue.body], ['web', 'demo', ['due:2030-01-31'], '調べもの\n\n安いほう']);
+  assert.equal((await run({ op: 'my_task_list' })).tasks.length, 0);
+  assert.equal((await run({ op: 'list', project: 'web' })).issues.length, 2);
+  assert.equal((await run({ op: 'close', id, expected: 1 }, person)).issue.status, 'closed', 'agents work on it from now on');
+  assert.equal((await ui(`/ui/my/${id}/give`, { project: 'web' })).status, 404);
+});
+
+test('My tasks lists what agents wait for apart from the count, and a page says which store it is', async t => {
+  const { run, add, ui } = fixture(t);
+  await add('自分のこと');
+  const { issue } = await run({ op: 'create', tool: 'demo', project: 'web', body: '公開してよいか', prefix: 'pd', request_id: randomUUID() });
+  await run({ op: 'item_add', id: issue.id, kind: 'ask', text: '出してよいですか', request_id: randomUUID() }, person);
+  const { html } = await ui('/ui/my');
+  assert.match(html, /エージェントがあなたを待っています <small>1.*公開してよいか/s);
+  assert.match(html, /aria-label="My tasks, 1"/);
+  assert.match(html, /<header class="top local">.*<em class="store">local<\/em>/s);
+  assert.equal(storeName('pd1.example.workers.dev'), 'pd1');
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) assert.equal(storeName(host), 'local');
 });
 
 // A local store may hold work that must stay on the machine.

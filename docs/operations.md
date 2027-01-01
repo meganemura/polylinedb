@@ -76,7 +76,7 @@ An agent's name is not the affected tool merely because that agent created the i
 | `item_resolve` | `id`, `n`, `to` (`answered`, `withdrawn`, `met`, or `waived`); `answer` with `answered`; `note` (required except with `answered`) | `{ "id": ..., "item": ..., "items": [...] }` |
 | `reopen` | `id`, `expected` status version | `{ "issue": ... }` |
 | `my_task_add` | `title` (one line, at most 200 characters), `added_by`, `request_id`; optional `due` (`YYYY-MM-DD`), `note`, `priority` | `{ "saved_to": ..., "task": ... }` |
-| `my_task_list` | optional `status` (`open`, the default, or `done`) | `{ "saved_to": ..., "tasks": [...] }` |
+| `my_task_list` | optional `status` (`open`, the default, or `done`) | `{ "saved_to": ..., "tasks": [...], "more": ... }`, at most 200 tasks |
 | `actor` | None | `{ "actor": ... }` |
 | `dependency_list` | `dependent_id`; optional `after`, `limit` | `{ "dependent_id": ..., "revision": ..., "blockers": [...], "next_cursor": ... }` |
 | `dependency_add`, `dependency_remove` | `dependent_id`, `blocker_id`, `expected_revision`, `request_id` | `{ "dependency": { "dependent_id": ..., "blocker_id": ..., "revision": ..., "outcome": ... } }` |
@@ -642,6 +642,8 @@ A `task` has `id`, `title`, `note`, `due`, `priority`, `added_by`, `status` and 
 An agent adds a task only when the owner asks for it. Work that waits for the owner belongs on its issue, as an [ask](#asks-and-checks).
 Only the My tasks page (`/ui/my`) changes, finishes or brings back a task. Every other write that names one fails with `owner_task` (403), for a person's client as well, because a client does not show who is behind it.
 `blocker_id` and `discovered_from` may point at a task.
+
+The page can also give a task to agents. It then is an ordinary issue of the chosen project under the same key, without the label, and no longer the owner's own. Nothing turns an issue back into a task.
 
 A task is stored as an issue of the project `personal` with the label `my-task`, so a backup and a snapshot hold it. `create` and `update` refuse the label, and `project_rename` refuses the project while it holds a task.
 `list`, `search`, `dependency_worklist`, `projects` and the activity page leave tasks out. `show` returns one by its key, `list` with the label `my-task` returns them, and `changes` reports one only when `issue_ids` names it.

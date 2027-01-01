@@ -6,7 +6,7 @@ import { parseRoleSlug, parseIssueId, type ProjectFilters, type Status } from '.
 import type { ActivityCursor } from './pages.ts';
 import { issueActions, type IssueAction, type WriteRoute } from './writes.ts';
 
-export type UiRoute = { page: 'mine' } | { page: 'today' } | { page: 'agents' } | { page: 'members' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
+export type UiRoute = { page: 'mine' } | { page: 'mine-give'; id: string } | { page: 'today' } | { page: 'agents' } | { page: 'members' } | { page: 'activity'; after?: ActivityCursor | 'invalid' } | { page: 'landing' } | { page: 'stuck' }
   | { page: 'projects' } | { page: 'project'; tool: string | null; project: string; filters: ProjectFilters } | { page: 'search'; query: string }
   | { page: 'new' } | { page: 'issue'; id: string } | ({ page: 'posts' } & PostsQuery)
   | { page: 'team'; project: string | null } | { page: 'role'; project: string; slug: string };
@@ -166,8 +166,9 @@ export function uiTarget(url: URL, method: string): UiTarget | null {
   if (moved !== undefined) return { kind: 'redirect', location: moved };
   if (pathname === '/ui/new' && method === 'POST') return { kind: 'write', route: { kind: 'new' } };
   if (pathname === '/ui/landing/landed') return { kind: 'write', route: { kind: 'landed' } };
-  const own = /^\/ui\/my\/(?:add|([^/]+)\/(done|undo|edit))$/.exec(pathname);
-  if (own) return { kind: 'write', route: own[1] === undefined ? { kind: 'my', action: 'add' } : { kind: 'my', action: own[2] as 'done' | 'undo' | 'edit', id: own[1] } };
+  const own = /^\/ui\/my\/(?:add|([^/]+)\/(done|undo|edit|give))$/.exec(pathname);
+  if (own?.[2] === 'give' && method !== 'POST') return { kind: 'ui', route: { page: 'mine-give', id: own[1]! } };
+  if (own) return { kind: 'write', route: own[1] === undefined ? { kind: 'my', action: 'add' } : { kind: 'my', action: own[2] as 'done' | 'undo' | 'edit' | 'give', id: own[1] } };
   const page = Object.hasOwn(pages, pathname) ? pages[pathname] : undefined;
   if (page !== undefined) return withQuery(page, url);
   if (pathname.startsWith('/ui/projects/')) {

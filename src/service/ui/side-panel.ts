@@ -3,7 +3,7 @@
  * Every page that has a project asks here, so no page can leave one of them out. A page adds only its own links above them.
  */
 import type { roomProject } from '../../records/index.ts';
-import { countMyTasks } from '../../records/index.ts';
+import { countMyTasks, storeName } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { ownerItems } from './attention.ts';
 import type { OwnerItem } from './html.ts';
@@ -12,7 +12,7 @@ import { visualBoard } from './roster.ts';
 import { zoneSetting } from './zone.ts';
 
 type Board = Awaited<ReturnType<typeof visualBoard>>;
-export type SidePanel = { panel: string; owner: readonly OwnerItem[]; zone: string; board: Board; /** The owner's open tasks, for the person who may change them. */ tasks?: number };
+export type SidePanel = { panel: string; owner: readonly OwnerItem[]; zone: string; board: Board; /** The owner's open tasks, for the person who may change them. */ tasks?: number; /** The short name of the store. */ store: string };
 
 /** `manage` is a human who may write. Nobody else sees what waits for the owner. */
 export async function sidePanel(db: SqlExecutor, page: {
@@ -24,7 +24,7 @@ export async function sidePanel(db: SqlExecutor, page: {
   const owner = page.manage ? await ownerItems(db,current,board) : [];
   const team = page.projects.some(p => p.name === current && p.team);
   const settings = team ? panelSettings(current,page.manage,board.language,setting.zone,setting.editable,returnPath(page.url)) : '';
-  return { owner, tasks, zone: setting.zone, board,
+  return { owner, tasks, store: storeName(page.url.hostname), zone: setting.zone, board,
     panel: (page.links?.(board) ?? '')+projectPicker(page.projects,current,page.tab,page.manage,page.url.searchParams,settings,setting.zone) };
 }
 

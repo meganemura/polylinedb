@@ -3,21 +3,21 @@ import { outcomePage } from "./outcomes.ts";
 import { projectDirectory } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
 import { defaultZone, zoneSetting } from './zone.ts';
-import { escape } from './html.ts';
+import { escape, title } from './html.ts';
 import { agentList, roster } from './roster.ts';
 import { floorPage } from './floor.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { countMyTasks, myTaskLabel, departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { countMyTasks, storeName, myTaskLabel, departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
 import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, membersPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
-import { mayChange, myTasksPage } from './my-tasks.ts';
+import { giveTaskPage, mayChange, myTasksPage } from './my-tasks.ts';
 import { composeLanes, readBadgeLanes, readHostedLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
 import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
@@ -98,7 +98,8 @@ const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stu
 /** Every page with tab badges reads their lanes in the same parallel wave as its own reads. */
 async function pageHtml(db: SqlExecutor, route: UiRoute, caller: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
   // A page with a side panel counts the owner's tasks beside its own reads. One without, as on a local store, counts them here.
-  const baseViewer = caller.boardAvailable || !mayChange(caller) ? caller : { ...caller, tasks: await countMyTasks(db) };
+  const store = storeName(url.hostname);
+  const baseViewer = { ...caller, store, ...(caller.boardAvailable || !mayChange(caller) ? {} : { tasks: await countMyTasks(db) }) };
   const actor = baseViewer.actor;
   // Per-request data only. A single project always wins over a query hint.
   const selected = url.searchParams.get('project') ?? undefined;
@@ -131,7 +132,13 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, caller: Viewer, url: UR
   // A page about the whole store still shows the menu and the agents of one project: the one in its address, else the first.
   const framedRead = async (): Promise<Viewer> => (await withDirectory('projects',scope))[0];
   switch (route.page) {
-    case 'mine': return myTasksPage(db, await framedRead(), url);
+    case 'mine': {
+      // A hosted page already knows who waits in its project. A local store has issues alone.
+      const [viewer, reads] = await Promise.all([framedRead(), baseViewer.boardAvailable ? null : readLanes(db, actor)]);
+      const waiting = reads === null ? viewer.owner ?? [] : composeLanes(reads).you.map(({ issue }) => ({ href: `/ui/i/${encodeURIComponent(issue.id)}`, text: title(issue.body), source: issue.project }));
+      return myTasksPage(db, viewer, url, null, mayChange(viewer) ? waiting : []);
+    }
+    case 'mine-give': return giveTaskPage(db, await framedRead(), route.id);
     case 'today': {
       const [viewer,directory,board] = await withDirectory('today');
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){

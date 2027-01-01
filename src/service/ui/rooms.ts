@@ -184,11 +184,11 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   }
   const older = messages.rows.length>25 ? `<a class="room-more" href="${href(selected)}&amp;before=${text(visible.at(-1)?.id)}">さらに表示</a>` : '';
   const panel = `<nav class="context-links" aria-label="Rooms">${nav || '<p>No rooms</p>'}</nav>${forums.nav}`;
-  const side = project ? await sidePanel(db,{projects,project,tab:'rooms',manage:true,url,board,setting,links:()=>panel}) : {panel,owner:[],tasks:undefined};
+  const side = project ? await sidePanel(db,{projects,project,tab:'rooms',manage:true,url,board,setting,links:()=>panel}) : {panel,owner:[],tasks:undefined,store:undefined};
   const strip = project && board ? roster(board,project.current) : '';
   const html = `<!doctype html><html lang="ja">
     <head>${pageHeadMetadata('Rooms',true)}<style>${styles}${css}${rosterStyles}${forumStyles}</style></head>
-    <body>${pageHeader({owner:side.owner,tasks:side.tasks,tab:'rooms',roomsAvailable:true,panel:side.panel,strip,project:project?.current})}<main id="main">
+    <body>${pageHeader({owner:side.owner,tasks:side.tasks,store:side.store,tab:'rooms',roomsAvailable:true,panel:side.panel,strip,project:project?.current})}<main id="main">
     <div class="room-head">${project?`<a href="/ui/board?project=${encodeURIComponent(project.current)}">Organization</a>`:''}</div>
     <div class="room-layout">
     ${forums.content || `<h1>${selected?'# '+text(selected):'Rooms'}</h1>

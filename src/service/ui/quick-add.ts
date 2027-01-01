@@ -8,8 +8,8 @@ export function addTaskForm(where: string): string {
     <label for="${where}-due">期限</label><input id="${where}-due" type="date" name="due"><button class="btn sm">追加</button></form>`;
 }
 /** The header button of every page. The browser opens and closes the box by itself, so it needs no script, and the cursor is in the line at once. */
-export const quickAdd = (more = ''): string => `<button class="ibtn plus" popovertarget="quick-add" aria-label="自分のタスクを追加"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
-<div popover id="quick-add" class="quick-add" role="dialog" aria-label="自分のタスクを追加"><strong>自分のタスクを追加</strong>${addTaskForm('quick')}${more}</div>`;
+export const quickAdd = (store: string, more = ''): string => `<button class="ibtn plus" popovertarget="quick-add" aria-label="自分のタスクを追加"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+<div popover id="quick-add" class="quick-add" role="dialog" aria-label="自分のタスクを追加"><strong>自分のタスクを追加 <small>${store}</small></strong>${addTaskForm('quick')}${more}</div>`;
 
 export const myTaskStyles = `
 .quick-add{position:fixed;inset:64px 12px auto auto;width:min(440px,calc(100vw - 24px));margin:0;padding:16px;border:1px solid var(--edge);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0/.22)}
@@ -18,6 +18,10 @@ export const myTaskStyles = `
 .task-add .btn{margin-left:auto}
 .task-add input[type=date],.task-edit input[type=date]{min-height:44px;padding:8px 10px;border:2px solid var(--edge);border-radius:var(--r2);background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
 .ibtn.plus{border:0;padding:0;cursor:pointer}.top .roster+.ibtn.plus{margin:0 0 0 6px}
+.quick-add small,.my-tasks h1 small{margin-left:6px;color:var(--ink2);font-size:14px;font-weight:600;letter-spacing:0}
+.top.local{border-top:4px solid var(--stuck)}.store{flex:none;padding:2px 9px;border-radius:9px;background:var(--stuck);color:var(--bg);font-size:13px;font-style:normal;font-weight:800}
+.waits a{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:2px 12px;min-height:44px;padding-left:8px;color:var(--ink);text-decoration:none}
+.task-give{padding:16px;border:1px solid var(--hair);border-radius:14px;background:var(--surface)}.task-give>*+*{margin-top:12px}.task-give .task-title{font-weight:700}
 .my-tasks{max-width:720px;margin:auto;overflow-wrap:anywhere}.my-tasks h1{margin-bottom:16px}
 .my-tasks>.task-add{padding:14px;border:1px solid var(--hair);border-radius:14px;background:var(--surface)}
 .tasks{margin-top:24px}.tasks h2{font-size:17px;margin-bottom:8px}.tasks h2 small{color:var(--ink2);font-weight:400}
@@ -29,7 +33,7 @@ export const myTaskStyles = `
 .task-priority.p0,.task-priority.p1{color:var(--ink);font-weight:700}
 .task-done{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer}
 .task-done .i{width:24px;height:24px;padding:3px;border:2px solid var(--edge);border-radius:50%;stroke:transparent}.task-done:is(:hover,:focus-visible) .i{stroke:currentColor;border-color:var(--ink)}
-.task-edit{padding:8px 0 14px}.task-pair{display:flex;flex-wrap:wrap;gap:0 12px}.task-pair .field{flex:1 1 150px}.task-note{padding:0 0 12px;white-space:pre-wrap}
+.task-edit{padding:8px 0 14px}.task-pair{display:flex;align-items:center;flex-wrap:wrap;gap:0 12px}.task-pair .field{flex:1 1 150px}.task-note{padding:0 0 12px;white-space:pre-wrap}
 .task-flash{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;padding:8px 14px;border-radius:12px;background:var(--agents-wash)}
 .task-none{margin:24px 0;color:var(--ink2)}.tasks-done{margin-top:28px}.tasks-done>summary{min-height:44px;cursor:pointer;color:var(--ink2)}.tasks-done .task{align-items:center;padding-left:14px}
 `;
