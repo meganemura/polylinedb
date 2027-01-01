@@ -26,6 +26,7 @@ export { requireAnswersForClaim } from './unanswered.ts';
 export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './launch.ts';
 export type { LaunchSent } from './launch.ts';
 export { countStandings, followedMetrics, setTarget } from './metrics.ts';
+export type { Cause, Branch } from './metric-tree.ts';
 export type { Followed, Point, Standing } from './metrics.ts';
 export { departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './department-issues.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
@@ -36,7 +37,7 @@ const line = { type: 'string', maxLength: 160, minLength: 1, pattern: '^[^\\r\\n
 const mission = { type: 'string', minLength: 1, maxLength: 1000 };
 const choice = (...values: string[]) => ({ type: 'string', enum: values });
 const identity = { project: { ...line, maxLength: 256 }, session_id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } };
-type Field = { type: string; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; pattern?: string; enum?: string[]; items?: Field; minItems?: number; maxItems?: number; uniqueItems?: boolean };
+type Field = { type: string; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; pattern?: string; enum?: string[]; items?: Field; minItems?: number; maxItems?: number; uniqueItems?: boolean; properties?: Record<string,Field>; required?: string[]; additionalProperties?: false };
 
 function tool(name: string, description: string, fields: Record<string, Field> = {}, required: string[] = []) {
   return { name, description, inputSchema: {
@@ -94,13 +95,16 @@ export const roomTools = [
   tool('team_mission_review','Review missions from the top down, one answer per role. A request reaches you in the inbox and as mission_reviews in pd_run, with the missions above. Weigh them against the current state, then use action keep with message and reason, or action propose with message, mission and reason to send a draft to the leader above, who writes it with team_role_update. Either answer asks the roles below. A leader above may answer for a role whose leader is paused or missing. Use action ask with your own role to start a review without changing its mission, with an optional reason. Nothing here widens a permission.',{
     action:choice('ask','keep','propose'),role:line,message:number,mission,reason:line,
   },['action']),
-  tool('department','What a department follows and works on. Times are Unix ms. Metrics: action metrics reads every metric with current value, target and standing (role narrows it). history reads the values of one metric, oldest first. record stores one measured value and needs no approval: metric, value, measured_at, evidence, and subject (the app) when there are several. Add numerator and denominator, revision of the app, tools with versions, and options. Give reason without value when the measurement failed. Sending the same twice stores one. retract withdraws a wrong value by id with a reason. target stores a goal only in the words of the owner (owner_words, approved_at), for one subject or for all. It counts from approved_at unless starts_at is given. A leader uses define for a metric and follow or unfollow to tie it to a role. A changed method starts a new version. Issues: action issues lists the unfinished issues of a role in order, assign puts issues into a role (without role, into none), and the leader uses order to put issues first among those of equal priority.',{
-    action:choice('metrics','history','record','retract','target','define','follow','unfollow','issues','assign','order'),
+  tool('department','What a department follows and works on. Times are Unix ms. Metrics: action metrics reads every metric with current value, target and standing (role narrows it). history reads the values of one metric, oldest first. record stores one measured value and needs no approval: metric, value, measured_at, evidence, and subject (the app) when there are several. Add numerator and denominator, revision of the app, tools with versions, and options. Give reason without value when the measurement failed. Sending the same twice stores one. Optional causes split the missed count into disjoint name/count entries. A leader uses arrange with metric, path of headings and hypotheses (other metric names, never added). retract withdraws a wrong value by id with a reason. target stores a goal only in the words of the owner (owner_words, approved_at), for one subject or for all. It counts from approved_at unless starts_at is given. A leader uses define for a metric and follow or unfollow to tie it to a role. A changed method starts a new version. Issues: action issues lists the unfinished issues of a role in order, assign puts issues into a role (without role, into none), and the leader uses order to put issues first among those of equal priority.',{
+    action:choice('metrics','history','record','retract','target','define','arrange','follow','unfollow','issues','assign','order'),
     role:line,metric:line,subject:line,value:{type:'number'},numerator:{type:'number'},denominator:{type:'number'},measured_at:number,
     revision:line,tools:line,options:line,evidence:{type:'string',minLength:1,maxLength:1000},reason:line,id:number,
     owner_words:mission,approved_at:number,starts_at:number,due:number,
     confirms:{type:'string',minLength:1,maxLength:400},method:{type:'string',minLength:1,maxLength:1000},unit:line,direction:choice('up','down'),
     stale_days:{...number,maximum:3650},kind:choice('result','leading','guard'),pair:line,
+    path:{type:'array',items:line,maxItems:6,uniqueItems:true},hypotheses:{type:'array',items:line,maxItems:12,uniqueItems:true},
+    causes:{type:'array',maxItems:32,items:{type:'object',required:['name','count'],additionalProperties:false,
+      properties:{name:line,count:{...number,minimum:0},freed:{...number,minimum:0}}}},
     from:number,until:number,after:number,issues:{type:'array',items:line,minItems:1,maxItems:50,uniqueItems:true},
   },['action']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
@@ -139,7 +143,14 @@ function invalid(message = 'Check the room tool arguments and membership.'): nev
 }
 
 function validate(at: string, field: Field, value: unknown): void {
-  if (field.type === 'array') {
+  if (field.type === 'object') {
+    if (!value || typeof value!=='object' || Array.isArray(value)) invalid(at+': expected an object');
+    for (const key of field.required ?? []) if (!Object.hasOwn(value,key)) invalid(at+': missing '+key);
+    for (const [key,entry] of Object.entries(value)) {
+      if (!Object.hasOwn(field.properties!,key)) invalid(at+': unknown field '+key);
+      validate(at+'.'+key,field.properties![key],entry);
+    }
+  } else if (field.type === 'array') {
     const least = field.minItems ?? 0;
     if (!Array.isArray(value)) invalid(`${at}: expected an array`);
     if (value.length < least || value.length > field.maxItems!) invalid(`${at}: expected ${least} to ${field.maxItems} items, got ${value.length}`);
@@ -245,7 +256,8 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
 // What each action may carry. A stray argument is refused, since it shows that the caller meant another action.
 const departmentFields: Record<string,readonly string[]> = {
   metrics:['role'], history:['metric','subject','from','until','after'],
-  record:['metric','subject','value','numerator','denominator','measured_at','revision','tools','options','evidence','reason'],
+  arrange:['metric','path','hypotheses'],
+  record:['metric','causes','subject','value','numerator','denominator','measured_at','revision','tools','options','evidence','reason'],
   retract:['id','reason'], target:['metric','subject','value','starts_at','due','owner_words','approved_at'],
   define:['metric','confirms','method','unit','direction','stale_days'],
   follow:['metric','role','kind','pair','reason'], unfollow:['metric','role','reason'],

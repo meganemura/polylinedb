@@ -415,10 +415,14 @@ try {
   await roomCall('lead','department',{action:'define',metric:'Wrong types',confirms:'No type is wrong',method:'Run the app',unit:'件',direction:'down'});
   await roomCall('lead','department',{action:'follow',metric:'Wrong types',role:'開発',kind:'guard',reason:'Its mission'});
   await roomCall('lead','department',{action:'target',metric:'Wrong types',value:0,owner_words:'Zero',approved_at:Date.now()});
-  const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,measured_at:Date.now(),evidence:'run 1'};
+  const treeSql = await readFile(new URL('../migrations/metric-tree.sql',import.meta.url),'utf8');
+  await database.batch(treeSql.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  await roomCall('lead','department',{action:'arrange',metric:'Wrong types',path:['Reliable','Correctness'],hypotheses:[]});
+  const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,causes:[],measured_at:Date.now(),evidence:'run 1'};
   await roomCall('dev','department',measurement);
   await roomCall('dev','department',measurement);
   const standing = JSON.stringify(await roomCall('dev','department',{action:'metrics',role:'開発'}));
+  assert.ok(standing.includes('"causes":[]') && standing.includes('Correctness'),standing);
   assert.ok(standing.includes('"met"') && standing.includes('Shop'),standing);
   assert.equal(((await roomCall('dev','department',{action:'history',metric:'Wrong types',subject:'Shop'})).values as unknown[]).length,1);
   await roomCall('dev','department',{action:'assign',role:'開発',issues:[forumIssue]});

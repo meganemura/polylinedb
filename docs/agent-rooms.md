@@ -517,6 +517,36 @@ measurement that failed, the value 0, and no target. Nothing is averaged. Where
 a metric names a pair, such as a share and the errors beside it, it does not
 count as met while the pair has no value.
 
+### Outcome branches and measured causes
+
+With approval apply [metric-tree.sql](../migrations/metric-tree.sql) once
+after metrics.sql. Existing measurements have no breakdown. Existing
+calls still work before the migration.
+
+A leader can use department with action arrange to set a metric's path
+of headings from root to parent and its hypotheses, the names of other
+metrics that might influence it. Both arrays are required. Use [] to clear
+either list. Headings have no score. A hypothesis is a comparison of trends
+for the same subject, never an arithmetic contribution or proof of causality.
+These fields belong to the metric through department changes.
+
+For example, add project and session_id to these example department calls.
+
+```json
+{"action":"arrange","metric":"Coverage","path":["Safe changes","Types"],"hypotheses":[]}
+{"action":"record","metric":"Coverage","subject":"Example","measured_at":1767225600000,"evidence":"Example run","revision":"abc123","tools":"Example 1.0","options":"with tests","value":70,"numerator":7,"denominator":10,"causes":[{"name":"Library","count":2,"freed":1},{"name":"Argument","count":1}]}
+```
+
+Send at most 32 distinct causes with nonnegative integer counts. Assign
+each missed case once. For upward percentages the counts sum to denominator
+minus numerator, even with a target below 100%. For downward percentages
+they sum to numerator, and for downward counts to the value. Report the
+percentage within 0.1 percentage points of the fraction. The optional freed
+count is the subset resolved by removing just that cause. Never add it to
+the total. Omit causes for partial, overlapping or missing data. An empty
+list means a measured zero. Retract an incorrect measurement before
+replacing it. Both metrics and history return the breakdown when measured.
+
 Issues get a department only when somebody puts them there. A department's page
 offers the issues its members hold and those of a department merged into it,
 also through several merges. When nobody took over, the top department is

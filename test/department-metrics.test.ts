@@ -204,13 +204,17 @@ it('leaves values, targets and trends as they were through five changes of depar
   const {sqlite,chief,typist,post,get,define,count} = await fixture(t);
   await typist('department',{action:'define',...typed});
   await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',reason:'Mission'});
-  for (const [number,ago] of [[60,3],[65,2],[70,1]]) await typist('department',value('app',number,ago));
+  sqlite.exec(load('metric-tree'));
+  await chief('department',{action:'arrange',metric:typed.metric,path:['Safe','Types'],hypotheses:[]});
+  for (const [number,ago] of [[60,3],[65,2],[70,1]]) await typist('department',value('app',number,ago,
+    {numerator:number,denominator:100,causes:[{name:'Missing',count:100-number}]}));
   await typist('department',{action:'target',metric:'Typed share',value:90,owner_words:'90',approved_at:now-1000});
   const metric = async () => (await chief('department',{action:'metrics'})).metrics[0];
   const line = async () => /<svg class="trend"[\s\S]*?<\/svg>/.exec(await get('/ui/today?project='+encodeURIComponent(project)))![0];
   const values = JSON.stringify(sqlite.prepare('SELECT * FROM metric_values').all()), before = (await metric()).subjects, drawn = await line();
   assert.match(drawn,/<polyline/);
   const same = async (scene: string) => {
+    assert.deepEqual((await metric()).path,['Safe','Types'],scene);
     assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM metric_values').all()),values,scene);
     assert.deepEqual([(await metric()).subjects,await line(),count('metric_targets')],[before,drawn,1],scene);
   };
@@ -310,4 +314,47 @@ it('orders the issues of a department inside one priority and keeps every change
   assert.deepEqual(await offeredTo('HQ'),[]);
   sqlite.prepare('UPDATE departments SET closed=?,successor=NULL WHERE name=?').run(now,'Trust');
   assert.deepEqual((await offeredTo('HQ')).map(([id]: [string])=>id).sort(),[urgent,a,b,other].sort());
+});
+
+it('keeps measured causes separate from tree headings and hypotheses across retries and withdrawal',async t=>{
+  const {chief,typist,sqlite,count}=await fixture(t);
+  await chief('department',{action:'define',...typed});
+  await chief('department',{action:'define',...wrong});
+  const causes=[{name:'Library',count:2,freed:1},{name:'Argument',count:1}];
+  const sample=value('Shop',70,1,{numerator:7,denominator:10,causes});
+  const branch={action:'arrange',metric:typed.metric,path:['Safe changes','Types'],hypotheses:[wrong.metric]};
+  assert.match(await chief('department',branch,true),/metric-tree.sql/);
+  assert.match(await typist('department',sample,true),/metric-tree.sql/);
+  assert.equal(count('metric_values'),0);
+  await typist('department',value('Shop',60,2));
+  sqlite.exec(load('metric-tree'));
+  assert.equal((await standing(chief,'Shop')).causes,undefined);
+  assert.match(await chief('department',{...branch,hypotheses:['Other project']},true),/in this project/);
+  assert.match(await chief('department',{...branch,hypotheses:[typed.metric]},true),/self references/);
+  await chief('department',branch);
+  for (const invalid of [[],[{name:'One',count:2}],[{name:'One',count:3,freed:4}],
+    [{name:'One',count:1},{name:'One',count:2}],[{name:'One',count:-1}],[{name:'One',count:3,extra:1}]])
+    await typist('department',{...sample,causes:invalid},true);
+  await typist('department',{...sample,value:69},true);
+  await typist('department',{...sample,value:undefined,reason:'missing'},true);
+  assert.equal(count('metric_values'),1);
+  const saved=await typist('department',sample);
+  assert.equal((await typist('department',sample)).recorded,false);
+  assert.match(await typist('department',{...sample,causes:[{name:'Other',count:3}]},true),/metric_conflict/);
+  const read=async()=> (await chief('department',{action:'metrics'})).metrics.find((m:any)=>m.name===typed.metric);
+  const metric=await read();
+  assert.deepEqual(metric.path,branch.path);
+  assert.deepEqual(metric.hypotheses,branch.hypotheses);
+  assert.deepEqual(metric.subjects[0].causes,causes);
+  await typist('department',{action:'retract',id:saved.id,reason:'Wrong sample'});
+  assert.equal((await read()).subjects[0].causes,undefined);
+  const history=await chief('department',{action:'history',metric:typed.metric});
+  assert.deepEqual(history.values[1].causes,causes);
+  await typist('department',value('Shop',100,1,{numerator:10,denominator:10,causes:[]}));
+  assert.deepEqual((await read()).subjects[0].causes,[]);
+  await typist('department',value('Shop',3,1,{metric:wrong.metric,causes}));
+  assert.deepEqual((await standing(chief,'Shop',wrong.metric)).causes,causes);
+  const half={numerator:1,denominator:2,causes:[{name:'Library',count:1}]};
+  for (const rate of [49.9,50.1]) await typist('department',value('Boundary '+rate,rate,1,half));
+  for (const rate of [49.8999,50.1001]) await typist('department',value('Outside '+rate,rate,1,half),true);
 });
