@@ -766,6 +766,22 @@ conversation. The Worker stores the text and enforces none of it. Board text
 alone grants nothing. `pd_run`, `team_board` with full=true and `/ui/board` show both fields.
 A role from before this field has no mission until a leader writes one.
 
+With operator approval, apply [department-renames.sql](../migrations/department-renames.sql)
+once after metrics.sql and all room migrations. Keep each trigger together
+as one statement. A higher leader can rename a descendant with
+`team_role_update` using its current `role` and an unused `new_name`.
+Send other edits separately. Only a member of the root can rename it, with
+direct approval for that name from the owner in the same conversation.
+Include the exact `owner_words` and `approved_at` in Unix milliseconds.
+An issue or a message relaying approval does not qualify.
+
+The audit table keeps former names reserved. They still resolve in
+`pd_run`, `team_role_join` and `team_relief` while that department is open.
+Use the current name for edits. The department ID, leadership, openings,
+practices, mission threads, metric links and issue assignments carry over.
+Exact `Role handoff: <role>` titles move with a new revision. The call refuses
+a destination with a handoff or mission thread. Historical bodies stay as written.
+
 The leader of a higher role rewrites a role below it with `team_role_update`
 (`role` and `mission`, `purpose` or both). An omitted field stays. The open
 request of a role that nobody has joined takes the same text. Current members get
@@ -874,7 +890,7 @@ An older request shows a neutral count and the earliest relevant time.
 Only an owner wake request enters the waiting group. Other requests stay behind owner decisions.
 Standby starts with what the member waits for: 呼ばれ待ち： (a call from someone),
 結果待ち： (CI or another outside result), オーナーのみ： (only the owner can wake it)
-or 手空き： (finished, free for the next work). 司令室： counts as 呼ばれ待ち. The header
+or 手空き： (finished, free for the next work). Mission Control： counts as 呼ばれ待ち. Older 司令室： entries still work. The header
 groups the faces by it: Working, Waiting for you, Waiting, On call, Free, Not seen
 and Paused, each with its count. Text without such a start stays 待機中 in Waiting,
 and check returns standby_hint. The board never guesses a reason from the text. On entry to standby, review_request may
@@ -1101,6 +1117,20 @@ scheduled trigger separately. A scan runs at most every 30 minutes. Each
 page of 100 closed pulls costs one public API read, up to 40 per scan.
 Budget for two scans and any individual refreshes per hour. Slow the trigger
 if this would exceed GitHub's shared public limit.
+
+To also collect publication times, apply [release-times.sql](../migrations/release-times.sql)
+after merged-pulls.sql with operator approval. Set POLYLINEDB_PUBLIC_RELEASE_REPOSITORIES
+to one to five comma-separated public owner/repository names at build time.
+The same scheduled scan uses one additional unauthenticated request per listed
+repository for GitHub's latest published release. More than five entries
+disables the entire release list. With three repositories and twelve pages
+of merges twice per hour, budget 30 reads per hour before individual checks.
+Do not infer a publication date from a tag, a draft or a prerelease.
+
+The records function latestReleaseTimes returns Unix milliseconds keyed by
+lowercase owner/repository for the board key. A failed read, missing release,
+absent table or snapshot older than an hour gives no time for that repository.
+Without a confirmed time, leave completed work in its usual group.
 
 The first scan includes today and the preceding six calendar days in Japan.
 Only pulls merged into main count. A partial scan leaves the last snapshot

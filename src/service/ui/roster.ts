@@ -32,7 +32,7 @@ export const isPaused = (agent: Agent) => /^休止中[：:]/u.test(String(agent.
 // other text stays plain standby, since a guess here would look like a report.
 const reasons: [RegExp,ReturnType<typeof agentDisplay>][] = [
   [/^オーナーのみ[：:]/u,{state:'waiting',label:'オーナー確認待ち'}],
-  [/^(?:呼ばれ待ち|司令室)[：:]/u,{state:'idle',label:'呼び出し待ち'}],
+  [/^(?:呼ばれ待ち|Mission Control|司令室)[：:]/u,{state:'idle',label:'呼び出し待ち'}],
   [/^結果待ち[：:]/u,{state:'thinking',label:'結果待ち'}],
   [/^手空き[：:]/u,{state:'idle',label:'空き'}],
 ];
@@ -47,7 +47,7 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
       if (Number(agent.request_since) > cutoff) return {state:'thinking',label:scheduled?'次回確認で対応':'依頼対応待ち'};
       const wake = String(agent.standby);
       if (/^オーナーのみ[：:]/u.test(wake)) return {state:'waiting',label:'オーナー対応待ち'};
-      if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が対応'};
+      if (/^(?:Mission Control|司令室)[：:]/u.test(wake)) return {state:'thinking',label:'Mission Control が対応'};
       return {state:'thinking',label:scheduled?'次回確認で対応':'依頼対応待ち'};
     }
     return reasons.find(([prefix]) => prefix.test(String(agent.standby)))?.[1] ?? { state:'idle', label:'待機中' };
@@ -143,7 +143,7 @@ export function cardFaces(board: Board | null, agents: readonly Agent[], leader:
 
 // What an agent wrote about itself, without the words that only choose its group.
 function report(agent: Agent): string {
-  const text = agent.standby ? String(agent.standby).split('\n')[0]!.replace(/^(?:休止中|オーナーのみ|呼ばれ待ち|司令室|結果待ち|手空き)[：:]\s*/u,'') : String(agent.blocker || agent.task || '');
+  const text = agent.standby ? String(agent.standby).split('\n')[0]!.replace(/^(?:休止中|オーナーのみ|呼ばれ待ち|Mission Control|司令室|結果待ち|手空き)[：:]\s*/u,'') : String(agent.blocker || agent.task || '');
   return text.trim();
 }
 
