@@ -33,7 +33,9 @@ const time = (value: unknown) => value === null || value === undefined ? null : 
 
 /** project is the board's key and current the name its issues carry. Null while migrations/metrics.sql is missing. */
 export async function floor(db: DB, project: string, current: string, {released = new Map(),doneFor = week,now = Date.now()}: FloorOptions = {}): Promise<Box[] | null> {
-  // The oldest closing that can still matter: one in sight, or one that waits for the next release.
+  // The oldest closing that can still matter: one in sight, or one that waits for the next release. An old one is read only
+  // where its own repository was released before it closed, since a repository without releases for weeks would else make every
+  // page read all that the others finished since. A pile shows no more of a closed issue than its title.
   const since = Math.min(now-doneFor,...released.values());
   const read = await withFormerNames(history=>db.batch([
     departmentNames(project,history),
@@ -42,13 +44,15 @@ export async function floor(db: DB, project: string, current: string, {released 
         JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
         WHERE c.released_at IS NULL AND c.expires_at>?
       )
-      SELECT coalesce(k.key,i.id) AS id,substr(i.body,1,400) AS body,i.priority,i.status,i.labels_json,i.updated_at,i.closed_at,
+      SELECT coalesce(k.key,i.id) AS id,substr(i.body,1,CASE WHEN i.status='closed' THEN 200 ELSE 400 END) AS body,i.priority,i.status,i.labels_json,i.updated_at,i.closed_at,
         h.name AS holder,o.name AS placed,(SELECT m.role FROM agent_tags a JOIN board_members m ON m.project=a.project AND m.agent=a.id
           WHERE a.project=? AND a.name=h.name ORDER BY m.joined DESC LIMIT 1) AS working
       FROM issues i LEFT JOIN issue_keys k ON k.issue_id=i.id AND k.current=1 LEFT JOIN held h ON h.issue=i.id
       LEFT JOIN issue_departments p ON p.issue=i.id LEFT JOIN departments o ON o.id=p.department AND o.closed IS NULL
-      WHERE i.project=? AND (i.status<>'closed' OR i.closed_at>=?)
-      ORDER BY i.priority,p.position IS NULL,p.position,i.sort_key`,params:[project,Math.floor(now/1000),project,current,new Date(since).toISOString()]},
+      WHERE i.project=? AND (i.status<>'closed' OR i.closed_at>=? OR i.closed_at>=? AND EXISTS (
+        SELECT 1 FROM json_each(?) r WHERE i.closed_at>r.value AND instr(lower(i.labels_json),'"repo:'||r.key||'"')))
+      ORDER BY i.priority,p.position IS NULL,p.position,i.sort_key`,params:[project,Math.floor(now/1000),project,current,
+      new Date(now-doneFor).toISOString(),new Date(since).toISOString(),JSON.stringify(Object.fromEntries([...released].map(([name,last]) => [name,new Date(last).toISOString()])))]},
   ])).catch(error => { if (metricsMissing(error)) return null; throw error; });
   if (!read) return null;
   const [departments,rows] = read as [typeof read[number],typeof read[number]];
