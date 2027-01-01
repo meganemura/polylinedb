@@ -3118,8 +3118,22 @@
         "type": "string",
         "enum": [
           "approve",
-          "reject"
+          "reject",
+          "classify"
         ]
+      },
+      "term": {
+        "type": "string",
+        "enum": [
+          "short",
+          "long"
+        ]
+      },
+      "finish": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
       }
     },
     "required": [
@@ -3528,6 +3542,19 @@
           "role",
           "opening"
         ]
+      },
+      "term": {
+        "type": "string",
+        "enum": [
+          "short",
+          "long"
+        ]
+      },
+      "finish": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
       }
     },
     "required": [

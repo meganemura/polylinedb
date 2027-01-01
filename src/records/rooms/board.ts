@@ -21,8 +21,8 @@ const leads = `SELECT l.role FROM board_leads l JOIN board_members m
 export async function joinRole(db: DB, project: string, who: Principal, role: string, id: number, job: number | null = null) {
   // A named job admits its one member, so a join that came first leaves nothing to join.
   const [, , result] = await db.batch([{
-    sql: `INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? AND ? NOT IN (SELECT agent FROM retired_agents)
+    sql: `INSERT INTO board_members(project,role,agent,actor,session_id,opening_id)
+      SELECT project,role,?,?,?,(SELECT j.id FROM staffing_jobs j WHERE j.project=board_roles.project AND j.role=board_roles.role AND j.kind='opening' AND j.state='open') FROM board_roles WHERE project=? AND role=? AND ? NOT IN (SELECT agent FROM retired_agents)
         AND (? IS NULL OR EXISTS(SELECT 1 FROM staffing_jobs WHERE id=? AND state='open')) ON CONFLICT DO NOTHING RETURNING joined`,
     params: [id,who.actor,who.session,project,role,id,job,job],
   }, {
@@ -190,7 +190,7 @@ export async function teamBoard(db: DB, project: string) {
     {sql:`SELECT m.topic,m.body,a.name AS writer,m.sent_at FROM room_messages m
       JOIN agent_tags a ON a.id=m.writer JOIN agent_tags t ON t.project=m.project AND t.topic=m.topic
       WHERE m.project=? AND m.room='#help' ORDER BY m.id DESC LIMIT 100`,params:[project]},
-    {sql:`SELECT j.id,j.kind,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,CASE WHEN j.decision GLOB 'owner:*' THEN NULL ELSE a.name END AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
+    {sql:`SELECT j.id,j.kind,j.term,j.role,j.parent,j.mission,j.purpose,j.priority,j.state,CASE WHEN j.decision GLOB 'owner:*' THEN NULL ELSE a.name END AS proposer FROM staffing_jobs j JOIN agent_tags a ON a.id=j.proposer WHERE j.project=? AND j.state IN ('pending','open') ORDER BY j.id`,params:[project]},
     {sql:`SELECT 'agent' AS kind,a.name,r.reason,r.successor,r.ended
       FROM agent_retirements r JOIN agent_tags a ON a.id=r.agent AND a.project=r.project WHERE r.project=?
       UNION ALL

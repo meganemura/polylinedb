@@ -117,8 +117,9 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
       AND member=(SELECT agent FROM agent_retirements WHERE token=?)`,
     params:[token,token],
   },{
-    sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT project,role,successor,?,? FROM agent_reliefs WHERE accepted_token=?
+    sql:`INSERT INTO board_members(project,role,agent,actor,session_id,opening_id)
+      SELECT project,role,successor,?,?,(SELECT opening_id FROM board_members WHERE joined=agent_reliefs.joined)
+      FROM agent_reliefs WHERE accepted_token=?
       ON CONFLICT(project,role,agent) DO NOTHING`,
     params:[who.actor,who.session,token],
   },{

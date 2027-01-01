@@ -9,7 +9,7 @@ const conflict = () => new PolylinedbError('staffing_conflict','Refresh pd_run a
 
 type ChoiceRow = {
   role: string; mission: string | null; purpose: string; parent: string | null;
-  vacant: number; opening: number | null; request: string | null; priority: string;
+  term?: string | null; vacant: number; opening: number | null; request: string | null; priority: string;
 };
 
 // A start offers three roles. The first is the recommendation. Existing fields stay,
@@ -63,7 +63,8 @@ export function offerChoices(rows: ChoiceRow[], kind: string | null, taken:Reado
     const body = (next < 0 ? rest : rest.slice(0, next)).trim();
     return body || null;
   };
-  return [...rows].sort((a, b) => rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
+  const preferShort = (row:ChoiceRow) => host==='agy' && row.term==='short' ? 0 : 1;
+  return [...rows].sort((a, b) => preferShort(a)-preferShort(b) || rank(a) - rank(b) || priority(a.priority) - priority(b.priority) || a.role.localeCompare(b.role))
     .slice(0, 3)
     .map((row, index) => {
       const purpose = row.purpose.replace(/(Without asking|Ask the owner|Track|Boundaries|Takes over)[*_]{0,3}[ \t]*[:：][*_]{0,3}/gu, '$1:');
@@ -89,10 +90,10 @@ export async function runContext(db: DB, project: string, current: string, who: 
       CASE WHEN substr(a.status,1,1) IS NOT char(10) THEN a.status END AS status,
       CASE WHEN substr(a.status,1,1)=char(10) THEN substr(a.status,2) END AS standby,a.goal,(a.id IN (SELECT agent FROM retired_agents)) AS retired FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=?`,params},
-    {sql:`SELECT m.role,r.mission,r.purpose,r.parent,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
-      FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN current_managers c ON c.joined=m.joined
+    {sql:`SELECT m.role,r.mission,r.purpose,r.parent,assigned.term,assigned.purpose AS assignment,c.joined IS NOT NULL AS leader,coalesce(c.hiring,0) AS hiring
+      FROM board_members m JOIN board_roles r USING(project,role) LEFT JOIN staffing_jobs assigned ON assigned.id=m.opening_id LEFT JOIN current_managers c ON c.joined=m.joined
       WHERE m.project=? AND m.actor=? AND m.session_id=? ORDER BY m.joined`,params},
-    {sql:`SELECT l.role,b.mission,l.purpose,l.parent,l.leader IS NULL AS vacant,j.id AS opening,j.purpose AS request,
+    {sql:`SELECT l.role,b.mission,l.purpose,l.parent,l.leader IS NULL AS vacant,j.id AS opening,j.purpose AS request,CASE WHEN j.kind='role' THEN 'long' ELSE j.term END AS term,
         coalesce(j.priority,'normal') AS priority
       FROM board_leads l JOIN board_roles b ON b.project=l.project AND b.role=l.role
       LEFT JOIN staffing_jobs j ON j.project=l.project AND j.role=l.role AND j.state='open'
@@ -104,7 +105,7 @@ export async function runContext(db: DB, project: string, current: string, who: 
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND d.state IN ('started','delivered')
         AND (m.urgency='break',m.id) > (?,?)
       ORDER BY m.urgency='break',m.id LIMIT 26`,params:[...params,Number(afterBreak),afterId]},
-    {sql:`SELECT id,role,parent,mission,purpose,priority,kind FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
+    {sql:`SELECT id,role,parent,mission,purpose,priority,kind,term FROM staffing_jobs WHERE project=? AND state='pending' ORDER BY id`,params:[project]},
     {sql:`SELECT source,destination,member,reason,moved FROM team_moves WHERE project=? ORDER BY moved DESC LIMIT 10`,params:[project]},
     // Sessions keep the room key after a rename. Shared memory uses the
     // current project. Do not select a winner among duplicate notes.
@@ -173,12 +174,18 @@ export async function runContext(db: DB, project: string, current: string, who: 
     for(const row of names.rows) taken.add(String(row.name));
   }
   const matching = role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role);
-  const offered = roles.rows.length ? choices.rows : offerChoices(matching as ChoiceRow[], kind ?? registered, taken)
+  const host=kind ?? registered;
+  const resumedChoices=host==='antigravity'
+    ? [...choices.rows].sort((a,b)=>Number(b.term==='short')-Number(a.term==='short'))
+    : choices.rows;
+  const offered = roles.rows.length ? resumedChoices : offerChoices(matching as ChoiceRow[], host, taken)
     .map(choice=>tag.rows.length ? {...choice,suggested_name:String(tag.rows[0].name)} : choice);
   const led = afterId ? [] : roles.rows.filter(r=>r.leader).map(r=>String(r.role));
   const reviews = led.length ? await reviewContext(db,project,led,String(tag.rows[0]?.name)) : {};
   return {...reviews,next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,
+    ...(!roles.rows.length ? {other_openings:choices.rows.filter(r=>r.opening!==null && !offered.some(o=>o.role===r.role))
+      .map(({role,opening,term})=>({role,opening,term}))} : {}),
     ...(!roles.rows.length ? {other_roles:choices.rows.filter(r=>!offered.some(o=>o.role===r.role)).map(r=>r.role)} : {}),
     requests:requests.rows.slice(0,25),
     ...(requests.rows.length>25 ? {next_requests_after:last.urgency+':'+last.id} : {}),
@@ -189,25 +196,26 @@ export async function runContext(db: DB, project: string, current: string, who: 
 }
 
 export async function propose(db: DB, project: string, id: number, role: string, purpose: string,
-  parent?: string, priority='normal', kind='role', mission?: string) {
+  parent?: string, priority='normal', kind='role', mission?: string, term?:string) {
+  if (kind==='opening' && term!=='long' && term!=='short') throw new PolylinedbError('invalid_input','Choose short or long for an opening.',400);
   if (!parent && kind==='role' && mission!==undefined) mission=missionText(mission);
   const [result] = await db.batch([{
-    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind)
-      SELECT ?,?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
+    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind,term)
+      SELECT ?,?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?,?
       WHERE (?='opening' AND EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?))
       OR (?='role' AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=? COLLATE NOCASE)
         AND NOT EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND kind='role' AND state='pending' AND role=? COLLATE NOCASE)
         AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
           OR EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)))
       ON CONFLICT DO NOTHING RETURNING id,state`,
-    params:[project,id,role,purpose,mission ?? null,kind,role,parent ?? null,priority,kind,kind,project,role,
+    params:[project,id,role,purpose,mission ?? null,kind,role,parent ?? null,priority,kind,kind==='role'?'long':term!,kind,project,role,
       kind,project,role,project,role,parent ?? null,project,project,parent ?? null],
   }]);
   if (!result.rows.length) throw conflict();
   return result.rows[0];
 }
 
-type OwnerJob = { kind: 'role'; role: string; parent: string | null; mission: string; purpose: string } | { kind: 'opening'; role: string; purpose: string };
+type OwnerJob = { kind: 'role'; role: string; parent: string | null; mission: string; purpose: string } | { kind: 'opening'; role: string; purpose: string; term: 'short'|'long' };
 
 // What the owner creates on the board is approved as it is written, so it starts open.
 // `key` belongs to one shown form: sending that form twice finds the first record.
@@ -219,10 +227,11 @@ export async function openByOwner(db: DB, project: string, key: string, job: Own
   if (!role || role.length>160 || /[\0-\x1f]/.test(role)) throw new PolylinedbError('invalid_input','名前を1〜160文字の1行で入力してください。',400);
   if (!purpose || purpose.length>4000 || purpose.includes('\0')) throw new PolylinedbError('invalid_input','仕事の内容を4000文字以内で入力してください。',400);
   const made = job.kind==='role', mission = made ? missionText(job.mission) : null, parent = made ? job.parent : role;
+  const term = made ? 'long' : job.term;
   const decision = 'owner:'+key;
   const [,,found,seen] = await db.batch([{
-    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind,state,decision,reviewer)
-      SELECT a.project,a.id,?,?,?,?,'normal',?,'open',?,'human' FROM agent_tags a
+    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind,state,decision,reviewer,term)
+      SELECT a.project,a.id,?,?,?,?,'normal',?,'open',?,'human',? FROM agent_tags a
       WHERE a.id=(SELECT min(id) FROM agent_tags WHERE project=?) AND CASE WHEN ?='opening'
         THEN EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=?)
         ELSE NOT EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=? COLLATE NOCASE)
@@ -230,13 +239,13 @@ export async function openByOwner(db: DB, project: string, key: string, job: Own
           AND CASE WHEN ? IS NULL THEN NOT EXISTS(SELECT 1 FROM board_roles WHERE project=a.project)
             ELSE EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=?) END END
       ON CONFLICT DO NOTHING`,
-    params:[role,purpose,mission,parent,job.kind,decision,project,job.kind,role,role,role,parent,parent],
+    params:[role,purpose,mission,parent,job.kind,decision,term,project,job.kind,role,role,role,parent,parent],
   },{
     sql:`INSERT INTO board_roles(project,role,parent,mission,purpose)
       SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE changes()=1 AND decision=? AND kind='role'`,
     params:[decision],
   },{
-    sql:'SELECT id,role,kind,parent,mission,purpose,state FROM staffing_jobs WHERE project=? AND decision=?',params:[project,decision],
+    sql:'SELECT id,role,kind,parent,mission,purpose,state,term FROM staffing_jobs WHERE project=? AND decision=?',params:[project,decision],
   },{
     sql:`SELECT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=? COLLATE NOCASE) AS role,
       EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND state IN ('pending','open')
@@ -247,7 +256,7 @@ export async function openByOwner(db: DB, project: string, key: string, job: Own
   const first = found.rows[0];
   if (first) {
     // The same form sent again with other text is a new wish. Silence here would lose it.
-    if (first.kind!==job.kind || first.role!==role || first.parent!==parent || first.mission!==mission || first.purpose!==purpose)
+    if (first.term!==term || first.kind!==job.kind || first.role!==role || first.parent!==parent || first.mission!==mission || first.purpose!==purpose)
       throw new PolylinedbError('staffing_conflict','この画面からは「'+first.role+(first.kind==='role' ? '」の追加' : '」の募集')+'がもう済んでいます。いま書いた文は保存していません。別に追加するときは、もう一度押してください。',409);
     if (first.state==='retired') throw new PolylinedbError('staffing_conflict','この画面から追加した「'+first.role+'」は、もう取り消されています。もう一度追加するときは、もう一度押してください。',409);
     return {id:Number(first.id),role:String(first.role)};
@@ -256,6 +265,24 @@ export async function openByOwner(db: DB, project: string, key: string, job: Own
   throw new PolylinedbError('staffing_conflict',made && seen.rows[0].role ? '同じ名前の部署がもうあります。'
     : seen.rows[0].job ? (made ? '同じ名前の部署の提案が、もう承認を待っています。' : 'この部署の枠がもう1つあります。先にその枠を決めてください。')
     : '部署が変わりました。Organization を開き直してください。',409);
+}
+
+// Classifying a legacy opening never changes its approval or membership.
+export async function classifyOpening(db:DB,project:string,who:Principal,job:number,term?:string,finish?:string) {
+  if (term!=='short' && term!=='long' || (term==='short' ? !finish?.trim() : finish!==undefined))
+    throw new PolylinedbError('invalid_input','Choose short with finish, or long without it.',400);
+  const suffix = term==='short' ? '\n\n【終わりの条件】\n'+finish : '';
+  const [result]=await db.batch([{
+    sql:`UPDATE staffing_jobs SET term=?,purpose=purpose||?
+      WHERE project=? AND id=? AND kind='opening' AND state IN ('pending','open')
+      AND term IS NULL AND length(trim(purpose))>0 AND length(purpose||?)<=4000
+      AND EXISTS(SELECT 1 FROM current_managers c JOIN board_roles r USING(project,role)
+        WHERE c.project=staffing_jobs.project AND r.parent IS NULL AND c.actor=? AND c.session_id=?)
+      RETURNING id,state,term`,
+    params:[term,suffix,project,job,suffix,who.actor,who.session],
+  }]);
+  if (!result.rows.length) throw conflict();
+  return result.rows[0];
 }
 
 // Only the human board route passes null. An agent grant covers its role and every role below it.
@@ -340,13 +367,18 @@ export async function reorganize(db: DB, project: string, who: Principal, source
       SELECT ?,?,?,?,?,?,a.id,? FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND EXISTS(SELECT 1 FROM tree x JOIN tree y USING(manager) WHERE x.role=? AND y.role=?) AND ? NOT IN below
       AND (? IS NULL OR EXISTS(SELECT 1 FROM board_members m JOIN agent_tags t ON t.id=m.agent
-        WHERE m.project=? AND m.role=? AND t.name=?)) AND ${stamp}=? RETURNING source,destination,member`,
+        WHERE m.project=? AND m.role=? AND t.name=?)) AND NOT EXISTS(
+        SELECT 1 FROM board_members src JOIN board_members dst USING(project,agent)
+        JOIN staffing_jobs j ON j.id=src.opening_id JOIN agent_tags t ON t.id=src.agent
+        WHERE src.project=? AND src.role=? AND dst.role=? AND j.term='short'
+          AND (? IS NULL OR t.name=?))
+      AND ${stamp}=? RETURNING source,destination,member`,
     params:[project,who.actor,who.session,project,source,project,token,project,source,destination,member ?? null,
       reason,Date.now(),project,who.actor,who.session,source,destination,destination,member ?? null,project,source,member ?? null,
-      project,project,seen.rows[0].stamp as string],
+      project,source,destination,member ?? null,member ?? null,project,project,seen.rows[0].stamp as string],
   },{
-    sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT m.project,?,m.agent,m.actor,m.session_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
+    sql:`INSERT INTO board_members(project,role,agent,actor,session_id,opening_id)
+      SELECT m.project,?,m.agent,m.actor,m.session_id,m.opening_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
       WHERE m.project=? AND m.role=? AND (? IS NULL OR a.name=?) AND ${guard}
       ORDER BY m.joined ON CONFLICT DO NOTHING`,
     params:[destination,project,source,member ?? null,member ?? null,token],
