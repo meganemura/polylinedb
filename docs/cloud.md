@@ -541,6 +541,12 @@ The page then shows the fire URL, and **Generate token** shows the token once.
 The prompt of the task tells the session to follow [Start a Claude from the board](agent-rooms.md#start-a-claude-from-the-board).
 To turn the buttons off, remove either secret. To roll back, restore the former Worker and keep the table.
 
+### Add metrics and departments
+
+With operator approval apply [metrics.sql](../migrations/metrics.sql) once, after every other board file.
+It creates eight tables and the triggers that keep a department's number when it is renamed, moved, merged or closed, and it changes no existing row.
+The Worker runs with or without it, so apply it before or after the deployment. To roll back, restore the former Worker and keep the tables.
+
 ### Dispatch presses
 
 Only an Access human with write access can press Dispatch.

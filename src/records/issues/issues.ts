@@ -622,12 +622,13 @@ function clock(value: number | null): number {
   return value;
 }
 
-/** What the project page can narrow by. `work` and `agent` read the live claim and the open blockers, so nobody keeps them by hand. */
-export type ProjectFilters = { status?: Status; label?: string; priority?: number; work?: 'claimed' | 'waiting' | 'free'; agent?: string; words?: string; newest?: true };
+/** What the project page can narrow by. `work` and `agent` read the live claim and the open blockers, so nobody keeps them by hand.
+ * `department` is a name of the hosted board. Its issues reach the read as `ids`, whose order holds within one priority. */
+export type ProjectFilters = { status?: Status; label?: string; priority?: number; work?: 'claimed' | 'waiting' | 'free'; agent?: string; words?: string; newest?: true; department?: string };
 
-export async function projectIssues(db: SqlExecutor, tool: string | null, project: string, limit: number, filters: ProjectFilters = {}): Promise<ProjectIssue[]> {
+export async function projectIssues(db: SqlExecutor, tool: string | null, project: string, limit: number, filters: ProjectFilters = {}, ids?: readonly string[]): Promise<ProjectIssue[]> {
   return (await db.reads.all(issueQueries.projectIssues, { tool, project, limit, status: filters.status ?? null, label: filters.label ?? null,
-    priority: filters.priority ?? null, work: filters.work ?? null, agent: filters.agent ?? null, words: filters.words ?? null,
+    priority: filters.priority ?? null, work: filters.work ?? null, agent: filters.agent ?? null, words: filters.words ?? null, within: ids === undefined ? 0 : 1, ids: [...ids ?? []],
     newest: filters.newest || filters.status === 'closed' ? 1 : 0 })).map(row => {
     const issue = issueRow(row);
     const openBlockers = storedCount(row.open_blockers);

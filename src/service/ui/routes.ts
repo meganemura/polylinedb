@@ -33,6 +33,7 @@ function projectFilters(url: URL): ProjectFilters | 'invalid' {
   const work = given('work');
   const agent = given('agent');
   const words = given('words');
+  const department = given('department');
   const order = given('order');
   const filters: ProjectFilters = {};
   if (status !== null) {
@@ -59,6 +60,10 @@ function projectFilters(url: URL): ProjectFilters | 'invalid' {
   if (words !== null) {
     if (!scopeName(words)) return 'invalid';
     filters.words = words;
+  }
+  if (department !== null) {
+    if (!scopeName(department)) return 'invalid';
+    filters.department = department;
   }
   if (order !== null) {
     if (order !== 'updated') return 'invalid';

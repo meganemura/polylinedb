@@ -1,0 +1,299 @@
+/** Verifies metrics, targets, values and the department of an issue, and that a change of departments alters no value. */
+import { readFileSync } from 'node:fs';
+import { it, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { storageOf } from 'solarsql/node';
+import { createAccessVerifier } from '../src/service/access.ts';
+import { handleRequest } from '../src/service/index.ts';
+import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
+
+const pair = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+  true,
+  ['sign', 'verify'],
+);
+const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey);
+const issuer = 'https://polylinedb-test.cloudflareaccess.com';
+const authenticate = createAccessVerifier(async () =>
+  Response.json({ keys: [{ ...publicKey, kid: 'test', alg: 'RS256', use: 'sig' }] }),
+);
+
+async function makeJwt(sub: string): Promise<string> {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const encoded = `${encode({ alg: 'RS256', kid: 'test' })}.${encode({
+    iss: issuer,
+    aud: ['polylinedb-test'],
+    sub,
+    exp: Math.floor(Date.now() / 1000) + 300,
+  })}`;
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(encoded));
+  return `${encoded}.${Buffer.from(signature).toString('base64url')}`;
+}
+
+function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  sqlite.exec(readFileSync(new URL("../migrations/tool-usage.sql",import.meta.url),"utf8"));
+  const storage = storageOf(sqlite);
+  const prepare = (sql: string) => {
+    const make = (params: (string | number | null)[]) => ({
+      sql,
+      params,
+      bind: (...values: (string | number | null)[]) => make(values),
+      all: async () => ({ success: true, results: storage.sql.exec(sql, ...params).toArray() }),
+    });
+    return make([]);
+  };
+  const DB = {
+    prepare,
+    async batch(statements: ReturnType<typeof prepare>[]) {
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        const results = statements.map(({ sql, params }) => ({ success: true, results: storage.sql.exec(sql, ...params).toArray() }));
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  const env = {
+    DB,
+    ACCESS_TEAM_DOMAIN: 'polylinedb-test.cloudflareaccess.com',
+    ACCESS_AUD: 'polylinedb-test',
+    ACCESS_ACTORS: actors,
+    ALLOWED_ORIGINS: '["https://client.example"]',
+  };
+  return { sqlite, env };
+}
+
+const migrations = ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces','board-launches'];
+const project = 'test/metrics', day = 86_400_000;
+const site = 'https://pd.example', board = site+'/ui/board?project='+encodeURIComponent(project);
+const load = (name: string) => readFileSync(new URL(`../migrations/${name}.sql`,import.meta.url),'utf8');
+
+// HQ leads Types, Trust and Tools. The tables come after the departments, as they do on a store in use.
+async function fixture(t: TestContext,{tables = true} = {}) {
+  const {sqlite,env} = makeWorkerEnv('["access:alice"]');
+  t.after(()=>sqlite.close());
+  sqlite.exec('PRAGMA foreign_keys=ON');
+  for (const name of migrations) sqlite.exec(load(name));
+  const jwt = await makeJwt('alice');
+  const caller = () => {
+    const session_id = randomUUID();
+    return async (name: string, args: Record<string,unknown> = {}, refused = false): Promise<any> => {
+      const response = await handleRequest(new Request(site+'/mcp',{
+        method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-11-25','cf-access-jwt-assertion':jwt},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{project,session_id,...args}}}),
+      }),env,authenticate);
+      const json = await response.json() as any;
+      assert.equal(json.result?.isError,refused,JSON.stringify(json));
+      return refused ? JSON.stringify(json.result) : json.result.structuredContent;
+    };
+  };
+  const post = (body: Record<string,string>) => handleRequest(new Request(board,{method:'POST',headers:{origin:site,'cf-access-jwt-assertion':jwt},body:new URLSearchParams(body)}),env,authenticate);
+  const get = async (path: string) => {
+    const response = await handleRequest(new Request(site+path,{headers:{'cf-access-jwt-assertion':jwt}}),env,authenticate);
+    const html = await response.text();
+    assert.equal(response.status,200,html);
+    return html.slice(html.indexOf('<main'));
+  };
+  const chief = caller();
+  await chief('agent_register',{agent:'chief',kind:'claude',room:'general'});
+  const define = async (role: string, parent?: string) => {
+    const {id} = await chief('team_role_define',{role,purpose:role,mission:'Lead '+role,...(parent ? {parent} : {})});
+    assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+  };
+  await define('HQ'); await chief('team_role_join',{role:'HQ'});
+  for (const role of ['Types','Trust','Tools']) await define(role,'HQ');
+  const typist = caller();
+  await typist('agent_register',{agent:'typist',kind:'codex',room:'general'});
+  await typist('team_role_join',{role:'Types'});
+  if (tables) sqlite.exec(load('metrics'));
+  const count = (table: string) => Number(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n);
+  const issue = async (body: string, priority = 2) => {
+    const response = await handleRequest(new Request(site+'/v1/operations',{method:'POST',headers:{'content-type':'application/json','cf-access-jwt-assertion':jwt},
+      body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
+    return (await response.json() as any).issue.id as string;
+  };
+  return {sqlite,chief,typist,post,get,define,count,issue};
+}
+const typed = {metric:'Typed share',confirms:'How much of the code has a type',method:'Value coverage of all places',unit:'%',direction:'up'};
+const wrong = {metric:'Wrong types',confirms:'No type is false',method:'Count of false types',unit:'件',direction:'down'};
+const now = Date.now();
+const value = (subject: string, number: number | undefined, ago: number, more = {}) => ({action:'record',metric:'Typed share',subject,...(number === undefined ? {} : {value:number}),measured_at:now-ago*day,evidence:'run 12',revision:'abc',tools:'tool 1.0',...more});
+const standing = async (call: any, subject: string, metric = 'Typed share') =>
+  (await call('department',{action:'metrics'})).metrics.find((m: any)=>m.name===metric).subjects.find((s: any)=>s.subject===subject);
+
+it('numbers the present departments and refuses calls before the tables are there',async t=>{
+  const {sqlite,chief,get} = await fixture(t,{tables:false});
+  assert.deepEqual(await chief('department',{action:'metrics'}),{metrics:null});
+  assert.match(await chief('department',value('app',1,0),true),/metrics_unavailable/);
+  assert.doesNotMatch(await get('/ui/board?project='+encodeURIComponent(project)+'&dept=Types'),/department-issues|class="standings"/);
+  await get('/ui/today?project='+encodeURIComponent(project));
+  sqlite.exec(load('metrics'));
+  assert.deepEqual(sqlite.prepare('SELECT d.name,p.name AS parent,d.closed FROM departments d LEFT JOIN departments p ON p.id=d.parent ORDER BY d.id').all().map(row=>({...row})),
+    [['HQ',null],['Types','HQ'],['Trust','HQ'],['Tools','HQ']].map(([name,parent])=>({name,parent,closed:null})));
+});
+
+it('keeps measured values apart from targets, and a missing one apart from 0',async t=>{
+  const {chief,typist,sqlite,count} = await fixture(t);
+  await typist('department',{action:'record',metric:'Typed share',value:1,measured_at:now,evidence:'x'},true);
+  assert.equal((await typist('department',{action:'define',...typed})).version,1);
+  assert.equal((await typist('department',{action:'define',...typed})).version,1,'the same definition adds nothing');
+  await typist('department',{action:'define',...wrong});
+  assert.match(await typist('department',{action:'define',metric:'Typed share',unit:'件'},true),/keeps its unit/);
+  assert.match(await typist('department',{action:'follow',metric:'Typed share',role:'Trust',kind:'result',reason:'Mine'},true),/leader_required/);
+  await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',pair:'Wrong types',reason:'Mission'});
+  assert.equal((await standing(chief,'')).state,'unmeasured');
+
+  const first = await typist('department',value('app',0,3));
+  assert.deepEqual([first.recorded,(await typist('department',value('app',0,3))).recorded,count('metric_values')],[true,false,1],'a repeated call stores one value');
+  assert.match(await typist('department',value('app',5,3),true),/metric_conflict/);
+  assert.deepEqual([(await standing(chief,'app')).value,(await standing(chief,'app')).state],[0,'no_target'],'0 is a value, and no target is no failure');
+  await typist('department',value('app',undefined,2),true);
+  await typist('department',value('app',undefined,2,{reason:'The app did not start'}));
+  assert.deepEqual([(await standing(chief,'app')).state,(await standing(chief,'app')).reason],['failed','The app did not start']);
+  await typist('department',value('app',90,1,{numerator:9,denominator:10}));
+
+  const goal = {action:'target',metric:'Typed share',owner_words:'90%でいい',approved_at:now-1000};
+  assert.match(await typist('department',{action:'target',metric:'Typed share',value:90},true),/owner_words/);
+  assert.equal((await typist('department',{...goal,value:80})).recorded,true);
+  assert.equal((await typist('department',{...goal,value:80})).recorded,false);
+  assert.equal((await standing(chief,'app')).state,'undecided','a metric is not met while its pair is unmeasured');
+  await typist('department',{action:'record',metric:'Wrong types',subject:'app',value:0,measured_at:now-day,evidence:'run 13'});
+  assert.equal((await standing(chief,'app')).state,'met');
+  await typist('department',{...goal,value:100,subject:'app'});
+  assert.deepEqual([(await standing(chief,'app')).state,(await standing(chief,'app')).distance],['missed',10],'a target of one app stands before the common one');
+  await typist('department',{...goal,subject:'app'});
+  assert.equal((await standing(chief,'app')).state,'no_target','a withdrawn target leaves none');
+  assert.equal(count('metric_targets'),3,'earlier targets stay');
+
+  await typist('department',{action:'retract',id:first.id,reason:'Wrong app'});
+  await typist('department',{action:'retract',id:first.id,reason:'Again'},true);
+  assert.throws(()=>sqlite.exec('UPDATE metric_values SET value=3 WHERE id='+first.id),/measurement_kept/);
+  assert.equal((await typist('department',value('app',1,3))).recorded,true,'the right value takes the place of a retracted one');
+  const past = await chief('department',{action:'history',metric:'Typed share',subject:'app'});
+  assert.deepEqual(past.values.map((v: any)=>[v.value,v.retraction]),[[0,'Wrong app'],[1,null],[null,null],[90,null]]);
+  assert.deepEqual((await chief('department',{action:'history',metric:'Typed share',after:past.values[1].id,until:now-2*day})).values.length,1);
+  assert.match(await chief('department',{action:'history',metric:'Typed share',value:1},true),/and not value/);
+});
+
+it('starts a new version when the method changes and marks an old value',async t=>{
+  const {typist,chief} = await fixture(t);
+  await typist('department',{action:'define',...typed});
+  await typist('department',value('app',70,9));
+  assert.equal((await standing(chief,'app')).stale,true);
+  await typist('department',{action:'define',metric:'Typed share',stale_days:30});
+  assert.equal((await standing(chief,'app')).stale,false);
+  assert.equal((await typist('department',{action:'define',metric:'Typed share',method:'Without tests'})).version,2);
+  assert.equal((await standing(chief,'app')).state,'unmeasured','a value of the former method is no current value');
+});
+
+it('leaves values, targets and trends as they were through five changes of departments',async t=>{
+  const {sqlite,chief,typist,post,get,define,count} = await fixture(t);
+  await typist('department',{action:'define',...typed});
+  await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',reason:'Mission'});
+  for (const [number,ago] of [[60,3],[65,2],[70,1]]) await typist('department',value('app',number,ago));
+  await typist('department',{action:'target',metric:'Typed share',value:90,owner_words:'90',approved_at:now-1000});
+  const metric = async () => (await chief('department',{action:'metrics'})).metrics[0];
+  const line = async () => /<svg class="trend"[\s\S]*?<\/svg>/.exec(await get('/ui/today?project='+encodeURIComponent(project)))![0];
+  const values = JSON.stringify(sqlite.prepare('SELECT * FROM metric_values').all()), before = (await metric()).subjects, drawn = await line();
+  assert.match(drawn,/<polyline/);
+  const same = async (scene: string) => {
+    assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM metric_values').all()),values,scene);
+    assert.deepEqual([(await metric()).subjects,await line(),count('metric_targets')],[before,drawn,1],scene);
+  };
+  const number = (name: string) => sqlite.prepare('SELECT id,parent,closed,successor FROM departments WHERE project=? AND name=? ORDER BY id DESC').get(project,name)!;
+  const types = number('Types').id;
+
+  // Renamed: pd has no command for it yet, and the number already holds.
+  sqlite.exec('PRAGMA foreign_keys=OFF');
+  for (const name of ['Typing','Types']) {
+    const old = name === 'Typing' ? 'Types' : 'Typing';
+    sqlite.exec(`UPDATE board_roles SET role='${name}' WHERE role='${old}'; UPDATE board_members SET role='${name}' WHERE role='${old}'`);
+    assert.equal(number(name).id,types); await same('renamed');
+  }
+  sqlite.exec('PRAGMA foreign_keys=ON');
+  // Moved below another department.
+  sqlite.exec("UPDATE board_roles SET parent='Trust' WHERE role='Types'");
+  assert.deepEqual([number('Types').id,number('Types').parent],[types,number('Trust').id]); await same('moved');
+  sqlite.exec("UPDATE board_roles SET parent='HQ' WHERE role='Types'");
+  // Split: a new number, and the metric stays where it was until a leader moves it.
+  await define('Types Apps','Types');
+  assert.notEqual(number('Types Apps').id,types);
+  assert.deepEqual((await metric()).departments.map((d: any)=>d.role),['Types']); await same('split');
+  // Merged: the metric has nobody, and the destination is only offered.
+  await chief('team_reorganize',{action:'merge',source:'Types',destination:'Tools',reason:'One team'});
+  assert.deepEqual([number('Types').closed === null,number('Types').successor],[false,number('Tools').id]);
+  assert.deepEqual([(await metric()).departments,(await metric()).former],[[],{role:'Types',successor:'Tools'}]); await same('merged');
+  assert.match(await get('/ui/today?project='+encodeURIComponent(project)),/担当なし<\/em>（前は Types、候補は Tools）/);
+  await chief('department',{action:'follow',metric:'Typed share',role:'Trust',kind:'result',reason:'Took over'}); await same('taken over');
+  // Closed.
+  sqlite.exec("UPDATE staffing_jobs SET state='retired' WHERE state='open'");
+  await chief('team_close_role',{role:'Trust',reason:'Done'});
+  assert.deepEqual([(await metric()).departments,(await metric()).former],[[],{role:'Trust',successor:null}]); await same('closed');
+  // A department that opens again under an old name is another one.
+  await define('Trust','HQ');
+  assert.equal(count("departments WHERE name='Trust'"),2);
+  assert.equal((await post({target:'Typed share',subject:'',value:'abc'})).status,400);
+});
+
+it('breaks the line between conditions and lets the owner change a target on the screen',async t=>{
+  const {typist,chief,post,get} = await fixture(t);
+  await typist('department',{action:'define',...typed,confirms:'<b>x</b>'});
+  await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',reason:'Mission'});
+  for (const [number,ago,revision] of [[60,4,'a'],[65,3,'a'],[70,2,'b'],[75,1,'b']] as const) await typist('department',value('app',number,ago,{revision}));
+  const today = '/ui/today?project='+encodeURIComponent(project), types = '/ui/board?project='+encodeURIComponent(project)+'&dept=Types';
+  assert.equal((await get(today)).match(/<polyline/g)!.length,2);
+  assert.equal((await post({target:'Typed share',subject:'app',value:'80.5',due:'2099-01-31'})).headers.get('location'),today);
+  const saved = await get(today);
+  assert.match(saved,/目標 app 80\.5%以上（01\/31 まで）/);
+  assert.match(saved,/目標まで 5\.5 pt/);
+  assert.match(saved,/&lt;b&gt;x/);
+  assert.match((await post({target:'Typed share',subject:'app',value:'',role:'Types'})).headers.get('location')!,/&dept=Types$/);
+  assert.match(await get(types),/目標は未定[\s\S]*目標なし/);
+});
+
+it('orders the issues of a department inside one priority and keeps every change',async t=>{
+  const {sqlite,typist,chief,post,get,count,issue} = await fixture(t);
+  const a = await issue('First'), b = await issue('Second'), c = await issue('Third'), urgent = await issue('Urgent',1), other = await issue('Elsewhere');
+  const order = async () => (await typist('department',{action:'issues',role:'Types'})).issues.map((i: any)=>i.id);
+  assert.match(await typist('department',{action:'assign',role:'Types',issues:['pd-999']},true),/not_found/);
+  assert.equal((await typist('department',{action:'assign',role:'Types',issues:[a,b,c,urgent]})).changed,4);
+  assert.equal((await typist('department',{action:'assign',role:'Types',issues:[a]})).changed,0);
+  assert.deepEqual(await order(),[urgent,a,b,c]);
+  assert.match(await typist('department',{action:'order',role:'Trust',issues:[a]},true),/leader_required/);
+  await typist('department',{action:'order',role:'Types',issues:[other]},true);
+  await typist('department',{action:'order',role:'Types',issues:[c,b]});
+  assert.deepEqual(await order(),[urgent,c,b,a]);
+
+  const types = '/ui/board?project='+encodeURIComponent(project)+'&dept=Types';
+  const page = async () => [...(await get(types)).split('id="issues"')[1]!.matchAll(/href="\/ui\/i\/(pd-\d+)"/g)].map(match=>match[1]);
+  assert.deepEqual(await page(),[urgent,c,b,a]);
+  assert.match((await post({raise:a,above:b,role:'Types'})).headers.get('location')!,/&dept=Types#issues$/);
+  await post({raise:a,above:b,role:'Types'});
+  assert.deepEqual(await page(),[urgent,c,a,b],'a repeated press does not turn the order back');
+  await post({raise:c,above:urgent,role:'Types'});
+  assert.deepEqual(await order(),[urgent,c,a,b],'the place never passes a priority');
+  const filtered = /href="([^"]+\?department=Types)"/.exec(await get(types))![1]!;
+  const found = (path: string) => get(path).then(html=>[...new Set([...html.split('Recently closed')[0]!.matchAll(/href="\/ui\/i\/(pd-\d+)/g)].map(match=>match[1]))]);
+  assert.deepEqual(await found(filtered),[urgent,c,a,b]);
+  assert.deepEqual(await found(filtered.replace('=Types','=Nowhere')),[]);
+  assert.match(await get(filtered),/<option value="Types" selected>/);
+
+  assert.equal((await post({unassign:c,role:'Types'})).status,303);
+  assert.equal((await post({assign:'nonsense',role:'Types'})).status,400);
+  await post({assign:other,role:'Trust'});
+  assert.deepEqual(await order(),[urgent,a,b]);
+  assert.deepEqual(sqlite.prepare('SELECT count(*) AS n FROM issue_department_changes WHERE issue=?').get(c)!.n,3,'assigned, ordered, taken out');
+  await chief('team_reorganize',{action:'merge',source:'Types',destination:'Tools',reason:'One team'});
+  assert.match(await typist('department',{action:'issues',role:'Types'},true),/department_not_found/);
+  assert.equal(count('issue_departments WHERE department IS NOT NULL'),4,'the merge moves no issue by itself');
+  const offer = await chief('department',{action:'issues',role:'Tools'});
+  assert.deepEqual([offer.issues,offer.offered.map((i: any)=>[i.id,i.former])],[[],[[urgent,'Types'],[a,'Types'],[b,'Types']]]);
+  assert.match(await get(types.replace('Types','Tools')),/この部署に入れる候補[\s\S]*前の部署 · Types/);
+});
