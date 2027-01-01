@@ -139,7 +139,9 @@ Without both, the board says that the launcher is not set up.
 A press is one record with its target and the successor's name. The service sends
 one empty request to one configured routine. No text, name or token travels with
 it. The same target cannot be pressed twice while a press is open. Sending again
-reuses the record, and only one session can take it. A refused repeat leaves the
+reuses the record, is possible one minute after the last send, and only one session
+can take it. Since no text travels, the press names no session: any agent session with
+write access that calls action take first gets it. A refused repeat leaves the
 press waiting, because the first send may have started a session. A press ends after an hour.
 
 The started session calls team_launch with project and a fresh session_id:

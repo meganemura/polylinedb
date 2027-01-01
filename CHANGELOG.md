@@ -320,6 +320,11 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Sending a launch again
+
+- A press on the board for a Claude can be sent again one minute after its last send. Presses at the same moment send once. Before, each click sent one more request, and each could start a session with nothing to do.
+- No D1 change: until a session takes the press, `board_launches.taken_at` holds the time of the last repeat.
+
 ### The numbers a project follows, on top of Outcomes
 
 - Outcomes reads one shared project memory with the exact title `Project metrics` and shows each metric with its goal, and each value with its day and author. Above them stands the first line of the top mission. Without that memory the page is unchanged.
