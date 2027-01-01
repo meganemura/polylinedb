@@ -2,7 +2,7 @@
  * Composes the four lanes of /ui from store reads: You, Agents, Landing, and Stuck.
  * `readLanes` runs every read in parallel; `composeLanes` is pure and owns the dedupe rules, so one function decides what each lane shows.
  */
-import { activeClaimIssues, activitySince, attentionIssues, blockedIssues, executeOperation, openAsksByIssue, startedWithoutClaim, watchedLeases, PolylinedbError,
+import { activeClaimIssues, activitySince, attentionIssues, blockedIssues, executeOperation, noAttention, openAsksByIssue, startedWithoutClaim, watchedLeases, PolylinedbError,
   type ActiveClaimIssue, type ActivityCount, type Actor, type Attention, type BlockedIssue, type Issue, type OpenAsk, type StartedIssue, type WatchedLease } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 
@@ -92,6 +92,12 @@ export async function readLanes(db: SqlExecutor, actor: Actor): Promise<LaneRead
 export async function readBadgeLanes(db: SqlExecutor): Promise<LaneReads> {
   const [attention, leases, started, blocked] = await Promise.all([attentionIssues(db), watchedLeases(db, readLimit), startedWithoutClaim(db, readLimit), blockedIssues(db, readLimit)]);
   return { attention, asks: new Map(), claims: [], leases, started, blocked, ready: [], queue: [], locks: [], since: [] };
+}
+
+/** The side panel of a hosted board has no badges, so its pages read no lanes. The list of projects still marks what needs attention. */
+export async function readHostedLanes(db: SqlExecutor, attention: boolean): Promise<LaneReads> {
+  return { attention: attention ? await attentionIssues(db) : noAttention, asks: new Map(), claims: [], leases: [],
+    started: { rows: [], total: 0, expired: 0 }, blocked: { rows: [], total: 0 }, ready: [], queue: [], locks: [], since: [] };
 }
 
 /** The dedupe rules: a You item is not also Ready, Expired, or Stale; an expired claim is not also Stale; a lock is never a row. Blocked may repeat a You item. */

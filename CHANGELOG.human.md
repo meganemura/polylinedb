@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- The pages with a side panel ask the database for less, so a project's issues open faster.
 - Moving to a face outside the view with the keyboard keeps its name visible.
 - A department's name on the Organization page no longer breaks in the middle of a word when its members do many different things. Who works there now comes first.
 - The side menu has Issues: the tickets of the project, highest priority first. Narrow them by state, priority, agent, words, or by whether an agent works on them, they wait for another one, or nobody has them. The address keeps your choice, so you can save it.

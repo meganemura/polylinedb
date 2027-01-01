@@ -135,3 +135,6 @@ function ownerOrder(a: AttentionIssue, b: AttentionIssue): number {
     || (b.waitingSeconds ?? -1) - (a.waitingSeconds ?? -1)
     || (left < right ? -1 : left > right ? 1 : 0);
 }
+
+/** For a page that shows nothing of it, so it need not read. */
+export const noAttention: Attention = { issues: [], more: false, waitingOnOwner: ownerQueue([]), waitingForMain: [] };

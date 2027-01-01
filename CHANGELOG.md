@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Hosted pages read no tab badges
+
+- The side panel of a hosted board has no badges, so its pages no longer read the lanes that counted them. With a project in the address, the project list, its room and the time zone are read side by side. A project page goes from 22 statements in 6 rounds to 17 in 5. No tool or schema changes.
+
 ### The tip of a focused face follows a scroll
 
 - On every hosted page a scroll no longer hides the tip of the face that has the keyboard focus. No tool or schema changes.
