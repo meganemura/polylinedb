@@ -319,6 +319,15 @@ test('MCP handles transport and JSON-RPC failures without executing tools', asyn
   }), env, authenticate);
   try {
     assert.equal((await call({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+    for (const params of [undefined, {}, { _meta: { client: 'example' } }]) {
+      const changed = await call({ jsonrpc: '2.0', method: 'notifications/roots/list_changed', params });
+      assert.equal(changed.status, 202);
+      assert.equal(await changed.text(), '');
+      assert.equal(changed.headers.get('cache-control'), 'no-store');
+    }
+    assert.equal((await call({ jsonrpc: '2.0', method: 'notifications/roots/list_changed', params: [] })).status, 400);
+    assert.equal((await call({ jsonrpc: '2.0', method: 'tools/call' })).status, 400);
+    assert.equal((await call({ jsonrpc: '2.0', method: 'notifications/unknown' })).status, 400);
     assert.equal((await call({ jsonrpc: '2.0', id: 1, method: 'ping' }, { accept: 'application/json' })).status, 406);
     assert.equal((await call({ jsonrpc: '2.0', id: 1, method: 'ping' }, { 'mcp-protocol-version': 'bad' })).status, 400);
     assert.equal((await call({ jsonrpc: '2.0', id: null, method: 'ping' })).status, 400);

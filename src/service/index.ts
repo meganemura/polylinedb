@@ -233,7 +233,11 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
     return rpcError(null, -32600, 'Invalid JSON-RPC request.', 400);
   }
   if (!('id' in message)) {
-    if (message.method === 'notifications/initialized' || message.method === 'notifications/cancelled') {
+    // A client may update its workspace roots. We keep no roots to refresh.
+    const rootsChanged = message.method === 'notifications/roots/list_changed'
+      && (message.params === undefined || (object(message.params)
+        && (message.params._meta === undefined || object(message.params._meta))));
+    if (message.method === 'notifications/initialized' || message.method === 'notifications/cancelled' || rootsChanged) {
       return new Response(null, { status: 202, headers: { 'cache-control': 'no-store' } });
     }
     return rpcError(null, -32600, 'This method requires a request ID.', 400);
