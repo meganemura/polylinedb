@@ -46,7 +46,7 @@ export type {
   TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
-export { roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
+export { ownerAction, roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
 export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';

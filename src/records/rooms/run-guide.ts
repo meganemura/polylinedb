@@ -75,7 +75,7 @@ When work is finished and you are waiting to be called, use check with
 finished=true and standby describing who will wake you or when. Omit status.
 Start standby with what you wait for: 呼ばれ待ち： for a call from someone,
 結果待ち： for CI or another outside result, オーナーのみ： only when nobody else
-can wake you, 手空き： when you are finished and free for the next work.
+can wake you (include the action and HTTPS URL or 選択肢：再開|待機), 手空き： when you are finished and free for the next work.
 On review_request, compare the request with the delivered result before
 marking it done. Never ask the owner to close an agent request.
 When paused rather than waiting for work, start standby with 休止中：and give
@@ -450,7 +450,10 @@ notes, cache updates and long threads see shared context (guide=context).
 - On mission or role changes refresh pd_run, repeat step 6 within Authority
   and tell the user. Report blockers only when action is needed. Address
   the decision maker with one question, e.g. 部署内：Build：どの版を試しますか？
-  or オーナー確認：公開してよいですか？ Correct blocker_hint on the next check.
+  or オーナー確認：公開してよいですか？ 選択肢：はい|いいえ for a chat decision.
+  For an action, end the question with a space and the direct HTTPS URL
+  instead of choices. Prepare that destination before asking. Never include
+  credentials or private tokens. Correct blocker_hint on the next check.
 - If pd_run returns mission_reviews, answer each at your next break with
   team_mission_review (guide=staffing). Never just mark it done.
 - When the repository requires independent review, start a separate agent

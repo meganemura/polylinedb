@@ -330,6 +330,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - `department` with `action=issues` offers the unfinished issues of a closed department to the one that took over in the end, also after several merges, and to the top department when nobody took over. Nothing is assigned by itself. The heir of a metric follows the same chain.
 - `department` with `action=target` counts a target from `approved_at` when `starts_at` is left out. An older approval stored late no longer stands above a newer one.
 - The Issues page shows the department filter only where metrics.sql is in place. No schema change.
+- check rejects new オーナー確認 blockers or オーナーのみ standby requests without a question plus either a direct HTTPS URL (no credentials) or at least two distinct choices. Existing records remain readable. Owner actions appear on face tips and the owner list. No migration.
 
 ### Metrics, targets and the department of an issue are data
 

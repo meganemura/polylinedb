@@ -11,6 +11,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - One header runs across the whole screen, with the logo on the left and the agents beside it. The side menu starts below it and stays clear of it, however many rows of agents there are. On a phone the menu button and the logo stay at the top while you scroll, and the agents scroll away.
 - An issue's own page has the same header and side menu as the list it came from. The list of projects on the Agents page names only projects that have an organization.
 - When a department closes, its open issues are offered to whoever took over in the end, or to the top department.
+
+- Owner waits now show the question and a link with its destination host or choices for a chat reply. You can see them on a face and in Waiting for you.
 - Each goal has its own record: the target, every measured value with its time and evidence, and how far is left. Outcomes and the department pages show them, and you can change a target there. Renaming or merging departments loses nothing.
 - A department's page lists the issues it works on, in order. Put issues in, take them out, or move one up. The Issues page can be narrowed to one department.
 

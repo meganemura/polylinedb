@@ -20,7 +20,7 @@ export type DispatchOutcome =
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
 /** One thing only the owner can settle: a ticket, an agent's question to the owner, or an opening nobody else may approve. */
-export type OwnerItem = { href: string; source: string; text: string; context: string; action: string };
+export type OwnerItem = { destination?: string; href: string; source: string; text: string; context: string; action: string };
 export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
@@ -274,7 +274,7 @@ function ownerList(items: readonly OwnerItem[], project: string): string {
   if (!items.length) return '';
   const all = `/ui/today?project=${encodeURIComponent(project)}&tasks=1`;
   return `<nav class="owner-items" aria-label="Waiting for you"><a class="pending-link" href="${escape(all)}">Waiting for you <b>${items.length}</b></a>
-    <ul>${items.slice(0,5).map(item=>`<li><a href="${escape(item.href)}"><span>${escape(item.text)}</span><small>${escape(item.source)}</small></a></li>`).join('')}</ul>${
+    <ul>${items.slice(0,5).map(item=>`<li><a href="${escape(item.href)}"><span${item.destination ? ' class="owner-question"' : ''}>${escape(item.text)}</span><small>${escape(item.source)}${item.destination ? ' · '+escape(item.action) : ''}</small></a></li>`).join('')}</ul>${
     items.length>5 ? `<a class="more" href="${escape(all)}">Show all ${items.length}</a>` : ''}</nav>`;
 }
 
