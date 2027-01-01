@@ -134,7 +134,10 @@ it('numbers the present departments and refuses calls before the tables are ther
   assert.match(await chief('department',value('app',1,0),true),/metrics_unavailable/);
   assert.doesNotMatch(await get('/ui/board?project='+encodeURIComponent(project)+'&dept=Types'),/department-issues|class="standings"/);
   await get('/ui/today?project='+encodeURIComponent(project));
+  const issues = '/ui/projects/'+encodeURIComponent(project);
+  assert.doesNotMatch(await get(issues),/name="department"/,'no filter that could only answer nothing');
   sqlite.exec(load('metrics'));
+  assert.match(await get(issues),/name="department"/);
   assert.deepEqual(sqlite.prepare('SELECT d.name,p.name AS parent,d.closed FROM departments d LEFT JOIN departments p ON p.id=d.parent ORDER BY d.id').all().map(row=>({...row})),
     [['HQ',null],['Types','HQ'],['Trust','HQ'],['Tools','HQ']].map(([name,parent])=>({name,parent,closed:null})));
 });
@@ -168,9 +171,11 @@ it('keeps measured values apart from targets, and a missing one apart from 0',as
   assert.equal((await standing(chief,'app')).state,'met');
   await typist('department',{...goal,value:100,subject:'app'});
   assert.deepEqual([(await standing(chief,'app')).state,(await standing(chief,'app')).distance],['missed',10],'a target of one app stands before the common one');
+  await typist('department',{...goal,subject:'app',value:50,owner_words:'50%',approved_at:now-2*day});
+  assert.equal((await standing(chief,'app')).target.value,100,'an older approval stored late stays below a newer one');
   await typist('department',{...goal,subject:'app'});
   assert.equal((await standing(chief,'app')).state,'no_target','a withdrawn target leaves none');
-  assert.equal(count('metric_targets'),3,'earlier targets stay');
+  assert.equal(count('metric_targets'),4,'earlier targets stay');
 
   await typist('department',{action:'retract',id:first.id,reason:'Wrong app'});
   await typist('department',{action:'retract',id:first.id,reason:'Again'},true);
@@ -296,4 +301,11 @@ it('orders the issues of a department inside one priority and keeps every change
   const offer = await chief('department',{action:'issues',role:'Tools'});
   assert.deepEqual([offer.issues,offer.offered.map((i: any)=>[i.id,i.former])],[[],[[urgent,'Types'],[a,'Types'],[b,'Types']]]);
   assert.match(await get(types.replace('Types','Tools')),/この部署に入れる候補[\s\S]*前の部署 · Types/);
+  // Merged once more, then closed for good: the issues stay in sight of the last heir, and then of the top department.
+  const offeredTo = async (role: string) => (await chief('department',{action:'issues',role})).offered.map((i: any)=>[i.id,i.former]);
+  await chief('team_reorganize',{action:'merge',source:'Tools',destination:'Trust',reason:'One team'});
+  assert.deepEqual(await offeredTo('Trust'),[[urgent,'Types'],[a,'Types'],[b,'Types']]);
+  assert.deepEqual(await offeredTo('HQ'),[]);
+  sqlite.prepare('UPDATE departments SET closed=?,successor=NULL WHERE name=?').run(now,'Trust');
+  assert.deepEqual((await offeredTo('HQ')).map(([id]: [string])=>id).sort(),[urgent,a,b,other].sort());
 });

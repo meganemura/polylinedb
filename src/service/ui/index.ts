@@ -178,10 +178,12 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         projectClosedIssues(db, route.tool, project, closedLimit), projectTools(db, project)]);
       // A rename moves all tools and keeps old names one hop from the current name.
       // Only look up a move for an empty project, not an empty filtered result.
-      const [[viewer,,board], reads, original] = await Promise.all([withDirectory('projects', route.project), lanesRead(), read(route.project)]);
+      // The list of departments narrows nothing until the store holds the department of an issue, and no name answers null then.
+      const [[viewer,,board], reads, original, numbered] = await Promise.all([withDirectory('projects', route.project), lanesRead(), read(route.project),
+        departmentIssueIds(db,'','').then(ids => ids !== null, () => false)]);
       const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
       const [issues, closed, tools] = moved === undefined ? original : await read(moved);
-      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, filters: route.filters, departments: board?.roles.map(row => String(row.role)) ?? [],
+      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, filters: route.filters, departments: numbered ? board?.roles.map(row => String(row.role)) ?? [] : [],
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {
