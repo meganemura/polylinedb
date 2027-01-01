@@ -5,14 +5,14 @@
 import { countStandings, type Followed, type Standing } from '../../records/index.ts';
 import { compactTime, escape, fullTime } from './html.ts';
 
-const kinds: Record<string,string> = {result:'成果',leading:'先行',guard:'見張り'};
+const kinds: Record<string,string> = {result:'成果',leading:'先行',guard:'監視'};
 // A share such as 0.79 keeps its digits, and a sum such as 0.1+0.2 shows none of its rounding.
 const plain = (value: number) => String(Number(value.toPrecision(10)));
 const amount = (value: number, unit: string) => escape(plain(value)+(unit === '%' ? '%' : ' '+unit));
 
 const words: Record<Standing['state'],[string,string]> = {
-  met:['🟢','達成'],missed:['🟡','未達'],undecided:['⚪\uFE0F','判定できない'],no_target:['⚪\uFE0F','目標なし'],
-  failed:['⚪\uFE0F','測れなかった'],unmeasured:['⚪\uFE0F','未計測'],
+  met:['🟢','達成'],missed:['🟡','未達'],undecided:['⚪\uFE0F','判定不可'],no_target:['⚪\uFE0F','目標なし'],
+  failed:['⚪\uFE0F','計測エラー'],unmeasured:['⚪\uFE0F','未計測'],
 };
 
 const wide = 132, high = 34, edge = 4;
@@ -48,11 +48,11 @@ function standingRow(metric: Followed, standing: Standing, view: StandingsView):
   const [sign,word] = words[state];
   const pairs = metric.departments.map(department => department.pair).filter(Boolean);
   const say = state === 'missed' ? `目標まで ${amount(distance!,metric.unit === '%' ? 'pt' : metric.unit)}`
-    : state === 'undecided' ? `${word} · 対の指標${pairs.length ? '（'+escape([...new Set(pairs)].join('・'))+'）' : ''}が未計測`
+    : state === 'undecided' ? `${word} · 関連指標${pairs.length ? '（'+escape([...new Set(pairs)].join('・'))+'）' : ''}が未計測`
     : state === 'failed' ? `${word} · ${escape(standing.reason ?? '')}` : word;
   const conditions = [standing.revision && 'アプリ '+standing.revision,standing.tools,standing.options].filter(Boolean).join(' · ');
-  const line = trendLine(standing,`${metric.name}${subject ? ' '+subject : ''} の測った値 ${standing.trend.length}回分`);
-  const past = standing.trend.slice(-10).reverse().map(point => `<li><span>${day(point.measured)}</span> <b>${point.value === null ? '測れなかった' : amount(point.value,metric.unit)}</b></li>`).join('');
+  const line = trendLine(standing,`${metric.name}${subject ? ' '+subject : ''} の推移（${standing.trend.length}回）`);
+  const past = standing.trend.slice(-10).reverse().map(point => `<li><span>${day(point.measured)}</span> <b>${point.value === null ? '計測エラー' : amount(point.value,metric.unit)}</b></li>`).join('');
   return `<li class="standing-row"><span class="subject">${escape(subject)}</span><strong${value === null ? ' class="none"' : ''}>${value === null ? '—' : amount(value,metric.unit)}</strong>
     <span class="verdict"><span class="light" aria-hidden="true">${sign}</span> ${say}${standing.stale ? ` <em class="old">${Math.floor((view.now-measured!)/86_400_000)}日前の値</em>` : ''}</span>
     ${line}
@@ -63,11 +63,11 @@ function standingRow(metric: Followed, standing: Standing, view: StandingsView):
 // The form saves the owner's own target. It states the one meaning of an empty value.
 function targetForm(metric: Followed, view: StandingsView): string {
   const subjects = ['',...metric.subjects.map(standing => standing.subject).filter(Boolean)];
-  return `<details class="set-target"><summary>目標を変える</summary><form method="post" action="${view.action}">
+  return `<details class="set-target"><summary>目標を編集</summary><form method="post" action="${view.action}">
     <input type="hidden" name="target" value="${escape(metric.name)}">${view.department === undefined ? '' : `<input type="hidden" name="role" value="${escape(view.department)}">`}
     <label>対象 <select name="subject">${subjects.map(subject => `<option value="${escape(subject)}">${escape(subject || '共通')}</option>`).join('')}</select></label>
     <label>目標（${escape(metric.unit)}、${metric.direction === 'up' ? '以上' : '以下'}） <input name="value" inputmode="decimal" maxlength="24" autocomplete="off"></label>
-    <label>期限（なくてもよい） <input type="date" name="due"></label>
+    <label>期限（任意） <input type="date" name="due"></label>
     <small>目標を空にすると、目標なしになります。前の目標は記録に残ります。</small><button>目標を保存</button></form></details>`;
 }
 
@@ -78,17 +78,17 @@ function metricCard(metric: Followed, view: StandingsView): string {
     .map(department => `<a href="${view.action}&amp;dept=${encodeURIComponent(department.role)}">${escape(department.role)}</a> ${kinds[department.kind] ?? ''}`);
   const mine = metric.departments.find(department => department.role === view.department);
   const nobody = metric.departments.length ? '' : `<em>担当なし</em>${metric.former ? '（前は '+escape(metric.former.role)+(metric.former.successor ? '、候補は '+escape(metric.former.successor) : '')+'）' : ''}`;
-  return `<li><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${goal ? '目標 '+goal : '目標は未定'}</span>
+  return `<li><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${goal ? '目標 '+goal : '目標未設定'}</span>
     <small>${[mine ? kinds[mine.kind] ?? '' : '',...owners,nobody].filter(Boolean).join(' · ')}</small></div>
     <ul class="standing-rows">${metric.subjects.map(standing => standingRow(metric,standing,view)).join('')}</ul>
-    <div class="metric-foot"><details class="about"><summary>確かめること・測り方</summary><p>${escape(metric.confirms)}</p><p>${escape(metric.method)}${metric.version > 1 ? '（'+metric.version+'版）' : ''}</p></details>
+    <div class="metric-foot"><details class="about"><summary>内容・計測方法</summary><p>${escape(metric.confirms)}</p><p>${escape(metric.method)}${metric.version > 1 ? '（'+metric.version+'版）' : ''}</p></details>
     ${view.manage ? targetForm(metric,view) : ''}</div></li>`;
 }
 
 export function standingsBlock(metrics: readonly Followed[], view: StandingsView): string {
   if (!metrics.length) return '';
   const {met,missed,undecided} = countStandings(metrics);
-  return `<div class="standings"><h2>Metrics</h2><p class="tally">🟢 達成 ${met} · 🟡 未達 ${missed} · ⚪\uFE0F 判定できない ${undecided}</p>
+  return `<div class="standings"><h2>Metrics</h2><p class="tally">🟢 達成 ${met} · 🟡 未達 ${missed} · ⚪\uFE0F 判定不可 ${undecided}</p>
     <ul class="standing-list">${metrics.map(metric => metricCard(metric,view)).join('')}</ul></div>`;
 }
 

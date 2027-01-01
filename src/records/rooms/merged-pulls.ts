@@ -33,7 +33,7 @@ async function credits(db:DB,project:string,rows:Merge[],now:number) {
   return rows.map(m=>({...m,...candidates.get(m.repository+'#'+m.number)}));
 }
 
-// Replace a complete window in one batch. Older overlapping scans cannot win.
+// Reconcile a complete window in one batch. Older overlapping scans cannot win.
 export async function saveMergedPulls(db:DB,project:string,repositories:string[],rows:Merge[],now:number) {
   const evidence=await credits(db,project,rows,now);
   const current = 'EXISTS (SELECT 1 FROM merged_pull_scans WHERE project=? AND checked_at=?)';
@@ -42,12 +42,18 @@ export async function saveMergedPulls(db:DB,project:string,repositories:string[]
       ON CONFLICT(project) DO UPDATE SET checked_at=excluded.checked_at,repositories=excluded.repositories
       WHERE excluded.checked_at>checked_at`,params:[project,now,JSON.stringify(repositories)],
   },{
-    sql:'DELETE FROM merged_pulls WHERE project=? AND '+current,params:[project,project,now],
+    // Compare against the whole snapshot, including keys from later insert batches.
+    sql:`DELETE FROM merged_pulls WHERE project=? AND ${current}
+      AND (repository,number) NOT IN (SELECT value->>0,value->>1 FROM json_each(?))`,
+    params:[project,project,now,JSON.stringify(rows.map(m=>[m.repository,m.number]))],
   }];
   for (let i=0;i<rows.length;i+=100) statements.push({
     sql:`INSERT INTO merged_pulls(project,repository,number,merged_at,head,branch)
       SELECT ?,value->>'repository',value->>'number',value->>'merged',value->>'head',value->>'branch'
-      FROM json_each(?) WHERE ${current}`,params:[project,JSON.stringify(rows.slice(i,i+100)),project,now],
+      FROM json_each(?) WHERE ${current}
+      ON CONFLICT(project,repository,number) DO UPDATE SET
+        merged_at=excluded.merged_at,head=excluded.head,branch=excluded.branch
+      WHERE merged_at<>excluded.merged_at OR head<>excluded.head OR branch<>excluded.branch`,params:[project,JSON.stringify(rows.slice(i,i+100)),project,now],
   });
   for (let i=0;i<evidence.length;i+=100) statements.push({
     sql:`WITH evidence AS (SELECT value AS e FROM json_each(?1) WHERE value->>'issue' IS NOT NULL)
