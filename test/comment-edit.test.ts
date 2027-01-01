@@ -98,7 +98,7 @@ test('property: an edit is accepted exactly when its expected version is the cur
         for (const edit of edits) {
           const accepted = edit.expected === version;
           try {
-            const result = await executeOperation(store.db, parseOperation({ op: 'comment_edit', id: created.issue.id, comment_id: written.comment.id, body: edit.body, expected: edit.expected }), 'alice');
+            const result: import('../src/records/index.ts').OperationResult = await executeOperation(store.db, parseOperation({ op: 'comment_edit', id: created.issue.id, comment_id: written.comment.id, body: edit.body, expected: edit.expected }), 'alice');
             assert.ok(accepted, `expected ${edit.expected} at version ${version} was accepted`);
             assert.ok('comment' in result);
             version += 1; body = edit.body;

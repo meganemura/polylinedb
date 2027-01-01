@@ -31,6 +31,7 @@ test('init is idempotent and runtime leaves only one persistent database file', 
   try {
     const result = await executeOperation(reopened.db, parseOperation({ op: 'list' }), 'reader');
     assert.ok('issues' in result);
+    assert.ok('body' in result.issues[0]);
     assert.equal(result.issues[0]?.body, 'persistent');
   } finally { reopened.close(); }
   assert.deepEqual(readdirSync(location.directory), ['polylinedb.sqlite']);
@@ -142,4 +143,41 @@ test('existing public directories are not chmodded or populated', (t) => {
   assert.throws(() => initializeStore({ directory, cwd }), /private data directory/);
   assert.equal(statSync(directory).mode & 0o777, 0o755);
   assert.deepEqual(readdirSync(directory), []);
+});
+
+test('compact reads preserve filters and cursors and fit 50 Japanese headings in 15 KB', async t => {
+  const { executeOperation, parseOperation } = await import('../src/records/operations.ts');
+  const location = fixture(t);
+  initializeStore(location);
+  const store = openStore(location);
+  t.after(() => store.close());
+  const run = (input: object) => executeOperation(store.db, parseOperation(input), 'alice');
+  const title = '界'.repeat(39);
+  for (let i = 0; i < 50; i++) {
+    await run({ op: 'create', prefix: 'pd', request_id: crypto.randomUUID(), tool: 'test', project: 'demo',
+      labels: [i < 3 ? 'ready' : 'later'], body: '## ' + title + '🌍\nneedle ' + 'x'.repeat(2000) });
+  }
+  const full = await run({ op: 'list' });
+  const brief = await run({ op: 'list', view: 'brief' });
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  t.diagnostic('50 issues in bytes: full ' + bytes(full) + ', brief ' + bytes(brief));
+  assert.ok(bytes(brief) <= 15000);
+  assert.ok('issues' in brief && brief.issues.length === 50);
+  for (const issue of brief.issues) {
+    assert.ok('title' in issue);
+    assert.equal(issue.title, title);
+    assert.deepEqual(Object.keys(issue).sort(), ['claim_holder','id','labels','priority','status','title','updated_at']);
+  }
+  for (const command of [{ op: 'list' }, { op: 'search', query: 'needle' }, { op: 'dependency_worklist', state: 'ready' }]) {
+    for (const after of [undefined, 'pd-2']) {
+      const input = { ...command, label: 'ready', project: 'demo', limit: 2, ...(after ? { after } : {}) };
+      const a = await run(input);
+      const b = await run({ ...input, view: 'brief' });
+      assert.ok('issues' in a && 'issues' in b);
+      assert.deepEqual(b.issues.map(x => x.id), a.issues.map(x => x.id));
+      assert.equal(b.next_cursor, a.next_cursor);
+      assert.equal(a.next_cursor, after ? null : 'pd-2');
+      assert.deepEqual(await run({ ...input, count_only: true }), { counts: [{ status: 'open', priority: 2, count: after ? 1 : 3 }] });
+    }
+  }
 });

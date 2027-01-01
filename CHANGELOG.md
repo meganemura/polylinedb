@@ -339,6 +339,8 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Outcomes and a department's page show each metric with its value, its distance to the target, its trend, and how many are met, missed or cannot be judged. With the tables in place the `Project metrics` memory is no longer read.
 - A department's page lists its unfinished issues in order, with forms to add, remove and raise one. `/ui/projects/PROJECT` takes `department`.
 - The CLI has no command for metrics yet.
+- Brief titles skip leading whitespace and blank lines before stripping heading markers.
+- list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
 
 ### Agents have a page, and cards group them
 

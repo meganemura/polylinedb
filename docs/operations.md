@@ -155,6 +155,20 @@ Pagination does not preserve a snapshot across requests.
 Search matches literal, case-sensitive substrings in bodies or comments.
 `show` returns all comments, ordered by timestamp and ID.
 
+### Compact issue reads
+
+For `list`, `search` and `dependency_worklist`, use `view: "brief"` to keep the same filters, order and cursor
+while returning only `id`, `title`, `status`, `priority`, `labels`, `claim_holder` and `updated_at` per issue.
+The title comes from the first nonblank body line, without leading hashes, up to 120 UTF-8 bytes.
+The holder is the active claim's label or actor, otherwise null.
+
+Use `count_only: true` to return groups such as `{"counts":[{"status":"open","priority":2,"count":7}]}`.
+This counts all matches after the cursor, ignores the page limit and takes precedence over `view`.
+Empty groups are omitted. Neither mode accepts `with_matches` or `with_land_order`.
+
+In the CLI, use `--view brief` or `--count-only` with `list`, `search`, `ready` or `blocked`.
+For example, `pd search timeout --view brief` searches bodies and comments but omits excerpts.
+
 ## External resources
 
 An entry records one thing that work on an issue creates outside the store, such as a preview database or a Worker.

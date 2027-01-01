@@ -12,6 +12,7 @@ import { decidePrerequisiteEdit, decideReplay } from '../../transition/index.ts'
 import type { Actor } from '../../transition/index.ts';
 import { agentHoldsClaim, asActor, heldClaimObservation, rejectAgentWrite } from '../claims/agent-gate.ts';
 
+import { briefPage, compactSchemas, issueCounts, type BriefPage, type IssueCounts } from '../store/issue-record.ts';
 type WorkFilters = Omit<Extract<IssueOperation, { op: 'list' }>, 'op' | 'status'>;
 export type DependencyMutation = { op: 'dependency_add' | 'dependency_remove'; dependent_id: string; blocker_id: string; expected_revision: number; request_id: string };
 export type DependencyOperation = DependencyMutation | { op: 'dependency_list'; dependent_id: string; after?: string; limit: number }
@@ -23,7 +24,7 @@ export type DependencyReceipt = { dependent_id: string; blocker_id: string; revi
 export type DependencyRequest = { request_id: string; actor: string; payload: string; dependent_id: string; blocker_id: string; result_revision: number; outcome: DependencyOutcome; created_at: string };
 export type Dependency = { dependent_id: string; blocker_id: string };
 export type DependencyRevision = { dependent_id: string; revision: number };
-export type DependencyResult = { dependency: DependencyReceipt } | { dependent_id: string; revision: number; blockers: { id: string; project: string; status: Status }[]; next_cursor: string | null }
+export type DependencyResult = BriefPage | IssueCounts | { dependency: DependencyReceipt } | { dependent_id: string; revision: number; blockers: { id: string; project: string; status: Status }[]; next_cursor: string | null }
   | { issues: Issue[]; next_cursor: string | null }
   | { waits: OwnerWait[]; next_cursor: string | null };
 export type OwnerWait = { issue: Issue; dependents: { id: string; project: string; status: Status }[]; dependents_next: string | null };
@@ -38,7 +39,7 @@ const mutationSchema = { type: 'object', additionalProperties: false, required: 
 export const dependencySchemas = {
   dependency_add: mutationSchema, dependency_remove: mutationSchema,
   dependency_list: { type: 'object', additionalProperties: false, required: ['dependent_id'], properties: { dependent_id: idSchema, after: idSchema, limit: limitSchema } },
-  dependency_worklist: { type: 'object', additionalProperties: false, required: ['state'], properties: { state: { type: 'string', enum: ['ready', 'blocked'] }, tool: nameSchema, project: nameSchema, type: { type: 'string', enum: ['bug', 'task', 'epic', 'feature', 'chore'] }, priority: { type: 'integer', minimum: 0, maximum: 4 }, label: nameSchema, after: idSchema, limit: limitSchema } },
+  dependency_worklist: { type: 'object', additionalProperties: false, required: ['state'], properties: { ...compactSchemas, state: { type: 'string', enum: ['ready', 'blocked'] }, tool: nameSchema, project: nameSchema, type: { type: 'string', enum: ['bug', 'task', 'epic', 'feature', 'chore'] }, priority: { type: 'integer', minimum: 0, maximum: 4 }, label: nameSchema, after: idSchema, limit: limitSchema } },
   dependency_owner_waits: { type: 'object', additionalProperties: false, required: [], properties: { tool: nameSchema, project: nameSchema, after: idSchema, limit: limitSchema } },
 };
 const invalid = (message: string): never => { throw new PolylinedbError('invalid_input', message); };
@@ -98,8 +99,12 @@ export async function executeDependencyOperation(db: SqlExecutor, operation: Dep
   const caller = asActor(by);
   const actor = caller.id;
   if (operation.op === 'dependency_worklist') {
-    const query = operation.project === undefined ? issueQueries.dependencyWorklist : issueQueries.dependencyWorklistByProject;
-    const rows = await db.reads.all(query, { state: operation.state, tool: operation.tool ?? null, project: operation.project ?? null, type: operation.type ?? null, priority: operation.priority ?? null, label: operation.label ?? null, after: operation.after === undefined ? '' : issueSortKey(operation.after), limit: operation.limit + 1 });
+    const key = operation.project === undefined ? 'dependencyWorklist' : 'dependencyWorklistByProject';
+    const params = { state: operation.state, tool: operation.tool ?? null, project: operation.project ?? null, type: operation.type ?? null, priority: operation.priority ?? null, label: operation.label ?? null, after: operation.after === undefined ? '' : issueSortKey(operation.after) };
+    if (operation.count_only) return issueCounts(await db.reads.all(issueQueries[`${key}Counts`],params));
+    const page = {...params,limit:operation.limit+1};
+    if (operation.view) return briefPage(await db.reads.all(issueQueries[`${key}Brief`],page),operation.limit);
+    const rows = await db.reads.all(issueQueries[key],page);
     const all = rows.map(issueRow); const issues = all.slice(0, operation.limit);
     return { issues, next_cursor: all.length > operation.limit ? issues.at(-1)?.id ?? null : null };
   }

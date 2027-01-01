@@ -1144,6 +1144,14 @@
       "state"
     ],
     "properties": {
+      "view": {
+        "const": "brief",
+        "description": "Only ID, first-line title, status, priority, labels, active claim holder and updated time."
+      },
+      "count_only": {
+        "type": "boolean",
+        "description": "Count all matches after the cursor by status and priority, ignoring limit. No rows or cursor."
+      },
       "state": {
         "type": "string",
         "enum": [
@@ -1547,6 +1555,14 @@
   "list": {
     "type": "object",
     "properties": {
+      "view": {
+        "const": "brief",
+        "description": "Only ID, first-line title, status, priority, labels, active claim holder and updated time."
+      },
+      "count_only": {
+        "type": "boolean",
+        "description": "Count all matches after the cursor by status and priority, ignoring limit. No rows or cursor."
+      },
       "tool": {
         "type": "string",
         "minLength": 1,
@@ -2554,6 +2570,14 @@
   "search": {
     "type": "object",
     "properties": {
+      "view": {
+        "const": "brief",
+        "description": "Only ID, first-line title, status, priority, labels, active claim holder and updated time."
+      },
+      "count_only": {
+        "type": "boolean",
+        "description": "Count all matches after the cursor by status and priority, ignoring limit. No rows or cursor."
+      },
       "tool": {
         "type": "string",
         "minLength": 1,

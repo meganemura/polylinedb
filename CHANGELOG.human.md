@@ -13,6 +13,9 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 - When a department closes, its open issues are offered to whoever took over in the end, or to the top department.
 - Each goal has its own record: the target, every measured value with its time and evidence, and how far is left. Outcomes and the department pages show them, and you can change a target there. Renaming or merging departments loses nothing.
 - A department's page lists the issues it works on, in order. Put issues in, take them out, or move one up. The Issues page can be narrowed to one department.
+
+- A blank line at the start of an issue no longer hides its title in brief lists.
+- Use --view brief with list, search, ready or blocked to scan titles and claim holders. Use --count-only to count matches by status and priority.
 - The side menu has one Agents entry, and the list opens on the right: one agent to a row, with its department, its state and what it says it does.
 - A department's card puts the agents at work, those who wait and those who are paused in rows of their own, named as in the header.
 - The pages with a side panel ask the database for less, so a project's issues open faster.
