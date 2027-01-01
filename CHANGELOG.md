@@ -319,6 +319,14 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - compatibility: no output or flag changes.
 
 ## Unreleased
+
+### Short missions and the outcome tree
+
+- `/ui/today` lists roles in the order of the side panel, first as bars, then as a tree. Report time no longer changes the order. Each role shows its mission.
+- A role without a current percentage shows 未申告 and no full bar. An earlier estimate of it is a pale bar with its date.
+- A mission of several lines shows its first line as the lead and the rest as a list on the board and the outcome page. The stored text, its limit of 1,000 characters and the fields of `pd_run` and `team_board` stay the same.
+- The `pd-run` guide and `team_role_define` ask for one short first line and `- ` lines. Replacing a mission still starts its reports anew, so the guide asks the leader to report again at once.
+- D1 does not change.
 - On Board, a fully paused role keeps a reported 🔴 and its place at the front, and its card shows the pause text of every member.
 - `team_relief` accepts `action: "pause"` with `member` and `reason`. A leader above every role of a member that stopped without warning records the pause. Board names the recorder and the time. Membership, leadership, requests, claims and the last task stay, and the member's next task report clears it. No migration is needed.
 - `faceSvg` and `createFaceComponent` replace the constant loops with a short gesture and a rest. The name picks one of three gestures per state, the loop length and the start. Hover starts the gesture at once. The SVG sets `overflow="visible"`, and a gesture may leave the square by up to an eighth of its size. Options, reduced motion and static output are unchanged.

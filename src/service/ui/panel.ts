@@ -31,9 +31,23 @@ export const panelStyles = `
 .outcomes nav{display:flex;padding:4px;background:var(--surface);border:1px solid var(--hair);border-radius:12px}
 .outcomes nav a{padding:9px 14px;text-decoration:none;border-radius:8px;font-weight:600}
 .outcomes nav a[aria-current]{background:var(--you-wash);color:var(--you)}
-.outcomes section{padding:22px 0;border-bottom:1px solid var(--hair)}
-.outcomes h2,.outcomes h2 a{font-size:14px;color:var(--ink2);font-weight:600}
-.outcomes h3{margin:16px 0 6px;font-size:clamp(19px,2vw,25px);line-height:1.5;letter-spacing:normal}
+.outcomes section{padding:18px 0;scroll-margin-top:90px}
+.outcomes h2{justify-content:flex-start;margin:0}
+.outcomes h2 a{font-size:clamp(21px,2.4vw,26px);line-height:1.35;color:var(--ink);font-weight:700;text-decoration:none;min-width:0}
+.outcomes h2 a:hover{color:var(--you);text-decoration:underline}
+.outcomes .sign{font-size:30px;line-height:1}
+.outcomes .standing{margin:6px 0 10px;color:var(--ink2);font-size:14px}.outcomes .standing b{font-size:17px;color:var(--ink)}
+.outcomes h3{margin:12px 0 4px;font-size:17px;line-height:1.55;letter-spacing:normal}
+.outcomes ul{list-style:none;margin:0;padding:0}.outcomes .mission ul{list-style:disc;padding-left:20px}
+.outcomes .bars{margin-top:18px}.earlier{margin:8px 0}.earlier summary{cursor:pointer;color:var(--ink2);font-size:14px;padding:6px 0}.bars a{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 3.6em minmax(0,11em);gap:4px 14px;align-items:center;padding:8px;color:var(--ink);text-decoration:none;border-radius:10px;line-height:1.35}
+.bars a:hover{background:var(--surface)}.bars b{text-align:right;white-space:nowrap}
+.bar-name{display:flex;gap:8px;min-width:0;font-weight:600}
+.gauge{display:block;width:100%;height:16px;border-radius:8px;overflow:hidden}
+.gauge .track{fill:var(--hair)}.gauge .fill{fill:var(--agents)}.gauge.past .fill{opacity:.35}
+.outcome-tree>li>ul,.outcome-tree ul ul{margin-left:13px}.outcome-tree>li>ul,.outcome-tree li li>ul{padding-left:20px;border-left:2px solid var(--hair)}
+.outcome-tree li li{border-top:1px solid var(--hair)}
+.report+.report{margin-top:14px;padding-top:4px;border-top:1px dashed var(--hair)}
+@media(max-width:720px){.bars a{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px}.gauge{grid-row:2;grid-column:1/-1;height:12px}.bars b{grid-column:2;grid-row:1}.bars small{grid-column:1/-1}.outcome-tree>li>ul,.outcome-tree li li>ul{margin-left:4px;padding-left:12px}}
 .outcomes p{margin:8px 0 12px;line-height:1.65}
 .outcomes small{color:var(--ink2);font-size:13px}
 .side-panel{display:flex;flex-direction:column;scroll-padding-bottom:136px}

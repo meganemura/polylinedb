@@ -552,7 +552,10 @@ fills an open request. Rejoining does not consume an opening.
 
 `mission` holds the state that the role brings about, in at most 1,000 characters.
 It stands alone, so it works as pasted after `/goal` in Codex, Claude Code and
-Grok. The `goal` of `agent_register` stays one short line for the board.
+Grok. The first line is one short sentence. Each later line starts with `- ` and
+holds one detail. The board shows the first line large and folds the rest as a
+list. A mission of one paragraph is shown as before. The `goal` of
+`agent_register` stays one short line for the board.
 Write `purpose` as the job description: Track, Without asking, Ask the owner,
 Boundaries, and Takes over. The [pd-run skill](../skills/pd-run/SKILL.md) has the
 form. The skill shows the mission and the two lists to the user with the role, so
@@ -750,9 +753,15 @@ work define a goal for a fixed period. If no meaningful target exists, keep
 the signal alone. Cite an observed result in evidence. Never infer a score
 from ticket or PR counts or make a separate call just to report a percentage.
 
+The outcome page opens with one bar for each role, in the order of the side panel,
+then the same order as a tree. A role without a current percentage says 未申告. Its
+earlier estimate, if any, is a pale bar with the date. There is no average, because
+each role defines its own 100%.
+
 The outcome page shows the latest report's estimate when present. If omitted,
 it labels the last active estimate for the same leader, membership and mission
-with its JST date and target, without a delta. Point
+with its date and target, without a delta. A role that has not reported since its
+mission or leader changed shows the last estimate from before in the same way. Point
 changes use the last estimate on or before the previous JST day, or seven
 days earlier for the weekly view. Older comparisons display their actual
 date. The first estimate has no delta. A changed mission or target resets

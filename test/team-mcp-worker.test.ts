@@ -1484,10 +1484,10 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',{...report,signal_role:'Build',percent:60});
     const today=await handleRequest(new Request(path.replace('/board','/today'),{
       headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
-    assert.match(await today.text(),/全体 · [^]*?HQ<\/a>[^]*?35%[^]*?All ready[^]*?Build<\/a>/);
+    assert.match(await today.text(),/HQ<\/a>[^]*?全体 · [^]*?35%[^]*?All ready[^]*?Build<\/a>/);
     assert.equal((await post('HQ','Ship','New goal')).status,303);
     const reset=await handleRequest(new Request(path.replace('/board','/today'),{headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
-    assert.match(await reset.text(),/全体 · [^]*?HQ<\/a>[^]*?まだ報告なし[^]*?Build<\/a>[^]*?60%/);
+    assert.match(await reset.text(),/HQ<\/a>[^]*?全体 · [^]*?まだ報告なし[^]*?Build<\/a>[^]*?60%/);
   });
   async function retirementFixture(t: import('node:test').TestContext) {
     const {sqlite,env} = makeWorkerEnv();
@@ -2876,43 +2876,43 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('check',{...signal,target:undefined,percent:10},true);
     const measured=await dev('check',{...signal,percent:0});
     assert.equal(measured.saved_signal.percent,0);
-    assert.match(await view(),/0% · 初回/);
+    assert.match(await view(),/0% 初回/);
     const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
     const unmeasured={...signal,target:undefined};
     await dev("check",unmeasured);
-    assert.match(await view(),/前回の見積もり 0%（\d{4}-\d{2}-\d{2} JST）/);
+    assert.match(await view(),/未申告 前回 0%（\d{2}\/\d{2}）/);
     sqlite.exec("DELETE FROM mission_signals WHERE percent IS NULL");
     await dev("check",{...signal,percent:1});
-    assert.match(await view(7),/1% · 比較対象なし/);
+    assert.match(await view(7),/1% 比較対象なし/);
     sqlite.exec("DELETE FROM mission_signals WHERE percent=1");
     shift(7);
     await dev('check',{...signal,percent:70});
     shift(1);
     await dev("check",unmeasured);
-    assert.match(await view(),/前回の見積もり 70%/);
+    assert.match(await view(),/前回 70%/);
     await dev('check',{...signal,percent:42});
-    assert.match(await view(),/42% · 前日比 −28pt/);
-    assert.match(await view(7),/42% · 7日前比 \+42pt/);
+    assert.match(await view(),/42% 前日比 −28pt/);
+    assert.match(await view(7),/42% 7日前比 \+42pt/);
     await dev('check',{...signal,percent:90,target:'New <target>'});
     const changed=await view();
-    assert.match(changed,/90% · 基準を変更/);
+    assert.match(changed,/90% 基準を変更/);
     assert.match(changed,/New &lt;target&gt;/);
     assert.doesNotMatch(changed,/前日比/);
     await dev("check",unmeasured);
     for(const days of [1,7]) {
       const page=await view(days);
-      assert.match(page,/前回の見積もり 90%/);
+      assert.match(page,/前回 90%/);
       assert.match(page,/前回の100%の基準　New &lt;target&gt;/);
       assert.doesNotMatch(page,/前日比|7日前比/);
     }
     await dev("check",{...signal,percent:99});
     await dev("check",{...signal,percent:100});
-    assert.match(await view(),/100% · 基準を変更/);
+    assert.match(await view(),/100% 基準を変更/);
     await root("team_role_update",{role:"Build",mission:"Different goal"});
     await dev("check",unmeasured);
     assert.doesNotMatch(await view(7),/前回の見積もり/);
     await dev("check",{...signal,percent:4});
-    assert.match(await view(),/4% · 基準を変更/);
+    assert.match(await view(),/4% 基準を変更/);
   });
   it('shows dated team outcomes with evidence and keeps actions accessible',async t=>{
     const {root,register,approve,sqlite,env,owner,project}=await retirementFixture(t);
@@ -2936,7 +2936,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!current.includes('/ui/i/utf-8'));
     assert.match(current,/判断・対応待ち <b>1件/);
     assert.ok(current.includes('href="https://github.com/sample/test/pull/8"'));
-    assert.match(current,/🟢 継続/);
+    assert.match(current,/Build 継続 未申告 /);
     assert.match(current,/tasks=1/);
     const tasks=await view('&tasks=1');
     assert.match(tasks,/判断する/);
@@ -2944,11 +2944,14 @@ describe('agent rooms over authenticated MCP', () => {
     sqlite.exec('UPDATE mission_signals SET reported=reported-172800000');
     assert.doesNotMatch(await view(),/Faster/);
     assert.match(await view('&days=7'),/Faster/);
-    await root('team_role_update',{role:'Build',mission:'Different'});
+    await root('team_role_update',{role:'Build',mission:'Short <lead>\nHow to tell\n- All <pass>\n- Stays true'});
+    assert.equal((await root('team_board',{full:true})).roles.find((r:{role:string})=>r.role==='Build').mission,'Short <lead>\nHow to tell\n- All <pass>\n- Stays true');
     const historical=await view('&days=7');
     assert.match(historical,/担当・ミッション変更前/);
+    assert.match(historical,/<p class="lead">Short &lt;lead&gt;<\/p>[^]*<b>How to tell<\/b><ul><li>All &lt;pass&gt;<\/li><li>Stays true<\/li><\/ul>/);
+    assert.match(historical,/Build 未申告 /);
     assert.match(historical,/Faster/);
-    assert.doesNotMatch(historical,/🟢 継続/);
+    assert.doesNotMatch(historical,/Build 継続 /);
   });
   it('names missing signal fields without recording incomplete reports',async t=>{
     const {root,sqlite}=await retirementFixture(t);
