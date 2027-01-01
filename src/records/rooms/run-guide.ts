@@ -64,7 +64,8 @@ handoff before following up directly. Do not add overlapping waits or
 automatically resend a request. After reading a request, use
 request_update when available to mark it started with an expected completion
 in Unix milliseconds, then done or declined. Explain declines to the sender.
-When finishing work, if check advertises done_messages, pass finished=true
+Close several done or declined requests in one request_update with messages,
+if advertised. When finishing work, if check advertises done_messages, pass finished=true
 and up to 25 distinct IDs of read requests you have actually completed in
 that same check. This replaces separate done calls. Omitted requests stay open.
 For older requests verify the result against the original request and any
@@ -380,7 +381,10 @@ notes, cache updates and long threads see shared context (guide=context).
   when offered, drain addressed inbox pages and review relevant contacts
   with team_board (full=true for details). Never share private content.
 - Use request_update for started with expected Unix milliseconds, then done
-  or declined. Verify outcomes before done. For sending, tracking, withdrawal
+  or declined. Verify outcomes before done. Answer all requests to you at a
+  break before the next issue. Until then a claim or task naming another
+  issue fails with requests_waiting. Ask with kind=request only if you need
+  an answer, and send news as a notice. For sending, tracking, withdrawal
   or standby follow delivery (guide=delivery). Keep message IDs.
   If next=work, inspect pd_run or show and verify readiness and scope.
 - Use the polylinedb skill’s claim procedure. Check live ownership, the issue,

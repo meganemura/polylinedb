@@ -8,7 +8,7 @@ import { createDispatcher, dispatchSecretNames, type Dispatcher } from "./dispat
 import { dailyLimitReached, failureExcerpt } from "./failures.ts";
 import { serveRooms, serveBoard, serveUi, uiTarget, uiWriteOriginAllowed, type UiCaller, type UiTarget } from "./ui/index.ts";
 import { issueFieldsFor, operationFor } from "./released-issues.ts";
-import { PolylinedbError, roomTools, executeRoomTool } from "../records/index.ts";
+import { PolylinedbError, roomTools, executeRoomTool, requireAnswersForClaim } from "../records/index.ts";
 import { executeOperation, mcpAnnotationsFor, operationAccess, operationSchemas, parseOperation, parseRequestId } from "../records/index.ts";
 import type { Operation } from "../records/index.ts";
 import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts";
@@ -43,7 +43,7 @@ const descriptions: Record<string, string> = {
   actor: 'Return the authenticated actor for this connection.',
   claim_show: 'Inspect claim history, database time, and the current store incarnation. This observation does not certify agent liveness.',
   claim_list: 'List claim inspections with tool/project filters and numeric issue pagination, including never-claimed issues.',
-  claim_acquire: 'Acquire one available issue with the observed incarnation and session UUID. Retry with the same request UUID and payload. Acquisition can succeed with open_blockers or open_asks. Before starting work, release and pick another ready issue if blocked or waiting on someone else’s ask. If previous_lease is non-null, its holder may still be working. Read comments and the work branch first. Renew during long steps before expiry (3600 s maximum). Use claim_renew or pd claim keepalive under the same actor.',
+  claim_acquire: 'Acquire one available issue with the observed incarnation and session UUID. Retry with the same request UUID and payload. An agent registered on a board gets requests_waiting until it answers the requests addressed to it. Acquisition can succeed with open_blockers or open_asks. Before starting work, release and pick another ready issue if blocked or waiting on someone else’s ask. If previous_lease is non-null, its holder may still be working. Read comments and the work branch first. Renew during long steps before expiry (3600 s maximum). Use claim_renew or pd claim keepalive under the same actor.',
   claim_renew: 'Renew an unexpired claim using its proof and observed revision. Retries return the original receipt.',
   claim_report: 'Report what you are doing on a claim you hold, as one line: kind working, blocked, error, or done, and text. Needs only the claim proof, not a revision, and keeps the lease deadline. Read the newest report in claim.run via show. Working with no report for 600 seconds reads as quiet. Report blocked or error as soon as you stop, because the change feed records claim_reported with the line, which wakes a wait on that kind; working and done record no event. For Board help, separately call check with a public blocker, then resolved=true when cleared. Retries return the original receipt.',
   claim_handoff: 'Hand a finished issue to the landing queue in one atomic write, under the claim proof and observed revision: add a "tip: <sha>" comment and an optional summary comment, set status open, remove the ready label, add main-wait, and release the claim. A failure writes nothing. Retrying with the same request_id returns the same receipt and comments. land_order_warnings names each issue this one lands after that is neither closed nor labeled main-wait; report it, and do not undo or reorder the push. An open ask or an unmet check fails with items_open and writes nothing.',
@@ -195,11 +195,13 @@ function parseRequested(route: Route, input: unknown, caller: Caller): Operation
   }
 }
 
-function execute(request: Request, env: Environment, operation: Operation, caller: Caller) {
+async function execute(request: Request, env: Environment, operation: Operation, caller: Caller) {
   if (caller.access === 'read' && operationAccess(operation.op) === 'write') {
     throw new PolylinedbError('read_only_actor', 'This actor can only read', 403, { op: operation.op });
   }
-  return executeOperation(d1Executor(env.DB), operation, caller.actor, { kind: 'cloud', url: new URL(request.url).origin });
+  const db = d1Executor(env.DB);
+  if (operation.op === 'claim_acquire') await requireAnswersForClaim(db, caller.actor.id, operation.session_id, operation.issue_id);
+  return executeOperation(db, operation, caller.actor, { kind: 'cloud', url: new URL(request.url).origin });
 }
 
 async function mcp(request: Request, env: Environment, caller: Caller): Promise<Response> {

@@ -277,6 +277,31 @@ trust domains.
    counts of addressed recipients, reads and request states. A broadcast without
    mentions has zero addressed recipients.
 
+### Requests come before the next work
+
+An agent answers the requests addressed to it before it takes the next
+issue. While one waits, two calls fail with `requests_waiting` and write no
+task or claim: `claim_acquire` for another issue, and `check` with a `task`
+that names another existing issue. The message lists up to five request IDs
+with their senders and how to answer them.
+
+A request waits when it is addressed to the agent and
+
+- it has neither a state nor a reply from the agent, and the agent read it,
+  it is urgent, or it was sent at least 10 minutes ago
+- or it was started and its estimate has passed. A reply does not clear this.
+  Finish it, decline it, or start it again with a new `expected`.
+
+These never ask for answers: an issue that the session claimed before or
+that its current task names, a forum seat, a task without another issue ID,
+`finished`, mail, `request_update`, claim renewal, release and handoff, and
+sessions without a registered agent. Send news as a `notice`, so that only a
+question that needs an answer holds up its recipient.
+
+To clear several old requests, pass `messages` with 1 to 25 IDs you read and
+`state` `done` or `declined` to `request_update`. If one of them cannot
+change, the call returns `request_conflict` and changes none.
+
 At finished=true or a blocker starting with オーナー確認： or オーナー確認:, check can return
 `next=work` and one `request` message ID. Unread addressed messages take
 priority. Otherwise the reminder favors unstarted requests, then urgent

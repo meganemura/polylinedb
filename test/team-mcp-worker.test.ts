@@ -2778,6 +2778,83 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims').get()?.n,1);
   });
 
+  it('refuses the next work until the requests to an agent are answered',async t=>{
+    const {root,register,env,owner,sqlite,project}=await retirementFixture(t);
+    const dev=await register('dev');
+    const issue=async()=>(await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'pd',request_id:randomUUID(),body:'Work'})).json.issue.id as string;
+    const [current,next,later]=[await issue(),await issue(),await issue()];
+    const incarnation=(await callHttp(env,owner,{op:'show',id:current})).json.claim.store_incarnation;
+    const session=String(sqlite.prepare("SELECT session_id FROM agent_sessions WHERE name='dev'").get()!.session_id);
+    const claim=async(issue_id:string,session_id=session)=>(await callHttp(env,owner,{op:'claim_acquire',issue_id,incarnation,session_id,request_id:randomUUID(),ttl:30})).json;
+    const ask=async(extra={})=>(await root('send',{room:'work',kind:'request',mentions:['dev'],body:'Private question',...extra})).message as number;
+    const age=(id:number)=>sqlite.prepare('UPDATE room_messages SET sent_at=sent_at-700000 WHERE id=?').run(id);
+    await dev('check',{task:`${current}: start`});
+    assert.ok((await claim(current)).claim_receipt);
+
+    // A request that just arrived waits for the break. An old or urgent one does not.
+    const first=await ask();
+    await dev('check',{task:`${next}: start`});
+    await dev('check',{task:`${current}: again`});
+    age(first);
+    const refused=(await dev('check',{task:`${next}: start`},true)).error;
+    assert.equal(refused.code,'requests_waiting');
+    assert.match(refused.message,new RegExp(`Answer 1 waiting request before new work: ${first} from chief\\.`));
+    assert.doesNotMatch(refused.message,/Private question/);
+    assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()!.task,`${current}: again`);
+    const blocked=await claim(next);
+    assert.equal(blocked.error.code,'requests_waiting');
+    assert.equal(blocked.error.details,undefined);
+
+    // Current work, its handoff and every way to answer stay open.
+    await dev('check',{task:`${current}: next to ${next}`});
+    await dev('check',{task:'Answer the waiting requests'});
+    assert.ok((await claim(current)).error.code!=='requests_waiting');
+    await dev('check',{finished:true});
+    await dev('check',{task:`${current}: back to it`});
+    assert.ok((await claim(next,randomUUID())).claim_receipt,'a session without an agent');
+
+    // A reply answers, and so does a start until its estimate passes.
+    await dev('inbox');
+    await dev('send',{room:'work',body:'Yes',reply_to:first});
+    const original=sqlite.prepare('SELECT send_key FROM room_messages WHERE id=?').get(first)!.send_key as string;
+    const key=(value:string)=>sqlite.prepare('UPDATE room_messages SET send_key=? WHERE id=?').run(value,first);
+    key('mission-review:1:Build');
+    await dev('check',{task:`${later}: start`},true);
+    key(original);
+    await dev('check',{task:`${later}: start`});
+    await dev('check',{task:`${current}: again`});
+    const second=await ask({urgency:'now'});
+    await dev('check',{task:`${later}: start`},true);
+    await dev('inbox');
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+60000});
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+90000},true);
+    await dev('check',{task:`${later}: start`});
+    await dev('check',{task:`${current}: again`});
+    sqlite.prepare('UPDATE room_delivery SET expected=1 WHERE message=?').run(second);
+    await dev('send',{room:'work',body:'Later',reply_to:second});
+    await dev('check',{task:`${later}: start`},true);
+    await dev('request_update',{message:second,state:'started',expected:Date.now()+60000});
+    await dev('check',{task:`${later}: start`});
+  });
+
+  it('answers several read requests in one call, all or none',async t=>{
+    const {root,register}=await retirementFixture(t);
+    const dev=await register('dev'),peer=await register('peer');
+    const ask=async(name='dev')=>(await root('send',{room:'work',kind:'request',mentions:[name],body:'Old'})).message as number;
+    const ids=[await ask(),await ask()];
+    await dev('request_update',{messages:ids,state:'declined'},true);
+    await dev('inbox');
+    const foreign=await ask('peer');
+    await peer('inbox');
+    await dev('request_update',{messages:[...ids,foreign],state:'done'},true);
+    for (const bad of [{state:'done'},{message:ids[0],messages:ids,state:'done'},{messages:ids,state:'started',expected:Date.now()+60000}])
+      await dev('request_update',bad,true);
+    assert.equal((await root('check',{message:ids[0]})).done,0);
+    assert.deepEqual((await dev('request_update',{messages:ids,state:'done'})).messages,ids);
+    assert.equal((await root('check',{message:ids[1]})).done,1);
+    assert.equal((await root('check',{message:foreign})).done,0);
+  });
+
   it('suggests just one remaining addressed request at a stop without changing receipts',async t=>{
     const {root,register}=await retirementFixture(t);
     const dev=await register('dev');

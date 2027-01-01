@@ -13,6 +13,9 @@ import { roomProject, focusedBoard, teamBoard, comment, joinRole, appoint, rewri
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
 import { requestWaits } from './waits.ts';
+import { requireAnswersForTask } from './unanswered.ts';
+
+export { requireAnswersForClaim } from './unanswered.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
@@ -79,7 +82,7 @@ export const roomTools = [
   tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
     agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
   }, ['agent','kind','room']),
-  tool('check', 'At milestones or changes, leaders may add signal_role, signal (🟢 proceed using the existing value "blue", 🟡 yellow risk, 🔴 red decision needed), progress against criteria, evidence and need (required for risk or decision). Optional percent (0-100) requires target defining 100% and evidence beyond counts. Report early for help. Only saved_signal confirms a new report. Do not retry automatically if absent. Never grants permission. Read urgent_only inbox on next=read during work. Use at_break=true to include deferred mail. Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
+  tool('check', 'At milestones or changes, leaders may add signal_role, signal (🟢 proceed using the existing value "blue", 🟡 yellow risk, 🔴 red decision needed), progress against criteria, evidence and need (required for risk or decision). Optional percent (0-100) requires target defining 100% and evidence beyond counts. Report early for help. Only saved_signal confirms a new report. Do not retry automatically if absent. Never grants permission. Read urgent_only inbox on next=read during work. Use at_break=true to include deferred mail. Report task (include issue ID), blocker or resolved=true. A task that names another issue is refused with requests_waiting while requests to you lack an answer. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
     known_practices:{type:'array',maxItems:1024,uniqueItems:true,items:identity.session_id},
     known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
     signal_role:line, percent:{...number,minimum:0,maximum:100}, target:line, signal:choice('blue','yellow','red'), progress:line, evidence:line, need:line,
@@ -90,14 +93,15 @@ export const roomTools = [
   tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true returns urgent messages and replies to you in full and marks returned room copies read. Add message to reopen one you already read in full, also one addressed to you.', {
     message:number, urgent_only: {type:'boolean'}, other: { type: 'boolean' },
   }),
-  tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions. reply_to must be visible in this room. Do not blindly retry.', {
+  tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions, and a recipient must answer each before it takes new work. Send news as a notice. reply_to must be visible in this room. Do not blindly retry.', {
     room: label, body: { type: 'string', maxLength: 4000, minLength: 1 },
     mentions: { type: 'array', items: label, maxItems: 32 }, urgency: choice('now','break'),
     kind: choice('notice','request'), reply_to: number, direct: { type: 'boolean' },
   }, ['room','body']),
-  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it. A uniquely registered sender can withdraw an unread request for one recipient with state withdrawn and recipient.', {
-    message: number, state: choice('started','done','declined','withdrawn'), expected: number, recipient: label,
-  }, ['message','state']),
+  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it. Pass messages (1-25 distinct read requests) instead of message to mark several done or declined at once, all or none. A started request past its estimate can be started again with a new one. A uniquely registered sender can withdraw an unread request for one recipient with state withdrawn and recipient.', {
+    message: number, messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
+    state: choice('started','done','declined','withdrawn'), expected: number, recipient: label,
+  }, ['state']),
 ];
 
 // A refusal names the argument and its rule, so that the caller repairs the
@@ -328,8 +332,9 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     if (args.finished && (args.task || args.blocker)) invalid('finished=true clears task and blocker: omit both');
     if (args.resolved && args.blocker) invalid('resolved=true clears the blocker: omit blocker');
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
-    const context = await projectContext(db,current,[focus],args.known_context);
     const prior = String(tags.rows[0].task ?? '');
+    if (args.task) await requireAnswersForTask(db,{actor,session:session_id},prior,args.task);
+    const context = await projectContext(db,current,[focus],args.known_context);
     const repeatedWait = args.task === prior && /(?:CI\s*待ち|完了待ち|waiting for CI)\s*[。.!]?$/iu.test(prior);
     const scope = {roomKey:project,project:current,actor,session:session_id,previousTask:args.task ?? prior,repeatedWait};
     const check = async () => {
@@ -379,6 +384,8 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
   if (name === 'request_update') {
     const { state, expected } = args;
+    if ((message === undefined) === (args.messages === undefined)) invalid('Pass message or messages, not both');
+    if (args.messages && state !== 'done' && state !== 'declined') invalid('messages needs state done or declined');
     if ((state === 'started') !== (expected !== undefined)) invalid('started needs expected in Unix milliseconds, and the other states go without it');
     if ((state === 'withdrawn') !== (args.recipient !== undefined)) invalid('withdrawn needs recipient, and the other states go without it');
     if (state === 'withdrawn') {
@@ -398,16 +405,22 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
       return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
     }
+    // One request that cannot change keeps the whole list as it was, so a
+    // corrected call can name the same list again.
+    const ids = JSON.stringify(args.messages ?? [message]);
+    const now = Date.now();
+    const open = `reader=? AND message IN (SELECT value FROM json_each(?)) AND read_at IS NOT NULL
+      AND (state='delivered' OR (state='started' AND (? IN ('done','declined') OR expected<?)))`;
     const [updated, counts] = await db.batch([{
-      sql: `UPDATE room_delivery SET state=?,expected=? WHERE message=? AND reader=? AND read_at IS NOT NULL
-        AND (state='delivered' OR (state='started' AND ? IN ('done','declined'))) RETURNING state`,
-      params: [state,expected ?? null,message!,id,state],
+      sql: `UPDATE room_delivery SET state=?,expected=? WHERE ${open}
+        AND (SELECT count(*) FROM room_delivery WHERE ${open})=json_array_length(?) RETURNING state`,
+      params: [state,expected ?? null,id,ids,state,now,id,ids,state,now,ids],
     }, unreadCounts(id), ...state === 'started' ? [{
       sql:`UPDATE agent_tags SET status=NULL,last_check=? WHERE id=? AND changes()=1 AND substr(status,1,1)=char(10)`,
       params:[Date.now(),id],
     }] : []]);
     if (!updated.rows.length) throw new PolylinedbError('request_conflict','Read an open request addressed to you first.',409);
-    return { message,state, ...summary(counts.rows[0]) };
+    return { ...(args.messages ? {messages:args.messages} : {message}),state, ...summary(counts.rows[0]) };
   }
   if (name !== 'send') invalid();
   const names = [...new Set(args.mentions)];
