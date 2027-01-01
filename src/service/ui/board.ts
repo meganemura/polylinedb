@@ -446,12 +446,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const scopeName = memberName ?? department;
   const historyRows = manage && project && scopeName ? await pullHistory(db,project,memberName ? 'agent':'role',scopeName) : [];
   const pullList = manage && scopeName ? `<section class="pulls"><h2>Pull requests</h2>
-    <small>登録前の分は含みません。最終確認時点の状態です。</small>
+    <small>${historyRows.length ? '担当が分かった分だけです。最終確認時点の状態です。' : '担当が分かった PR はまだありません。'}</small>
     ${['draft','open','merged','closed','unknown'].map((key,index)=>{
       const entries = historyRows.filter(row=>row.bucket===key);
       const label = ['下書き','オープン','マージ済み','未マージで終了','未確認'][index];
       const total = Number(entries[0]?.total ?? 0);
-      if (!total) return key==='unknown' ? '' : `<span>${label} 0</span>`;
+      if (!total) return '';
       return `<details><summary>${label} ${total}件</summary>
         ${total>10?'<small>直近の10件</small>':''}
         ${entries.map(row=>`<p><a rel="noreferrer" href="https://github.com/${text(row.repository)}/pull/${Number(row.number)}">${text(row.repository)}#${Number(row.number)}</a>
