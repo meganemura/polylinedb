@@ -119,7 +119,7 @@ async function fixture(t: TestContext,{tables = true} = {}) {
       body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
     return (await response.json() as any).issue.id as string;
   };
-  return {sqlite,chief,typist,post,get,define,count,issue};
+  return {caller,sqlite,chief,typist,post,get,define,count,issue};
 }
 const typed = {metric:'Typed share',confirms:'How much of the code has a type',method:'Value coverage of all places',unit:'%',direction:'up'};
 const wrong = {metric:'Wrong types',confirms:'No type is false',method:'Count of false types',unit:'件',direction:'down'};
@@ -310,4 +310,49 @@ it('orders the issues of a department inside one priority and keeps every change
   assert.deepEqual(await offeredTo('HQ'),[]);
   sqlite.prepare('UPDATE departments SET closed=?,successor=NULL WHERE name=?').run(now,'Trust');
   assert.deepEqual((await offeredTo('HQ')).map(([id]: [string])=>id).sort(),[urgent,a,b,other].sort());
+});
+
+it('department renames preserve membership, ancestry and former names', async t=>{
+  const {sqlite,chief,typist,caller,count,issue} = await fixture(t);
+  sqlite.exec(load('department-renames'));
+  const rename = 'team_role_update', edit = {role:'Types',new_name:'Languages'};
+  const approval = {owner_words:'Rename HQ to Mission Control',approved_at:Date.now()};
+  const root = {role:'HQ',new_name:'Mission Control'};
+  const before = sqlite.prepare('SELECT id,parent FROM departments WHERE name=?').get('Types');
+  const counts = () => ['board_roles','board_members','staffing_jobs','departments'].map(count);
+  const ticket = await issue('Keep the department');
+  await typist('department',{action:'assign',role:'Types',issues:[ticket]});
+  await typist('department',{action:'define',...typed});
+  await typist('department',{action:'define',...wrong});
+  await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',pair:'Wrong types',reason:'Mission'});
+  await typist('team_role_update',{role:'Types',scope:'role',slot:1,practice:'Check',source:'Lead',decided_on:'2026-12-31'});
+  sqlite.prepare("INSERT INTO memories VALUES ('team-m1','1',?,'Role handoff: Types','Types',1,'today','a','today','a')").run(project);
+  sqlite.prepare("INSERT INTO room_messages(project,room,topic,kind,send_key,writer,body,sent_at,urgency) SELECT project,room,'mission-review:Types','notice','historic',agent,'Types',1,'break' FROM room_members LIMIT 1").run();
+  const original = counts();
+  await typist(rename,edit,true);
+  await chief(rename,{...edit,new_name:'Tools'},true);
+  await chief(rename,{...edit,mission:'Other'},true);
+  await chief(rename,root,true);
+  await typist(rename,{...root,...approval},true);
+  assert.equal(count('department_renames'),0);
+  await chief(rename,{...root,...approval});
+  await chief(rename,edit);
+  await chief(rename,{role:'Languages',new_name:'Syntax'});
+  await chief(rename,{role:'Tools',new_name:'Types'},true);
+  assert.deepEqual(counts(),original);
+  assert.deepEqual(sqlite.prepare('SELECT id,parent FROM departments WHERE name=?').get('Syntax'),before);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.equal(count('department_renames'),3);
+  assert.equal(sqlite.prepare('SELECT owner_words FROM department_renames WHERE old_name=?').get('HQ')!.owner_words,approval.owner_words);
+  assert.equal(count("role_practices WHERE role='Syntax'"),1);
+  assert.equal(count("memories WHERE title='Role handoff: Syntax' AND version=3 AND body='Types'"),1);
+  assert.equal(count("room_messages WHERE topic='mission-review:Syntax' AND body='Types'"),1);
+  assert.ok(JSON.stringify(await typist('department',{action:'issues',role:'Syntax'})).includes(ticket));
+  assert.ok(JSON.stringify(await typist('department',{action:'metrics',role:'Syntax'})).includes('Typed share'));
+  const guest = caller();
+  assert.equal((await guest('pd_run',{role:'Types'})).choices[0].role,'Syntax');
+  await guest('agent_register',{agent:'guest',kind:'codex',room:'general'});
+  await guest('team_role_join',{role:'Types'});
+  assert.equal(count("board_members WHERE role='Syntax'"),2);
+  assert.equal(count("board_roles WHERE parent='Mission Control'"),3);
 });

@@ -323,6 +323,8 @@ try {
   await database.batch(launches.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const metrics = await readFile(new URL('../migrations/metrics.sql', import.meta.url), 'utf8');
   await database.batch(metrics.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const renames = await readFile(new URL('../migrations/department-renames.sql', import.meta.url), 'utf8');
+  await database.batch(renames.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -482,6 +484,8 @@ try {
   assert.equal(record((await roomCall('lead','pd_run')).paused).successor,'reviewer');
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
+  await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering',approved_at:Date.now()});
+  assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
   const moved = await roomCall('dev','check',{project:'source-board'});
