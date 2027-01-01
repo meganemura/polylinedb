@@ -2144,6 +2144,69 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(page,/に記録/);
   });
 
+  it('alerts only the immediate leader once at a break without consuming a standby request',async t=>{
+    const {root,register,approve,sqlite}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const lead=await register('lead'),dev=await register('dev');
+    await lead('team_role_join',{role:'Build'});
+    await dev('team_role_join',{role:'Build'});
+    const ask=async(name:string)=>(await root('send',{room:'work',kind:'request',direct:true,mentions:[name],body:'Private review'})).message;
+    const check=async(call:typeof root)=>(await call('check',{at_break:true})).standby_attention;
+    const age=()=>sqlite.exec("UPDATE agent_tags SET last_check=1 WHERE name IN ('dev','lead'); UPDATE room_messages SET sent_at=1 WHERE kind='request'");
+    await dev('check',{finished:true,standby:'手空き：次の依頼'});
+    const first=await ask('dev');
+    age();
+    assert.equal(await check(lead),undefined,'older store');
+    sqlite.exec(readFileSync(new URL('../migrations/standby-notices.sql',import.meta.url),'utf8'));
+    assert.equal(await check(root),undefined);
+    assert.equal((await lead('check')).standby_attention,undefined);
+    assert.deepEqual(await check(lead),['dev']);
+    assert.equal(await check(lead),undefined);
+    assert.equal((await dev('inbox')).messages[0].id,first);
+    await dev('request_update',{message:first,state:'done'});
+    await dev('check',{finished:true,standby:'手空き：次の依頼',next_check:Date.now()+3600000});
+    await ask('dev');
+    age();
+    assert.equal(await check(lead),undefined);
+    sqlite.exec("UPDATE agent_tags SET next_check=1 WHERE name='dev'");
+    assert.deepEqual(await check(lead),['dev']);
+    await lead('check',{finished:true,standby:'休止中：休暇'});
+    await ask('lead');
+    age();
+    assert.equal(await check(root),undefined);
+    await lead('check',{finished:true,standby:'手空き：次の依頼'});
+    assert.equal(await check(root),undefined);
+    age();
+    assert.deepEqual(await check(root),['lead']);
+  });
+
+  it('flags a missed request only after prolonged silence on a reported task',async t=>{
+    const {root,register,approve,sqlite}=await retirementFixture(t);
+    await approve('Build','HQ');
+    const lead=await register('lead'),dev=await register('dev');
+    await lead('team_role_join',{role:'Build'});
+    await dev('team_role_join',{role:'Build'});
+    sqlite.exec(readFileSync(new URL('../migrations/standby-notices.sql',import.meta.url),'utf8'));
+    await dev('check',{task:'Review pending'});
+    const {message}=await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Follow up'});
+    const notice=async()=>(await lead('check',{at_break:true})).standby_attention;
+    const sent=(minutes:number)=>sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-minutes*60000,message);
+    sqlite.exec("UPDATE agent_tags SET last_check=1 WHERE name='dev'");
+    sent(25);
+    assert.equal(await notice(),undefined);
+    sent(31);
+    sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE name='dev'").run(Date.now()-20*60000);
+    assert.equal(await notice(),undefined,'later room contact');
+    sqlite.prepare("UPDATE agent_tags SET last_check=1,next_check=? WHERE name='dev'").run(Date.now()+3600000);
+    assert.equal(await notice(),undefined,'scheduled check');
+    sqlite.exec("UPDATE agent_tags SET next_check=NULL,status='busy' WHERE name='dev'");
+    assert.equal(await notice(),undefined,'explicit status');
+    sqlite.exec("UPDATE agent_tags SET status=NULL WHERE name='dev'");
+    assert.deepEqual(await notice(),['dev']);
+    assert.equal(await notice(),undefined);
+    assert.equal((await dev('inbox')).messages[0].id,message);
+  });
+
   it('keeps declared standby visible and flags unanswered requests across shared rosters', async t => {
     const {root,register,sqlite,env,owner,project} = await retirementFixture(t);
     const dev = await register('dev');
