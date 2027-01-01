@@ -320,6 +320,11 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### How long requests wait for a first read
+
+- `team_board` with `full:true` returns `waits`: `hours`, then `recent`, `previous` and `roles`, each with `requests`, `unread` and `median_first_read_seconds` (null when none was read). Withdrawn requests are left out.
+- No SQL file, no new tool or input field.
+
 ### Read an addressed message again
 
 - `inbox` with `other:true` and `message` returns any message this session's agent already read. Until now it returned only room copies, and an addressed message gave an empty list.
@@ -330,7 +335,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 - An `invalid_input` from a room or team tool names the argument and its rule: the type, the length with the length sent, the range, the choices, or the fields that go together. The conditions and the error code are unchanged.
 - `send` lists the `mentions` that the room does not reach. `inbox` with `message` alone says that it needs `other=true`. `request_update` says which states need `expected` or `recipient`.
-- The messages never repeat sent text, except the names in `mentions`.
+- The messages never repeat sent text, except the names in `mentions` and the names of unknown fields.
 - The notice of a recorded pause gives the reason last. No SQL file, no new tool or field.
 
 ### The ground line and recorded pauses

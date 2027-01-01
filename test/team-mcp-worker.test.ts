@@ -2994,6 +2994,37 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(historical,/Faster/);
     assert.doesNotMatch(historical,/Build 継続 /);
   });
+  it('measures how long requests waited beside the unread ones',async t=>{
+    const {root,register,approve,sqlite}=await retirementFixture(t);
+    const empty={requests:0,unread:0,median_first_read_seconds:null};
+    assert.deepEqual((await root('team_board',{full:true})).waits,{hours:24,recent:empty,previous:empty,roles:[]});
+    await approve('Build','HQ');
+    const dev=await register('dev');
+    await register('guest');
+    await dev('team_role_join',{role:'Build'});
+    const ask=async(mentions:string[],hoursAgo:number,readAfter:number|null)=>{
+      const {message}=await root('send',{room:'work',kind:'request',mentions,body:'Please look'});
+      const sent=Date.now()-hoursAgo*3_600_000;
+      sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(sent,message);
+      sqlite.prepare('UPDATE room_delivery SET read_at=? WHERE message=? AND addressed=1').run(readAfter===null?null:sent+readAfter*1000,message);
+      return message;
+    };
+    await ask(['dev'],1,10);
+    await ask(['dev'],2,40);
+    await ask(['dev','guest'],3,100);
+    await ask(['dev'],4,null);
+    await ask(['dev'],30,600);
+    await ask(['dev'],60,9);
+    const withdrawn=await ask(['dev'],1,null);
+    await root('request_update',{message:withdrawn,state:'withdrawn',recipient:'dev'});
+    await root('send',{room:'work',mentions:['dev'],body:'A notice'});
+    const {waits}=await root('team_board',{full:true});
+    assert.deepEqual(waits,{hours:24,
+      recent:{requests:5,unread:1,median_first_read_seconds:70},
+      previous:{requests:1,unread:0,median_first_read_seconds:600},
+      roles:[{role:'Build',requests:4,unread:1,median_first_read_seconds:40},{role:null,requests:1,unread:0,median_first_read_seconds:100}]});
+    assert.equal('waits' in await root('team_board'),false);
+  });
   it('says which argument to repair without repeating private text',async t=>{
     const {root,register,sqlite}=await retirementFixture(t);
     await register('dev');

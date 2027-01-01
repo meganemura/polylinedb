@@ -370,6 +370,13 @@ there is no matching recipient or the server predates this feature.
 Both can appear for different readers. Never add these durations together
 or treat a missed estimate as proof that work stopped.
 
+`team_board` with `full:true` returns `waits` for the whole project: for the last
+24 hours (`recent`), the 24 hours before (`previous`) and each role of the recent
+readers (`roles`), the addressed `requests`, those still `unread`, and
+`median_first_read_seconds`, null when none was read. A request to two agents
+counts twice, and a withdrawn one not at all. Members without a role stand under
+a null role.
+
 Compare the median first read time over equal windows and include the counts
 of undelivered and still unread requests. An inbox read only shows retrieval.
 Use started, done and declined to tell whether anyone accepted or finished.

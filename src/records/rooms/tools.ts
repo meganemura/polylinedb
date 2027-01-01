@@ -12,6 +12,7 @@ import { runContext, decideJob, propose, reorganize } from './staffing.ts';
 import { roomProject, focusedBoard, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError, requireFields } from '../store/errors.ts';
+import { requestWaits } from './waits.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
 const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
@@ -283,7 +284,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'forum') return forum(db,project,current,who,id,args as unknown as Record<string,unknown>);
   if (name === 'team_pull_register') return registerPull(db,project,who,args.role!,args.url!);
   if (name === 'team_board') {
-    if (args.full) return {...await teamBoard(db,project),project:current};
+    if (args.full) return {...await teamBoard(db,project),project:current,waits:await requestWaits(db,project)};
     return {project:current,language:tags.rows[0].language ?? 'ja',...await focusedBoard(db,project,id,agent)};
   }
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
@@ -428,7 +429,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     const absent = names.filter(name => !reached.has(name));
     if (!reached.has(agent)) invalid('room: you are not a member of it');
     if (absent.length) invalid(`mentions: not receiving mail in this room: ${absent.join(', ')}`);
-    invalid('mentions: several of these names reach one member, or one of them is you');
+    invalid('mentions: leave out your own earlier name');
   }
   if (args.reply_to) {
     const [parent] = await db.batch([{
