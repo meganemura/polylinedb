@@ -86,7 +86,7 @@ export const roomTools = [
     done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
     messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
   }),
-  tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true returns urgent messages and replies to you in full and marks returned room copies read. Add message to reopen one of your previews in full.', {
+  tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true returns urgent messages and replies to you in full and marks returned room copies read. Add message to reopen one you already read in full, also one addressed to you.', {
     message:number, urgent_only: {type:'boolean'}, other: { type: 'boolean' },
   }),
   tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions. reply_to must be visible in this room. Do not blindly retry.', {
@@ -372,8 +372,8 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
   if (name === 'inbox') {
     if (args.other && args.urgent_only) invalid('Pass other or urgent_only, not both');
-    if (message && !args.other) invalid('message reopens a preview and needs other=true');
-    if (message) return session.openPreview(message);
+    if (message && !args.other) invalid('message reopens what you already read and needs other=true');
+    if (message) return session.reopen(message);
     return session.inbox(!args.other,args.urgent_only);
   }
   if (name === 'request_update') {

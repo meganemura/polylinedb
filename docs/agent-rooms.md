@@ -265,9 +265,11 @@ trust domains.
    the ID, writer, room, kind, urgency, reply_to and up to 80 Unicode code
    points of the first nonblank line. Only the returned copies are marked read.
    Follow `other` for more.
-   To read a relevant preview in full, call `inbox` with `other:true` and its
-   ID as `message`. This returns only a previously read broadcast copy for
-   this recipient. It leaves other messages and request receipts untouched.
+   To read a preview in full, or a message again after your conversation was
+   compacted, call `inbox` with `other:true` and its ID as `message`. This
+   returns a room copy or an addressed message that this recipient already
+   read, with `state` and `expected` for a request. It returns nothing for an
+   unread or foreign message and changes no receipt or request.
    Refresh older connectors before using the new fields.
 5. For a request, call `request_update` with the message number in `message`,
    `state:"started"` and `expected` in Unix milliseconds. Finish with `done` or

@@ -94,6 +94,7 @@ Follow request pagination as needed. This is a reminder, never permission.
 If that request also waits, consider other authorized work in this turn.
 Do not poll check for another suggestion or resubmit finished in a loop.
 On resume, inspect unfinished requests even if the inbox is empty.
+Reopen a message you read with inbox other=true and its ID as message.
 For an unstaffed role, leave a reference on its designated handoff issue
 and alert the parent leader. New members do not receive old room broadcasts.
 When a request is redundant, its unique sender may use request_update with

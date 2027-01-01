@@ -2824,8 +2824,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(copies.messages[2].truncated,true);
   });
 
-  it('opens a room preview only through its own non-addressed read receipt',async t=>{
-    const {root,register}=await retirementFixture(t);
+  it('reopens only what the reader already read, without moving a receipt',async t=>{
+    const {root,register,sqlite}=await retirementFixture(t);
     const dev=await register('dev'),review=await register('review'),other=await register('other');
     const body='📌'.repeat(81)+'\nFull details';
     const {message}=await root('send',{room:'work',kind:'request',mentions:['dev'],body});
@@ -2843,7 +2843,17 @@ describe('agent rooms over authenticated MCP', () => {
     assert.deepEqual((await dev('inbox',open)).messages,[]);
     assert.equal((await dev('check')).unread,1);
     assert.equal((await dev('inbox')).messages[0].body,body);
-    assert.deepEqual((await dev('inbox',open)).messages,[]);
+    // A request stays readable through its whole life, and reading it again moves nothing.
+    const receipt=()=>sqlite.prepare('SELECT * FROM room_delivery WHERE message=? ORDER BY reader').all(message);
+    const before=receipt();
+    const [again]=(await dev('inbox',open)).messages;
+    assert.deepEqual([again.id,again.writer,again.body,again.state,again.expected],[message,'chief',body,'delivered',undefined]);
+    assert.deepEqual(receipt(),before);
+    const expected=Date.now()+60_000;
+    await dev('request_update',{message,state:'started',expected});
+    assert.deepEqual((await dev('inbox',open)).messages.map((m:{state:string;expected:number})=>[m.state,m.expected]),[['started',expected]]);
+    await dev('request_update',{message,state:'done'});
+    assert.equal((await dev('inbox',open)).messages[0].state,'done');
     await review('inbox',{message},true);
     await review('inbox',{...open,urgent_only:true},true);
     const direct=await root('send',{room:'work',direct:true,mentions:['dev'],body:'Direct'});

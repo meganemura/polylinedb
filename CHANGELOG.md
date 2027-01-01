@@ -320,6 +320,12 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Read an addressed message again
+
+- `inbox` with `other:true` and `message` returns any message this session's agent already read. Until now it returned only room copies, and an addressed message gave an empty list.
+- A reopened request carries `state`, and `expected` while it is started. Reopening changes no read time, request state or count. An unread or foreign message still gives an empty list.
+- No SQL file, no new tool or input field.
+
 ### Refused room calls say what to repair
 
 - An `invalid_input` from a room or team tool names the argument and its rule: the type, the length with the length sent, the range, the choices, or the fields that go together. The conditions and the error code are unchanged.
