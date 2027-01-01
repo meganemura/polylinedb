@@ -393,12 +393,12 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;
-export function projectPage(page: { tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
+export function projectPage(page: { departments?: readonly string[]; tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
   const now = page.filters;
   const href = (change: { [K in keyof ProjectFilters]: ProjectFilters[K] | undefined }, tool = page.tool) => {
     const next = { ...now, ...change };
     const params = new URLSearchParams();
-    for (const name of ['status', 'label', 'priority', 'work', 'agent', 'words'] as const) if (next[name] !== undefined) params.set(name, String(next[name]));
+    for (const name of ['status', 'label', 'priority', 'work', 'agent', 'department', 'words'] as const) if (next[name] !== undefined) params.set(name, String(next[name]));
     if (next.newest) params.set('order', 'updated');
     const query = params.toString();
     return `${projectHref(tool, page.project)}${query === '' ? '' : `?${query}`}`;
@@ -419,12 +419,13 @@ export function projectPage(page: { tools: string[]; tool: string | null; projec
   const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${kept('status')}${kept('label')}`
     + choice('priority', 'Priority', [['', 'Any'], ...[0, 1, 2, 3, 4].map(value => [String(value), `P${value}`] as const)], now.priority === undefined ? '' : String(now.priority))
     + choice('work', 'Work', [['', 'Any'], ['claimed', 'In progress by an agent'], ['waiting', 'Waiting on another issue'], ['free', 'Free to take']], now.work ?? '')
+    + (page.departments?.length || now.department ? choice('department', 'Department', [['', 'Any'], ...[...new Set([...page.departments ?? [], ...now.department ? [now.department] : []])].map(name => [escape(name), escape(name)] as const)], escape(now.department ?? '')) : '')
     + words('agent', 'Agent', 'e.g. claude-pd') + words('words', 'Words or issue id', 'e.g. rooms')
     + choice('order', 'Order', [['', 'Priority first'], ['updated', 'Newest update first']], now.newest ? 'updated' : '')
     + '<button class="btn sm">Show</button></form>';
   // Folded, so the issues start on the first screen of a phone. The closed line still says what narrows the list.
   const workWords = { claimed: 'in progress by an agent', waiting: 'waiting on another issue', free: 'free to take' } as const;
-  const chosen = [now.label, now.priority === undefined ? undefined : `P${now.priority}`, now.work && workWords[now.work], now.agent, now.words && `“${now.words}”`, now.newest && 'newest update first'].filter(Boolean);
+  const chosen = [now.label, now.priority === undefined ? undefined : `P${now.priority}`, now.work && workWords[now.work], now.agent, now.department, now.words && `“${now.words}”`, now.newest && 'newest update first'].filter(Boolean);
   const more = `<details class="filter-box"><summary class="btn sm ghost">More filters${chosen.length === 0 ? '' : escape(`: ${chosen.join(' · ')}`)}</summary>${marks}${narrow}</details>`
     + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}">Clear filters</a></div>`);
   const rows = page.issues.map(row => {

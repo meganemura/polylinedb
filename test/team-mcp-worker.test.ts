@@ -120,7 +120,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
         return result.json.result.tools.map((tool: { name: string }) => tool.name) as string[];
       };
       const writer = await list(await makeJwt('alice'));
-      assert.equal(writer.length,39);
+      assert.equal(writer.length,40);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
       assert.ok(!writer.includes('dependency_owner_waits'));
