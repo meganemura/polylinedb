@@ -1680,6 +1680,12 @@ describe('agent rooms over authenticated MCP', () => {
     };
     const page=await run({guide:'start'});
     assert.match(page.body,/## Authority/);
+    assert.match(page.body,/department with action record/);
+    const guidance=(await run({guide:'transitions'})).body;
+    assert.match(guidance,/department with action record[^]*measured_at[^]*evidence/);
+    assert.match(guidance,/reason without value/);
+    assert.match(guidance,/direct\s+kind=request[^]*without credentials[^]*their own session[^]*Return the ID/);
+    assert.doesNotMatch(guidance,/shared memory Project metrics/);
     assert.deepEqual(await run({guide:'start',known_version:page.version}),{page:'start',version:page.version,unchanged:true});
     assert.match(page.body,/On resume, report the agent name and role/);
     // A Codex conversation retaining the previous production start page.
