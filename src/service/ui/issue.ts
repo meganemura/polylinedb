@@ -16,24 +16,38 @@ const panels: readonly (readonly [string,readonly RegExp[]])[] = [
 ];
 const condition = /^(終わりの条件|完了(の)?条件|done when|acceptance criteria)$/i;
 
+/** The line that closes a code block opened at `at`, or -1. Marks that close on their own line, or never, open nothing. */
+function blockEnd(lines: readonly string[], at: number): number {
+  return /^\s*```[^`]*$/.test(lines[at]!) ? lines.findIndex((line,index) => index>at && /^\s*```\s*$/.test(line)) : -1;
+}
+
 /** Splits a body at its second-level headings, and at a known heading written as a bare line. Headings inside a code block stay text. */
 export function sections(body: string): { lead: string; parts: Section[] } {
-  const parts: Section[] = [], lead: string[] = [];
-  let fenced = false;
-  for (const line of body.split('\n')) {
-    if (/^\s*```/.test(line)) fenced = !fenced;
+  const parts: Section[] = [], lead: string[] = [], lines = body.split('\n');
+  let closes = -1;
+  lines.forEach((line,at) => {
+    if (at>closes) closes = Math.max(closes,blockEnd(lines,at));
     const bare = plain(line);
-    const name = fenced ? undefined : /^##\s+(.+)$/.exec(line)?.[1]?.trim()
+    const name = at<=closes ? undefined : /^##\s+(.+)$/.exec(line)?.[1]?.trim()
       ?? (bare !== '' && (condition.test(bare) || panels.some(([,names]) => names[0]!.test(bare))) ? line.trim() : undefined);
     if (name !== undefined) parts.push({name,text:''});
     else if (parts.length) parts.at(-1)!.text += line+'\n';
     else lead.push(line);
-  }
+  });
   return {lead:lead.join('\n').trim(),parts:parts.map(({name,text}) => ({name,text:text.trim()}))};
 }
 
-const inline = (text: string): string => text.split(/(`[^`\n]+`)/).map((part,at) => at%2 ? `<code>${escape(part.slice(1,-1))}</code>`
-  : escape(part).replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/https:\/\/[^\s<>"'、。」）)&]+/g,url => `<a href="${url}">${url}</a>`)).join('');
+// Code, then bold, then links. A mark without its partner, or inside a word as in 2**10, is text.
+const marks = /`([^`\n]+)`|(?<![\w*])\*\*(?=[^\s*])([^\n]*?[^\s*])\*\*(?![\w*])|(https:\/\/[^\s<>"'`、。」）)*]+)/g;
+function inline(text: string): string {
+  let out = '', from = 0;
+  for (const found of text.matchAll(marks)) {
+    const [whole,code,bold,url] = found;
+    out += escape(text.slice(from,found.index))+(code !== undefined ? `<code>${escape(code)}</code>` : bold !== undefined ? `<b>${inline(bold)}</b>` : `<a href="${escape(url!)}">${escape(url!)}</a>`);
+    from = found.index+whole.length;
+  }
+  return out+escape(text.slice(from));
+}
 
 /** Shows the few marks agents write: lists, quotes, small headings and code blocks. Everything else stays as it was written. */
 export function written(text: string): string {
@@ -41,25 +55,25 @@ export function written(text: string): string {
   const end = () => { if (list) { out += `</${list}>`; list = ''; } };
   const lines = text.split('\n');
   for (let at = 0;at<lines.length;at++) {
-    const line = lines[at]!;
-    if (/^\s*```/.test(line)) {
+    const line = lines[at]!, closes = blockEnd(lines,at);
+    if (closes>at) {
       end();
-      const code: string[] = [];
-      while (++at<lines.length && !/^\s*```/.test(lines[at]!)) code.push(lines[at]!);
-      out += `<pre>${escape(code.join('\n'))}</pre>`;
+      const label = line.replace(/^\s*```/,'').trim();
+      out += `${label ? `<small>${escape(label)}</small>` : ''}<pre>${escape(lines.slice(at+1,closes).join('\n'))}</pre>`;
+      at = closes;
       continue;
     }
-    const item = /^\s*(?:([-*])|(\d+)\.)\s+(.*)$/.exec(line), heading = /^#{1,6}\s+(.*)$/.exec(line), quote = /^>\s?(.*)$/.exec(line);
+    const item = /^\s*(?:([-*])|(\d+)\.)\s+(.*)$/.exec(line), heading = /^#{1,6}\s+(.*)$/.exec(line), quote = /^>(?:\s(.*))?$/;
     if (item) {
       const kind = item[1] ? 'ul' : 'ol';
-      if (list !== kind) { end(); list = kind; out += item[2] && item[2] !== '1' ? `<ol start="${Number(item[2])}">` : `<${kind}>`; }
-      out += `<li>${inline(item[3]!)}</li>`;
+      if (list !== kind) { end(); list = kind; out += `<${kind}>`; }
+      out += `<li${item[2] ? ` value="${Number(item[2])}"` : ''}>${inline(item[3]!)}</li>`;
       continue;
     }
     end();
-    if (quote) {
-      const said = [quote[1]!];
-      while (lines[at+1]?.startsWith('>')) said.push(lines[++at]!.replace(/^>\s?/,''));
+    if (quote.test(line)) {
+      const said = [quote.exec(line)![1] ?? ''];
+      while (at+1<lines.length && quote.test(lines[at+1]!)) said.push(quote.exec(lines[++at]!)![1] ?? '');
       out += `<blockquote>${said.map(inline).join('<br>')}</blockquote>`;
     } else if (heading) out += `<h4>${inline(heading[1]!)}</h4>`;
     else if (line.trim()) out += `<p>${inline(line)}</p>`;
@@ -68,26 +82,25 @@ export function written(text: string): string {
   return out;
 }
 
-/** The first sentences that fit into a panel, and whether anything was left behind. */
+/** The first sentences that fit into a panel, and whether the whole text says more. Only a bullet, a heading mark or a quote mark before a space goes; numbers stay. */
 export function gist(text: string, limit = 120): { text: string; cut: boolean } {
-  const flat = text.split('\n').map(line => line.replace(/^\s*(?:[-*]|\d+\.|>|#{1,6})\s*/,'').trim()).filter(Boolean);
-  const whole = flat.join('\n').replace(/\*\*|`/g,'');
+  const whole = text.split('\n').map(line => line.trim()).filter(Boolean).join('\n');
   // A full commit hash says nothing to a reader; the first letters name it, and the whole text keeps it.
-  const brief = whole.replace(/\b([0-9a-f]{8})[0-9a-f]{20,}\b/g,'$1');
-  if (brief.length<=limit) return {text:brief,cut:brief !== whole};
+  const brief = whole.split('\n').map(line => line.replace(/^(?:[-*]|>|#{1,6})\s+/,'')).join('\n').replace(/\b([0-9a-f]{8})[0-9a-f]{20,}\b/g,'$1');
+  const more = whole.includes('```') || /[0-9a-f]{28}/.test(whole);
+  if (brief.length<=limit) return {text:brief,cut:more};
   let kept = '';
   for (const sentence of brief.match(/[^。\n]+[。\n]?/g) ?? []) { if (kept && (kept+sentence).length>limit) break; kept += sentence; }
   return {text:kept.length>limit*1.5 ? `${[...kept].slice(0,limit).join('')}…` : kept.trim(),cut:true};
 }
 
-// The writer's own heading stays in reach: a date or a source in it is shown, the rest is its tip.
-const heading = (name: string, from?: Section) => `<h2${from ? ` title="${escape(from.name)}"` : ''}>${name}${from && from.name !== plain(from.name) ? `<small>${escape(from.name)}</small>` : ''}</h2>`;
+// The writer's own heading stays in reach: one that says more than the label is shown, a plain synonym is its tip.
+const heading = (name: string, from?: Section) => `<h2${from ? ` title="${escape(from.name)}"` : ''}>${name}${from && (from.name !== plain(from.name) || from.name.length>8) ? `<small>${escape(from.name)}</small>` : ''}</h2>`;
 const fold = (name: string, inner: string, count = '', open = false, id = '') => `<details class="fold"${id ? ` id="${id}"` : ''}${open ? ' open' : ''}><summary>${icon('chev',true)}<span>${escape(name)}</span><small>${count}</small></summary><div>${inner}</div></details>`;
 
 function historyEntry(comment: Comment, viewer: Viewer, edit: string): string {
   const at = secondsOf(comment.created_at), short = gist(comment.body,160);
-  const more = short.cut || comment.body.includes('```');
-  const text = more ? `<details class="long"><summary><span${lang(short.text)}>${escape(short.text)}</span><small>全文を見る</small></summary><div class="written"${lang(comment.body)}>${written(comment.body)}</div></details>`
+  const text = short.cut ? `<details class="long"><summary><span${lang(short.text)}>${inline(short.text)}</span><small>全文を見る</small></summary><div class="written"${lang(comment.body)}>${written(comment.body)}</div></details>`
     : `<div class="written"${lang(comment.body)}>${written(comment.body)}</div>`;
   const stars = comment.stars ? ` <small>★${comment.stars}</small>` : '', edited = typeof comment.updated_at === 'string' ? ` <small>編集済み ${timeTag(secondsOf(comment.updated_at),compactTime(secondsOf(comment.updated_at),viewer.zone,viewer.now))}</small>` : '';
   return `<li id="comment-${escape(comment.id)}"><span class="at">${timeTag(at,compactTime(at,viewer.zone,viewer.now))}</span><div><b title="${escape(person(viewer,comment.created_by))}">${escape(comment.handle ?? person(viewer,comment.created_by))}</b>${stars}${edited}${text}${edit}</div></li>`;
@@ -134,6 +147,7 @@ export function issueDetail(view: IssueView, viewer: Viewer, page: { forms: Read
     .flatMap(([name,value]) => value ? [`<span>${name} <b>${escape(value)}</b></span>`] : []).join('');
   const created = secondsOf(issue.created_at), updated = secondsOf(issue.updated_at), labels = issue.labels.filter(label => !label.startsWith('repo:'));
   const record = `<dl class="kv"><dt>作成</dt><dd>${timeTag(created,fullTime(created,viewer.zone))}　${escape(person(viewer,issue.created_by))}</dd><dt>更新</dt><dd>${timeTag(updated,fullTime(updated,viewer.zone))}　${escape(person(viewer,issue.updated_by))}</dd>`
+    + (issue.closed_at == null ? '' : `<dt>完了</dt><dd>${timeTag(secondsOf(issue.closed_at),fullTime(secondsOf(issue.closed_at),viewer.zone))}${issue.closed_by == null ? '' : `　${escape(person(viewer,issue.closed_by))}`}</dd>`)
     + `<dt>種類</dt><dd>${escape(issue.type)}</dd>${labels.length ? `<dt>ラベル</dt><dd class="chips">${labels.map(labelChip).join('')}</dd>` : ''}</dl>`;
   const family = form('family')+form('found');
   const more = [...rest,

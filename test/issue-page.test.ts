@@ -26,13 +26,37 @@ it('answers what, why, where it stands and what comes next, whatever heading the
   assert.doesNotMatch(html,/>Tool</);
 });
 
-it('loses no line of a body, whatever its headings are',()=>{
-  const word = gs.sampledFrom(['alpha','- beta','## なぜ','## Other','次のステップ','```','> gamma','# delta','','1. epsilon']);
+// What a reader sees: the tags are gone, and the edit form, which a reader does not get, is not there.
+const seen = (html: string) => html.replace(/<h2 title="([^"]*)">/g,'$1 ').replace(/<[^>]+>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&amp;','&');
+
+it('loses nothing a reader could miss, whatever a line starts or ends with',()=>{
+  // Each line, and the words that must still be read from it.
+  const line = gs.sampledFrom([['0.8.1 を出す'],['1.5倍'],['-5 度'],['>=5'],['#123'],['2**10 と 3**4'],['**重要** です','重要 です'],['- beta','beta'],['> gamma','gamma'],['`code` x','code x'],
+    ['```done: 3```','done: 3'],['```',''],['## なぜ','なぜ'],['## 完了条件','完了条件'],['## Other','Other'],['現状',''],['# delta','delta'],['a_b < c & d'],['d55969961038b58e69f0a48e10f924680a42817f'],['']] as string[][]);
   hegel.test(testCase => {
-    const words = testCase.draw(gs.arrays(word,{maxSize:12})).map((text,index) => text && !/^(次|```)/.test(text) ? `${text} ${index}x` : text);
-    const html = page(view(['# Title',...words].join('\n')));
-    for (const text of words) { const mark = /\d+x$/.exec(text)?.[0]; if (mark) assert.ok(html.slice(0,html.indexOf('<textarea id="eb"')).includes(mark),`${mark} of ${JSON.stringify(words)}`); }
+    const lines = testCase.draw(gs.arrays(line,{maxSize:12}));
+    const html = seen(page(view(['# Title',...lines.map(([text]) => text)].join('\n')),{role:'reader'}));
+    for (const [text,read] of lines) assert.ok(html.includes(read ?? text!),`${text} of ${JSON.stringify(lines)}`);
   });
+});
+
+it('reads a mark only where it is one',()=>{
+  const why = (text: string) => /<h2[^>]*>背景<\/h2><p[^>]*>([\s\S]*?)<\/p>/.exec(page(view('# T\n\n## 背景\n'+text)))![1];
+  for (const text of ['0.8.1 を出す','1.5倍','-5 度','#123','2**10','2**10 と 3**4']) assert.equal(why(text),text);
+  assert.equal(why('>=5'),'&gt;=5');
+  assert.equal(why('1. a\n5. b'),'1. a\n5. b');
+  assert.equal(why('**重要** です'),'<b>重要</b> です');
+  assert.equal(written('1. a\n5. b'),'<ol><li value="1">a</li><li value="5">b</li></ol>');
+  assert.equal(written('>=5'),'<p>&gt;=5</p>');
+  const inOneLine = '```done: 3```\n## 完了条件\n- One';
+  assert.deepEqual(sections(inOneLine).parts,[{name:'完了条件',text:'- One'}]);
+  assert.match(seen(written('```done: 3```')),/done: 3/);
+  assert.deepEqual(sections('```\nnever closed\n## なぜ\nb').parts,[{name:'なぜ',text:'b'}]);
+  assert.match(written('https://a.example/?a=1&b=2'),/href="https:\/\/a\.example\/\?a=1&amp;b=2"/);
+});
+
+it('says when a done issue was closed and by whom',()=>{
+  assert.match(page(view('# T',{},{status:'closed',closed_at:at,closed_by:'a'})),/<dt>完了<\/dt><dd><time[^>]*>[^<]+<\/time>　Ann<\/dd>/);
 });
 
 it('keeps headings inside a code block as text, and escapes what it formats',()=>{
