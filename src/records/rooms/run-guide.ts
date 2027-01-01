@@ -246,6 +246,8 @@ the lowest role. Each role answers once per round.
 - Answer with action keep and one line of reason. This is a full answer, and it
   still asks the roles below you. Or send action propose with the whole new text.
   The leader above writes it with team_role_update or answers keep.
+- Without team_mission_review in your tool list, request_update with declined
+  means keep. If your session may not answer, it closes only your copy.
 - As the leader above, settle the drafts under mission_reviews_below. The request
   of a role that is vacant, or whose leader is paused, comes to you. Answer it
   with keep or with team_role_update.

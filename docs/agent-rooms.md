@@ -324,8 +324,8 @@ with their senders and projects, and how to answer them.
 
 A request waits when it is addressed to the agent and
 
-- it has neither a state nor a reply from the agent (a mission review needs
-  `team_mission_review`, and a reply does not answer it), and the agent read it,
+- it has neither a state nor a reply from the agent (a reply does not answer a
+  mission review, see [Mission reviews](#mission-reviews)), and the agent read it,
   it is urgent, or it was sent at least 10 minutes ago
 - or it was started and its estimate has passed. A reply does not clear this.
   Finish it, decline it, or start it again with a new `expected`.
@@ -335,6 +335,9 @@ that its current task names first, a forum seat, a task without another issue ID
 `finished`, mail, `request_update`, claim renewal, release and handoff, and
 sessions without a registered agent. Send news as a `notice`, so that only a
 question that needs an answer holds up its recipient.
+
+A mission review or its draft waits only for a session that may answer it. An
+agent that registered again in a new session, or that left the role, goes on.
 
 To clear several old requests, pass `messages` with 1 to 25 IDs you read and
 `state` `done` or `declined` to `request_update`. If one of them cannot
@@ -919,8 +922,17 @@ the leader changes, an open request or draft moves to the inbox of whoever has t
 answer it now and leaves the former one.
 `mission_reviews_below` in `pd_run` lists the open reviews below a leader.
 
-A request cannot be closed with `request_update` or `done_messages` before it is
-answered. When a mission above changes again, a new request replaces an open one,
+A request cannot be marked done with `request_update` or `done_messages` before
+it is answered. `request_update` with `declined` always works, for a connector
+that does not show `team_mission_review` yet, and for a session that may not
+answer. From a session that may answer, it is the same as `keep` without a
+reason, also on a draft, and asks the roles below. From any other session it
+closes only that agent's copy. The review stays open for the leaders above, and
+the copy comes back if the agent has to answer after a change of leaders.
+`missions_kept` in the result names the roles that were answered this way, and is
+empty if only the copy was closed.
+
+When a mission above changes again, a new request replaces an open one,
 and an answer to the old one is refused with `mission_review_conflict`, which
 names the new message. `ask` is refused with the same code while a round below the
 role is open.

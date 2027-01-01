@@ -5,7 +5,7 @@ import { registerPull } from './pulls.ts';
 import { discoverProjects } from './discovery.ts';
 import { relief, recordPause, checkPausedRecipients } from './relief.ts';
 import { takeLaunch, joinLaunch, failLaunch } from './launch.ts';
-import { missionReview, requireAnswered } from './mission-review.ts';
+import { missionReview, requireAnswered, keepDeclined } from './mission-review.ts';
 import { missionText, saveRootMission } from './root-mission.ts';
 import { forum } from './forum.ts';
 import { renameAgent } from './rename.ts';
@@ -447,23 +447,25 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
       return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
     }
-    if (state !== 'started') await requireAnswered(db,id,args.messages ?? [message!]);
+    if (state === 'done') await requireAnswered(db,id,args.messages ?? [message!]);
+    const kept = state === 'declined' ? await keepDeclined(db,project,who,id,args.messages ?? [message!]) : [];
     // One request that cannot change keeps the whole list as it was, so a
     // corrected call can name the same list again.
     const ids = JSON.stringify(args.messages ?? [message]);
     const now = Date.now();
     const open = `reader=? AND message IN (SELECT value FROM json_each(?)) AND read_at IS NOT NULL
       AND (state='delivered' OR (state='started' AND (? IN ('done','declined') OR expected<?)))`;
-    const [updated, counts] = await db.batch([{
+    const [updated, ...rest] = await db.batch([{
       sql: `UPDATE room_delivery SET state=?,expected=? WHERE ${open}
         AND (SELECT count(*) FROM room_delivery WHERE ${open})=json_array_length(?) RETURNING state`,
       params: [state,expected ?? null,id,ids,state,now,id,ids,state,now,ids],
-    }, unreadCounts(id), ...state === 'started' ? [{
+    }, ...kept, unreadCounts(id), ...state === 'started' ? [{
       sql:`UPDATE agent_tags SET status=NULL,last_check=? WHERE id=? AND changes()=1 AND substr(status,1,1)=char(10)`,
       params:[Date.now(),id],
     }] : []]);
     if (!updated.rows.length) throw new PolylinedbError('request_conflict','Read an open request addressed to you first.',409);
-    return { ...(args.messages ? {messages:args.messages} : {message}),state, ...summary(counts.rows[0]) };
+    return { ...(args.messages ? {messages:args.messages} : {message}),state,
+      ...(kept.length ? {missions_kept:rest[0].rows.map(row=>row.role)} : {}), ...summary(rest[kept.length].rows[0]) };
   }
   if (name !== 'send') invalid();
   const names = [...new Set(args.mentions)];

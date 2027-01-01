@@ -2829,11 +2829,6 @@ describe('agent rooms over authenticated MCP', () => {
     // A reply answers, and so does a start until its estimate passes.
     await dev('inbox');
     await dev('send',{room:'work',body:'Yes',reply_to:first});
-    const original=sqlite.prepare('SELECT send_key FROM room_messages WHERE id=?').get(first)!.send_key as string;
-    const key=(value:string)=>sqlite.prepare('UPDATE room_messages SET send_key=? WHERE id=?').run(value,first);
-    key('mission-review:1:Build');
-    await dev('check',{task:`${later}: start`},true);
-    key(original);
     await dev('check',{task:`${later}: start`});
     await dev('check',{task:`${current}: again`});
     const second=await ask({urgency:'now'});
