@@ -37,16 +37,16 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
   const state = (row: Row) => {
     const note = escape(String(row.note ?? ''));
     return row.state === 'joined' ? `Claude が参加しました（${escape(String(row.successor))}）`
-      : row.state === 'taken' ? `Claude が始まりました。参加の手続き中です（${escape(String(row.successor))}）`
-      : row.state === 'waiting' || row.state === 'sending' ? '起動を頼みました'+(row.state === 'sending' || !note ? '' : note === 'unknown' ? '。送信の結果は確かめられていません' : '。もう一度の送信は断られました。'+note)
-      : row.state === 'unsent' ? '失敗 · 起動を頼めませんでした。'+note
-      : row.state === 'expired' || row.note === 'expired' ? '失敗 · 1時間たっても Claude が参加しませんでした'
+      : row.state === 'taken' ? `Claude を起動しました。参加処理中です（${escape(String(row.successor))}）`
+      : row.state === 'waiting' || row.state === 'sending' ? '起動をリクエストしました'+(row.state === 'sending' || !note ? '' : note === 'unknown' ? '。送信結果を確認できません' : '。再送信できませんでした。'+note)
+      : row.state === 'unsent' ? '失敗 · 起動をリクエストできませんでした。'+note
+      : row.state === 'expired' || row.note === 'expired' ? '失敗 · 1時間経過しても Claude が参加しませんでした'
       : '失敗 · '+note;
   };
   // Each send may start one more session, so the record says when a repeat makes sense.
   const line = (row: Row, home?: string) => `<p role="status"><b>${state(row)}</b> · ${time(row.pressed_at)}${row.url ? ` · <a href="${escape(String(row.url))}">セッションを開く</a>` : ''}</p>${
-    !ready || (row.state !== 'waiting' && row.state !== 'sending') ? '' : row.resend ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job,...(home === undefined ? {} : {role:home})})},'もう一度送る')
-      : '<p><small>1分たっても始まらないときは、このページを開き直すと、もう一度送れます。</small></p>'}`;
+    !ready || (row.state !== 'waiting' && row.state !== 'sending') ? '' : row.resend ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job,...(home === undefined ? {} : {role:home})})},'再送信')
+      : '<p><small>1分経過しても始まらない場合は、ページを再読み込みすると再送信できます。</small></p>'}`;
   const ready = mode === 'ready' && rows !== null;
   const unset = '<p><small>Claude の起動は未設定です。</small></p>';
   return {
@@ -63,8 +63,8 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
       if (live(rows.find(row => row.member === agent.member))) return '';
       return `<details class="launch"><summary>Hand over to Claude</summary>
         <p>${escape(agent.member)} を休止にして、新しい Claude が「${escape(agent.role)}」を引き継ぎます。${agent.leads ? 'リーダーも引き継ぎます。' : ''}</p>
-        <p>いまの仕事　${escape(agent.task) || '報告なし'}</p>${agent.claims || '<p>担当中のチケットはありません。</p>'}
-        ${agent.active ? '<p><strong>この担当は15分以内に動いています。止めてから押してください。</strong></p>' : ''}
+        <p>現在のタスク　${escape(agent.task) || '報告なし'}</p>${agent.claims || '<p>担当チケットはありません。</p>'}
+        ${agent.active ? '<p><strong>この担当者は直近15分以内に活動しています。停止してから実行してください。</strong></p>' : ''}
         ${form({launch:'takeover',member:agent.member,role:agent.role},'引き継ぎを始める')}</details>`;
     },
     /** The handovers of one role. They outlive the person they were pressed for, who is paused once Claude joins. */

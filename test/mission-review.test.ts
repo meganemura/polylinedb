@@ -279,7 +279,7 @@ it('asks the moved roles when a merge passes over an answer that is still open',
   const last = await review(parser);
   assert.deepEqual(last.missions_above.map((m: any)=>m.role),['HQ','Docs']);
   await parser('team_mission_review',{action:'keep',message:last.message,reason:'Fine'});
-  assert.match(await html('HQ'),/回答 2 \/ 2 · <b>そろいました/);
+  assert.match(await html('HQ'),/回答 2 \/ 2 · <b>すべて回答済み/);
 });
 
 it('waits for the new parent after a merge, and asks a moved role once per round',async t=>{
@@ -295,7 +295,7 @@ it('waits for the new parent after a merge, and asks a moved role once per round
     const kept = await docs('team_mission_review',{action:'keep',message:(await review(docs)).message,reason:'Fine'});
     assert.deepEqual(kept.asked,answered ? [] : ['Parser']);
     if (!answered) await parser('team_mission_review',{action:'keep',message:(await review(parser)).message,reason:'Fine'});
-    assert.match(await html('HQ'),/回答 2 \/ 2 · <b>そろいました/);
+    assert.match(await html('HQ'),/回答 2 \/ 2 · <b>すべて回答済み/);
   }
 });
 
@@ -393,7 +393,7 @@ it('registers the mission that the owner approved in a conversation of the top r
 
   const page = await html('HQ');
   assert.match(page,/変更あり<\/b> · aide が登録[^]*オーナーの承認「Yes, register &quot;Ship &lt;safely&gt;&quot;\.」/);
-  const former = /name="previous" value="([^"]*)"><input type="hidden" name="rootMission" value="([^"]*)"><button>変更前のミッションに戻す/.exec(page)!;
+  const former = /name="previous" value="([^"]*)"><input type="hidden" name="rootMission" value="([^"]*)"><button>元のミッションに戻す/.exec(page)!;
   assert.deepEqual(former.slice(1),['Ship &lt;safely&gt;\n- Small parts first','Lead HQ']);
   assert.equal((await post({role:'HQ',previous:text,rootMission:'Lead HQ'})).status,303);
   assert.equal(mission().mission,'Lead HQ');

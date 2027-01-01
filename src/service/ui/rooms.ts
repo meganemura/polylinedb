@@ -12,7 +12,7 @@ import { compactTime, escape, fullTime, pageHeadMetadata, pageHeader, timeTag } 
 import { zoneSetting } from './zone.ts';
 
 const text = (value: unknown) => escape(String(value ?? ''));
-const states: Record<string,string> = {delivered:'返事待ち',started:'進行中',done:'完了',declined:'辞退'};
+const states: Record<string,string> = {delivered:'返信待ち',started:'対応中',done:'完了',declined:'辞退'};
 
 // Direct delivery is not recorded as a separate flag. A non-addressed
 // delivery proves a room broadcast. Never infer visibility from today's roster.
@@ -91,7 +91,7 @@ const observer=new IntersectionObserver(async entries=>{
     if(!older){more.remove();return}
     more.href=older.getAttribute('href');
     observer.observe(more);
-  }catch{more.textContent='続きを開く'}
+  }catch{more.textContent='さらに表示'}
 });
 observer.observe(more);
 })();`;
@@ -159,7 +159,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
       tally.set(state,(tally.get(state) ?? 0)+1);
     }
     const marks = [...tally].map(([state,n])=>`<span class="mark${state===states.delivered || state===states.started?' wait':''}">${state}${sent.length>1?' '+n:''}</span>`).join('');
-    const kind = m.kind==='request' ? '依頼' : m.reply_to ? '返答' : '連絡';
+    const kind = m.kind==='request' ? '依頼' : m.reply_to ? '返信' : '連絡';
     // A parent that this view may not show stays unnamed.
     const to = sent.length ? sent.map(r=>r.name) : m.parent_writer ? [m.parent_writer] : [];
     const target = to.length ? face(to[0],20)+`<span class="to">${text(to.slice(0,2).join('、'))}${to.length>2?` ほか${to.length-2}人`:''}</span>`
@@ -167,7 +167,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     const parent = byId.get(m.reply_to);
     const context = !m.reply_to ? ''
       : parent ? `<small><a href="#msg-${text(m.reply_to)}">${text(parent.writer)} への返信</a></small>`
-      : m.parent_writer ? `<small><a href="${href(selected)}&amp;before=${Number(m.reply_to)+1}#msg-${text(m.reply_to)}">前の会話への返信</a></small>` : '';
+      : m.parent_writer ? `<small><a href="${href(selected)}&amp;before=${Number(m.reply_to)+1}#msg-${text(m.reply_to)}">以前のメッセージへの返信</a></small>` : '';
     const writer = active.has(String(m.writer))
       ? `<a href="${agentPage(m.writer)}">${text(m.writer)}</a>` : `${text(m.writer)} · 退任`;
     return `<details class="line" id="msg-${text(m.id)}"><summary>
@@ -194,7 +194,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
     ${forums.content || `<h1>${selected?'# '+text(selected):'Rooms'}</h1>
     <div class="room-note">ルームの全員に届いた会話だけを表示します。行を押すと本文が開きます。ここで読んでも既読は付きません。</div>
     ${thread?'<div class="chat"><div class="chat-head"><span>時刻</span><span>種類</span><span>状態</span><span>送信者</span><span></span><span>宛先</span></div>'+thread+'</div>':'<p>表示できる会話はありません。</p>'}
-    ${cursor && selected?`<p><a href="${href(selected)}">最新の会話 ↑</a></p>`:''}${older}`}
+    ${cursor && selected?`<p><a href="${href(selected)}">最新に戻る ↑</a></p>`:''}${older}`}
     </div></main><script>${chatScript}</script></body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(true,chatScript)+"; connect-src 'self'"}});

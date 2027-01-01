@@ -31,10 +31,10 @@ export const isPaused = (agent: Agent) => /^休止中[：:]/u.test(String(agent.
 // What a member on standby waits for, as it wrote it itself when it stopped. Any
 // other text stays plain standby, since a guess here would look like a report.
 const reasons: [RegExp,ReturnType<typeof agentDisplay>][] = [
-  [/^オーナーのみ[：:]/u,{state:'waiting',label:'オーナー待ち'}],
-  [/^(?:呼ばれ待ち|司令室)[：:]/u,{state:'idle',label:'呼ばれ待ち'}],
+  [/^オーナーのみ[：:]/u,{state:'waiting',label:'オーナー確認待ち'}],
+  [/^(?:呼ばれ待ち|司令室)[：:]/u,{state:'idle',label:'呼び出し待ち'}],
   [/^結果待ち[：:]/u,{state:'thinking',label:'結果待ち'}],
-  [/^手空き[：:]/u,{state:'idle',label:'手が空いている'}],
+  [/^手空き[：:]/u,{state:'idle',label:'空き'}],
 ];
 
 // Only an explicit owner marker calls for the owner's attention. A stale
@@ -44,18 +44,18 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
   if (agent.standby) {
     if (agent.request_since != null) {
       const scheduled = Number(agent.next_check) > Date.now();
-      if (Number(agent.request_since) > cutoff) return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
+      if (Number(agent.request_since) > cutoff) return {state:'thinking',label:scheduled?'次回確認で対応':'依頼対応待ち'};
       const wake = String(agent.standby);
-      if (/^オーナーのみ[：:]/u.test(wake)) return {state:'waiting',label:'オーナーが呼ぶ番'};
+      if (/^オーナーのみ[：:]/u.test(wake)) return {state:'waiting',label:'オーナー対応待ち'};
       if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が対応'};
-      return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
+      return {state:'thinking',label:scheduled?'次回確認で対応':'依頼対応待ち'};
     }
     return reasons.find(([prefix]) => prefix.test(String(agent.standby)))?.[1] ?? { state:'idle', label:'待機中' };
   }
-  if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
-  if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー待ち' };
-  if (agent.blocker) return { state: 'thinking', label: /^部署内[：:]/u.test(String(agent.blocker)) ? '相談中' : '待ち' };
-  return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '接続中' };
+  if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '未確認' };
+  if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー確認待ち' };
+  if (agent.blocker) return { state: 'thinking', label: /^部署内[：:]/u.test(String(agent.blocker)) ? '回答待ち' : 'ブロック中' };
+  return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: 'オンライン' };
 }
 
 // Only someone at work, or someone the owner has to answer, moves without being pointed at.
@@ -73,7 +73,7 @@ function groupOf(display: ReturnType<typeof agentDisplay>, paused: boolean): typ
   if (display.state === 'working') return 'Working';
   if (display.state === 'waiting') return 'Waiting for you';
   if (display.state === 'offline') return 'Not seen';
-  return display.label === '呼ばれ待ち' ? 'On call' : display.label === '手が空いている' ? 'Free' : 'Waiting';
+  return display.label === '呼び出し待ち' ? 'On call' : display.label === '空き' ? 'Free' : 'Waiting';
 }
 const kinds: readonly string[] = ['claude','codex','grok','antigravity'];
 // A value outside the list comes last.
@@ -93,7 +93,7 @@ const counted = (count: number, label: string) => `<span class="roster-count"><b
 // Only the face shows. The panel script turns the title into a tip that also follows the keyboard.
 function faceLink({agent,name,display,look,kind}: Person, project: string, selected = false, leads = false): string {
   const action = display.state === 'waiting' ? ownerAction(String(agent.standby || agent.blocker)) : null;
-  const words = [display.label,productName(kind) || 'kind 未登録',name,...(leads ? ['リーダー'] : [])].map(escape);
+  const words = [display.label,productName(kind) || '種類未登録',name,...(leads ? ['リーダー'] : [])].map(escape);
   const label = [name,...(leads ? ['リーダー'] : []),display.label,productName(kind),...(action ? [action.question,action.destination] : [])].filter(Boolean).map(escape).join(' · ');
   if (action) words.push(escape(action.question),escape(action.destination));
   const destination = action?.href ? ' data-action="'+escape(action.href)+'" data-host="'+escape(action.destination)+'"' : '';

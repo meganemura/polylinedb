@@ -62,12 +62,12 @@ export async function ownerItems(db: SqlExecutor, project: string, board?: Pick<
       continue;
     }
     items.push({ href:page+'&agent='+encodeURIComponent(String(agent.name)), source:String(agent.name),
-      text:question || 'オーナーの確認が必要です', context:roles || '部署未設定', action:'担当者の質問を見る' });
+      text:question || 'オーナーの確認が必要です', context:roles || '部署未設定', action:'質問を確認する' });
   }
   for (const job of board.jobs) {
     if (job.state !== 'pending' || delegatedReviewer(board.roles,job)) continue;
     items.push({ href:page+'&records=1#job-'+String(job.id), source:String(job.role),
-      text:`${String(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか`, context:'提案者 '+String(job.proposer), action:'提案と募集を確認' });
+      text:`${String(job.role)}の${job.kind==='role'?'新設':'増員'}を承認しますか`, context:'提案者 '+String(job.proposer), action:'内容を確認する' });
   }
   return items;
 }

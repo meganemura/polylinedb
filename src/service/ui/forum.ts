@@ -39,8 +39,8 @@ export const forumStyles = `
 `;
 
 function phase(f: Row) {
-  if (f.closed) return '決着';
-  if (f.round===0) return 'まとめ中';
+  if (f.closed) return '終了';
+  if (f.round===0) return '集計中';
   return f.first ? '議論中' : '募集中';
 }
 
@@ -99,8 +99,8 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const state = phase({round:f.round,first,closed:f.conclusion!==null});
   const firstOpen = f.round===1;
   const live = state==='募集中' || state==='議論中';
-  const progress = firstOpen ? `1周目　${first} / ${seats.rows.length}人` : `2周目　${second} / ${first}人`;
-  const turn = f.generation ? `発言権　${text(f.holder || '取得中')}` : '発言権は空いています';
+  const progress = firstOpen ? `第1ラウンド　${first} / ${seats.rows.length}人` : `第2ラウンド　${second} / ${first}人`;
+  const turn = f.generation ? `発言権　${text(f.holder || '取得中')}` : '発言権　なし（次の人が取得できます）';
   const posted = '<td class="posted">投稿済み</td>';
   const absent = '<td class="absent">欠席</td>';
   const rows = seats.rows.map(s=>`<tr>
@@ -112,17 +112,17 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const content = `<section class="discussion">
     <div class="byline"><span class="phase">${state}${live?'　'+progress:''}</span>${issueLink(selected)}</div>
     <h1>${text(title(body))}</h1>
-    <div class="byline"><span class="who">まとめ役　${face(f.moderator)}${text(f.moderator)}</span>${live?'<b>'+turn+'</b>':''}</div>
+    <div class="byline"><span class="who">進行役　${face(f.moderator)}${text(f.moderator)}</span>${live?'<b>'+turn+'</b>':''}</div>
     ${f.conclusion!==null ? `<h2>Conclusion</h2><div class="thread"><article><p>${text(f.conclusion)}</p>
       <div class="byline"><span class="who">担当　${face(f.assignee)}${text(f.assignee)} · ${issueLink(f.action_issue)}</span>
       <span>方針・採用条件の変更　${f.changed?'あり':'なし'}</span></div></article></div>` : ''}
     <details><summary>Premises (version ${text(f.body_v)})</summary><p>${text(bodyAfterTitle(body) || body)}</p></details>
-    <div class="byline"><span>1周目の締切　${when(f.first_due,zone)}</span><span>2周目の締切　${when(f.second_due,zone)}</span></div>
+    <div class="byline"><span>第1ラウンドの締切　${when(f.first_due,zone)}</span><span>第2ラウンドの締切　${when(f.second_due,zone)}</span></div>
     <h2>Participation</h2>
-    <table class="forum-grid" aria-label="Participation"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">1周目</th><th scope="col">2周目</th></tr></thead><tbody>${rows}</tbody></table>
-    ${f.conclusion===null ? '<p class="room-note">各自の意見は決着後にここで読めます。</p>' : ''}
+    <table class="forum-grid" aria-label="Participation"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">第1ラウンド</th><th scope="col">第2ラウンド</th></tr></thead><tbody>${rows}</tbody></table>
+    ${f.conclusion===null ? '<p class="room-note">各自の意見は終了後にここで読めます。</p>' : ''}
     ${posts.rows.length ? `<h2>Published opinions</h2><div class="thread">${posts.rows.map(p=>`<article>
-      <div class="byline"><b class="who">${face(p.name)}${text(p.name)} · ${text(p.round)}周目</b><small>前提 第${text(p.premise_version)}版</small></div><p>${text(p.body)}</p>
+      <div class="byline"><b class="who">${face(p.name)}${text(p.name)} · 第${text(p.round)}ラウンド</b><small>前提 第${text(p.premise_version)}版</small></div><p>${text(p.body)}</p>
     </article>`).join('')}</div>` : ''}
   </section>`;
   return {nav,content};

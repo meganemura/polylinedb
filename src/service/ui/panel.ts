@@ -219,7 +219,7 @@ export const rosterStyles = `
 .face-tip{position:fixed;z-index:60;max-width:calc(100vw - 12px);padding:7px 11px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
 .crew{display:flex;flex-wrap:wrap;align-items:center;gap:2px;width:fit-content;max-width:100%;margin:2px 0}
 .context-links small{color:var(--ink2);font-size:12px}
-.face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
+.face-link[data-state="オーナー確認待ち"],.face-link[data-state="オーナー対応待ち"]{color:var(--you);background:var(--you-wash)}
 @media(max-width:970px){.top:has(.roster){padding:0 6px}.roster{padding-block:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}

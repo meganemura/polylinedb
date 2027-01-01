@@ -10,11 +10,11 @@ import { document, escape, fullTime, zoneLabel, type Viewer } from './html.ts';
 const oneDay=86400000;
 const jstDay=(ms:number)=>Math.floor((ms+9*3600000)/oneDay);
 function comparison(row:Record<string,unknown>,week:boolean) {
-  if(row.changed) return '基準を変更';
-  if(row.previous==null) return row.earlier_id==null?'初回':'比較対象なし';
+  if(row.changed) return '基準変更';
+  if(row.previous==null) return row.earlier_id==null?'初回':'比較なし';
   const gap=jstDay(Number(row.reported))-jstDay(Number(row.previous_date));
   const delta=Number(row.percent)-Number(row.previous);
-  const label=gap===(week?7:1) ? (week?'7日前比':'前日比') :
+  const label=gap===(week?7:1) ? (week?'前週比':'前日比') :
     fullTime(Number(row.previous_date)/1000,'Asia/Tokyo').slice(0,10)+' 比';
   return label+' '+(delta>0?'+':delta<0?'−':'')+Math.abs(delta)+'pt';
 }
@@ -83,7 +83,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   function estimate(role:string) {
     const latest=groups.get(role)!.find(r=>r.current_report);
     const head=roles.get(role)!;
-    const sign=latest?.signal==='red'?['🔴','判断待ち']:latest?.signal==='yellow'?['🟡','懸念あり']:latest?['🟢','継続']:['⚪\uFE0F','未申告'];
+    const sign=latest?.signal==='red'?['🔴','要判断']:latest?.signal==='yellow'?['🟡','注意']:latest?['🟢','順調']:['⚪\uFE0F','未報告'];
     if(latest?.percent!=null) return {latest,sign,percent:Number(latest.percent),note:comparison(latest,week),last:null};
     // An earlier estimate is shown as such. It never stands in for a report.
     const old=latest ?? head;
@@ -95,10 +95,10 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const bars=order.map((role,index)=>{
     const {sign,percent,note,last}=estimate(role);
     const width=percent ?? last?.percent;
-    const label=role+' '+sign[1]+' '+(percent===null?'未申告 ':percent+'% ')+note;
+    const label=role+' '+sign[1]+' '+(percent===null?'未報告 ':percent+'% ')+note;
     return `<li><a href="#outcome-${index}"><span class="bar-name"><span class="light" aria-hidden="true">${sign[0]}</span>${escape(role)}</span>
       <svg class="gauge${percent===null?' past':''}" role="img" aria-label="${escape(label)}" preserveAspectRatio="none" viewBox="0 0 100 10"><rect class="track" width="100" height="10"/>${width==null?'':`<rect class="fill" width="${width}" height="10"/>`}</svg>
-      <b>${percent===null?'未申告':percent+'%'}</b><small>${escape(note)}</small></a></li>`;
+      <b>${percent===null?'未報告':percent+'%'}</b><small>${escape(note)}</small></a></li>`;
   }).join('');
   function node(role:string):string {
     const rows=groups.get(role)!,{sign,percent,note,last}=estimate(role);
@@ -107,12 +107,12 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     const mission=!lead ? '' : details.length || lead.length<=60 ? missionBlock(roles.get(role)!.mission)
       : '<div class="mission"><details><summary>Mission</summary>'+missionDetails([lead])+'</details></div>';
     const reports=rows.map(r=>`<div class="report">${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${linkText(String(r.evidence),issues)}</p>
-      ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`);
+      ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>報告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`);
     const below=children(role).map(node).join('');
     return `<li><section id="outcome-${order.indexOf(role)}"><h2><span class="sign light" aria-hidden="true">${sign[0]}</span><a href="${board(role)}">${escape(role)}</a></h2>
       <p class="standing">${roles.get(role)!.parent===null?'全体 · ':''}${sign[1]}${percent===null?'':' · <b>'+percent+'%</b>'} · ${escape(note)}</p>
       ${team ? crew(team,current,role) : ''}
-      ${mission}${reports[0]??'<p>まだ報告なし</p>'}
+      ${mission}${reports[0]??'<p>報告なし</p>'}
       ${reports.length>1?'<details class="earlier"><summary>Earlier reports · '+(reports.length-1)+'</summary>'+reports.slice(1).join('')+'</details>':''}
       ${last?.target ? '<small>前回の100%の基準　'+escape(String(last.target))+'</small>' : ''}</section>${below?'<ul>'+below+'</ul>':''}</li>`;
   }
@@ -126,8 +126,8 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     body:`<style>${missionStyles}${followed?.length ? standingsStyles : metricsStyles}</style><div class="outcomes" lang="ja"><header><h1>Outcomes</h1><nav aria-label="Period">${tab(false,'Today '+today)}${tab(true,'7 days')}</nav></header>
       ${metrics && purpose ? '<p class="purpose">'+escape(purpose)+'</p>' : ''}${metrics}
       ${tree ? `${metrics ? '<h2>Progress by department</h2>' : ''}<ul class="bars" aria-label="Progress by department">${bars}</ul>
-      <p><small>達成率は各部署の自己申告です。100%の基準は部署ごとに違うので、部署どうしは比べられません。</small></p>
-      <ul class="outcome-tree">${tree}</ul>` : '<p>まだ報告なし</p>'}
+      <p><small>達成率は各部署の自己報告です。100%の基準は部署ごとに違うので、部署どうしは比べられません。</small></p>
+      <ul class="outcome-tree">${tree}</ul>` : '<p>報告なし</p>'}
       </div>`,
-    footer:'部署ごとの自己申告 · '+escape(zoneLabel(zone))});
+    footer:'部署ごとの自己報告 · '+escape(zoneLabel(zone))});
 }
