@@ -339,7 +339,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
 });
 
 function migrateRooms(sqlite: DatabaseSync) {
-  for (const file of ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces']) {
+  for (const file of ['agent-rooms','pd-run','role-mission','opening-term','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
   }
 }
@@ -1092,7 +1092,7 @@ describe('agent rooms over authenticated MCP', () => {
     await lead(a,'agent_register',{...register,agent:'lead'});
     await dev(a,'agent_register',{...register,agent:'dev'});
     for (const [call,kind] of [[lead,'role'],[dev,'opening']] as const) {
-      const job = await call(a,'team_role_define',{role,kind,purpose:'Review releases',...kind==='role'?{mission:'Ship safely'}:{}});
+      const job = await call(a,'team_role_define',{role,kind,purpose:'Review releases',...kind==='role'?{mission:'Ship safely'}:{term:'long'}});
       assert.equal((await page(a,'job='+job.id+'&decision=approve')).status,303);
       await call(a,'team_role_join',{role});
     }
@@ -1316,7 +1316,7 @@ describe('agent rooms over authenticated MCP', () => {
     await root('team_role_update',{role:'経営',purpose:'自分の役'},true);
     await root('team_role_update',{role:'開発'},true);
     await root('team_role_update',{role:'開発',mission:'あ'.repeat(1001)},true);
-    await root('team_role_define',{role:'開発',kind:'opening',purpose:'増員',mission:'別の目的'},true);
+    await root('team_role_define',{role:'開発',kind:'opening',term:'long',purpose:'増員',mission:'別の目的'},true);
     assert.deepEqual(await root('team_role_update',brief),brief);
     const offered = (await newcomer('pd_run')).choices[0];
     assert.deepEqual([offered.role,offered.mission,offered.purpose,offered.request],[brief.role,brief.mission,brief.purpose,brief.purpose]);
@@ -1445,7 +1445,7 @@ describe('agent rooms over authenticated MCP', () => {
     await first('check',{resolved:true});
     await second('help_comment',{topic,body:'late'},true);
     assert.equal((await second('team_board',{full:true})).comments.length,0);
-    const extra = await first('team_role_define',{role:'経営',kind:'opening',purpose:'追加募集'});
+    const extra = await first('team_role_define',{role:'経営',kind:'opening',term:'long',purpose:'追加募集'});
     assert.equal((await first('team_board')).openings,0);
     await root('team_job_review',{job:extra.id,decision:'approve'});
     assert.equal((await first('team_board')).openings,1);
@@ -1508,7 +1508,7 @@ describe('agent rooms over authenticated MCP', () => {
     const role = async (name: string, parent?: string) =>
       (await root('team_role_define',{role:name,purpose:name,...parent ? {parent} : {mission:'Lead'}})).id;
     const opening = async (name: string) =>
-      (await root('team_role_define',{role:name,kind:'opening',purpose:'one more'})).id;
+      (await root('team_role_define',{role:name,kind:'opening',term:'long',purpose:'one more'})).id;
     const review = (call: typeof root, job: number, refusal?: RegExp, decision = 'approve') =>
       call('team_job_review',{job,decision},refusal);
     const grant = async (name: string, hiring = 'grant') => {
@@ -1625,7 +1625,7 @@ describe('agent rooms over authenticated MCP', () => {
     const root = await register('chief');
     const board = () => root('team_board',{full:true});
     const approve = async (role: string, parent?: string, kind = 'role') => {
-      const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : kind==='role'?{mission:'Lead'}:{}});
+      const {id} = await root('team_role_define',{role,kind,purpose:role,...parent ? {parent} : kind==='role'?{mission:'Lead'}:{term:'long'}});
       const result = await handleRequest(new Request('https://pd.example/ui/board?project=test%2Fretirement',{
         method:'POST',body:'job='+id+'&decision=approve',headers:{origin:'https://pd.example',
           'cf-access-jwt-assertion':owner,'content-type':'application/x-www-form-urlencoded'},

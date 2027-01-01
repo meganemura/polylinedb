@@ -70,7 +70,7 @@ function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
   return { sqlite, env };
 }
 
-const migrations = ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces'];
+const migrations = ['agent-rooms','pd-run','role-mission','opening-term','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces'];
 const project = 'test/review';
 const main = (page: string) => page.slice(page.indexOf('<main'));
 

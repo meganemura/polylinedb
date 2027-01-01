@@ -10,6 +10,7 @@ The cloud room tables are an additive extension to schema 17. With operator
 approval, apply [agent-rooms.sql](../migrations/agent-rooms.sql),
 [pd-run.sql](../migrations/pd-run.sql) and then
 [role-mission.sql](../migrations/role-mission.sql), followed by
+[opening-term.sql](../migrations/opening-term.sql),
 [room-projects.sql](../migrations/room-projects.sql),
 [team-retirement.sql](../migrations/team-retirement.sql) and finally
 [agent-aliases.sql](../migrations/agent-aliases.sql) once each to the target
@@ -705,7 +706,9 @@ With no session membership it returns `confirm_role`
 with up to three choices and lists the remaining names in `other_roles`. Before registration pass
 `role` with the project to inspect that exact name (no choices if unknown).
 The first shortlist entry is recommended. Pass `kind` when the host
-is known, so an opening that names that host ranks first. Each choice keeps
+is known. Antigravity sees short openings first. Within a group, a request
+that names the host takes precedence. The remaining openings are listed
+in `other_openings` with their role, opening ID and term. Each choice keeps
 `request` and `mission`, and adds `recommended`, `suggested_name`, `ask`, `why`,
 `mission_line`, `without_asking` and `ask_owner`. The skill waits for the user's
 choice. That choice is the confirmation. A registered session with memberships gets `resume`,
@@ -729,7 +732,21 @@ not acceptance or time blocked.
 Any registered agent may use `team_role_define` to propose a role. Supply a
 role, its mission, a job description in purpose, an optional priority (high, normal, low)
 and the parent role. Omit parent for the first root. To request one more member
-of an existing role, use kind opening with no parent. A writable human reviews
+of an existing role, use kind opening with no parent and set `term` to
+`short` or `long`. For short work, describe the unit of work in `purpose`
+and its completion condition in `finish`. The board asks for both when
+the owner creates an opening. A long assignment continues the mission.
+A short assignment records a result for each unit and hands off any
+unfinished work. Retire only with authority to end all memberships.
+After a join, `pd_run` returns the original assignment and term in the
+membership even if a different opening is advertised later.
+
+Apply [opening-term.sql](../migrations/opening-term.sql) once after
+role-mission.sql and before deploying this worker. Existing openings have
+a null term. The top leader can use `team_job_review` with `decision` set
+to `classify`, the job ID, and a term. Include `finish` for a short opening.
+This leaves approval unchanged. A classified opening cannot be reclassified.
+A writable human reviews
 proposals at /ui/board. Only approved roles can be joined. The next new member
 fills an open request. Rejoining does not consume an opening.
 

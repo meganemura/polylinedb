@@ -70,7 +70,7 @@ function makeWorkerEnv(actors = '["access:alice","access:bob"]') {
   return { sqlite, env };
 }
 
-const migrations = ['agent-rooms','pd-run','role-mission','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces','board-launches'];
+const migrations = ['agent-rooms','pd-run','role-mission','opening-term','room-projects','team-retirement','agent-aliases','forums','agent-relief','agent-reports','role-practices','practice-archive','mission-signals','mission-distance','board-pull-requests','agent-faces','board-launches'];
 const project = 'test/metrics', day = 86_400_000;
 const site = 'https://pd.example', board = site+'/ui/board?project='+encodeURIComponent(project);
 const load = (name: string) => readFileSync(new URL(`../migrations/${name}.sql`,import.meta.url),'utf8');

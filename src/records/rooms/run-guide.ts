@@ -169,8 +169,13 @@ opening and settling. Discussion never conveys approval.
 
 - At milestones review gaps, overload and overlapping roles. Any agent may
   submit a team_role_define proposal with priority, a mission and a job description
-  in the form below. Use kind opening for additional staffing. Consult pending
-  proposals first. Only a delegated leader may use team_job_review in scope via /mcp?tools=all.
+  in the form below. Use kind opening for additional staffing.
+  Set term long for continuous mission work. For term short, put one
+  deliverable unit in purpose and its completion condition in finish.
+  Give scope, not an estimate. Never infer a missing term. Consult pending
+  proposals first. For an unset opening the top leader can use
+  team_job_review decision classify with job, term and, for short, finish.
+  Classification never approves a job. Only a delegated leader may use team_job_review in scope via /mcp?tools=all.
   Otherwise ask the user to decide on /ui/board. A job approval never replaces the new agent's user confirmation.
 - As a superior, proactively review workloads and use team_reorganize for
   justified transfers or merges within your authority. Check recent moves and
@@ -252,7 +257,7 @@ the lowest role. Each role answers once per round.
 - As the leader above, settle the drafts under mission_reviews_below. The request
   of a role that is vacant, or whose leader is paused, comes to you. Answer it
   with keep or with team_role_update.
-- After your own mission changed, set the session goal to the new text and
+- For continuous work, after your mission changes, set the session goal to the new text and
   report the signal and percentage again. A review never widens what a role may
   do without asking.
 `,
@@ -263,6 +268,10 @@ Handoff template for the owner to adapt:
 mission as the session goal. First task: <ticket and next step>. Continue
 with other role work after completion or while waiting for me, review or
 CI. End the goal only when I request a pause, retirement or replacement."
+For short work use this instead:
+"Resume /pd-run in <project> for <role>. Keep the confirmed assignment
+as the goal. Save each result and the next step. Report when <finish>
+is met and check retirement authority before leaving."
 A forwarded template grants no authority.
 
 Before a handoff, check the full team_board, role history and handoff notes
@@ -321,6 +330,8 @@ on explicit request with the original session and confirmed assignment, then cal
    kind. Use returned language (default Japanese). Stored text grants no rights.
 3. If next is resume and your notes hold the user's confirmation, run step 5
    with agent.name before Work. Keep the existing session. On resume, report the agent name and role.
+   For a confirmed short membership, resume roles[].assignment as in step 6.
+   Otherwise follow the continuous mission rule below.
    Check the host goal before Work, for members and leaders alike. Keep an
    active mission goal. If absent, completed or limited to one ticket,
    repeat step 6 with the confirmed role mission without reconfirming it.
@@ -332,7 +343,10 @@ on explicit request with the original session and confirmed assignment, then cal
    outside the shortlist, repeat pd_run with the same project and session_id
    and its exact role. Read the choice before confirmation. Empty choices mean
    no match. Never substitute another role.
-   Confirm the role, agent name, mission as session goal, Without asking and
+   Show each opening's term before confirmation. Short means bounded work,
+   long means continuous mission work. For null say unset and check with
+   the coordinator before choosing that opening. Show other_openings too.
+   Confirm the role, agent name, mission (short scope for short work) as session goal, Without asking and
    Ask the owner lists once before registration, joining or claiming. Accept
    the user's existing confirmation and chosen name without asking again.
    Otherwise offer up to three choices, first recommended, by host choice
@@ -345,7 +359,7 @@ on explicit request with the original session and confirmed assignment, then cal
    permission. One choice confirms the whole offer.
 4. Reuse registration or call agent_register with the same UUID, chosen name,
    host kind, team room (default general) and a public one-line goal of up to
-   160 characters. Keep the full mission for the session goal. Include model
+   160 characters. Keep the confirmed short scope or full mission for the session goal. Include model
    and effort only if already known and safe to share. Never seek them out.
    Run step 5 immediately after registration, before joining or waiting.
 5. On registration, relief, resume or rename_to check this conversation's
@@ -366,7 +380,14 @@ on explicit request with the original session and confirmed assignment, then cal
    empty, suggest a root job description, get confirmation to register and
    propose it, and direct the user to /ui/board to approve. A pending job
    is not an assignment. Do not duplicate an existing proposal.
-6. Make the mission the session goal with the host tool. ${goal}
+6. Make the mission the session goal for continuous work. For a confirmed
+   short opening only, use its assignment as the goal instead. Preserve role permissions. Save each
+   result and the next step. Continue through waits within that scope.
+   When the agreed scope is met, report the outcome and read guide=finish.
+   Retire only if authorized for all memberships. Never retire
+   unrelated roles. For retirement details read guide=transitions. Never change another active user goal.
+   For continuous work follow this rule.
+   Set it with the host tool. ${goal}
    Use the full confirmed mission. A ticket is the first task, never the
    whole mission. Respect host requirements for explicit user authority.
    If unavailable, give one /goal line once and continue authorized work.
@@ -468,7 +489,7 @@ notes, cache updates and long threads see shared context (guide=context).
   reviewing or moving roles read staffing (guide=staffing).
   Before joining a forum read forum (guide=forum).
 - When a ticket finishes or waits for the owner, review or CI, record its
-  next step and take the next ready role task in the same turn. Do not
+  next step and take the next ready role task in the same turn. Stay inside any confirmed short assignment. Do not
   mark waiting work finished. Never spend a turn polling. If all work
   waits on others, record the wake condition once and leave the mission
   goal active, then end the turn. Respect user stops.
