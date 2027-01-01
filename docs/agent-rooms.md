@@ -1246,10 +1246,13 @@ intact. An absent snapshot for today differs from a successful empty scan.
 Use the timestamp to judge freshness. The totals measure volume only.
 
 Missing attribution remains in the total. To infer a contributor the Worker
-requires a project comment in the form `[HANDOFF] ticket-id URL head SHA`
-before merge, an exact 40-character head, the same handle at the start of
-the branch followed by a slash, and a matching ticket lease, actor, session
-and single membership. Conflicting handoffs stay unassigned. The role is
+accepts an unedited comment starting with `URL head SHA` or `URL (SHA)`
+on the contributor's own work ticket labeled `repo:owner/repository` in
+lowercase. A `main-lock` ticket cannot make this declaration. Post it before merge, using one
+GitHub pull URL and the exact 40-character head. For a relay in the form
+`[HANDOFF] ticket-id URL head SHA`, the branch must also start with the
+handle followed by a slash. Both paths require a matching ticket lease,
+actor, session and single membership. Conflicting declarations stay unassigned. The role is
 captured when first attributed. Use team_pull_register in the full catalog
 for missing credit. This cannot overwrite a prior attribution.
 
