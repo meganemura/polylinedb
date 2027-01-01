@@ -570,7 +570,7 @@ the board and verify the method and its current version with the measuring
 team. Set POLYLINEDB_PUBLIC_TARGET_METRICS at build time. For example,
 
 ```json
-{"project":"board-key","repository":"example/measurements","from":1767225600000,"subjects":{"shop":"Shop"},"rename":{"metric":"Free names","version":1,"scarpFlags":["--exact-joins"]},"coverage":{"metric":"Value coverage","version":1}}
+{"project":"board-key","repository":"example/measurements","from":1767225600000,"subjects":{"shop":"Shop"},"rename":{"metric":"Free names","version":1,"scarpFlags":[],"callFlags":["--exact-joins"]},"coverage":{"metric":"Value coverage","version":1}}
 ```
 
 Enable a dedicated Worker cron trigger `15 1 * * *` (01:15 UTC). Leave
@@ -584,7 +584,9 @@ It never creates definitions or changes targets.
 Each run pins the public targets branch and uses unauthenticated requests.
 Renames use the last 20 kpi.jsonl rows with matching index.json app commits,
 the everything_on switches and recorded tool versions. Set rename.scarpFlags
-to the exact ordered flags agreed with the measuring team. Use [] only for
+to the exact ordered scarp.flags and rename.callFlags to the separate
+renamable_tests.scarp_flags used for the call list. Both are required
+for a percentage. Update earlier configurations before use. Use [] only for
 runs with no flags. A different list skips that sample, even at the same
 commit. Verify all other settings before choosing the method version. The options retain
 the target patch identifier from the index, or patch=none when absent. The run ID gives UTC

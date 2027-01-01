@@ -2,7 +2,7 @@ import {saveTargetValues,type Sample} from '../records/index.ts';
 import type { SqlExecutor } from '../records/persistence/persistence.ts';
 
 type Mapping={metric:string;version:number};
-type Source={project:string;repository:string;rename?:Mapping & {scarpFlags:string[]};coverage?:Mapping;from:number;subjects:Record<string,string>};
+type Source={project:string;repository:string;rename?:Mapping & {scarpFlags:string[];callFlags:string[]};coverage?:Mapping;from:number;subjects:Record<string,string>};
 const switches=['infer_types','check_templates','check_tests','check_db'];
 const sha=/^[a-f0-9]{40}$/;
 const simple=/^[a-zA-Z0-9._-]{1,64}$/;
@@ -30,7 +30,9 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
           JSON.stringify(target.scarp.flags)!==JSON.stringify(source.rename?.scarpFlags)) continue;
       const patch=meta.target_patch??'none';
       if (typeof patch!=='string' || !simple.test(patch)) continue;
-      const options=[...switches,...target.scarp.flags,'patch='+patch].join(' ');
+      const calls=target.renamable_tests?.scarp_flags;
+      if (calls!==undefined && (!validFlags(calls) || JSON.stringify(calls)!==JSON.stringify(source.rename?.callFlags))) continue;
+      const options=['everything_on','scarp='+target.scarp.flags.join(','),'calls='+(calls?.join(',')??'unknown'),'patch='+patch].join(' ');
       if (!label(options)) continue;
       const base={subject,measured,revision:meta.target_commit,tools:'sigfactory '+row.sigfactory+' scarp '+target.scarp.version,
         options,evidence:`https://github.com/${source.repository}/blob/${pin}/kpi.jsonl ${row.run} ${app} everything_on free_renamable (may include conditional permissions)`};
@@ -41,7 +43,7 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
       }
       // The ordinary rename run can succeed while the test-inclusive run loses verdicts.
       const checked=meta.renamable_tests;
-      if (k.tydy_failed!==0 || checked?.status!==0 || checked.tydy_failed!==0 ||
+      if (!calls || k.tydy_failed!==0 || checked?.status!==0 || checked.tydy_failed!==0 ||
           checked.asked!==k.methods || checked.fixed_names!==k.fixed_names ||
           checked.free_renamable!==k.free_renamable) continue;
       const numerator=k.free_renamable,denominator=checked.asked-k.fixed_names;
@@ -90,7 +92,7 @@ export async function collectTargetValues(db:Pick<SqlExecutor,'batch'>,config:st
   const source:Source=JSON.parse(config);
   const repo=source.repository;
   const mappings=[source.rename,source.coverage].filter((v):v is Mapping=>!!v);
-  if ((source.rename && !validFlags(source.rename.scarpFlags)) || !label(source.project) || !mappings.length || mappings.some(v=>!label(v.metric)||!Number.isSafeInteger(v.version)||v.version<1) ||
+  if ((source.rename && (!validFlags(source.rename.scarpFlags) || !validFlags(source.rename.callFlags))) || !label(source.project) || !mappings.length || mappings.some(v=>!label(v.metric)||!Number.isSafeInteger(v.version)||v.version<1) ||
       new Set(mappings.map(v=>v.metric)).size!==mappings.length ||
       !Number.isSafeInteger(source.from) || source.from<1 || typeof repo!=='string' ||
       !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(repo) || /\/\.{1,2}$/.test(repo) ||
