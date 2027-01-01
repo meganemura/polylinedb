@@ -658,6 +658,13 @@ Only an owner wake request enters the waiting group. Other requests stay behind 
 An explicit standby prefix 司令室： or オーナーのみ： identifies the coordinator
 or the owner as the wake contact. On entry to standby, review_request may
 identify a read, unfinished request. Verify its outcome before marking it done.
+The prefix 休止中： declares a pause. Follow it with the start time, who
+decided it and what resumes it. Board, Rooms and Projects then show 休止中
+for the member even with open requests. A role whose members are all paused
+shows 休止中 with that text after the active roles. With some paused, it shows
+their number. The next check with a task clears the pause. The board never
+infers one from other text or from silence. A closed role leaves the tree and
+stays in 組織の記録.
 
 ## Retire a member or close a role
 

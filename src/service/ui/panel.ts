@@ -91,6 +91,7 @@ export const rosterStyles = `
 .roster small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .context-links small{color:var(--ink2);font-size:12px}
 .roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
+.roster a[data-state="休止中"]{opacity:.72}
 .roster-count{display:none}@media(max-width:970px){.roster-count{display:block;flex:none;align-self:center;font-size:11px}}
 @media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{gap:2px;flex-wrap:nowrap;overflow-x:auto}.roster a{width:max-content;flex:none}}
 .top:has(.roster) .who{flex:none;max-width:30%}

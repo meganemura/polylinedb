@@ -13,9 +13,14 @@ export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:st
 
 type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 
+// A pause is declared by the member with this standby prefix. The board never
+// infers one from free text or from silence. The next reported task clears it.
+export const isPaused = (agent: Agent) => /^休止中[：:]/u.test(String(agent.standby ?? ''));
+
 // Only an explicit owner marker calls for the owner's attention. A stale
 // check is not evidence that work finished or failed.
 export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
+  if (isPaused(agent)) return { state:'offline', label:'休止中' };
   if (agent.standby) {
     if (agent.request_since != null) {
       const scheduled = Number(agent.next_check) > Date.now();
@@ -40,8 +45,8 @@ export function agentFace(name: string, display: ReturnType<typeof agentDisplay>
 export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
   if (!board.agents.length) return '';
   const order: FaceState[] = ['waiting','thinking','working','idle','offline'];
-  const links = board.agents.map(a => ({name:String(a.name), display:agentDisplay(a,cutoff)}))
-    .sort((a,b) => order.indexOf(a.display.state) - order.indexOf(b.display.state))
+  const links = board.agents.map(a => ({name:String(a.name), paused:isPaused(a), display:agentDisplay(a,cutoff)}))
+    .sort((a,b) => Number(a.paused) - Number(b.paused) || order.indexOf(a.display.state) - order.indexOf(b.display.state))
     .map(({name,display}) => {
       const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
       return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
