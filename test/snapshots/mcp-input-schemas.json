@@ -1901,6 +1901,64 @@
     ],
     "additionalProperties": false
   },
+  "my_task_add": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "One line."
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "due": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "description": "A date, such as 2027-01-10."
+      },
+      "priority": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4,
+        "default": 2
+      },
+      "added_by": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Your agent name. The owner sees it on the task."
+      },
+      "request_id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "required": [
+      "title",
+      "added_by",
+      "request_id"
+    ],
+    "additionalProperties": false
+  },
+  "my_task_list": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "done"
+        ],
+        "default": "open"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
   "pd_run": {
     "type": "object",
     "properties": {

@@ -74,6 +74,7 @@ const commandFlags: Record<string, readonly string[]> = {
   role_leave: ['hold-proof', 'reason', 'request-id'],
   agent_install: [], agent_remove: [], agent_context: [],
   watch_mark: ['add', 'remove'], watch_follow: [], watch_stop: ['wait-minutes'],
+  my_add: ['due', 'note', 'priority', 'by', 'request-id'], my_list: ['done'],
   projects: [], project_rename: ['prefix'],
   connection: ['url'],
   ui: ['port'],
@@ -234,7 +235,7 @@ async function main(argv: readonly string[]): Promise<void> {
     if (!arg.startsWith('--')) invalid(`Unknown flag ${arg}`);
     const name = arg.slice(2);
     if (![...globals, ...Object.values(commandFlags).flat()].includes(name)) invalid(`Unknown flag ${arg}`);
-    const value = ['count-only', 'clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'clear-blocker', 'decline', 'cancel', 'return'].includes(name) ? 'true' : args[++index];
+    const value = ['count-only', 'clear-labels', 'stealth', 'with-revision', 'force', 'historical', 'kill-on-loss', 'with-land-order', 'replace', 'head', 'clear-blocker', 'decline', 'cancel', 'return', 'done'].includes(name) ? 'true' : args[++index];
     if (value === undefined || value === '--' || (value.startsWith('--') && value !== '--help')) invalid(`Missing value for ${arg}`);
     const previous = flags.get(name) ?? [];
     if (previous.length && !['label', 'expect', 'issue', 'kind', 'option', 'add', 'remove'].includes(name)) invalid(`Duplicate flag ${arg}`);
@@ -242,7 +243,7 @@ async function main(argv: readonly string[]): Promise<void> {
   }
   const [first, ...rest] = positionals;
   // An issue ID never reads "edit", so `comment edit` cannot shadow `comment ID`.
-  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'watch' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project' || first === 'role'
+  const nested = first === 'memory' || first === 'snapshot' || first === 'agent' || first === 'watch' || first === 'dependency' || first === 'claim' || first === 'land-order' || first === 'resource' || first === 'item' || first === 'project' || first === 'role' || first === 'my'
     || (first === 'comment' && rest[0] === 'edit');
   const command = nested ? `${first === 'land-order' ? 'land_order' : first}_${rest[0] ?? ''}` : first;
   const operands = nested ? rest.slice(1) : rest;
@@ -257,7 +258,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const itemOperands = Object.hasOwn(itemAdds, command) ? 2 : Object.hasOwn(itemMoves, command) ? 3 : undefined;
   // `watch mark` names a folder and any number of issues, so the watch commands count their own operands.
   if (!['connection', 'auth', 'claim_keepalive', 'watch_mark', 'watch_follow', 'watch_stop'].includes(command)
-    && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
+    && operands.length !== (itemOperands ?? (commentOperands || command === 'project_rename' ? 2 : needsOperand || command === 'my_add' ? 1 : 0))) invalid(`Invalid arguments for ${command}`);
   const one = (name: string) => flags.get(name)?.[0];
   if (command === 'snapshot_convert') {
     if ([...flags.keys()].some(key => !['file', 'output', 'from'].includes(key))) invalid('Snapshot conversion accepts only --file, --output and --from');
@@ -589,7 +590,7 @@ async function main(argv: readonly string[]): Promise<void> {
     return;
   }
   const policyName = command === 'ready' || command === 'blocked' ? 'dependency_worklist' : command === 'owner-waits' ? 'dependency_owner_waits'
-    : Object.hasOwn(itemAdds, command) ? 'item_add' : Object.hasOwn(itemMoves, command) ? 'item_resolve' : command;
+    : Object.hasOwn(itemAdds, command) ? 'item_add' : Object.hasOwn(itemMoves, command) ? 'item_resolve' : command === 'my_add' ? 'my_task_add' : command;
   if (selected.kind === 'local' && (command === 'import' || command === 'upgrade' || command === 'claim_keepalive' || requiresExplicitLocalActor(policyName))
     && one('actor') === undefined && !process.env.POLYLINEDB_ACTOR && !defaults?.actor) invalid('An explicit --actor, POLYLINEDB_ACTOR, or repository actor is required');
   if (command === 'upgrade') {
@@ -647,6 +648,13 @@ async function main(argv: readonly string[]): Promise<void> {
   }
   const raw: Record<string, unknown> = { op: command };
   if (command === 'project_rename') { raw.from = operands[0]; raw.to = operands[1]; const prefix = one('prefix'); if (prefix !== undefined) raw.prefix = prefix; }
+  if (command === 'my_add') {
+    raw.op = 'my_task_add'; raw.title = operands[0]; raw.request_id = one('request-id') ?? randomUUID();
+    raw.added_by = one('by') ?? actor;
+    if (raw.added_by === undefined) invalid('my add requires --by, the name the owner sees on the task');
+    for (const name of ['due', 'note']) if (one(name) !== undefined) raw[name] = one(name);
+  }
+  if (command === 'my_list') { raw.op = 'my_task_list'; if (flags.has('done')) raw.status = 'done'; }
   if (command.startsWith('memory_')) {
     const expandedMemory = (value: string, trackForNotFound = true) => {
       const shorthand = /^(?:m)?[1-9][0-9]*$/.test(value);

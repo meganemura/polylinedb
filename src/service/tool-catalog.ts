@@ -9,7 +9,7 @@ const daily = new Set([
   'create', 'show', 'list', 'update', 'comment', 'close',
   'claim_acquire', 'claim_release', 'claim_report', 'claim_renew', 'changes', 'wait',
   'memory_context', 'memory_show', 'memory_update', 'memory_search', 'memory_create',
-  'dependency_worklist', 'team_job_review',
+  'dependency_worklist', 'team_job_review', 'my_task_add', 'my_task_list',
 ]);
 
 // Make room only for image tools actually offered to this caller. team_return keeps its place:

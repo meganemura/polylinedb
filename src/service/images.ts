@@ -68,7 +68,7 @@ async function reserve(env: ImageEnvironment, actor: string, args: Record<string
     accessKey:env.IMAGE_ACCESS_KEY_ID!,secretKey:env.IMAGE_SECRET_ACCESS_KEY!},'incoming/'+id,mime,now);
   const [result] = await d1Executor(env.DB).batch([{
     sql:`INSERT INTO issue_images(id,issue_id,comment_id,mime,size,sha256,actor,reserved_at,expires_at)
-      SELECT ?,id,?,?,?,?,?,?,? FROM issues WHERE id=?
+      SELECT ?,id,?,?,?,?,?,?,? FROM issues WHERE id=? AND instr(labels_json,'"my-task"')=0
       AND (? IS NULL OR EXISTS(SELECT 1 FROM comments WHERE id=? AND issue_id=issues.id)) RETURNING id`,
     params:[id,comment,mime,size,sha256,actor,now,expires,issue,comment,comment],
   }]);

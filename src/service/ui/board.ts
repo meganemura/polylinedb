@@ -613,7 +613,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', side?: SidePanel, strip = '', scripted = !!side, status = 200) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
   <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}${reviewStyles}${hireStyles}</style></head>
-  <body>${pageHeader({ owner: side?.owner, tab: 'board', roomsAvailable, project, panel: side?.panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
+  <body>${pageHeader({ owner: side?.owner, tasks: side?.tasks, tab: 'board', roomsAvailable, project, panel: side?.panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{status,headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});
 }

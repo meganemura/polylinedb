@@ -126,7 +126,7 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
     const listed = await request('/mcp?tools=all', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (await listed.json()).result.tools;
     const names = tools.map((tool: { name: string }) => tool.name).sort();
-    assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'department', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'forum', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'pd_run', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_close_role', 'team_context', 'team_done', 'team_handoff', 'team_job_review', 'team_launch', 'team_leader_set', 'team_mission_review', 'team_pull_register', 'team_relief', 'team_reorganize', 'team_retire', 'team_return', 'team_role_define', 'team_role_join', 'team_role_update', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
+    assert.deepEqual(names, ['actor', 'agent_register', 'changes', 'check', 'claim_acquire', 'claim_handoff', 'claim_list', 'claim_release', 'claim_renew', 'claim_report', 'claim_show', 'close', 'comment', 'comment_edit', 'create', 'department', 'dependency_add', 'dependency_list', 'dependency_owner_waits', 'dependency_remove', 'dependency_worklist', 'forum', 'help_comment', 'inbox', 'item_add', 'item_resolve', 'land_order_add', 'land_order_list', 'land_order_remove', 'list', 'memory_context', 'memory_create', 'memory_delete', 'memory_list', 'memory_search', 'memory_show', 'memory_update', 'my_task_add', 'my_task_list', 'pd_run', 'post', 'posts', 'project_rename', 'projects', 'reopen', 'request_update', 'resource_add', 'resource_list', 'resource_live', 'resource_update', 'role_hold', 'role_leave', 'role_list', 'role_put', 'role_report', 'role_show', 'search', 'send', 'server_info', 'show', 'star', 'team_ask', 'team_board', 'team_close_role', 'team_context', 'team_done', 'team_handoff', 'team_job_review', 'team_launch', 'team_leader_set', 'team_mission_review', 'team_pull_register', 'team_relief', 'team_reorganize', 'team_retire', 'team_return', 'team_role_define', 'team_role_join', 'team_role_update', 'team_start', 'team_update', 'unstar', 'update', 'wait']);
     const annotationRows = tools.map((tool: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }) =>
       [tool.name, tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.idempotentHint, tool.annotations.openWorldHint]);
     annotationRows.sort((left: (string | boolean)[], right: (string | boolean)[]) => String(left[0]).localeCompare(String(right[0])));
@@ -167,6 +167,8 @@ test('HTTP and MCP share mutations, conflicts, comments, and authenticated actor
       ['memory_search', true, false, true, false],
       ['memory_show', true, false, true, false],
       ['memory_update', false, true, true, false],
+      ['my_task_add', false, false, true, false],
+      ['my_task_list', true, false, true, false],
       ['pd_run', true, false, true, false],
       ['post', false, false, false, false],
       ['posts', true, false, true, false],
@@ -541,6 +543,8 @@ test('each advertised MCP hint matches the store effect of a real tool call', as
     await repeat('team_ask', { project: 'parser', to_role: 'lead', from_role: 'lead', work_id: issue.id, body: 'question?', session_id: teamSession, request_id: crypto.randomUUID() });
     await repeat('team_handoff', { project: 'parser', work_id: issue.id, to_role: 'lead', from_role: 'lead', next_step: 'close', session_id: teamSession, request_id: crypto.randomUUID() });
     await repeat('team_done', { project: 'parser', target: issue.id, role: 'lead', session_id: teamSession, result: 'done', request_id: crypto.randomUUID() });
+    await repeat('my_task_add', { title: 'Pay the rent', added_by: 'codex', request_id: crypto.randomUUID() });
+    await read('my_task_list', {});
     await read('projects', {});
     await repeat('project_rename', { from: 'parser', to: 'owner/parser' });
     await read('changes', { since: 0 });
@@ -2439,7 +2443,7 @@ test('image reservations bind the actor, issue and verified snapshot across retr
   assert.deepEqual(await tools(owner,false),['image_complete','image_get','image_reserve']);
   assert.deepEqual(await tools(reader,false),['image_get']);
   const daily = (await rpc('list-tools',{},owner,false)).tools.map((entry:{name:string})=>entry.name);
-  assert.equal(daily.length,41);
+  assert.equal(daily.length,43);
   assert.ok(daily.includes('team_job_review') && daily.includes('team_return') && daily.includes('forum'));
   const full = (await rpc('list-tools',{},owner)).tools.map((entry:{name:string})=>entry.name);
   for (const name of ['team_leader_set','team_close_role','image_list']) {

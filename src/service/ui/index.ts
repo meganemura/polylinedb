@@ -10,13 +10,14 @@ import { floorPage } from './floor.ts';
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { countMyTasks, myTaskLabel, departmentIssueIds, floorNow, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
 import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, membersPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
+import { mayChange, myTasksPage } from './my-tasks.ts';
 import { composeLanes, readBadgeLanes, readHostedLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
 import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
@@ -95,7 +96,9 @@ async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Iss
 const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stuck', 'landing']);
 
 /** Every page with tab badges reads their lanes in the same parallel wave as its own reads. */
-async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
+async function pageHtml(db: SqlExecutor, route: UiRoute, caller: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
+  // A page with a side panel counts the owner's tasks beside its own reads. One without, as on a local store, counts them here.
+  const baseViewer = caller.boardAvailable || !mayChange(caller) ? caller : { ...caller, tasks: await countMyTasks(db) };
   const actor = baseViewer.actor;
   // Per-request data only. A single project always wins over a query hint.
   const selected = url.searchParams.get('project') ?? undefined;
@@ -128,6 +131,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   // A page about the whole store still shows the menu and the agents of one project: the one in its address, else the first.
   const framedRead = async (): Promise<Viewer> => (await withDirectory('projects',scope))[0];
   switch (route.page) {
+    case 'mine': return myTasksPage(db, await framedRead(), url);
     case 'today': {
       const [viewer,directory,board] = await withDirectory('today');
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
@@ -238,6 +242,8 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       const [viewer, reads, view, issue, images, department] = await Promise.all([framed(), lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id),
         baseViewer.boardAvailable ? issueDepartment(db, route.id) : null]);
       if (view === null) return null;
+      // An own task has one page, so a link to its id opens it there.
+      if (view.issue.labels.includes(myTaskLabel)) return myTasksPage(db, (await withDirectory('projects', selected))[0], url, view.issue.id);
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
       return issuePage(view, viewer, tabCounts(lanes), top, '', images, department);

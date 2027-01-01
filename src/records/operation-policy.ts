@@ -56,6 +56,9 @@ const operationPolicy = {
   resource_live: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   item_add: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
   item_resolve: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  // Agents add and list the owner's tasks. No operation changes one: the pages do, through executeScreenOperation.
+  my_task_add: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  my_task_list: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   projects: { access: 'read', mcp: { readOnlyHint: true, destructiveHint: false, idempotentHint: true } },
   project_rename: { access: 'write', mcp: { readOnlyHint: false, destructiveHint: true, idempotentHint: true } },
   // A role grants nothing, so a write here is an ordinary agent write: no row is owner-only.

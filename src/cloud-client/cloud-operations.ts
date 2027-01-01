@@ -19,6 +19,7 @@ import { activityKinds, itemKinds, itemStates, parseIncarnation, ownerWaitDepend
 import { parseRoleSlug, teamStates } from '../records/index.ts';
 import { holdRow, roleRow } from '../records/persistence/persistence.ts';
 import type { Hold, OwnedIssue, Role, RunState, TeamRow } from '../records/index.ts';
+import type { MyTask } from '../records/index.ts';
 import type { Item, OpenAsk } from '../records/index.ts';
 import type { Claim, ClaimInspection, ReportedActivity, Run, ChangeEvent, ChangeReport, LandOrder, LandOrderNeighbor, LandOrderWarning, Resource, ResourceList } from '../records/index.ts';
 
@@ -63,6 +64,14 @@ function editedComment(value: unknown, operation: Operation): Comment & { versio
   const current = comment(value);
   if (operation.op !== 'comment_edit' || current.id !== operation.comment_id || current.issue_id !== operation.id || current.version === undefined) return invalid();
   return { ...current, version: current.version };
+}
+function words(value: unknown): string { return typeof value === 'string' && value.length > 0 ? value : invalid(); }
+const textOrNull = (value: unknown): string | null => value === null || typeof value === 'string' ? value : invalid();
+function myTask(value: unknown): MyTask {
+  const row = known(value, ['id', 'title', 'note', 'due', 'priority', 'added_by', 'status', 'done_at']);
+  if (row.status !== 'open' && row.status !== 'done') return invalid();
+  return { id: parseIssueId(row.id), title: words(row.title), note: textOrNull(row.note) ?? invalid(), due: textOrNull(row.due), priority: count(row.priority, 0), added_by: textOrNull(row.added_by),
+    status: row.status, done_at: textOrNull(row.done_at) };
 }
 function memory(value: unknown): Memory {
   return memoryRow(known(value, ['id', 'project', 'title', 'body', 'version', 'created_at', 'created_by', 'updated_at', 'updated_by']));
@@ -652,6 +661,19 @@ function basicResult(operation: Operation, value: unknown): OperationResult {
       if (!Object.hasOwn(row, 'wait_from')) return invalid();
       const position = known(row.wait_from, ['incarnation', 'since']);
       return { id: operation.id, item: current, items: all, wait_from: { incarnation: parseIncarnation(position.incarnation), since: count(position.since, 0) } };
+    }
+    case 'my_task_add': {
+      const row = known(value, ['saved_to', 'task']);
+      const task = myTask(row.task);
+      if (task.title !== operation.title) return invalid();
+      return { saved_to: words(row.saved_to), task };
+    }
+    case 'my_task_list': {
+      const row = known(value, ['saved_to', 'tasks', 'more']);
+      if (!Array.isArray(row.tasks) || typeof row.more !== 'boolean') return invalid();
+      const tasks = row.tasks.map(myTask);
+      if (tasks.some(task => task.status !== operation.status)) return invalid();
+      return { saved_to: words(row.saved_to), tasks, more: row.more };
     }
     case 'projects': {
       const row = known(value, ['projects'], ['moves']);
