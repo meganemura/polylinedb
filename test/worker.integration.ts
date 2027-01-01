@@ -520,7 +520,7 @@ try {
   assert.equal(outcomes.status,200);
   const summaryHtml = await outcomes.text();
   assert.match(summaryHtml,/class="outcomes"/);
-  assert.match(summaryHtml,/href="\/ui\/today\?project=[^"]+&amp;tasks=1"/);
+  assert.doesNotMatch(summaryHtml,/class="owner-items"|Waiting for you/);
   const view =(token: string | null, method = 'GET') => runtime.dispatchFetch('http://polylinedb.test/ui/today?tasks=1', {
     method, headers: token === null ? {} : { 'cf-access-jwt-assertion': token },
   });
