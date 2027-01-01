@@ -1268,9 +1268,18 @@ redirect, invalid release record or absent table gives no time.
 Without a confirmed time, leave completed work in its usual group.
 
 The first scan includes today and the preceding six calendar days in Japan.
-Only pulls merged into main count. A partial scan leaves the last snapshot
-intact. An absent snapshot for today differs from a successful empty scan.
-Use the timestamp to judge freshness. The totals measure volume only.
+Only pulls merged into main count. Each repository is saved by itself: one
+that cannot be read in full keeps its last count and is tried again at the
+next scan. A total holds only repositories counted today. Outcomes names the
+others. An absent snapshot for today differs from a successful empty scan.
+The timestamp is the oldest reading in the total.
+
+A failed read emits merged_pull_collection_failed or release_time_failed with
+the public repository, reason, HTTP status, x-ratelimit-remaining,
+x-ratelimit-reset and Retry-After. The reason is http, network, timeout,
+invalid or page_limit. No response body is logged. Workers share outgoing
+addresses, so GitHub's limit for unauthenticated reads can be used up by
+others: a status of 403 or 429 with 0 remaining shows that. The totals measure volume only.
 
 Missing attribution remains in the total. To infer a contributor the Worker
 accepts an unedited comment starting with `URL head SHA` or `URL (SHA)`

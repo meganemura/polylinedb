@@ -1,4 +1,5 @@
 import type { SqlExecutor } from '../records/persistence/persistence.ts';
+import { ReadFailure, warnReadFailure } from './public-reads.ts';
 
 export async function refreshReleaseTimes(db:Pick<SqlExecutor,'batch'>,project:string,list:string,request=fetch,now=Date.now()) {
   const retry:string[]=[];
@@ -12,6 +13,8 @@ export async function refreshReleaseTimes(db:Pick<SqlExecutor,'batch'>,project:s
       const response=await request(endpoint+'latest',{redirect:'manual',signal:AbortSignal.timeout(8000),
         headers:{Accept:'application/vnd.github+json','User-Agent':'polylinedb-board'}});
       if (!response.ok) {
+        // A repository without a release answers 404 every time. That is no failure.
+        if (response.status!==404) warnReadFailure('release_time_failed',repository,new ReadFailure('http',response));
         if ([403,408,429].includes(response.status) || response.status>=500) retry.push(repository);
         continue;
       }
@@ -22,7 +25,8 @@ export async function refreshReleaseTimes(db:Pick<SqlExecutor,'batch'>,project:s
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(release.published_at)) continue;
       const time=Date.parse(release.published_at);
       if (time>0 && time<=now) published[repository]=time;
-    } catch {
+    } catch (error) {
+      warnReadFailure('release_time_failed',repository,error);
       retry.push(repository);
     }
   }
