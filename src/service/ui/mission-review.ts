@@ -15,11 +15,13 @@ function waiting(row: Row, time: (value: unknown) => string): string {
   return row.proposal!==null ? `変更案が出ました。${answerer(row)} の判断待ち` : `${answerer(row)} の回答待ち · 依頼 ${time(row.asked)}`;
 }
 
-const answered = (last: {outcome: Entry['outcome']; reason?: string | null; at: number; by: string | null}, time: (value: unknown) => string) =>
-  `<b>${outcomes[last.outcome]}</b> · ${last.by===null ? 'オーナー' : escape(last.by)} · ${time(last.at)}${last.reason ? '<br>理由 · '+escape(last.reason) : ''}`;
+const answered = (last: {outcome: Entry['outcome']; reason?: string | null; at: number; by: string | null; approval?: Entry['approval']}, time: (value: unknown) => string) =>
+  `<b>${outcomes[last.outcome]}</b> · ${last.by===null ? 'オーナー' : escape(last.by)}${last.approval ? ' が登録' : ''} · ${time(last.at)}${last.approval ?
+    `<br>オーナーの承認「${escape(last.approval.words)}」 · ${time(last.approval.at)}` : ''}${last.reason ? '<br>理由 · '+escape(last.reason) : ''}`;
 
 export function missionReview(rows: readonly Row[], role: unknown, history: readonly Entry[],
-  time: (value: unknown) => string, href: (role: string) => string): string {
+  time: (value: unknown) => string, href: (role: string) => string,
+  restore: (former: string) => string): string {
   const row = rows.find(r=>r.role===role);
   const round = roundBelow(rows,String(role));
   if (!row || (row.review===null && !row.last && !round.length)) return '';
@@ -33,7 +35,7 @@ export function missionReview(rows: readonly Row[], role: unknown, history: read
         state==='later' ? '上の部署の回答のあとに届きます' : state==='answered' ? answered(below.last!,time) : waiting(below,time)}</li>`).join('')}</ul>` : ''}
     ${former.length ? `<details><summary>変更前のミッションと見くらべる</summary>${former.map(entry=>
       `<div class="change"><p>${answered(entry,time)}</p><h3>変更前</h3>${entry.before ? missionBlock(entry.before) : '<p>未設定</p>'}
-      <h3>変更後</h3>${missionBlock(entry.after)}</div>`).join('')}</details>` : ''}</div>`;
+      <h3>変更後</h3>${missionBlock(entry.after)}${entry.before && entry.before!==row.mission ? restore(entry.before) : ''}</div>`).join('')}</details>` : ''}</div>`;
 }
 
 export const reviewStyles = `

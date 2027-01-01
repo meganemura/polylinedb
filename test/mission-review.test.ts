@@ -247,7 +247,7 @@ it('leaves a round alone when no mission changed, and refuses everyone without t
   const {message} = await review(build);
   await docs('team_mission_review',{action:'keep',message,reason:'Not mine'},true);
   await parser('team_mission_review',{action:'keep',message,reason:'Not mine'},true);
-  await build('team_mission_review',{action:'keep',message},true);
+  assert.match(await build('team_mission_review',{action:'keep',message},true),/keep needs message and reason/);
   await build('team_mission_review',{action:'ask',role:'Build'},true);
   assert.equal((await review(build)).message,message);
   // A leader in the middle can change a role below it at any time. Only the next level is asked.
@@ -361,4 +361,43 @@ it('hands an open request and an open draft to a successor',async t=>{
   const top = await register('top');
   await top('team_role_join',{role:'HQ'});
   assert.equal((await top('pd_run')).requests.length,0);
+});
+
+it('registers the mission that the owner approved in a conversation of the top role',async t=>{
+  const {chief,build,register,post,html,review,sqlite} = await team(t);
+  const aide = await register('aide');
+  const at = Date.now()-60000;
+  const text = 'Ship <safely>\n- Small parts first';
+  const approved = {role:'HQ',mission:text,previous:'Lead HQ',owner_words:'Yes, register "Ship <safely>".',approved_at:at};
+  const mission = () => sqlite.prepare("SELECT mission,purpose FROM board_roles WHERE role='HQ'").get() as any;
+
+  assert.match(await aide('team_role_update',approved,true),/joined the top role/,'no role');
+  assert.match(await build('team_role_update',approved,true),/joined the top role/,'another role');
+  await aide('team_role_join',{role:'HQ'});
+  for (const change of [{owner_words:undefined},{approved_at:undefined},{mission:undefined},{purpose:'Wider'},{reason:'Why'},
+    {approved_at:Date.now()+3600000},{owner_words:' '}]) assert.match(await aide('team_role_update',{...approved,...change},true),/approved_at|owner_words/);
+  assert.match(await chief('team_role_update',{role:'HQ',mission:text},true),/owner_words/,'the leader has no way around the owner');
+  for (const previous of ['Older text',undefined]) assert.match(await aide('team_role_update',{...approved,previous},true),/no longer the text in previous/);
+  assert.match(await chief('team_role_update',{...approved,role:'Build',previous:'Lead Build'},true),/joined the top role/,'the way is for the top role alone');
+  assert.deepEqual({...mission()},{mission:'Lead HQ',purpose:'HQ'});
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM room_messages WHERE topic GLOB 'mission-review:*'").get()!.n,0);
+
+  // The member that talks with the owner registers it, and need not lead the role.
+  const saved = await aide('team_role_update',approved);
+  assert.deepEqual([saved.before,saved.changed,saved.asked.sort()],['Lead HQ',true,['Build','Docs']]);
+  assert.deepEqual({...mission()},{mission:text,purpose:'HQ'});
+  assert.ok(await review(build));
+  assert.match((await chief('inbox')).messages[0].body,/aide.*オーナーの承認/);
+  assert.equal((await aide('inbox')).messages.length,0);
+  const again = await aide('team_role_update',approved);
+  assert.deepEqual([again.changed,again.asked],[false,[]],'a retry writes nothing');
+
+  const page = await html('HQ');
+  assert.match(page,/変更あり<\/b> · aide が登録[^]*オーナーの承認「Yes, register &quot;Ship &lt;safely&gt;&quot;\.」/);
+  const former = /name="previous" value="([^"]*)"><input type="hidden" name="rootMission" value="([^"]*)"><button>変更前のミッションに戻す/.exec(page)!;
+  assert.deepEqual(former.slice(1),['Ship &lt;safely&gt;\n- Small parts first','Lead HQ']);
+  assert.equal((await post({role:'HQ',previous:text,rootMission:'Lead HQ'})).status,303);
+  assert.equal(mission().mission,'Lead HQ');
+  assert.match(await html('HQ'),/変更あり<\/b> · オーナー · /);
+  assert.doesNotMatch(await html('Build'),/rootMission/);
 });

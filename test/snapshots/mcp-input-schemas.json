@@ -3380,6 +3380,21 @@
         "maxLength": 160,
         "minLength": 1,
         "pattern": "^[^\\r\\n]+$"
+      },
+      "previous": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "owner_words": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "approved_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
       }
     },
     "required": [

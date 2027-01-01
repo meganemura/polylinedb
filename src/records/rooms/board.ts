@@ -1,7 +1,7 @@
 export { saveRootMission } from './root-mission.ts';
 export { practiceRows } from './practices.ts';
 export { missionReviews, reviewHistory, roundBelow } from './mission-review.ts';
-export type { ReviewRow, ReviewEntry } from './mission-review.ts';
+export type { Approval, ReviewRow, ReviewEntry } from './mission-review.ts';
 
 export { pullHistory } from './pulls.ts';
 import type { SqlExecutor } from '../store/sql.ts';
@@ -97,7 +97,12 @@ export async function rewriteRole(db: DB, project: string, who: Principal, id: n
     params: [project,role,project,role],
   },...record.length ? passDown(project,review) : []]);
   const [result, , asked] = results.slice(record.length+2);
-  if (!result.rows.length) throw denied();
+  if (!result.rows.length) {
+    const [top] = await db.batch([{sql:'SELECT 1 FROM board_roles WHERE project=? AND role=? AND parent IS NULL',params:[project,role]}]);
+    if (top.rows.length) throw new PolylinedbError('board_conflict',
+      'Only the owner changes the top role. When the owner approved a new mission in your own conversation, give previous, owner_words and approved_at with it.',409);
+    throw denied();
+  }
   return {...result.rows[0],...(asked?.rows.length ? {asked:asked.rows.map(r=>r.role)} : {})};
 }
 
