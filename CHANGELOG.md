@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Department cards keep words whole
+
+- On `/ui/board` the state of a department goes below its name when both do not fit on one line. The state names working members and open questions first, then standby reasons, then paused members. No tool or schema changes.
+
 ### An Issues link and more filters on the project page
 
 - On a hosted board the side menu of every page with a project has **Issues**, which opens `/ui/projects/<project>`. That page now carries the side menu and the faces like the others. `/ui/p/<tool>/<project>` takes the same filters.

@@ -67,7 +67,7 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node.vacant .badge{background:var(--surface);color:var(--ink2);border:1px dashed var(--edge)}
 .node{display:block;padding:12px 14px;text-decoration:none;color:var(--ink)}
 .node:hover,.node:focus-visible,.org li:target>.dept>.node{border-color:var(--you);box-shadow:0 0 0 2px var(--you-wash)}
-.node b{font-size:16px;flex:1;line-height:1.35;overflow-wrap:anywhere}
+.node b{font-size:16px;flex:1 1 auto;max-width:100%;line-height:1.35;overflow-wrap:break-word}
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
@@ -475,10 +475,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       const dormant = pausedRole(r.role);
       const standby = people.filter(a=>a.standby && !isPaused(a)).map(a=>agentDisplay(a,cutoff).label);
       const state = dormant ? '休止中' : [
-        resting.length && `休止中 ${resting.length}人`,
-        ...new Set(standby),
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `待ち ${blocked.length}人`,
+        ...new Set(standby),
+        resting.length && `休止中 ${resting.length}人`,
       ].filter(Boolean).join(' · ') || (!group.length ? (jobs.some(j=>j.role===r.role && j.state==='open') ? '募集中' : '担当者なし') : active ? '直近の作業報告なし' : '状況未確認');
       const front = busy[0] ?? blocked[0] ?? people[0];
       const task = busy[0]?.task || (blocked.length ? target(String(front.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');

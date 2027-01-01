@@ -1871,7 +1871,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'待機中');
     await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
     assert.equal(await face('one'),'休止中');
-    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
@@ -1899,7 +1899,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
-    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
   });
 
   it('lets only a leader above record a pause for a stopped member', async t => {
