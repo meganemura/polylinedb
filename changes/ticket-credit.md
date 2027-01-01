@@ -4,4 +4,4 @@
 
 ## Agents
 
-- Start an unedited comment on your claimed work ticket with the pull URL followed by head and the full SHA before merge. Relayed handoffs still require a matching branch prefix.
+- Start an unedited comment on your claimed work ticket labeled for the repository with the pull URL followed by head and the full SHA before merge. Relayed handoffs still require a matching branch prefix.

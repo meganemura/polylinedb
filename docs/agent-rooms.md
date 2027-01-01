@@ -1239,7 +1239,8 @@ Use the timestamp to judge freshness. The totals measure volume only.
 
 Missing attribution remains in the total. To infer a contributor the Worker
 accepts an unedited comment starting with `URL head SHA` or `URL (SHA)`
-on the contributor's own work ticket. Post it before merge, using one
+on the contributor's own work ticket labeled `repo:owner/repository` in
+lowercase. A `main-lock` ticket cannot make this declaration. Post it before merge, using one
 GitHub pull URL and the exact 40-character head. For a relay in the form
 `[HANDOFF] ticket-id URL head SHA`, the branch must also start with the
 handle followed by a slash. Both paths require a matching ticket lease,

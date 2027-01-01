@@ -1836,6 +1836,8 @@ describe('agent rooms over authenticated MCP', () => {
     const direct=(n:number,tail='head '+sha,handle='chief',at=now-1000,actor=session.actor)=>
       sqlite.prepare('INSERT INTO comments(id,issue_id,body,created_at,created_by,handle) VALUES(?,?,?,?,?,?)')
         .run(randomUUID(),issue.id,'https://github.com/'+repo+'/pull/'+n+' '+tail,new Date(at).toISOString(),actor,handle);
+    const labels=(...names:string[])=>sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run(JSON.stringify(names),issue.id);
+    labels('repo:'+repo);
     direct(120); direct(121,'('+sha+')'); direct(122); direct(122,undefined,'other');
     direct(123,undefined,'chief',now); direct(124,'head '+sha+'0'); direct(125,undefined,'chief',now-1000,'someone');
     direct(126,'head '+sha+' https://github.com/example/repo/pull/33');
@@ -1844,32 +1846,39 @@ describe('agent rooms over authenticated MCP', () => {
     await collectMergedPulls(db,project,repo,async()=>Response.json(generic),now+1);
     assert.deepEqual((await mergedPullCounts(db,project,now+1))?.today,
       {total:9,unknown:7,agents:[{name:'chief',count:2}],roles:[{name:'HQ',count:2}]});
-    await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+2);
-    assert.equal((await mergedPullCounts(db,project,now+2))?.today.total,0);
+    labels('main-lock','repo:'+repo);
+    direct(130); handoff(131,'chief');
+    await collectMergedPulls(db,project,repo,async()=>Response.json([pull(130),pull(131)]),now+2);
+    assert.deepEqual(sqlite.prepare('SELECT number FROM board_pulls WHERE number IN (130,131)').all().map(row=>row.number),[131]);
+    labels('repo:other/project');
+    await collectMergedPulls(db,project,repo,async()=>Response.json([pull(130)]),now+3);
+    assert.equal((await mergedPullCounts(db,project,now+3))?.today.unknown,1);
+    await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+4);
+    assert.equal((await mergedPullCounts(db,project,now+4))?.today.total,0);
     sqlite.exec('UPDATE memory_store_identity SET incarnation=lower(hex(randomblob(16))) WHERE singleton=1');
     handoff(10,'chief');
     const page=Array.from({length:100},(_,i)=>pull(i+10));
     const paged=async(url:RequestInfo|URL)=>Response.json(String(url).endsWith('page=1')?page:[pull(109),pull(110)]);
-    assert.equal(await collectMergedPulls(db,project,repo,paged,now+3),true);
-    assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
-    assert.equal((await mergedPullCounts(db,project,now+3))?.today.unknown,101,'old store leases cannot establish attribution');
+    assert.equal(await collectMergedPulls(db,project,repo,paged,now+5),true);
+    assert.equal((await mergedPullCounts(db,project,now+5))?.today.total,101);
+    assert.equal((await mergedPullCounts(db,project,now+5))?.today.unknown,101,'old store leases cannot establish attribution');
     await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+1);
-    assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
+    assert.equal((await mergedPullCounts(db,project,now+5))?.today.total,101);
     const writes=()=>Number(sqlite.prepare('SELECT total_changes() AS n').get()!.n);
     const before=writes();
-    assert.equal(await collectMergedPulls(db,project,repo,paged,now+4),true);
+    assert.equal(await collectMergedPulls(db,project,repo,paged,now+6),true);
     assert.equal(writes()-before,1,'only the scan timestamp advances for identical pages');
-    assert.equal((await mergedPullCounts(db,project,now+4))?.checkedAt,now+4);
+    assert.equal((await mergedPullCounts(db,project,now+6))?.checkedAt,now+6);
     const changed=async(url:RequestInfo|URL)=>Response.json(String(url).endsWith('page=1')?page:[
       {...pull(110),head:{ref:'chief/fix',sha:'c'.repeat(40)}},pull(111)]);
     const prior=writes();
     page.shift();
     page.push(pull(110));
-    assert.equal(await collectMergedPulls(db,project,repo,changed,now+5),true);
+    assert.equal(await collectMergedPulls(db,project,repo,changed,now+7),true);
     assert.equal(writes()-prior,4,'one removal, one correction, one addition and the timestamp');
     assert.equal(sqlite.prepare('SELECT branch FROM merged_pulls WHERE number=110').get()?.branch,'chief/fix');
-    assert.equal((await mergedPullCounts(db,project,now+5))?.week.total,101);
-    assert.equal(await collectMergedPulls(db,project,'example/..',read,now+4),false);
+    assert.equal((await mergedPullCounts(db,project,now+7))?.week.total,101);
+    assert.equal(await collectMergedPulls(db,project,'example/..',read,now+6),false);
     assert.equal(await collectMergedPulls(db,project,repo,async()=>Response.json([{}]),now+4),false);
   });
 

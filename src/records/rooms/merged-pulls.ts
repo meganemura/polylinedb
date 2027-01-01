@@ -13,7 +13,7 @@ export type Merge = {repository:string;number:number;merged:number;head:string;b
 // comment and can only use the lease of the ticket it was posted on.
 async function credits(db:DB,project:string,rows:Merge[],now:number) {
   const [comments]=await db.batch([{
-    sql:`SELECT c.issue_id,c.body,c.handle,c.created_at,c.created_by FROM comments c JOIN issues i ON i.id=c.issue_id
+    sql:`SELECT i.labels_json,c.issue_id,c.body,c.handle,c.created_at,c.created_by FROM comments c JOIN issues i ON i.id=c.issue_id
       WHERE i.project=coalesce((SELECT current_name FROM room_projects WHERE project=?),?)
       AND c.created_at>=? AND (c.body GLOB '[[]HANDOFF] *' OR c.body GLOB 'https://github.com/*/pull/*') AND c.updated_at IS NULL`,
     params:[project,project,new Date(todayJst(now)-7*day).toISOString()],
@@ -26,6 +26,10 @@ async function credits(db:DB,project:string,rows:Merge[],now:number) {
     if (!match || body.includes('https://github.com/',match[0].length)) continue;
     const [,relay,ticket,repo,number,head,parenthesized]=match;
     const issue=relay ? ticket : String(row.issue_id),sha=head??parenthesized;
+    if (!relay) {
+      const labels:string[]=JSON.parse(String(row.labels_json));
+      if (labels.includes('main-lock') || !labels.includes('repo:'+repo.toLowerCase())) continue;
+    }
     const key=repo.toLowerCase()+'#'+number,m=merges.get(key),at=Date.parse(String(row.created_at));
     if (!m || sha!==m.head || !Number.isFinite(at) || at>=m.merged) continue;
     const name=String(row.handle??''),actor=String(row.created_by),prior=candidates.get(key);
