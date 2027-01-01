@@ -75,8 +75,7 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
 
 export const hireStyles = `
 main form.hire{display:block;max-width:720px}main .hire-box{display:block}main .hire-box article{max-width:720px}.hire label{display:block;margin:12px 0;font-weight:600}.hire label>*{margin-top:6px;font-weight:400}
-.add-department{margin:0 0 12px}.add-department>summary{list-style:none;width:max-content}.add-department>summary::-webkit-details-marker{display:none}.add-department>summary:hover{text-decoration:underline}.add-department>summary,.hire-link{color:var(--you);font-weight:600;font-size:14px;padding:10px 2px;min-height:44px;box-sizing:border-box}
-.hire-link{display:flex;align-items:center;text-decoration:none}.hire-link:hover{text-decoration:underline}
+.add-department{margin:0 0 12px}.add-department>summary{list-style:none;width:max-content}.add-department>summary::-webkit-details-marker{display:none}.add-department>summary:hover{text-decoration:underline}.add-department>summary{color:var(--you);font-weight:600;font-size:14px;padding:10px 2px;min-height:44px;box-sizing:border-box}
 .dept{min-width:0}
 main .withdraw button{background:transparent;color:var(--stuck);border-color:var(--stuck)}
 `;
