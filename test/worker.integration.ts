@@ -463,6 +463,14 @@ try {
   const standbyNotices = await readFile(new URL('../migrations/standby-notices.sql',import.meta.url),'utf8');
   await database.prepare(standbyNotices.trim()).run();
   await roomCall('lead','inbox');
+  await roomCall('dev','check',{task:'Waiting for review'});
+  const missed = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'Review feedback'});
+  await database.prepare("UPDATE agent_tags SET last_check=1 WHERE name='reviewer'").run();
+  await database.prepare('UPDATE room_messages SET sent_at=2 WHERE id=?').bind(missed.message).run();
+  assert.deepEqual((await roomCall('lead','check',{at_break:true})).standby_attention,['reviewer']);
+  assert.equal((await roomCall('lead','check',{at_break:true})).standby_attention,undefined);
+  await roomCall('dev','inbox');
+  await roomCall('dev','request_update',{message:missed.message,state:'done'});
   await roomCall('dev','check',{finished:true,standby:'手空き：次の依頼'});
   const openReview = await roomCall('lead','send',{room:'review',mentions:['dev'],kind:'request',body:'One last review'});
   await database.prepare("UPDATE agent_tags SET last_check=1 WHERE name='reviewer'").run();
