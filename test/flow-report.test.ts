@@ -17,7 +17,7 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
     CREATE TABLE memory_store_identity(singleton,incarnation);
     INSERT INTO memory_store_identity VALUES(1,'current');
     CREATE TABLE issue_claims(issue_id TEXT PRIMARY KEY,incarnation,released_at,expires_at);
-    CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision,incarnation DEFAULT 'current',session_id DEFAULT 'private-session');
+    CREATE TABLE claim_requests(issue_id,created_at,outcome,generation,revision,incarnation DEFAULT 'current',session_id DEFAULT 'private-session',actor DEFAULT 'private-actor');
     CREATE TABLE issue_items(issue_id,kind,state,created_at,resolved_at);
     CREATE TABLE dependencies(dependent_id,blocker_id);
     INSERT INTO issues VALUES
@@ -46,19 +46,23 @@ test('flow report counts completed intervals, joins overlapping asks and keeps i
   assert.deepEqual(r.reclaim_by_session.same_session.samples,r.release_to_reclaim.samples);
   const update=new DatabaseSync(file);
   update.exec(`
-    INSERT INTO claim_requests VALUES
+    INSERT INTO claim_requests(issue_id,created_at,outcome,generation,revision,incarnation,session_id) VALUES
       ('a',240,'released',2,2,'current','private-session'),
       ('a',240,'acquired',3,3,'current','other-session'),
       ('a',250,'released',3,4,'current','other-session'),
       ('a',260,'acquired',4,5,'restored','third-session'),
       ('b',275,'released',1,2,'current','private-session'),
       ('b',285,'acquired',3,4,'current','other-session');
+    INSERT INTO claim_requests VALUES
+      ('c',205,'acquired',1,1,'current','private-session','private-actor'),
+      ('c',247,'released',1,2,'current','private-session','private-actor'),
+      ('c',252,'acquired',2,3,'current','private-session','different-actor');
   `);
   const split=report(file,'test',200,300);
   assert.deepEqual(split.reclaim_by_session.same_session.samples,[{id:'a',seconds:80}]);
-  assert.deepEqual(split.reclaim_by_session.new_session.samples,[{id:'a',seconds:0}]);
-  assert.equal(split.release_to_reclaim.count,2);
-  assert.doesNotMatch(JSON.stringify(split),/private-session|other-session|third-session/);
+  assert.deepEqual(split.reclaim_by_session.new_session.samples,[{id:'a',seconds:0},{id:'c',seconds:5}]);
+  assert.equal(split.release_to_reclaim.count,3);
+  assert.doesNotMatch(JSON.stringify(split),/private-session|other-session|third-session|private-actor|different-actor/);
   update.exec(`
     INSERT INTO issues SELECT value,'test',datetime(100,'unixepoch'),NULL,'open','[]',value,'t','task',1
       FROM json_each('["f","g","h","i","j"]');

@@ -73,7 +73,7 @@ export function report(file:string, project:string, from:number, until:number, s
     const hours = new Map<number,string[]>();
     const first:Sample[]=[], completion:Sample[]=[], reclaim:Sample[]=[], waiting:Sample[]=[];
     const inside = (time:number)=>from<=time && time<until;
-    const claims = db.prepare(`SELECT issue_id,claim_requests.created_at,outcome,incarnation,generation,session_id FROM claim_requests JOIN issues ON issues.id=issue_id
+    const claims = db.prepare(`SELECT issue_id,claim_requests.created_at,outcome,incarnation,generation,session_id,claim_requests.actor FROM claim_requests JOIN issues ON issues.id=issue_id
       WHERE project=? AND outcome IN ('released','acquired') AND claim_requests.created_at<?
       ORDER BY issue_id,claim_requests.created_at,generation,revision`);
     const acquired = new Map<string,number>();
@@ -81,7 +81,7 @@ export function report(file:string, project:string, from:number, until:number, s
     const resumed:Sample[]=[], transferred:Sample[]=[];
     for (const row of claims.iterate(project,until)) {
       const id=String(row.issue_id), at=Number(row.created_at);
-      const session=String(row.session_id), generation=Number(row.generation);
+      const session=JSON.stringify([row.actor,row.session_id]), generation=Number(row.generation);
       const key=(n:number)=>JSON.stringify([id,row.incarnation,n]);
       if (row.outcome==='released') { released.set(key(generation),{at,session}); continue; }
       if (!acquired.has(id)) acquired.set(id,at);
