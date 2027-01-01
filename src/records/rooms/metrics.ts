@@ -57,7 +57,7 @@ export type Standing = {
   target: { value: number; due: number | null; words: string; approved: number; common: boolean } | null; distance: number | null; trend: Point[];
 };
 export type Followed = Branch & {
-  name: string; confirms: string; unit: string; direction: 'up' | 'down'; stale_days: number; version: number; method: string;
+  name: string; confirms: string; unit: string; direction: 'up' | 'down' | 'neutral'; stale_days: number; version: number; method: string;
   departments: { role: string; kind: string; pair: string | null }[]; former: { role: string; successor: string | null } | null; subjects: Standing[];
 };
 
@@ -132,7 +132,7 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
     const departments = mine.filter(link => link.closed === null).map(link => ({role:String(link.role),kind:String(link.kind),pair:link.pair == null ? null : String(link.pair)}));
     const last = departments.length ? undefined : mine.sort((a,b) => Number(a.closed)-Number(b.closed)).at(-1);
     const branch:Branch=metric.tree ? JSON.parse(String(metric.tree)) : {};
-    return {...branch,name:String(metric.name),confirms:String(metric.confirms),unit:String(metric.unit),direction:metric.direction === 'up' ? 'up' : 'down',
+    return {...branch,name:String(metric.name),confirms:String(metric.confirms),unit:String(metric.unit),direction:directionOf(metric),
       stale_days:Number(metric.stale_days),version:Number(metric.version),method:String(metric.method),departments,
       former:last ? {role:String(last.role),successor:last.successor == null ? null : String(last.successor)} : null,subjects};
   });
@@ -141,8 +141,12 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
 /** How many standings are met, missed and not decidable. Values of different metrics are never averaged. */
 export function countStandings(metrics: readonly Followed[]) {
   const counts = {met:0,missed:0,undecided:0};
-  for (const {state} of metrics.flatMap(metric => metric.subjects)) counts[state === 'met' || state === 'missed' ? state : 'undecided']++;
+  for (const {state} of metrics.flatMap(metric => metric.direction === 'neutral' ? [] : metric.subjects)) counts[state === 'met' || state === 'missed' ? state : 'undecided']++;
   return counts;
+}
+
+function directionOf(metric: Row): Followed['direction'] {
+  return metric.observational === 1 ? 'neutral' : metric.direction === 'up' ? 'up' : 'down';
 }
 
 async function metricNamed(db: DB, project: string, name: string | undefined): Promise<Row> {
@@ -164,16 +168,21 @@ export { departmentNamed };
 async function define(db: DB, project: string, agent: string, args: MetricArgs, now: number) {
   const {metric:name,confirms,method,unit,direction,stale_days} = args;
   if (!name) return refuse('Name the metric.');
-  const [found] = await db.batch([{sql:'SELECT unit,direction FROM metrics WHERE project=? AND name=?',params:[project,name]}]);
+  const [found] = await db.batch([{sql:'SELECT * FROM metrics WHERE project=? AND name=?',params:[project,name]}]);
   const known = found.rows[0];
   if (!known && (!confirms || !method || !unit || !direction)) return refuse('A new metric needs confirms, method, unit and direction.');
-  if (known && ((unit && unit !== known.unit) || (direction && direction !== known.direction))) {
+  if (known && ((unit && unit !== known.unit) || (direction && direction !== directionOf(known)))) {
     return refuse('A metric keeps its unit and direction, because its stored values would change their meaning. Define a new metric.','metric_conflict',409);
+  }
+  const neutral = direction === 'neutral';
+  if (neutral && !known) {
+    const [columns] = await db.batch([{sql:"SELECT name FROM pragma_table_info('metrics') WHERE name='observational'",params:[]}]);
+    if (!columns.rows.length) return refuse('Apply migrations/neutral-metrics.sql before defining observational metrics.','metrics_unavailable',409);
   }
   const key = [project,name];
   await db.batch([{
-    sql:`INSERT INTO metrics(project,name,confirms,unit,direction,stale_days,created) SELECT ?,?,?,?,?,?,? WHERE ? IS NOT NULL ON CONFLICT DO NOTHING`,
-    params:[...key,confirms ?? '',unit ?? '',direction ?? 'up',stale_days ?? 7,now,known ? null : 1],
+    sql:`INSERT INTO metrics(project,name,confirms,unit,direction,stale_days,created${neutral ? ',observational' : ''}) SELECT ?,?,?,?,?,?,?${neutral ? ',1' : ''} WHERE ? IS NOT NULL ON CONFLICT DO NOTHING`,
+    params:[...key,confirms ?? '',unit ?? '',neutral ? 'down' : direction ?? 'up',stale_days ?? 7,now,known ? null : 1],
   },{
     sql:'UPDATE metrics SET confirms=coalesce(?,confirms),stale_days=coalesce(?,stale_days) WHERE project=? AND name=?',
     params:[confirms ?? null,stale_days ?? null,...key],
@@ -214,6 +223,7 @@ export async function setTarget(db: DB, project: string, recorder: string, args:
   if (!owner_words || !approved_at) return refuse('A target is the owner\'s. Give owner_words, as the owner wrote them, and approved_at.');
   if (approved_at > now+60_000) return refuse('approved_at lies in the future.');
   const metric = await metricNamed(db,project,args.metric);
+  if (directionOf(metric) === 'neutral') return refuse('Observational metrics cannot have targets.');
   // An approval stored late must not stand above a newer one, so a target counts from its approval.
   const starts = starts_at ?? approved_at;
   if (due !== undefined && due < starts) return refuse('due lies before the target starts.');

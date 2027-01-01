@@ -545,3 +545,28 @@ it('routes the next ready issue by department before relying on legacy role labe
   sqlite.exec("UPDATE departments SET closed=1 WHERE name='Types'");
   assert.equal(await next(),undefined);
 });
+
+it('keeps observations measurable without assigning a goal or a gap',async t=>{
+  const {chief,sqlite,count}=await fixture(t);
+  const define={action:'define',...typed,direction:'neutral'};
+  await chief('department',{action:'define',...wrong});
+  assert.match(await chief('department',define,true),/neutral-metrics.sql/);
+  sqlite.exec(load('metric-tree'));
+  sqlite.exec(load('neutral-metrics'));
+  await chief('department',define);
+  await chief('department',define);
+  await chief('department',value('Shop',0,1));
+  const {metrics,counts}=await chief('department',{action:'metrics'});
+  assert.deepEqual(counts,{met:0,missed:0,undecided:1});
+  assert.equal(metrics.find((m:any)=>m.name===wrong.metric).direction,'down');
+  assert.equal(metrics.find((m:any)=>m.name===typed.metric).direction,'neutral');
+  const row=await standing(chief,'Shop');
+  assert.equal(row.state,'no_target');
+  assert.equal(row.value,0);
+  assert.match(await chief('department',{...define,direction:'down'},true),/metric_conflict/);
+  assert.match(await chief('department',{...define,metric:wrong.metric,unit:wrong.unit},true),/metric_conflict/);
+  assert.match(await chief('department',{action:'target',metric:typed.metric,value:50,owner_words:'50%',approved_at:now},true),/cannot have targets/);
+  assert.match(await chief('department',value('Shop',70,0,{numerator:7,denominator:10,causes:[{name:'A',count:7}]}),true),/no gap/);
+  assert.throws(()=>sqlite.exec("INSERT INTO metric_targets(metric,starts,words,approved,recorder,created) SELECT id,1,'x',1,'x',1 FROM metrics WHERE observational=1"),/cannot have targets/);
+  assert.equal(count('metric_targets'),0);
+});

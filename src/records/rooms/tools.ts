@@ -106,7 +106,7 @@ export const roomTools = [
     role:line,metric:line,subject:line,value:{type:'number'},numerator:{type:'number'},denominator:{type:'number'},measured_at:number,
     revision:line,tools:line,options:line,evidence:{type:'string',minLength:1,maxLength:1000},reason:line,id:number,
     owner_words:mission,approved_at:number,starts_at:number,due:number,
-    confirms:{type:'string',minLength:1,maxLength:400},method:{type:'string',minLength:1,maxLength:1000},unit:line,direction:choice('up','down'),
+    confirms:{type:'string',minLength:1,maxLength:400},method:{type:'string',minLength:1,maxLength:1000},unit:line,direction:choice('up','down','neutral'),
     stale_days:{...number,maximum:3650},kind:choice('result','leading','guard'),pair:line,
     path:{type:'array',items:line,maxItems:6,uniqueItems:true},hypotheses:{type:'array',items:line,maxItems:12,uniqueItems:true},
     causes:{type:'array',maxItems:32,items:{type:'object',required:['name','count'],additionalProperties:false,

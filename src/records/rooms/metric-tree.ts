@@ -14,6 +14,7 @@ export function breakdown(metric:Record<string,unknown>,args:Counts) {
   const {causes,value,numerator,denominator}=args;
   if (!causes) return null;
   treeReady(metric);
+  if (metric.observational===1) return invalid('Observational metrics have no gap to explain.');
   if (value===undefined || args.reason) return invalid('Only successful measurements can have causes.');
   let gap=value;
   if (metric.unit==='%') {

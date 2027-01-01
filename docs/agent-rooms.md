@@ -528,6 +528,20 @@ measurement that failed, the value 0, and no target. Nothing is averaged. Where
 a metric names a pair, such as a share and the errors beside it, it does not
 count as met while the pair has no value.
 
+### Observations without a preferred direction
+
+With approval apply [neutral-metrics.sql](../migrations/neutral-metrics.sql)
+once after metrics.sql. Use department with action define and direction
+neutral for a share whose rise or fall alone says nothing about success.
+Record and follow it as usual. Its values appear in trends with no target
+and do not enter the standings counts. It accepts neither targets nor
+breakdowns of a shortfall. Changing direction requires a new metric.
+
+The original table requires up or down. When observational is 1 the stored
+down is ignored. This keeps the up-only importer from selecting the row.
+An older Worker after rollback will read it as down. Avoid editing these
+metrics until the new Worker returns. The database still blocks targets.
+
 ### Outcome branches and measured causes
 
 With approval apply [metric-tree.sql](../migrations/metric-tree.sql) once
