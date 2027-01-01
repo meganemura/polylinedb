@@ -302,12 +302,12 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>' : ''}
+${hosted ? '<div class="frame">' : ''}<header class="top">
+${hosted ? '<div class="lead"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${scope?ownerList(owner,scope):''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${scope?ownerList(owner,scope):''}${panel}</aside></div>`:''}`;
 }
 
 export function pageHeadMetadata(title: string, dark = false): string {

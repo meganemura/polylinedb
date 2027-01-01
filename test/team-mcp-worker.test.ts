@@ -467,6 +467,14 @@ describe('agent rooms over authenticated MCP', () => {
       const url = new URL('https://pd.example/ui/'+path);
       assert.equal(html.split('name="back" value="'+(url.pathname+url.search).replaceAll('&','&amp;')+'"').length,3,entry);
     }
+    const opened = await get('i/'+issue.id);
+    assert.deepEqual(parts(opened),order,"an issue keeps the menu of its project");
+    assert.match(opened.split('<header class="top">')[1]!.split('</header>')[0]!,/class="roster"[^]*agent=dev"/);
+    assert.match(opened,/aria-label="Agents">/);
+    assert.doesNotMatch(await get('i/'+issue.id,reader),/class="roster"|class="owner-items"/);
+    await callHttp(env,owner,{op:'create',project:'test/no-team',tool:'app',prefix:'nt',request_id:randomUUID(),body:'No team'});
+    assert.match(await get('projects?project=test%2Ftime'),/project=test%2Fno-team"/);
+    assert.doesNotMatch(await get('members?project=test%2Ftime'),/project=test%2Fno-team"/);
     for(const entry of shared) for(const who of [agent,reader]){
       const html = await get(entry.includes('&') ? entry.replace('&','?project=test%2Ftime&') : entry+'?project=test%2Ftime',who);
       assert.deepEqual(parts(html),order.slice(1),entry);
@@ -803,7 +811,7 @@ describe('agent rooms over authenticated MCP', () => {
       const names = [...head.matchAll(/ title="[^"]+&#10;[^"]+&#10;([^"]+)" aria-label="\1 · /g)].map(match=>match[1]);
       assert.ok(names.includes('writer'));
       assert.ok(head.includes('<b>x'+names.length+'</b> Agents'));
-      assert.doesNotMatch(head,/<b>(?!x\d)|<small>/,'a name shows only on request');
+      assert.doesNotMatch(head,/<b>(?!x\d|pd<)|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.match(side,/<a href="\/ui\/members\?project=test%2Frooms" aria-label="Agents">/);

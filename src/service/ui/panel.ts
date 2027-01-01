@@ -2,6 +2,15 @@ export const panelScript = `(()=>{
 const panel=document.querySelector('.side-panel');
 if(!panel)return;
 const toggle=document.getElementById('panel-toggle');
+// The header may hold several rows of agents. CSS needs its height to leave only the menu and the logo on a phone.
+const frame=document.querySelector('.frame'),head=frame.firstElementChild,lead=head.firstElementChild;
+const measure=()=>{
+  document.documentElement.style.setProperty('--frame-h',head.offsetHeight+'px');
+  const rest=head.offsetHeight-lead.offsetHeight;
+  frame.classList.toggle('small',rest>12&&scrollY>=rest-1);
+};
+new ResizeObserver(measure).observe(head);
+addEventListener('scroll',measure,{passive:true});
 const modal=panel.querySelector("#projects-modal");
 if(modal){
   const trigger=panel.querySelector("[commandfor=projects-modal]");
@@ -113,9 +122,14 @@ export const panelStyles = `
 #projects-modal a{display:block;padding:12px;color:inherit;border-radius:10px;text-decoration:none;font-weight:600}
 #projects-modal small{display:block;font-size:13px;margin-top:5px;font-weight:400}
 #projects-modal a[aria-current],#projects-modal a:hover,.project-picker>button:hover{background:var(--you-wash);color:var(--you)}
-.side-panel{position:fixed;inset:0 auto 0 0;z-index:35;width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 0}
-.side-panel .brand{padding-inline:8px;margin-bottom:12px}
-.side-panel .brand span{display:inline}
+/* One header over the whole width. The menu hangs from its lower edge, so it starts at the right place for any number of rows. */
+.frame{position:sticky;top:0;z-index:40;view-transition-name:top}
+.frame .top{position:static;view-transition-name:none}
+.lead{display:flex;align-items:center;flex:none;height:var(--head-h)}
+.lead .brand span{display:inline}
+.lead .brand b{transition:transform .45s cubic-bezier(.3,1.5,.6,1)}
+.side-panel{position:absolute;top:100%;left:0;height:calc(100dvh - 100%);width:224px;overflow:auto;background:var(--surface);border-right:1px solid var(--hair);padding:14px 10px 0}
+:where(main :is([id],a,button,input,select,summary,textarea)){scroll-margin-top:calc(var(--head-h) + 12px)}
 .side-panel .tabs{display:flex;flex-direction:column;position:static;gap:3px;margin:0;padding:0 0 12px;border:0;border-bottom:1px solid var(--hair);background:none;view-transition-name:none}
 .side-panel .tabs a{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;min-height:42px;padding:8px 13px;font-size:15px;border-radius:9px}
 .side-panel .tabs a .i{display:block;width:20px;height:20px}
@@ -124,20 +138,32 @@ export const panelStyles = `
 .side-panel .scope{margin:16px 10px 4px;font-size:13px;overflow-wrap:anywhere;color:var(--ink2);font-weight:700}
 .panel-toggle,.panel-label{display:none}
 @media(min-width:971px){body:has(.side-panel){padding-left:224px}
-  .top:has(.panel-toggle):not(:has(.roster)){display:none}}
+  .frame{margin-left:-224px}.frame .top{--head-h:64px;padding-left:12px;gap:0}.lead{width:212px}
+  .frame~main{--head-h:var(--frame-h,64px)}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
   .panel-label{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
   .panel-label b{position:absolute;top:2px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--you);color:var(--on);font-size:12px;line-height:18px;text-align:center}
   .panel-toggle:focus-visible+.panel-label{outline:2px solid var(--you)}
-  .side-panel{display:none;top:calc(var(--head-h) + env(safe-area-inset-top));width:min(300px,100vw);box-shadow:8px 16px 25px #1016341a}
+  /* The agents scroll away. The menu and the logo start in the middle of the header and stop at the top of the screen. */
+  .frame{--lead-h:calc(var(--head-h) + env(safe-area-inset-top));top:min(0px,calc(var(--lead-h) + 1px - var(--frame-h,0px)))}
+  .frame .top{gap:0;padding-top:0}
+  .lead{position:sticky;top:0;z-index:1;align-self:center;height:var(--lead-h);padding-top:env(safe-area-inset-top)}
+  .lead:has(~.roster) .brand span{position:absolute;left:100%;opacity:0;transform:translateX(-8px);transition:opacity .25s,transform .25s}
+  .frame .roster{transition:opacity .15s,visibility .15s}
+  .frame.small .roster{opacity:0;visibility:hidden}
+  .frame.small .brand span{opacity:1;transform:none}
+  .frame.small .brand b{transform:rotate(360deg)}
+  .frame.small .side-panel{height:calc(100dvh - var(--lead-h))}
+  .side-panel{display:none;width:min(300px,100vw);box-shadow:8px 16px 25px #1016341a}
   body:has(.panel-toggle:checked) .side-panel{display:flex}
   body:has(.side-panel):not(.has-bar){padding-bottom:24px}
 }
+@media(prefers-reduced-motion:reduce){.lead .brand b,.lead .brand span,.frame .roster{transition:none!important}}
 `;
 
 export const rosterStyles = `
-.top:has(.roster){position:relative;height:auto;min-height:var(--head-h);padding-block:6px}
+.top:has(.roster){height:auto;min-height:var(--head-h);padding-block:6px}
 .roster{display:flex;align-items:center;gap:12px;flex:1;min-width:0;white-space:nowrap}
 .roster>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0}
 .roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;max-width:100%}
@@ -158,7 +184,7 @@ export const rosterStyles = `
 .crew.resting .face-link:is(:hover,:focus-visible){opacity:1}
 .context-links small{color:var(--ink2);font-size:12px}
 .face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
-@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
+@media(max-width:970px){.top:has(.roster){padding:0 6px}.roster{padding-block:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
 .context-links ul ul ul ul ul{margin-left:0;border:0}

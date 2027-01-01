@@ -17,7 +17,8 @@ export async function projectDirectory(db: SqlExecutor) {
 }
 
 export function projectPicker(projects:Awaited<ReturnType<typeof projectDirectory>>,current:string,tab:'board'|'rooms'|'projects'|'today'|'members',manage:boolean,query:URLSearchParams,settings:string,zone:string) {
-  const links = (archived:boolean) => [...projects].sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).filter(p=>p.archived===archived).map(({name,tools,unfinished,updated})=>
+  // Only a project with an organization has a list of agents.
+  const links = (archived:boolean) => projects.filter(p=>tab!=='members' || p.team || p.name===current).sort((a,b)=>String(b.updated ?? "").localeCompare(String(a.updated ?? ""))).filter(p=>p.archived===archived).map(({name,tools,unfinished,updated})=>
     `<a href="/ui/${tab}?project=${encodeURIComponent(name)}"${name===current?' aria-current="page"':''}>${escape(name)}<small>${updated ? escape(String(tools))+" · Unfinished "+Number(unfinished)+" · "+escape(japanTime(String(updated),zone)) : "No tickets"}</small></a>`).join('');
   const closed = links(true);
   const action = '/ui/board?project='+encodeURIComponent(current);

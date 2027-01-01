@@ -27,19 +27,6 @@ async function installed(db: Store) {
   return schema.rows.length > 0;
 }
 
-// Start alongside the issue reads. An assigned key may differ from the stored ID.
-export async function issueZone(db: Store, key: string): Promise<string> {
-  if (!await installed(db)) return defaultZone;
-  const [setting] = await db.batch([{
-    sql:`SELECT z.zone FROM issues i JOIN room_projects p ON p.current_name=i.project
-      JOIN board_timezones z ON z.project=p.project
-      WHERE i.id=coalesce((SELECT issue_id FROM issue_keys WHERE key=?),?)`,
-    params:[key,key],
-  }]);
-  const name = setting.rows[0]?.zone;
-  return valid(name) ? name : defaultZone;
-}
-
 export async function readZone(db: Store, project?: string): Promise<string> {
   return (await zoneSetting(db,project)).zone;
 }

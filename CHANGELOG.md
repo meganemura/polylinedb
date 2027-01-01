@@ -320,6 +320,11 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### One header over the side panel
+
+- Hosted `/ui` pages wrap the header and the side panel in `.frame`. The brand is in the header, and the panel hangs from the header's lower edge. Below 971px the agents scroll away and the menu button and the logo stay.
+- `/ui/i/ID` shows the side panel and the agents of the issue's project. The project picker of `/ui/members` lists projects with an organization. No MCP, CLI or D1 change.
+
 ### Issues of a closed department stay in sight
 
 - `department` with `action=issues` offers the unfinished issues of a closed department to the one that took over in the end, also after several merges, and to the top department when nobody took over. Nothing is assigned by itself. The heir of a metric follows the same chain.
