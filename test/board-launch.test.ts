@@ -133,8 +133,8 @@ const states = (sqlite: DatabaseSync) => sqlite.prepare('SELECT state FROM board
 it('hands the work of a Codex agent to one Claude after one confirmation',async t=>{
   const {post,page,sent,sqlite,build,caller} = await fixture(t);
   const before = await page('&dept=Build');
-  assert.match(before,/Claude に引き継ぐ[\s\S]*リーダーも引き継ぎます。[\s\S]*Write the parser[\s\S]*15分以内に動いています/);
-  assert.doesNotMatch(await page('&dept=HQ'),/Claude に引き継ぐ/,'a Claude needs no handover');
+  assert.match(before,/Hand over to Claude[\s\S]*リーダーも引き継ぎます。[\s\S]*Write the parser[\s\S]*15分以内に動いています/);
+  assert.doesNotMatch(await page('&dept=HQ'),/Hand over to Claude/,'a Claude needs no handover');
 
   const pressed = await post(press);
   assert.equal(pressed.status,303);
@@ -152,6 +152,7 @@ it('hands the work of a Codex agent to one Claude after one confirmation',async 
   // Nothing moves before the successor is there.
   await build('check',{task:'Still here'});
 
+  assert.equal((await build('team_launch',{action:'take'})).launch,null,'a registered agent cannot take the press');
   const next = caller(), late = caller();
   const work = await next('team_launch',{action:'take'});
   assert.deepEqual([work.operation,work.role,work.member,work.register_as,work.job],['takeover','Build','codex-build','claude-build',null]);
@@ -190,6 +191,31 @@ it('approves and fills an opening with a Claude',async t=>{
   assert.equal(sent.length,before,'a filled opening starts nobody');
 });
 
+it('pauses the former member even when the Claude joined the role by hand first',async t=>{
+  const {post,page,caller} = await fixture(t);
+  await post(press);
+  const next = caller(), work = await next('team_launch',{action:'take'});
+  await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
+  await next('team_role_join',{role:'Build'});
+  await next('team_launch',{action:'join',launch:work.launch});
+  const role = (await next('team_board',{full:true})).roles.find((r: any)=>r.role==='Build');
+  assert.equal(role.leader,'claude-build');
+  assert.match(await page('&dept=Build'),/休止中 · codex-build/);
+});
+
+it('lets one of two sessions into an opening',async t=>{
+  const {post,chief,caller,register,sqlite} = await fixture(t);
+  const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening'});
+  await post({launch:'opening',job:String(id)});
+  const next = caller(), other = await register('helper','codex'), work = await next('team_launch',{action:'take'});
+  await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
+  const ended = await Promise.allSettled([next('team_launch',{action:'join',launch:work.launch}),other('team_role_join',{role:'Build'})]);
+  const members = sqlite.prepare("SELECT count(*) AS total FROM board_members WHERE role='Build' AND agent IN (SELECT id FROM agent_tags WHERE name='claude-build')").get()!.total;
+  assert.equal(members,ended[0].status==='fulfilled' ? 1 : 0);
+  if (ended[0].status==='rejected') assert.match(String(ended[0].reason),/no longer open/);
+  assert.equal(sqlite.prepare('SELECT state FROM staffing_jobs WHERE id=?').get(id)!.state,'filled');
+});
+
 it('ends a refused send, keeps an unknown one, and lets an old press go',async t=>{
   const {post,page,sent,answers,caller,sqlite} = await fixture(t);
   answers.push(()=>new Response(null,{status:429,headers:{'retry-after':'600'}}));
@@ -206,10 +232,15 @@ it('ends a refused send, keeps an unknown one, and lets an old press go',async t
   assert.equal(sent.length,3);
   assert.deepEqual(states(sqlite),['unsent','waiting']);
 
+  answers.push(()=>new Response(null,{status:429,headers:{'retry-after':'600'}}));
+  await post({launch:'again',id,role:'Build'});
+  assert.deepEqual(states(sqlite),['unsent','waiting'],'a refused repeat leaves the first send its session');
+  assert.match(await page('&dept=Build'),/もう一度の送信は断られました。[^<]*429[\s\S]*もう一度送る/);
+
   const first = caller();
   await first('team_launch',{action:'take'});
   await post({launch:'again',id,role:'Build'});
-  assert.equal(sent.length,3,'a taken press is not sent again');
+  assert.equal(sent.length,4,'a taken press is not sent again');
   await first('team_launch',{action:'fail',launch:Number(id),reason:'No access <b>'});
   assert.match(await page('&dept=Build'),/失敗 · No access &lt;b&gt;/);
 

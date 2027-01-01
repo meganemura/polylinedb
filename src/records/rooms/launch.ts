@@ -92,9 +92,10 @@ export async function pressLaunch(db: DB, project: string, by: string, target: L
 }
 
 // Sending again is safe while the press still waits, because only one session can take it.
+// The mark 'again' keeps a refusal of the repeat from ending a press whose first send may have started a session.
 export async function resendLaunch(db: DB, project: string, id: number, now = Date.now()): Promise<boolean> {
   const [row] = await db.batch([{
-    sql:`UPDATE board_launches SET state='sending',note=NULL WHERE project=? AND id=? AND state IN ('sending','waiting') AND pressed_at>? RETURNING id`,
+    sql:`UPDATE board_launches SET state='sending',note='again' WHERE project=? AND id=? AND state IN ('sending','waiting') AND pressed_at>? RETURNING id`,
     params:[project,id,now-launchLife],
   }]);
   return row.rows.length > 0;
@@ -103,7 +104,8 @@ export async function resendLaunch(db: DB, project: string, id: number, now = Da
 // The session may take the press before this runs, so only an untaken one changes its state.
 export async function settleLaunch(db: DB, id: number, sent: LaunchSent, now = Date.now()): Promise<void> {
   await db.batch([sent.kind === 'refused' ? {
-    sql:"UPDATE board_launches SET state='unsent',ended_at=?,note=? WHERE id=? AND state='sending'",params:[now,sent.note,id],
+    sql:`UPDATE board_launches SET state=CASE WHEN note='again' THEN 'waiting' ELSE 'unsent' END,
+      ended_at=CASE WHEN note='again' THEN NULL ELSE ? END,note=? WHERE id=? AND state='sending'`,params:[now,sent.note,id],
   } : {
     sql:`UPDATE board_launches SET url=coalesce(?,url),note=CASE WHEN state='sending' THEN ? ELSE note END,
       state=CASE WHEN state='sending' THEN 'waiting' ELSE state END WHERE id=?`,
@@ -114,7 +116,8 @@ export async function settleLaunch(db: DB, id: number, sent: LaunchSent, now = D
 const view = `SELECT l.id AS launch,l.operation,l.role,t.name AS member,l.job,l.successor AS register_as,l.pressed_at,l.state
   FROM board_launches l LEFT JOIN agent_tags t ON t.id=l.member`;
 
-// One session takes one press. Repeating the call returns the same press.
+// One session takes one press. Repeating the call returns the same press. A
+// registered session has its own name and could never join as the successor.
 export async function takeLaunch(db: DB, project: string, who: Who, now = Date.now()) {
   if (!await ready(db)) return {launch:null};
   const since = now-launchLife;
@@ -122,8 +125,9 @@ export async function takeLaunch(db: DB, project: string, who: Who, now = Date.n
   const [,mine] = await db.batch([{
     sql:`UPDATE board_launches SET state='taken',actor=?,session_id=?,taken_at=? WHERE id=(
         SELECT id FROM board_launches WHERE project=? AND state IN ('sending','waiting') AND pressed_at>? ORDER BY id LIMIT 1)
-      AND NOT EXISTS(SELECT 1 FROM board_launches WHERE project=? AND actor=? AND session_id=?)`,
-    params:[who.actor,who.session,now,project,since,project,who.actor,who.session],
+      AND NOT EXISTS(SELECT 1 FROM board_launches WHERE project=? AND actor=? AND session_id=?)
+      AND NOT EXISTS(SELECT 1 FROM agent_sessions WHERE project=? AND actor=? AND session_id=?)`,
+    params:[who.actor,who.session,now,project,since,project,who.actor,who.session,project,who.actor,who.session],
   },{sql:`${view} WHERE ${held}`,params:[project,who.actor,who.session,since]}]);
   return mine.rows[0] ?? {launch:null};
 }
@@ -131,7 +135,8 @@ export async function takeLaunch(db: DB, project: string, who: Who, now = Date.n
 async function owned(db: DB, project: string, who: Who, id: number) {
   const [rows] = await db.batch([{
     sql:`SELECT l.*,t.name AS member_name,a.id AS agent,
-        EXISTS(SELECT 1 FROM board_members m WHERE m.project=l.project AND m.role=l.role AND m.agent=a.id AND m.actor=l.actor AND m.session_id=l.session_id) AS inside,
+        EXISTS(SELECT 1 FROM board_members m WHERE m.project=l.project AND m.role=l.role AND m.agent=a.id AND m.actor=l.actor AND m.session_id=l.session_id)
+          AND NOT EXISTS(SELECT 1 FROM board_members m WHERE m.project=l.project AND m.joined=l.joined) AS inside,
         EXISTS(SELECT 1 FROM staffing_jobs j WHERE j.id=l.job AND j.state='open') AS vacant
       FROM board_launches l LEFT JOIN agent_tags t ON t.id=l.member
       LEFT JOIN agent_sessions s ON s.project=l.project AND s.actor=l.actor AND s.session_id=l.session_id AND s.name=l.successor
@@ -150,11 +155,14 @@ export async function joinLaunch(db: DB, project: string, who: Who, id: number, 
   if (row.state !== 'taken' || Number(row.pressed_at) <= now-launchLife) throw conflict(`Launch ${id} has ended. Start nothing for it.`);
   if (row.agent === null) throw conflict(`Register first with agent_register: agent ${row.successor}, kind claude, and this session_id.`);
   const role = String(row.role), member = String(row.member_name);
-  // A repeated call after a lost answer finds its own membership.
+  // A repeated call after a lost answer finds its own membership. Joining the role
+  // by hand does not finish a handover while the membership of the press remains.
   if (!row.inside) {
     if (row.operation === 'opening') {
       if (!row.vacant) throw conflict(`Job ${row.job} is no longer open. Report it with action fail.`);
-      await joinRole(db,project,who,role,Number(row.agent));
+      await joinRole(db,project,who,role,Number(row.agent),Number(row.job)).catch((error: unknown) => {
+        throw error instanceof PolylinedbError ? conflict(`Job ${row.job} is no longer open. Report it with action fail.`) : error;
+      });
     } else {
       // The person's press stands in for the outgoing member's own offer, and the
       // reason says so. The membership of the press must still be the current one.

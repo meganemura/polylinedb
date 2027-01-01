@@ -37,7 +37,7 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
     const note = escape(String(row.note ?? ''));
     return row.state === 'joined' ? `Claude が参加しました（${escape(String(row.successor))}）`
       : row.state === 'taken' ? `Claude が始まりました。参加の手続き中です（${escape(String(row.successor))}）`
-      : row.state === 'waiting' || row.state === 'sending' ? '起動を頼みました'+(row.note === 'unknown' ? '。送信の結果は確かめられていません' : '')
+      : row.state === 'waiting' || row.state === 'sending' ? '起動を頼みました'+(row.state === 'sending' || !note ? '' : note === 'unknown' ? '。送信の結果は確かめられていません' : '。もう一度の送信は断られました。'+note)
       : row.state === 'unsent' ? '失敗 · 起動を頼めませんでした。'+note
       : row.state === 'expired' || row.note === 'expired' ? '失敗 · 1時間たっても Claude が参加しませんでした'
       : '失敗 · '+note;
@@ -58,7 +58,7 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
       if (mode === 'hidden' || agent.kind === 'claude') return '';
       if (!ready) return unset;
       if (live(rows.find(row => row.member === agent.member))) return '';
-      return `<details class="launch"><summary>Claude に引き継ぐ</summary>
+      return `<details class="launch"><summary>Hand over to Claude</summary>
         <p>${escape(agent.member)} を休止にして、新しい Claude が「${escape(agent.role)}」を引き継ぎます。${agent.leads ? 'リーダーも引き継ぎます。' : ''}</p>
         <p>いまの仕事　${escape(agent.task) || '報告なし'}</p>${agent.claims || '<p>担当中のチケットはありません。</p>'}
         ${agent.active ? '<p><strong>この担当は15分以内に動いています。止めてから押してください。</strong></p>' : ''}
@@ -67,7 +67,7 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
     /** The handovers of one role. They outlive the person they were pressed for, who is paused once Claude joins. */
     recent(role: unknown): string {
       const own = (rows ?? []).filter(row => row.operation === 'takeover' && row.role === role);
-      return own.length ? `<div id="launches"><h2>Claude への引き継ぎ</h2>${own.slice(0,5).map(row =>
+      return own.length ? `<div id="launches"><h2>Handovers to Claude</h2>${own.slice(0,5).map(row =>
         `<p>${escape(String(row.member ?? ''))} → ${escape(String(row.successor))}</p>${line(row)}`).join('')}</div>` : '';
     },
   };
