@@ -1,5 +1,6 @@
 import type { SqlExecutor, SqlStatement } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { deliverReviews } from './mission-review.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor:string; session:string };
@@ -176,7 +177,7 @@ export async function retire(db: DB, project: string, who: Principal, member: st
   },{
     sql:`UPDATE agent_tags SET task=NULL,blocker=NULL,topic=NULL,status=NULL,next_check=NULL,role=NULL,goal=NULL
       WHERE id IN (${owner})`,params:[token],
-  }]);
+  },...deliverReviews(project)]);
   if (!result.rows.length) {
     const row = conflict.rows[0];
     const details = row ? {roles:JSON.parse(String(row.roles)),requests:JSON.parse(String(row.requests)) as number[]} : undefined;

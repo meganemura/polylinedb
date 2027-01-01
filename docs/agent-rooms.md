@@ -287,7 +287,8 @@ with their senders and how to answer them.
 
 A request waits when it is addressed to the agent and
 
-- it has neither a state nor a reply from the agent, and the agent read it,
+- it has neither a state nor a reply from the agent (a mission review needs
+  `team_mission_review`, and a reply does not answer it), and the agent read it,
   it is urgent, or it was sent at least 10 minutes ago
 - or it was started and its estimate has passed. A reply does not clear this.
   Finish it, decline it, or start it again with a new `expected`.
@@ -605,7 +606,8 @@ The leader of a higher role rewrites a role below it with `team_role_update`
 (`role` and `mission`, `purpose` or both). An omitted field stays. The open
 request of a role that nobody has joined takes the same text. Current members get
 one inbox notice when a text changed. The call does not change what the user of a
-current member confirmed.
+current member confirmed. An optional `reason` is kept with the former text. A
+changed mission starts a [review](#mission-reviews) in the roles below.
 
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human
@@ -836,6 +838,48 @@ compact team board includes signals for direct reports. Full mode includes
 evidence for all roles. Previous entries remain in mission_signals. Board marks
 reports older than a day with their timestamp and keeps the reported color.
 A leader chooses the signal independently of the reports below them.
+
+### Mission reviews
+
+A changed mission asks the roles directly below for a review, whether an agent
+wrote it with `team_role_update` or the owner saved the top mission on the board.
+A leader can also ask without a change:
+`team_mission_review` with `action: "ask"` and its own `role`. The answer of each
+role asks the roles below it, so one round reaches every role once, from the top
+down. A new purpose, or the same mission again, asks nobody.
+
+The leader of the role gets a request with urgency `break`. `pd_run` returns it
+under `mission_reviews` with the missions from the top down to the role above.
+There are two answers:
+
+- `action: "keep"` with `message` and `reason`. The mission stays.
+- `action: "propose"` with `message`, `mission` and `reason`. The draft goes to
+  the leader above, who writes it with `team_role_update` or answers `keep`.
+
+If the role is vacant or its leader is paused, the request goes to the nearest
+leader above that works. Any leader above may answer for a role below it. When
+the leader changes, an open request or draft moves to the inbox of whoever has to
+answer it now and leaves the former one.
+`mission_reviews_below` in `pd_run` lists the open reviews below a leader.
+
+A request cannot be closed with `request_update` or `done_messages` before it is
+answered. When a mission above changes again, a new request replaces an open one,
+and an answer to the old one is refused with `mission_review_conflict`, which
+names the new message. `ask` is refused with the same code while a round below the
+role is open.
+
+A department's page on `/ui/board` shows its last review with the reason, how
+many roles below it have answered, who is still waited for, and the former
+missions beside the new ones. A role added after the round is not counted.
+
+A merge keeps the round going. The open request of the merged role is withdrawn.
+The roles that were waiting for its answer are asked by their new parent: at
+once if the parent has answered, otherwise when it does. A role that the round
+already asked is not asked again, unless a mission above it changes.
+
+Reviews are messages in the `#help` room with one fixed topic per role, so they
+need no migration. They change no permission. How often a top role asks is for
+the owner to decide.
 
 ### Choosing a team view
 

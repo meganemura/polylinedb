@@ -1,5 +1,6 @@
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { deliverReviews } from './mission-review.ts';
 import { resolveRequests } from './retirement.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
@@ -141,7 +142,7 @@ export async function relief(db:DB,project:string,who:Principal,member:string,ro
   },{
     sql:`UPDATE agent_tags SET task=NULL,blocker=NULL,topic=NULL,status=NULL,next_check=NULL,role=NULL,goal=NULL
       WHERE id IN (${accepted})`,params:[token],
-  }]);
+  },...deliverReviews(project)]);
   if (!archive.rows.length) throw await conflict(db,project,who,member,role,successor,action,now);
   return {action,member,role,successor,paused_at:archive.rows[0].ended,next:'resume'};
 }
@@ -190,7 +191,7 @@ export async function recordPause(db:DB,project:string,who:Principal,member:stri
     sql:`INSERT INTO room_delivery(project,room,message,reader,addressed)
       SELECT m.project,m.room,m.id,t.id,1 FROM room_messages m JOIN agent_tags t ON t.project=m.project
       WHERE m.send_key=? AND t.name=?`,params:[key,member],
-  }]);
+  },...deliverReviews(project)]);
   if (!marked.rows.length) throw new PolylinedbError('staffing_conflict',
     'Only a leader above every role of an active member may record its pause. A pause the member declared is kept.',409);
   return {action:'pause',member,recorded_at:now,last_check:marked.rows[0].last_check};

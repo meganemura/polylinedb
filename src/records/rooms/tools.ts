@@ -4,6 +4,8 @@ import { editPractice, practiceContext, type PracticeEdit } from './practices.ts
 import { registerPull } from './pulls.ts';
 import { discoverProjects } from './discovery.ts';
 import { relief, recordPause, checkPausedRecipients } from './relief.ts';
+import { missionReview, requireAnswered } from './mission-review.ts';
+import { missionText } from './root-mission.ts';
 import { forum } from './forum.ts';
 import { renameAgent } from './rename.ts';
 import { closeRole } from './close-role.ts';
@@ -70,11 +72,14 @@ export const roomTools = [
   tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, complete in itself, so that it works after /goal in Codex, Claude Code or Grok. Its first line is one short sentence and each later line is "- " with one detail. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
     role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
   }, ['role','purpose']),
-  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed. Separately, a role leader can set a practice for their own role, department subtree or project (root only). Use scope, slot 1-7 and practice, source, decided_on YYYY-MM-DD or remove=true. Practices grant no permission.', {
+  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. A changed mission asks the roles directly below for a mission review. Give reason for it, and the former text is kept with it. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed. Separately, a role leader can set a practice for their own role, department subtree or project (root only). Use scope, slot 1-7 and practice, source, decided_on YYYY-MM-DD or remove=true. Practices grant no permission.', {
     scope:choice('project','department','role'), slot:number, practice:line, source:line, remove:{type:'boolean'},
     decided_on:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},
-    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000},
+    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, reason:line,
   }, ['role']),
+  tool('team_mission_review','Review missions from the top down, one answer per role. A request reaches you in the inbox and as mission_reviews in pd_run, with the missions above. Weigh them against the current state, then use action keep with message and reason, or action propose with message, mission and reason to send a draft to the leader above, who writes it with team_role_update. Either answer asks the roles below. A leader above may answer for a role whose leader is paused or missing. Use action ask with your own role to start a review without changing its mission, with an optional reason. Nothing here widens a permission.',{
+    action:choice('ask','keep','propose'),role:line,message:number,mission,reason:line,
+  },['action']),
   tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
   tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
     role:line, member:label,
@@ -318,11 +323,17 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
   if (name === 'team_role_update') {
     if (args.scope || args.slot || args.practice || args.source || args.decided_on || args.remove !== undefined) {
-      if (args.mission || args.purpose) invalid('Edit practices and mission or purpose in separate calls');
+      if (args.mission || args.purpose || args.reason) invalid('Edit practices and mission, purpose or reason in separate calls');
       return editPractice(db,project,who,args.role!,args);
     }
     if (args.mission === undefined && args.purpose === undefined) invalid('Pass mission, purpose, or the fields of one practice');
+    if (args.reason && args.mission === undefined) invalid('reason goes with mission');
     return rewriteRole(db,project,who,id,args.role!,args);
+  }
+  if (name === 'team_mission_review') {
+    const {action,role,mission,reason} = args;
+    if (action === 'ask' ? !role || message || mission : role || !message || !reason || (action === 'propose') !== !!mission) invalid('ask takes role and reason, keep takes message and reason, propose takes message, reason and mission');
+    return missionReview(db,project,who,id,{action,role,message,reason,...(mission ? {mission:missionText(mission)} : {})});
   }
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
@@ -331,6 +342,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid('standby needs finished=true and goes without status');
     if (args.finished && (args.task || args.blocker)) invalid('finished=true clears task and blocker: omit both');
     if (args.resolved && args.blocker) invalid('resolved=true clears the blocker: omit blocker');
+    if (args.done_messages) await requireAnswered(db,id,args.done_messages);
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
     const prior = String(tags.rows[0].task ?? '');
     if (args.task) await requireAnswersForTask(db,{actor,session:session_id},prior,args.task);
@@ -405,6 +417,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
       return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
     }
+    if (state !== 'started') await requireAnswered(db,id,args.messages ?? [message!]);
     // One request that cannot change keeps the whole list as it was, so a
     // corrected call can name the same list again.
     const ids = JSON.stringify(args.messages ?? [message]);
