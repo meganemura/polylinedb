@@ -1796,10 +1796,13 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await mergedPullCounts(db,project,now))?.today.unknown,1);
     await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+2);
     assert.equal((await mergedPullCounts(db,project,now+2))?.today.total,0);
+    sqlite.exec('UPDATE memory_store_identity SET incarnation=lower(hex(randomblob(16))) WHERE singleton=1');
+    handoff(10,'chief');
     const page=Array.from({length:100},(_,i)=>pull(i+10));
     const paged=async(url:RequestInfo|URL)=>Response.json(String(url).endsWith('page=1')?page:[pull(109),pull(110)]);
     assert.equal(await collectMergedPulls(db,project,repo,paged,now+3),true);
     assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
+    assert.equal((await mergedPullCounts(db,project,now+3))?.today.unknown,101,'old store leases cannot establish attribution');
     await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+1);
     assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
     assert.equal(await collectMergedPulls(db,project,'example/..',read,now+4),false);

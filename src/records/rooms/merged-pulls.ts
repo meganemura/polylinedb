@@ -55,6 +55,7 @@ export async function saveMergedPulls(db:DB,project:string,repositories:string[]
       SELECT ?2,e->>'repository',e->>'number',b.agent,e->>'name',min(b.role),?3,'merged',?3
       FROM evidence JOIN claim_requests r ON r.request_id=(
         SELECT request_id FROM claim_requests WHERE issue_id=e->>'issue' AND changed_at<=e->>'at'
+          AND incarnation=(SELECT incarnation FROM memory_store_identity WHERE singleton=1)
         ORDER BY generation DESC,revision DESC LIMIT 1)
       JOIN issues i ON i.id=r.issue_id AND i.project=coalesce((SELECT current_name FROM room_projects WHERE project=?2),?2)
       JOIN agent_sessions s ON s.project=?2 AND s.actor=r.actor AND s.session_id=r.session_id AND s.name=e->>'name'
