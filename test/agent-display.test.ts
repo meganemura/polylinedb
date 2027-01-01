@@ -82,7 +82,7 @@ test('each mission lists its own agents and the list shows all of them by produc
 test('no colored bar stands on the left of a box', () => {
   const folder = new URL('../src/service/ui/',import.meta.url);
   // These lines draw a tree or a time line, not the edge of a box.
-  const lines = ['.org li li:after','.outcome-tree>li>ul,.outcome-tree li li>ul','.context-links ul ul','.tl'];
+  const lines = ['.org li li:after','.metric-tree .head>ul','.outcome-tree>li>ul,.outcome-tree li li>ul','.context-links ul ul','.tl'];
   for (const file of readdirSync(folder)) {
     const css = readFileSync(new URL(file,folder),'utf8');
     for (const [,selector,rule] of css.matchAll(/([^{}\n]+)\{([^{}\n]*)\}/g)) {
