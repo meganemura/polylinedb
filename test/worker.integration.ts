@@ -264,7 +264,7 @@ try {
   assert.equal(record(staleGraph.error).code, 'dependency_conflict'); assert.equal(record(record(record(staleGraph.error).details).current).revision, 3);
   const full = await rpc('tools/list', {}, owner, '/mcp?tools=all');
   assert.ok(Array.isArray(full.tools));
-  assert.equal(listed.tools.length, 40);
+  assert.equal(listed.tools.length, 41);
   const claimTools: Record<string, unknown>[] = full.tools.map(record);
   for (const name of ['claim_show', 'claim_list', 'claim_acquire', 'claim_renew', 'claim_release']) {
     const tool = claimTools.find(candidate => candidate.name === name); assert.ok(tool); assert.equal(typeof tool.description, 'string');
@@ -321,6 +321,8 @@ try {
   await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const launches = await readFile(new URL('../migrations/board-launches.sql', import.meta.url), 'utf8');
   await database.batch(launches.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  const metrics = await readFile(new URL('../migrations/metrics.sql', import.meta.url), 'utf8');
+  await database.batch(metrics.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -391,6 +393,18 @@ try {
   const approval = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser',{method:'POST',headers:{origin:'http://polylinedb.test','content-type':'application/x-www-form-urlencoded','cf-access-jwt-assertion':owner},body:'job='+job.id+'&decision=approve',redirect:'manual'});
   assert.equal(approval.status,303);
   await roomCall('lead','team_role_join',{role:'開発'});
+  await roomCall('lead','department',{action:'define',metric:'Wrong types',confirms:'No type is wrong',method:'Run the app',unit:'件',direction:'down'});
+  await roomCall('lead','department',{action:'follow',metric:'Wrong types',role:'開発',kind:'guard',reason:'Its mission'});
+  await roomCall('lead','department',{action:'target',metric:'Wrong types',value:0,owner_words:'Zero',approved_at:Date.now()});
+  const measurement = {action:'record',metric:'Wrong types',subject:'Shop',value:0,measured_at:Date.now(),evidence:'run 1'};
+  await roomCall('dev','department',measurement);
+  await roomCall('dev','department',measurement);
+  const standing = JSON.stringify(await roomCall('dev','department',{action:'metrics',role:'開発'}));
+  assert.ok(standing.includes('"met"') && standing.includes('Shop'),standing);
+  assert.equal(((await roomCall('dev','department',{action:'history',metric:'Wrong types',subject:'Shop'})).values as unknown[]).length,1);
+  await roomCall('dev','department',{action:'assign',role:'開発',issues:[forumIssue]});
+  assert.ok(JSON.stringify(await roomCall('dev','department',{action:'issues',role:'開発'})).includes(String(forumIssue)));
+  assert.ok((await pageInZone('today?project=parser')).includes('Wrong types'));
   const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
   const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});

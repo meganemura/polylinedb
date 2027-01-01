@@ -835,6 +835,198 @@
     ],
     "additionalProperties": false
   },
+  "department": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "metrics",
+          "history",
+          "record",
+          "retract",
+          "target",
+          "define",
+          "follow",
+          "unfollow",
+          "issues",
+          "assign",
+          "order"
+        ]
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "metric": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "subject": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "value": {
+        "type": "number"
+      },
+      "numerator": {
+        "type": "number"
+      },
+      "denominator": {
+        "type": "number"
+      },
+      "measured_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "revision": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "tools": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "options": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "evidence": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "reason": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "id": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "owner_words": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "approved_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "starts_at": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "due": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "confirms": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      },
+      "method": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "unit": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "direction": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down"
+        ]
+      },
+      "stale_days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3650
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "result",
+          "leading",
+          "guard"
+        ]
+      },
+      "pair": {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "from": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "until": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "after": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[^\\r\\n]+$"
+        },
+        "minItems": 1,
+        "maxItems": 50,
+        "uniqueItems": true
+      }
+    },
+    "required": [
+      "project",
+      "session_id",
+      "action"
+    ],
+    "additionalProperties": false
+  },
   "dependency_add": {
     "type": "object",
     "additionalProperties": false,
