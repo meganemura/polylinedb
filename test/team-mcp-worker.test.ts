@@ -1,3 +1,5 @@
+import { refreshReleaseTimes } from '../src/service/release-times.ts';
+import { latestReleaseTimes } from '../src/records/index.ts';
 import { collectMergedPulls } from '../src/service/merged-pulls.ts';
 import { mergedPullCounts, todayJst } from '../src/records/index.ts';
 import { refreshPublicPull } from '../src/service/pull-refresh.ts';
@@ -1050,7 +1052,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(details,/前回の報告<\/strong>　Past task/);
     assert.match(details,/前回の相談<\/em><p>オーナー確認：Past blocker/);
     assert.match(decisions,/Waiting for you <b>1</);
-    assert.match(decisions,/☰<b>1</);
+    assert.match(decisions,/#i-menu"\/><\/svg><b>1</);
     assert.ok(decisions.indexOf('Enable &lt;preview') < decisions.indexOf('Department tree'));
     assert.match(decisions,/Enable &lt;preview&gt;\?/);
     assert.doesNotMatch(decisions,/Enable <preview>/);
@@ -1423,11 +1425,11 @@ describe('agent rooms over authenticated MCP', () => {
     lastCheck.run(now - 900_001,project,"dev");
     const stale = await (await page(owner)).text();
     assert.doesNotMatch(stale,/Waiting between agents · 1<|相談 [1-9]部署|再現できません/);
-    assert.match(stale,/<b>開発<\/b>\s*<span class="badge">状況未確認<\/span>/);
+    assert.match(stale,/<b>開発<\/b>\s*<\/span>/,'the faces say who works, so the card does not');
     lastCheck.run(now - 900_000,project,"dev");
     await second('inbox');
     const refreshed = await (await page(viewer)).text();
-    assert.match(refreshed,/取り組み中 1人/);
+    assert.match(refreshed,/作業中 1人 · 待ち/);
     assert.match(refreshed,/class="focus">review &lt;changes&gt;/);
     assert.match(refreshed,/所属 2人 · 直近15分の操作 2人/);
     lastCheck.run(now - 900_001,project,"review");
@@ -1680,6 +1682,12 @@ describe('agent rooms over authenticated MCP', () => {
     };
     const page=await run({guide:'start'});
     assert.match(page.body,/## Authority/);
+    assert.match(page.body,/department with action record/);
+    const guidance=(await run({guide:'transitions'})).body;
+    assert.match(guidance,/department with action record[^]*measured_at[^]*evidence/);
+    assert.match(guidance,/reason without value/);
+    assert.match(guidance,/direct\s+kind=request[^]*without credentials[^]*their own session[^]*Return the ID/);
+    assert.doesNotMatch(guidance,/shared memory Project metrics/);
     assert.deepEqual(await run({guide:'start',known_version:page.version}),{page:'start',version:page.version,unchanged:true});
     assert.match(page.body,/On resume, report the agent name and role/);
     // A Codex conversation retaining the previous production start page.
@@ -1759,6 +1767,31 @@ describe('agent rooms over authenticated MCP', () => {
     const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
     assert.equal(removed.practices,undefined);
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
+  it('returns only confirmed public release times from the most recent scan',async t=>{
+    const {sqlite,env,project}=await retirementFixture(t);
+    const db=d1Executor(env.DB),now=Date.now(),published_at='2020-01-01T00:00:00Z';
+    assert.deepEqual(await latestReleaseTimes(db,project),{});
+    sqlite.exec(readFileSync(new URL('../migrations/release-times.sql',import.meta.url),'utf8'));
+    const urls:string[]=[];
+    const read=async(url:RequestInfo|URL,init?:RequestInit)=>{
+      const path=String(url);
+      urls.push(path);
+      assert.equal(init?.redirect,'manual');
+      assert.equal(new Headers(init?.headers).has('Authorization'),false);
+      if (path.includes('/none/')) return new Response(null,{status:404});
+      if (path.includes('/missing/')) throw Error('offline');
+      return Response.json({id:5,url:path.replace(/latest$/,'5'),published_at,draft:false,prerelease:path.includes('/preview/')});
+    };
+    await refreshReleaseTimes(db,project,'example/..,example/none,example/missing,example/preview,Example/Good',read,now);
+    assert.equal(urls.length,4);
+    assert.deepEqual(await latestReleaseTimes(db,project,now),{'example/good':Date.parse(published_at)});
+    assert.deepEqual(await latestReleaseTimes(db,'elsewhere',now),{});
+    assert.deepEqual(await latestReleaseTimes(db,project,now+3600001),{});
+    await refreshReleaseTimes(db,project,'example/good',async()=>new Response(null,{status:302}),now+1);
+    await refreshReleaseTimes(db,project,'example/good',read,now);
+    assert.deepEqual(await latestReleaseTimes(db,project,now+1),{});
   });
 
   it('collects merged pulls without registration and keeps incomplete scans off the board',async t=>{
@@ -2003,7 +2036,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'待機中');
     await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
     assert.equal(await face('one'),'休止中');
-    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),undefined);
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
@@ -2031,7 +2064,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
-    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),undefined);
   });
 
   it('lets only a leader above record a pause for a stopped member', async t => {
@@ -2127,7 +2160,9 @@ describe('agent rooms over authenticated MCP', () => {
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
     assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最も早い依頼または期限/);
     await dev('check',{finished:true,standby:'司令室：次の依頼'});
-    await expectState('司令室が対応');
+    await expectState('Mission Control が対応');
+    await dev('check',{finished:true,standby:'Mission Control：次の依頼'});
+    await expectState('Mission Control が対応');
     await dev('check',{finished:true,standby:'オーナーのみ：次の依頼 選択肢：再開|待機'});
     await expectState('オーナーが呼ぶ番');
     await dev('check',{finished:true,standby:'司令室から連絡'});

@@ -2,7 +2,8 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { missionParts, missionBlock, missionDetails, missionStyles } from './mission.ts';
 import { metricsBlock, metricsNote, metricsStyles } from './metrics.ts';
 import { standingsBlock, standingsStyles } from './standings.ts';
-import { followedMetrics } from '../../records/index.ts';
+import { mergedBlock, mergedStyles } from './merged.ts';
+import { followedMetrics, mergedPullCounts } from '../../records/index.ts';
 import { knownIssues, linkText } from './links.ts';
 import { crew, type visualBoard } from './roster.ts';
 import { document, escape, fullTime, zoneLabel, type Viewer } from './html.ts';
@@ -70,7 +71,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     if(fullTime(Number(row.reported)/1000,zone).slice(0,10)<start) continue;
     if(!rows.some(r=>r.progress===row.progress && r.current_report===row.current_report)) rows.push(row);
   }
-  const [issues,note,followed]=await Promise.all([knownIssues(db,[...groups.values()].flat().map(r=>String(r.evidence))),metricsNote(db,current),followedMetrics(db,key)]);
+  const [issues,note,followed,merged]=await Promise.all([knownIssues(db,[...groups.values()].flat().map(r=>String(r.evidence))),metricsNote(db,current),followedMetrics(db,key),mergedPullCounts(db,key)]);
   const project=encodeURIComponent(current);
   const href='/ui/today?project='+project;
   const today=fullTime(now,zone).slice(5,10).replace('-','/');
@@ -123,10 +124,11 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   const tree=children(null).map(node).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;
   return document({title:'Outcomes',viewer,tab:'today',counts:{today:0,stuck:0},
-    body:`<style>${missionStyles}${followed?.length ? standingsStyles : metricsStyles}</style><div class="outcomes" lang="ja"><header><h1>Outcomes</h1><nav aria-label="Period">${tab(false,'Today '+today)}${tab(true,'7 days')}</nav></header>
+    body:`<style>${missionStyles}${followed?.length ? standingsStyles : metricsStyles}${mergedStyles}</style><div class="outcomes" lang="ja"><header><h1>Outcomes</h1><nav aria-label="Period">${tab(false,'Today '+today)}${tab(true,'7 days')}</nav></header>
       ${metrics && purpose ? '<p class="purpose">'+escape(purpose)+'</p>' : ''}${metrics}
       ${tree ? `${metrics ? '<h2>Progress by department</h2>' : ''}<ul class="bars" aria-label="Progress by department">${bars}</ul>
       <p><small>達成率は各部署の自己申告です。100%の基準は部署ごとに違うので、部署どうしは比べられません。</small></p>
+      ${mergedBlock(merged,{week,order,zone,href:board})}
       <ul class="outcome-tree">${tree}</ul>` : '<p>まだ報告なし</p>'}
       </div>`,
     footer:'部署ごとの自己申告 · '+escape(zoneLabel(zone))});

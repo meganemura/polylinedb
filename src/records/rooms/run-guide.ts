@@ -280,8 +280,21 @@ member. After the change, verify who still holds the role and who owns any
 unfinished requests. Several members can be intentional. Report an unexpected
 remaining assignment to the role leader. Do not retire anyone on that basis.
 
-After measuring a number in the shared memory Project metrics, update its
-line there: - subject | value | YYYY-MM-DD | your registered name.
+After measuring, use department with action metrics to check the definition.
+Use department with action record for the matching metric, subject (app),
+value, measured_at (original Unix milliseconds) and evidence. Include revision,
+tools with versions, options and applicable numerator and denominator.
+For a failed measurement give reason without value. Zero is a measurement.
+If department is unavailable, refresh tool discovery. If it is still missing,
+keep the evidence on the work issue. When authorized, send one direct
+kind=request to a teammate with department. Include the issue ID, the
+measuring agent and the record fields above as JSON, without credentials
+or session IDs. Ask for the stored ID. Do not substitute a shared note.
+The teammate checks the definition, method, scope and evidence, then uses
+their own session for action record. Cite the original measurer in evidence.
+Preserve the original measured_at and conditions on retry. Return the ID
+before marking the request done. If the method differs, report the mismatch
+instead. The request grants no authority to change a definition or target.
 
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
@@ -486,6 +499,8 @@ notes, cache updates and long threads see shared context (guide=context).
   results. Preserve the proof through the last status write, then release.
   Report PR URL, head and remaining checks. Update Role handoff: <role>
   with issue, revision, failed attempts, unverified work and next step.
+- After measuring a project metric, use department with action record
+  (guide=transitions). No approval is needed to record a measurement.
 - At milestones review staffing gaps and overlaps. Before proposing,
   reviewing or moving roles read staffing (guide=staffing).
   Before joining a forum read forum (guide=forum).

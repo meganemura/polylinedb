@@ -23,11 +23,11 @@ if(modal){
 panel.addEventListener('click',event=>{
   if(event.target.closest('a'))toggle.checked=false
 });
-// One tip for every face link. The title is its text, and stays when no script runs.
+// One tip for every face and every box. The title is its text, and stays when no script runs.
 const tip=document.createElement('div');
 tip.className='face-tip';tip.hidden=true;
 document.body.append(tip);
-for(const link of document.querySelectorAll('.face-link[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
+for(const link of document.querySelectorAll('.face-link[title],.tipped[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
 // The face with the keyboard focus, while the tip is its own.
 let source=null,hideTimer;
 const held=()=>{
@@ -172,14 +172,17 @@ export const panelStyles = `
   .frame~main{--head-h:var(--frame-h,64px)}}
 @media(max-width:970px){
   .panel-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
-  .panel-label{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;font-size:22px;cursor:pointer;color:var(--ink)}
-  .panel-label b{position:absolute;top:2px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--you);color:var(--on);font-size:12px;line-height:18px;text-align:center}
+  /* The logo stands midway between the drawn lines of the menu and the first agents, not between their boxes. */
+  .home .brand{padding-right:13px}
+  .panel-label{position:relative;display:grid;place-items:center end;box-sizing:border-box;margin-left:-6px;padding-right:4px;min-width:44px;min-height:44px;cursor:pointer;color:var(--ink)}
+  .panel-label svg{width:22px;height:22px}
+  .panel-label b{position:absolute;top:-4px;left:29px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--you);color:var(--on);font-size:12px;line-height:18px;text-align:center}
   .panel-toggle:focus-visible+.panel-label{outline:2px solid var(--you)}
   /* The agents scroll away. The menu and the logo start in the middle of the header and stop at the top of the screen. */
   .frame{--home-h:calc(var(--head-h) + env(safe-area-inset-top));top:min(0px,calc(var(--home-h) + 1px - var(--frame-h,0px)))}
   .frame .top{gap:0;padding-top:0}
   .home{position:sticky;top:0;z-index:1;align-self:center;height:var(--home-h);padding-top:env(safe-area-inset-top)}
-  .home:has(~.roster) .brand span{position:absolute;left:100%;opacity:0;transform:translateX(-8px);transition:opacity .25s,transform .25s}
+  .home:has(~.roster) .brand span{position:absolute;left:calc(100% - 7px);opacity:0;transform:translateX(-8px);transition:opacity .25s,transform .25s}
   .frame .roster{transition:opacity .15s,visibility .15s}
   .frame.small .roster{opacity:0;visibility:hidden}
   .frame.small .brand span{opacity:1;transform:none}

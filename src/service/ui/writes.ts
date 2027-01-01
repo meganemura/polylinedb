@@ -4,7 +4,7 @@ import { readZone } from './zone.ts';
  * form observed, and answers a 303 to a /ui path, JSON for the fixed script, or a full page: 409 with a diff when a version is stale.
  * The update goes first and the note second, so a note never claims a change that did not happen. Origin checks belong to the entry module.
  */
-import { executeOperation, parseIssueId, parseOperation, projectSummaries, PolylinedbError, type ClaimInspection, type Issue, type ItemResolve, type Status } from '../../records/index.ts';
+import { executeOperation, issueDepartment, parseIssueId, parseOperation, projectSummaries, PolylinedbError, type ClaimInspection, type Issue, type ItemResolve, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape, fullTime, hidden, icon, idLink, joined, person, secondsOf, shortTitle, statusWord, type DispatchOutcome, type Viewer } from './html.ts';
 import { doneKinds, type DoneKind } from './brief.ts';
@@ -495,7 +495,7 @@ async function pageAnswer(ctx: WriteContext, status: number, id: string, top: st
   const [view, tabs] = await Promise.all([readIssueView(ctx.db, id, ctx.viewer.actor), counts(ctx)]);
   if (view === null) return { status: 404, html: messagePage('Not found', 'This issue does not exist.', ctx.viewer, tabs) };
   const viewer = ctx.viewer.boardAvailable && !ctx.viewer.zone ? {...ctx.viewer,zone:await readZone(ctx.db,view.issue.project)} : ctx.viewer;
-  return { status, html: issuePage(view, viewer, tabs, top, note, await ctx.issueImages?.(id)) };
+  return { status, html: issuePage(view, viewer, tabs, top, note, await ctx.issueImages?.(id), ctx.viewer.boardAvailable ? await issueDepartment(ctx.db, id) : null) };
 }
 
 // 409 means a stale version, and the fixed script answers it by sending the form natively for the conflict page. Any other refusal is 422.

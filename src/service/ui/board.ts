@@ -107,7 +107,6 @@ textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:i
 .task{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:14px}.task svg{flex:none}
 .task .name{max-width:40%;flex-shrink:0;color:var(--ink);font-weight:600}
 .node .badge{color:var(--ink2);background:var(--bg)}
-.node .blocked{color:#8a300d;background:var(--stuck-wash)}
 .org li:last-child{padding-bottom:0}
 .detail{padding:4px 16px 16px;border-top:1px solid var(--hair);font-size:14px}
 .detail p{margin:10px 0}.detail small{display:block;margin-top:8px}
@@ -420,7 +419,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   }
   const department = url.searchParams.get('dept');
   const sections = department !== null && project && current && roles.some(r=>r.role===department)
-    ? await departmentSections(db,{project,current,role:department,manage,action,zone}) : '';
+    ? await departmentSections(db,{project,current,role:department,manage,action,zone,board:manage ? board : null}) : '';
   function pausedRole(role: unknown) {
     const names = new Set(members.filter(m=>m.role===role).map(m=>m.name));
     const people = agents.filter(a=>names.has(a.name));
@@ -446,12 +445,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const scopeName = memberName ?? department;
   const historyRows = manage && project && scopeName ? await pullHistory(db,project,memberName ? 'agent':'role',scopeName) : [];
   const pullList = manage && scopeName ? `<section class="pulls"><h2>Pull requests</h2>
-    <small>登録前の分は含みません。最終確認時点の状態です。</small>
+    <small>${historyRows.length ? '担当が分かった分だけです。最終確認時点の状態です。' : '担当が分かった PR はまだありません。'}</small>
     ${['draft','open','merged','closed','unknown'].map((key,index)=>{
       const entries = historyRows.filter(row=>row.bucket===key);
       const label = ['下書き','オープン','マージ済み','未マージで終了','未確認'][index];
       const total = Number(entries[0]?.total ?? 0);
-      if (!total) return key==='unknown' ? '' : `<span>${label} 0</span>`;
+      if (!total) return '';
       return `<details><summary>${label} ${total}件</summary>
         ${total>10?'<small>直近の10件</small>':''}
         ${entries.map(row=>`<p><a rel="noreferrer" href="https://github.com/${text(row.repository)}/pull/${Number(row.number)}">${text(row.repository)}#${Number(row.number)}</a>
@@ -486,13 +485,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       totals.blocked += below.blocked + Number(blocked.length > 0);
       const resting = people.filter(isPaused);
       const dormant = pausedRole(r.role);
-      const standby = people.filter(a=>a.standby && !isPaused(a)).map(a=>agentDisplay(a,cutoff).label);
-      const state = dormant ? '休止中' : [
-        busy.length && `取り組み中 ${busy.length}人`,
-        blocked.length && `待ち ${blocked.length}人`,
-        ...new Set(standby),
-        resting.length && `休止中 ${resting.length}人`,
-      ].filter(Boolean).join(' · ') || (!group.length ? (jobs.some(j=>j.role===r.role && j.state==='open') ? '募集中' : '担当者なし') : active ? '直近の作業報告なし' : '状況未確認');
+      const own = jobs.filter(j=>j.role===r.role);
+      // The faces say what everybody does. Only what no face can say stands beside the name.
+      const notes = [dormant && '休止中', own.some(j=>j.state==='open') ? '募集中' : own.length > 0 && '承認待ち', !group.length && !own.some(j=>j.state==='open') && '担当者なし'].filter(Boolean);
       const front = busy[0] ?? blocked[0] ?? people[0];
       const task = busy[0]?.task || (blocked.length ? target(String(front.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
       const href = action+'&amp;dept='+encodeURIComponent(String(r.role));
@@ -502,12 +497,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ${branches ? `<span class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</span>` : ''}
         ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
       const awake = people.filter(a=>!isPaused(a));
-      const own = jobs.filter(j=>j.role===r.role);
-      const hire = manage ? `<a class="hire-link" href="${href}${own.length ? '' : '&amp;hire=1'}#hire">${own.length ? (own[0]!.state==='open' ? '募集中' : '承認待ち')+'の枠を見る' : '＋ メンバーを募集'}</a>` : '';
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><div class="dept"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
         <span class="board-row"><b>${text(r.role)}</b>
-        <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${cardFaces(board,people,r.leader,cutoff)}${preview}</a>${hire}</div>${branches}</li>`;
+        ${notes.map(note=>'<span class="badge">'+note+'</span>').join('')}</span>
+        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${cardFaces(board,people,r.leader,cutoff)}${preview}</a></div>${branches}</li>`;
       const rootForm = (fields: string) => manage && r.parent===null ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="previous" value="${text(r.mission)}">${fields}</form>` : '';
@@ -527,7 +520,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       ${people.length ? awake.map(a=>person(a,r.leader,true)).join('') : '参加者募集中'}
       ${resting.length ? '<section class="resting-people"><h2>Paused</h2>'+resting.map(a=>person(a,r.leader,true)).join('')+'</section>' : ''}
       ${manage || own.length ? `<section id="hire" class="hire-box"><h2>Openings</h2>${own.map(job=>jobCard(job,String(r.role))).join('') ||
-        `<details${url.searchParams.has('hire') ? ' open' : ''}><summary>メンバーを募集</summary>${openingForm(action,String(r.role),r.signal==='yellow'||r.signal==='red' ? String(r.need ?? '') : '')}</details>`}</section>` : ''}
+        `<details><summary>メンバーを募集</summary>${openingForm(action,String(r.role),r.signal==='yellow'||r.signal==='red' ? String(r.need ?? '') : '')}</details>`}</section>` : ''}
       ${launch.recent(r.role)}
       ${handoff ? handoff(r.role,people.reduce((last,a)=>a.task ? Math.max(last,Number(a.last_check)) : last,0),boardTime) : ''}
       ${manage && r.joined ? `<details><summary>Hiring rights</summary><form method="post" action="${action}">

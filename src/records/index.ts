@@ -46,6 +46,7 @@ export type {
   TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
+export { latestReleaseTimes } from './rooms/board.ts';
 export { mergedPullCounts, todayJst, saveMergedPulls, type Merge } from './rooms/board.ts';
 export { ownerAction, roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
@@ -54,5 +55,7 @@ export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';
 export { saveTargetValues, type Sample } from './rooms/tools.ts';
 export { countStandings, followedMetrics, setTarget, departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './rooms/tools.ts';
 export type { Followed, Point, Standing } from './rooms/tools.ts';
+export { floorNow, issueDepartment } from './rooms/tools.ts';
+export type { Box, Stage } from './rooms/tools.ts';
 export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './rooms/tools.ts';
 export type { LaunchSent } from './rooms/tools.ts';

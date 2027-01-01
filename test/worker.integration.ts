@@ -28,7 +28,7 @@ async function assertion(overrides: Record<string, unknown> = {}): Promise<strin
   return `${unsigned}.${Buffer.from(signature).toString('base64url')}`;
 }
 
-let publicReads=0,scans=0;
+let publicReads=0,scans=0,releases=0;
 const runtime = new Miniflare({
   unsafeTriggerHandlers: true,
   host: '127.0.0.1', cf: false, telemetry: { enabled: false },
@@ -37,6 +37,7 @@ const runtime = new Miniflare({
       name: 'polylinedb-built-worker', compatibilityDate: '2026-09-25',
       manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: bundle } } },
       env: {
+        PUBLIC_RELEASE_REPOSITORIES: {type:'text',value:'example/parser'},
         PUBLIC_PULL_PROJECT: {type:'text',value:'parser'},
         PUBLIC_PULL_REPOSITORIES: {type:'text',value:'example/parser'},
         PUBLIC_TARGET_METRICS: {type:'text',value:JSON.stringify({project:'parser',repository:'example/stats',from:1,
@@ -59,6 +60,12 @@ const runtime = new Miniflare({
       outboundService: {
         type: 'fetcher',
         handler(request: MiniflareRequest) {
+          if(request.url==='https://api.github.com/repos/example/parser/releases/latest'){
+            releases++;
+            assert.equal(request.headers.get('Authorization'),null);
+            return MiniflareResponse.json({id:7,url:'https://api.github.com/repos/example/parser/releases/7',
+              published_at:'2020-01-02T03:04:05Z',draft:false,prerelease:false});
+          }
           if(request.url.startsWith('https://api.github.com/repos/example/parser/pulls?')){
             scans++;
             assert.equal(request.headers.get('Authorization'),null);
@@ -342,10 +349,13 @@ try {
   await database.batch(faces.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const launches = await readFile(new URL('../migrations/board-launches.sql', import.meta.url), 'utf8');
   await database.batch(launches.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
+  await database.prepare((await readFile(new URL('../migrations/release-times.sql', import.meta.url),'utf8')).trim()).run();
   const mergedPulls = await readFile(new URL('../migrations/merged-pulls.sql', import.meta.url), 'utf8');
   await database.batch(mergedPulls.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const metrics = await readFile(new URL('../migrations/metrics.sql', import.meta.url), 'utf8');
   await database.batch(metrics.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
+  const renames = await readFile(new URL('../migrations/department-renames.sql', import.meta.url), 'utf8');
+  await database.batch(renames.trim().split(/;\s*\n\s*\n/).map(sql => database.prepare(sql)));
   const reports = await readFile(new URL('../migrations/agent-reports.sql', import.meta.url), 'utf8');
   await database.batch(reports.split(';').filter(sql=>sql.trim()).map(sql=>database.prepare(sql)));
   const forums = await readFile(new URL('../migrations/forums.sql', import.meta.url), 'utf8');
@@ -450,6 +460,9 @@ try {
   await tick();
   assert.equal(publicReads,2);
   assert.equal(scans,1);
+  assert.equal(releases,1);
+  assert.equal(await database.prepare("SELECT published FROM release_times WHERE project='parser'").first('published'),
+    JSON.stringify({'example/parser':Date.parse('2020-01-02T03:04:05Z')}));
   assert.equal(await database.prepare("SELECT count(*) AS n FROM merged_pulls WHERE number=18 AND project='parser'").first('n'),1);
   assert.equal(await database.prepare("SELECT state FROM board_pulls WHERE number=17").first("state"),"open");
   const memberPage = await runtime.dispatchFetch('http://polylinedb.test/ui/board?project=parser&agent=dev',{headers:{'cf-access-jwt-assertion':owner}});
@@ -515,6 +528,8 @@ try {
   assert.equal(record((await roomCall('lead','pd_run')).paused).successor,'reviewer');
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   assert.deepEqual((await database.prepare('PRAGMA foreign_key_check').all()).results,[]);
+  await roomCall('dev','team_role_update',{role:'開発',new_name:'Engineering',owner_words:'Use Engineering',approved_at:Date.now()});
+  assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'reviewer');
   await roomCall('dev','agent_register',{project:'source-board',room:'review',kind:'codex'});
   await http({op:'project_rename',from:'source-board',to:'shared-goal'});
   const moved = await roomCall('dev','check',{project:'source-board'});

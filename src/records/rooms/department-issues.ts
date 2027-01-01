@@ -32,6 +32,17 @@ export async function departmentIssueIds(db: DB, project: string, role: string):
   } catch (error) { if (metricsMissing(error)) return null; throw error; }
 }
 
+/** The department an issue belongs to now, by id or key. Null where there is none, and where the tables are missing. */
+export async function issueDepartment(db: DB, id: string): Promise<string | null> {
+  try {
+    const [found] = await db.batch([{
+      sql:`SELECT d.name FROM issue_departments p JOIN departments d ON d.id=p.department
+        WHERE p.issue=coalesce((SELECT issue_id FROM issue_keys WHERE key=?),?) AND d.closed IS NULL`,params:[id,id],
+    }]);
+    return found.rows[0] ? String(found.rows[0].name) : null;
+  } catch (error) { if (metricsMissing(error)) return null; throw error; }
+}
+
 /**
  * Issues a department could take: those its members hold now without a department, and those of a department that was
  * merged into it. What a closed department left to nobody is offered to the top one. Nothing is assigned by itself.
