@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { d1Executor } from '../src/service/d1.ts';
 import type { D1DatabaseLike } from '../src/service/d1.ts';
 import { executeOperation, parseOperation } from '../src/records/index.ts';
+import { projectDirectory } from '../src/service/ui/project-picker.ts';
 import { readFileSync } from 'node:fs';
 import { SCHEMA_STATEMENTS, schemaUpgradeStatements } from '../src/records/persistence/persistence.ts';
 import { SCHEMA_V13_STATEMENTS } from '../src/records/persistence/schema-v13.ts';
@@ -98,6 +99,13 @@ try {
     await rowsReadBy(database, { op: 'role_put', project: 'small', slug: 'lead', title: 'Lead', charter: 'Keep the plan current.', request_id: crypto.randomUUID() });
     const team = await within('role_list by project', { op: 'role_list', project: 'small' });
     assert.deepEqual(((team.team as { roles: { slug: string }[] }).roles).map(row => row.slug), ['lead']);
+    // Every page lists the projects in its menu. Closed issues, which are most of a store, must stay unread.
+    await database.prepare("UPDATE issues SET status='closed' WHERE project='large'").all();
+    await database.prepare("UPDATE issues SET updated_at='2026-01-02T00:00:00.000Z' WHERE id IN ('pd-2',?)").bind('pd-'+others).all();
+    const menu = metered(database), projects = await projectDirectory(d1Executor(menu.db));
+    assert.deepEqual(projects.map(({name,archived,tools,unfinished,updated}) => [name,archived,tools,unfinished,updated]),
+      [['small',false,'pd',3,'2026-01-02T00:00:00.000Z'],['large',true,'pd',0,'2026-01-02T00:00:00.000Z']]);
+    assert.ok(menu.rowsRead() <= 120, `the project list read ${menu.rowsRead()} rows in a store of ${others} issues`);
   }
   process.stdout.write('PASS: workerd D1 shows, claims, lists, searches, ranks ready work, and reads one team board in one project without reading the rest of the store, on a fresh schema 16 and on an upgrade from 13\n');
 } finally { await runtime.dispose(); }

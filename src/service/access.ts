@@ -156,30 +156,26 @@ async function trustedKeys(response: Response, signal: AbortSignal): Promise<Rea
 
 export function createAccessVerifier(fetcher: typeof fetch = fetch): (request: Request, settings: AccessSettings) => Promise<Caller> {
   let cached: Keys | undefined;
-  let loading: { issuer: string; promise: Promise<Keys> } | undefined;
   let unknownRefresh: { issuer: string; at: number } | undefined;
 
+  // Requests share finished keys, never the promise of a fetch under way. In Workers that promise belongs to
+  // the request that made it: when a client hangs up, it never settles, and every request that waits for it fails.
   async function load(issuer: string): Promise<Keys> {
-    if (loading?.issuer === issuer) return loading.promise;
-    const promise = (async () => {
-      const signal = AbortSignal.timeout(5000);
-      const timeout = new Promise<never>((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(infrastructure()), { once: true });
-      });
-      const work = (async () => {
-        const response = await fetcher(`${issuer}/cdn-cgi/access/certs`, { signal, redirect: 'manual' });
-        return trustedKeys(response, signal);
-      })();
-      try {
-        const keys = await Promise.race([work, timeout]);
-        const result = { issuer, keys, expires: Date.now() + 300000 };
-        cached = result;
-        return result;
-      } catch { throw infrastructure(); }
+    const expires = Date.now() + 300000;
+    const signal = AbortSignal.timeout(5000);
+    const timeout = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(infrastructure()), { once: true });
+    });
+    const work = (async () => {
+      const response = await fetcher(`${issuer}/cdn-cgi/access/certs`, { signal, redirect: 'manual' });
+      return trustedKeys(response, signal);
     })();
-    loading = { issuer, promise };
-    try { return await promise; }
-    finally { if (loading?.promise === promise) loading = undefined; }
+    try {
+      const result = { issuer, keys: await Promise.race([work, timeout]), expires };
+      // A slow fetch that began earlier must not bring back the keys from before a rotation.
+      if (cached?.issuer !== issuer || cached.expires <= expires) cached = result;
+      return result;
+    } catch { throw infrastructure(); }
   }
 
   return async (request, settings) => {

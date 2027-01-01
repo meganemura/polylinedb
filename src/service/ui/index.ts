@@ -50,12 +50,14 @@ async function sha256(text: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return btoa(String.fromCharCode(...digest));
 }
-// Workers forbid async work at module scope, so the policy is computed on the first request and kept.
-let policy: Promise<string> | undefined;
+// Workers forbid async work at module scope, so the first request computes the policy. Only the finished text is kept:
+// a promise belongs to the request that made it and never settles for the others once that one has ended.
+let policy: string | undefined;
 /** The page policy: the speculation rules and the one fixed script, each allowed by its hash. No inline style attribute is written, but style-src stays 'unsafe-inline' for the one <style> block. */
-export function contentSecurityPolicy(): Promise<string> {
-  policy ??= Promise.all([sha256(speculationRules), sha256(pageScript)]).then(([rules, script]) =>
-    `default-src 'none'; script-src 'sha256-${rules}' 'sha256-${script}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
+export async function contentSecurityPolicy(): Promise<string> {
+  if (policy !== undefined) return policy;
+  const [rules, script] = await Promise.all([sha256(speculationRules), sha256(pageScript)]);
+  policy = `default-src 'none'; script-src 'sha256-${rules}' 'sha256-${script}'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
   return policy;
 }
 function allowImagePreviews(headers: Record<string,string>, html:string) {
