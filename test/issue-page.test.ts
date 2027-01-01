@@ -32,7 +32,7 @@ const seen = (html: string) => html.replace(/<[^>]+>/g,'').replaceAll('&lt;','<'
 it('loses nothing a reader could miss, whatever a line starts or ends with',()=>{
   // Each line, and the words that must still be read from it.
   const line = gs.sampledFrom([['0.8.1 を出す'],['1.5倍'],['-5 度'],['>=5'],['#123'],['2**10 と 3**4'],['**重要** です','重要 です'],['- beta','beta'],['> gamma','gamma'],['`code` x','code x'],
-    ['```done: 3```','done: 3'],['```',''],['## なぜ','なぜ'],['## 完了条件','完了条件'],['## Other','Other'],['現状',''],['# delta','delta'],['a_b < c & d'],['d55969961038b58e69f0a48e10f924680a42817f'],['']] as string[][]);
+    ['```done: 3```','done: 3'],['```',''],['## なぜ','なぜ'],['## 完了条件','完了条件'],['## Other','Other'],['## 終わりの条件（1月5日まで）','終わりの条件（1月5日まで）'],['- [ ] epsilon','epsilon'],['現状',''],['# delta','delta'],['a_b < c & d'],['d55969961038b58e69f0a48e10f924680a42817f'],['']] as string[][]);
   hegel.test(testCase => {
     const lines = testCase.draw(gs.arrays(line,{maxSize:12}));
     const html = seen(page(view(['# Title',...lines.map(([text]) => text)].join('\n')),{role:'reader'}));
@@ -76,9 +76,9 @@ it('cuts a long panel at the end of a sentence and keeps the whole text below',(
 
 it('counts conditions only where something says which are met',()=>{
   const body = '# T\n\n## 終わりの条件\n- [x] One\n- [ ] Two';
-  assert.match(page(view(body)),/完了条件<small>1 \/ 2<\/small>/);
+  assert.match(page(view(body)),/完了条件<small class="own">終わりの条件<\/small><small>1 \/ 2<\/small>/);
   const loose = page(view('# T\n\n## 終わりの条件\n- One\n- Two'));
-  assert.match(loose,/>完了条件<small>終わりの条件<\/small><\/h2>/); assert.match(page(view("# T\n\n## 完了条件\n- One")),/>完了条件<\/h2>/); assert.doesNotMatch(loose,/class="checks"/);
+  assert.match(loose,/>完了条件<small class="own">終わりの条件<\/small><\/h2>/); assert.match(page(view("# T\n\n## 完了条件\n- One")),/>完了条件<\/h2>/); assert.doesNotMatch(loose,/class="checks"/);
   const check = (n: number, state: string) => ({n,kind:'check',text:`Check ${n}`,state,options:null,recommended:null,answer:null,note:null,created_by:'a',resolved_by:null});
   assert.match(page(view(body,{items:[check(1,'met'),check(2,'open'),check(3,'withdrawn')]})),/完了条件<small>1 \/ 2<\/small>/);
 });
