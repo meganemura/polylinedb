@@ -632,8 +632,13 @@ function clock(value: number | null): number {
   return value;
 }
 
-export async function projectIssues(db: SqlExecutor, tool: string | null, project: string, limit: number, status: Status | null = null, label: string | null = null): Promise<ProjectIssue[]> {
-  return (await db.reads.all(issueQueries.projectIssues, { tool, project, limit, status, label, closed: status === 'closed' ? 1 : 0 })).map(row => {
+/** What the project page can narrow by. `work` and `agent` read the live claim and the open blockers, so nobody keeps them by hand. */
+export type ProjectFilters = { status?: Status; label?: string; priority?: number; work?: 'claimed' | 'waiting' | 'free'; agent?: string; words?: string; newest?: true };
+
+export async function projectIssues(db: SqlExecutor, tool: string | null, project: string, limit: number, filters: ProjectFilters = {}): Promise<ProjectIssue[]> {
+  return (await db.reads.all(issueQueries.projectIssues, { tool, project, limit, status: filters.status ?? null, label: filters.label ?? null,
+    priority: filters.priority ?? null, work: filters.work ?? null, agent: filters.agent ?? null, words: filters.words ?? null,
+    newest: filters.newest || filters.status === 'closed' ? 1 : 0 })).map(row => {
     const issue = issueRow(row);
     const openBlockers = storedCount(row.open_blockers);
     if (row.claim_generation === null) return { issue, openBlockers, claim: { state: 'never_claimed' } };

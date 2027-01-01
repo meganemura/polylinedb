@@ -2,6 +2,7 @@ import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { missionParts, missionBlock, missionDetails, missionStyles } from './mission.ts';
 import { metricsBlock, metricsNote, metricsStyles } from './metrics.ts';
 import { knownIssues, linkText } from './links.ts';
+import { crew, type visualBoard } from './roster.ts';
 import { document, escape, fullTime, zoneLabel, type Viewer } from './html.ts';
 // The reporting date is always Japanese local time, independent of the viewer.
 const oneDay=86400000;
@@ -22,7 +23,7 @@ export function firstDay(now:number,zone:string|undefined,week:boolean) {
   return week ? new Date(Date.parse(day)-6*86400000).toISOString().slice(0,10) : day;
 }
 
-export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,current:string,week:boolean) {
+export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,current:string,week:boolean,team?:Awaited<ReturnType<typeof visualBoard>>) {
   const {now,zone}=viewer;
   const start=firstDay(now,zone,week);
   // Fetch a bounded margin around midnight, then apply the board calendar.
@@ -80,7 +81,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
   function estimate(role:string) {
     const latest=groups.get(role)!.find(r=>r.current_report);
     const head=roles.get(role)!;
-    const sign=latest?.signal==='red'?['🔴','判断待ち']:latest?.signal==='yellow'?['🟡','懸念あり']:latest?['🟢','継続']:['⚪','未申告'];
+    const sign=latest?.signal==='red'?['🔴','判断待ち']:latest?.signal==='yellow'?['🟡','懸念あり']:latest?['🟢','継続']:['⚪\uFE0F','未申告'];
     if(latest?.percent!=null) return {latest,sign,percent:Number(latest.percent),note:comparison(latest,week),last:null};
     // An earlier estimate is shown as such. It never stands in for a report.
     const old=latest ?? head;
@@ -93,7 +94,7 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     const {sign,percent,note,last}=estimate(role);
     const width=percent ?? last?.percent;
     const label=role+' '+sign[1]+' '+(percent===null?'未申告 ':percent+'% ')+note;
-    return `<li><a href="#outcome-${index}"><span class="bar-name"><span aria-hidden="true">${sign[0]}</span>${escape(role)}</span>
+    return `<li><a href="#outcome-${index}"><span class="bar-name"><span class="light" aria-hidden="true">${sign[0]}</span>${escape(role)}</span>
       <svg class="gauge${percent===null?' past':''}" role="img" aria-label="${escape(label)}" preserveAspectRatio="none" viewBox="0 0 100 10"><rect class="track" width="100" height="10"/>${width==null?'':`<rect class="fill" width="${width}" height="10"/>`}</svg>
       <b>${percent===null?'未申告':percent+'%'}</b><small>${escape(note)}</small></a></li>`;
   }).join('');
@@ -106,8 +107,9 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     const reports=rows.map(r=>`<div class="report">${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${linkText(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`);
     const below=children(role).map(node).join('');
-    return `<li><section id="outcome-${order.indexOf(role)}"><h2><span class="sign" aria-hidden="true">${sign[0]}</span><a href="${board(role)}">${escape(role)}</a></h2>
+    return `<li><section id="outcome-${order.indexOf(role)}"><h2><span class="sign light" aria-hidden="true">${sign[0]}</span><a href="${board(role)}">${escape(role)}</a></h2>
       <p class="standing">${roles.get(role)!.parent===null?'全体 · ':''}${sign[1]}${percent===null?'':' · <b>'+percent+'%</b>'} · ${escape(note)}</p>
+      ${team ? crew(team,current,role) : ''}
       ${mission}${reports[0]??'<p>まだ報告なし</p>'}
       ${reports.length>1?'<details class="earlier"><summary>Earlier reports · '+(reports.length-1)+'</summary>'+reports.slice(1).join('')+'</details>':''}
       ${last?.target ? '<small>前回の100%の基準　'+escape(String(last.target))+'</small>' : ''}</section>${below?'<ul>'+below+'</ul>':''}</li>`;

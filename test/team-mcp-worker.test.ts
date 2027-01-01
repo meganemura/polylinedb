@@ -790,19 +790,24 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(panelResponse.headers.get('content-security-policy')?.includes("'sha256-"+hash+"'"));
     for (const jwt of [reader,agent]) assert.doesNotMatch(await (await panelPage(memberPath,jwt)).text(),/Recent public messages|Review &lt;script/);
     assert.doesNotMatch(await (await panelPage('projects?project=test%2Frooms',reader)).text(),/<span class="who">/);
+    const people = await (await panelPage('members?project=test%2Frooms')).text();
+    assert.match(people,/<a href="\/ui\/members\?project=test%2Frooms" aria-current="page" aria-label="Agents">/);
+    assert.match(people.slice(people.indexOf('<main')),/<section class="agent-list">[^]*agent=writer"[^]*<b>writer<\/b>/);
+    for (const jwt of [reader,agent]) assert.doesNotMatch(await (await panelPage('members?project=test%2Frooms',jwt)).text(),/agent-list">|<b>writer|aria-label="Agents"/);
     for (const path of ['board','rooms','projects']) {
       const pageHtml = await (await panelPage(path+'?project=test%2Frooms')).text();
       assert.match(pageHtml,/class="side-panel"/);
       const head = pageHtml.split('<header class="top">')[1].split('</header>')[0];
       assert.match(head,/class="roster"/);
       assert.doesNotMatch(head,/class="who"/);
-      const names = [...head.matchAll(/ title="([^" ]+) · [^"]+" aria-label="\1 · /g)].map(match=>match[1]);
+      const names = [...head.matchAll(/ title="[^"]+&#10;[^"]+&#10;([^"]+)" aria-label="\1 · /g)].map(match=>match[1]);
       assert.ok(names.includes('writer'));
-      assert.ok(head.includes('x'+names.length+' Agents'));
-      assert.doesNotMatch(head,/<b>|<small>/,'a name shows only on request');
+      assert.ok(head.includes('<b>x'+names.length+'</b> Agents'));
+      assert.doesNotMatch(head,/<b>(?!x\d)|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
-      assert.doesNotMatch(side,/agent=writer/);
+      assert.match(side,/<a href="\/ui\/members\?project=test%2Frooms" aria-label="Agents">/);
+      assert.doesNotMatch(side,/agent=reviewer"/,'the menu names nobody who waits for nothing');
       assert.ok(side.includes('aria-label="'+({board:'Departments',rooms:'Rooms',projects:'All projects'}[path])+'"'));
       if (path==='rooms') assert.match(side,/# general/);
       if (path==='projects') assert.match(side,/project=test%2Frooms" aria-current="page">test\/rooms/);
@@ -852,12 +857,13 @@ describe('agent rooms over authenticated MCP', () => {
     const hidden=(await reviewer('send',{room,direct:true,mentions:['writer'],body:'direct original only'})).message;
     const late_reply=(await writer('send',{room,reply_to:hidden,mentions:['reviewer'],body:'After a hidden one, @reviewer @nobody and utf-8'})).message;
     const chat=await inspect();
-    // The answer sits folded inside the original, which comes before newer messages.
+    // One closed line says who asked whom, and the answer stands under it, before newer messages.
+    assert.doesNotMatch(chat,/<details class="line"[^>]* open/);
     const original=chat.slice(chat.indexOf('id="msg-'+message+'"'));
-    assert.match(original,/<details class="replies"><summary>[^]*?返信 1件[^]*?<article[^]*?Answered/);
+    assert.match(original,/writer<\/span>[^]*?→[^]*?reviewer<\/span>[^]*?依頼<span class="mark wait">返事待ち<[^]*?<div class="answers"><details class="line"[^]*?reviewer<\/span>[^]*?writer<\/span>[^]*?返答<[^]*?Answered/);
     assert.ok(chat.indexOf('id="msg-'+message+'"')<chat.indexOf('id="msg-'+extra.message+'"'));
     assert.ok(chat.indexOf('id="msg-'+extra.message+'"')<chat.indexOf('id="msg-'+late_reply+'"'));
-    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/<small>返信<\/small>[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
+    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/返答<[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
     assert.ok(!chat.includes('direct original only') && !chat.includes('#msg-'+hidden));
     assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
     await writer('check',{resolved:true});
@@ -1133,7 +1139,7 @@ describe('agent rooms over authenticated MCP', () => {
     const allTerms = await vocabulary('');
     for (const view of [pendingPage,allTerms]) {
       assert.match(view,/href="\/ui\/board(?:\?project=test%2Fboard)?" aria-current="page"/);
-      assert.doesNotMatch(view, /aria-label="(Agents|Team)"/);
+      assert.doesNotMatch(view, /aria-label="Team"/);
       assert.ok(view.includes('data-theme="light"'));
       assert.doesNotMatch(view, /<script[^>]+src=/);
     }
@@ -1870,12 +1876,12 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'待機中');
     await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
     assert.equal(await face('one'),'休止中');
-    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
-    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count">x1 Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
-    assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-group"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<span class="faces on">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
     assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});
     assert.equal(await face('one'),'休止中');
@@ -1898,7 +1904,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
-    assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
   });
 
   it('lets only a leader above record a pause for a stopped member', async t => {

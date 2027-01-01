@@ -323,6 +323,58 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 - Brief titles skip leading whitespace and blank lines before stripping heading markers.
 - list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
 
+### Agents have a page, and cards group them
+
+- `/ui/members` lists every agent of a project by product, the newest first, with its department, state, own words and when it was first seen. The side menu holds one Agents entry for it in place of the list. Only a person who may write sees either.
+- On a hosted board `/ui/agents` is now titled Claims, since it lists claims and ready issues. Its address and its links stay.
+- A department's card shows its agents in the groups of the header, each named with its count: Working, Waiting for you, Waiting, On call, Free, Not seen and Paused. The leader comes first in its row and has a star. No tool or schema changes.
+
+### Hosted pages read no tab badges
+
+- The side panel of a hosted board has no badges, so its pages no longer read the lanes that counted them. With a project in the address, the project list, its room and the time zone are read side by side. A project page goes from 22 statements in 6 rounds to 17 in 5. No tool or schema changes.
+
+### The tip of a focused face follows a scroll
+
+- On every hosted page a scroll no longer hides the tip of the face that has the keyboard focus. No tool or schema changes.
+
+### Department cards keep words whole
+
+- On `/ui/board` the state of a department goes below its name when both do not fit on one line. The state names working members and open questions first, then standby reasons, then paused members. No tool or schema changes.
+
+### An Issues link and more filters on the project page
+
+- On a hosted board the side menu of every page with a project has **Issues**, which opens `/ui/projects/<project>`. That page now carries the side menu and the faces like the others. `/ui/p/<tool>/<project>` takes the same filters.
+- New query parameters beside `status` and `label`: `priority` (0 to 4), `work` (`claimed`: a live claim, `waiting`: an open blocker, `free`: neither), `agent` (the exact `agent_label` of the live claim), `words` (in the issue text, without regard to ASCII case, or an issue id) and `order=updated` (newest update first; the default is priority, then state, then id). An empty parameter is no filter. An unknown value answers 404.
+- "Recently closed" is not narrowed by these filters. At most 100 issues are listed.
+- No MCP tool, schema or secret changes. A department of a ticket is not stored yet, so no filter names one.
+
+### Rooms as one line per message, and department names that differ only in case
+
+- `/ui/rooms` shows each message as one closed `details.line` with the id `msg-<id>`: writer, recipient, kind (依頼, 返答 or 連絡), request state and time. The text, the read count and the receipts are inside. A link to `#msg-<id>` opens it. Notices that answer nothing and have no answer fold into `details.notices`. What the page may show is unchanged, and reading it changes no receipt. An unstarted request says 返事待ち in place of 依頼中.
+- The writer of an answered message is named only when this view may show that message.
+- `team_role_define` for a department, the board's own form and the approval of a proposal refuse a name that differs only in case from a department or from a pending proposal: `staffing_conflict`. Before, two proposals could both be approved. Existing departments stay as they are.
+- The form for a new department counts the `- ` that it puts before each detail, and says by how many characters a mission is over the limit of 1,000.
+- `check` with `standby`: start the text with 呼ばれ待ち：, 結果待ち：, オーナーのみ： or 手空き：. 司令室： counts as 呼ばれ待ち, and 休止中： still declares a pause. Any other text is kept as before and the answer carries `standby_hint`. A standby that starts with オーナーのみ： shows as waiting for the owner even without an open request.
+- The header groups faces as Working, Waiting for you, Waiting, On call, Free, Not seen and Paused, each with its count. Only agents at work or waiting for the owner move by themselves and keep full color.
+- A form for an opening or a department that was taken back since is refused with `staffing_conflict` when it is sent again. Before, it answered as if the first one still existed.
+- In the side menu an agent's state now stands before its department. No D1 change.
+
+### Agents in the side menu and on Outcomes, and taking back an opening
+
+- `/ui` pages with the side menu list the project's agents for a person with write access: grouped by `kind`, newest first, paused agents last. The time is the agent's first message in a room or its earliest model report, whichever is older. No table records when an agent registered or started, so an agent with neither shows no time.
+- Outcomes shows the members of each department beside its mission, with the leader marked and paused agents counted apart. Members of lower departments are not counted for the one above.
+- A face link has its state, product and name on separate lines in `title`. The page script shows them as one tip for pointer and keyboard. `aria-label` is `name · state · product`.
+- A person with write access takes back an open job on `/ui/board` (form field `withdraw`). The job becomes `retired` with `reviewer` `human`. An open job of kind `role` also removes its department, which never had a member. It is refused with HTTP 409 while a launch for it is live, or while a department, a job or a member stands below or in it.
+- Sending a used department or opening form again with other text is refused with HTTP 409 in place of returning the first record. The page keeps the text under a new form key. Adding to a project with no registered agent says that an agent has to register first.
+- No new tool and no D1 change.
+
+### Departments and openings from the Organization page
+
+- A person with write access adds a department (name, department above, mission, optional job description) and an opening (the work and its end condition) on the Organization page and on each department's page. Before, only an agent could propose them, and the page showed nothing while no proposal waited.
+- They start approved. `staffing_jobs.decision` is `owner:<form key>`, so a form sent twice creates one record, and `team_board` returns a null `proposer` for them. The `proposer` column needs an agent and holds the first registered one; nothing shows it.
+- A department's page shows its pending or open place with its text, the decision buttons, and the button that starts a Claude. The records page shows Proposals and openings also when there are none.
+- No new tool and no D1 change.
+
 ### Sending a launch again
 
 - A press on the board for a Claude can be sent again one minute after its last send. Presses at the same moment send once. Before, each click sent one more request, and each could start a session with nothing to do.

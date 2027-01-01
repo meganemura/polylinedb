@@ -11,6 +11,25 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 - A blank line at the start of an issue no longer hides its title in brief lists.
 - Use --view brief with list, search, ready or blocked to scan titles and claim holders. Use --count-only to count matches by status and priority.
+- The side menu has one Agents entry, and the list opens on the right: one agent to a row, with its department, its state and what it says it does.
+- A department's card puts the agents at work, those who wait and those who are paused in rows of their own, named as in the header.
+- The pages with a side panel ask the database for less, so a project's issues open faster.
+- Moving to a face outside the view with the keyboard keeps its name visible.
+- A department's name on the Organization page no longer breaks in the middle of a word when its members do many different things. Who works there now comes first.
+- The side menu has Issues: the tickets of the project, highest priority first. Narrow them by state, priority, agent, words, or by whether an agent works on them, they wait for another one, or nobody has them. The address keeps your choice, so you can save it.
+- Rooms shows one line for each message: who wrote to whom, whether it is a request or an answer, and whether a request is settled. Press a line to read the text. Answers stand under their request, and other news folds into one line.
+- The top of each page shows at a glance who is working. Those agents come first, in color and moving. The others stand still in groups that say why: waiting for you, waiting for a result, on call, free, or not seen for 15 minutes.
+- Agent names in the side menu and in Rooms on a phone are no longer cut off.
+- Two departments can no longer have names that differ only in capital letters, also while one of them waits for approval.
+- When the mission of a new department is too long, the page says by how many characters.
+- The side menu lists every agent by product, newest first, with its department, its state and when it was first seen. Paused agents come last in each group.
+- Each mission on Outcomes shows how many agents carry it and who they are. A star marks the leader, and paused agents stand apart.
+- Point at a face, or move to it with the keyboard, to read its state, product and name on three lines. At the top, only the number is bold.
+- You can take back an opening, or a department nobody joined, on the page that shows it.
+- When you go back, change the text of an opening or a department and send it again, the page tells you that the first one exists. It keeps your text, and the next press creates it.
+- A project without any registered agent now says so when you add a department.
+- "Records" and "Forums" in the side menu look like headings, and the gray light on Outcomes is drawn like the other lights.
+- You can now add a department and ask for a member yourself, on the Organization page. Each department has a link for it, and the same page then lets you start a Claude on the new place. Pressing twice creates only one.
 - The button that sends a request for a Claude again appears after a minute, and clicking it many times sends once.
 - Outcomes starts with what the project is for and the numbers it follows: the goal, the value now, the day it was measured and who measured it. A number without a goal says so, and one nobody measured is not shown as zero.
 - The top of each page shows how many agents there are, then only their faces, sorted by what they do and by product. Point at a face to read its name. The word "owner" at the right is gone.

@@ -195,15 +195,67 @@ export async function propose(db: DB, project: string, id: number, role: string,
     sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind)
       SELECT ?,?,?,?,?,CASE WHEN ?='opening' THEN ? ELSE ? END,?,?
       WHERE (?='opening' AND EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?))
-      OR (?='role' AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)
+      OR (?='role' AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=? COLLATE NOCASE)
+        AND NOT EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND kind='role' AND state='pending' AND role=? COLLATE NOCASE)
         AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?))
           OR EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=?)))
       ON CONFLICT DO NOTHING RETURNING id,state`,
     params:[project,id,role,purpose,mission ?? null,kind,role,parent ?? null,priority,kind,kind,project,role,
-      kind,project,role,parent ?? null,project,project,parent ?? null],
+      kind,project,role,project,role,parent ?? null,project,project,parent ?? null],
   }]);
   if (!result.rows.length) throw conflict();
   return result.rows[0];
+}
+
+type OwnerJob = { kind: 'role'; role: string; parent: string | null; mission: string; purpose: string } | { kind: 'opening'; role: string; purpose: string };
+
+// What the owner creates on the board is approved as it is written, so it starts open.
+// `key` belongs to one shown form: sending that form twice finds the first record.
+// The proposer column needs an agent, and no agent proposed this. The decision keeps
+// that, and readers name the owner from it and never show the agent that stands there.
+export async function openByOwner(db: DB, project: string, key: string, job: OwnerJob) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key)) throw new PolylinedbError('invalid_input','ページを開き直してください。',400);
+  const role = job.role.trim(), purpose = job.purpose.replace(/\r\n?/g,'\n').trim();
+  if (!role || role.length>160 || /[\0-\x1f]/.test(role)) throw new PolylinedbError('invalid_input','名前を1〜160文字の1行で入力してください。',400);
+  if (!purpose || purpose.length>4000 || purpose.includes('\0')) throw new PolylinedbError('invalid_input','仕事の内容を4000文字以内で入力してください。',400);
+  const made = job.kind==='role', mission = made ? missionText(job.mission) : null, parent = made ? job.parent : role;
+  const decision = 'owner:'+key;
+  const [,,found,seen] = await db.batch([{
+    sql:`INSERT INTO staffing_jobs(project,proposer,role,purpose,mission,parent,priority,kind,state,decision,reviewer)
+      SELECT a.project,a.id,?,?,?,?,'normal',?,'open',?,'human' FROM agent_tags a
+      WHERE a.id=(SELECT min(id) FROM agent_tags WHERE project=?) AND CASE WHEN ?='opening'
+        THEN EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=?)
+        ELSE NOT EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=? COLLATE NOCASE)
+          AND NOT EXISTS(SELECT 1 FROM staffing_jobs WHERE project=a.project AND kind='role' AND state='pending' AND role=? COLLATE NOCASE)
+          AND CASE WHEN ? IS NULL THEN NOT EXISTS(SELECT 1 FROM board_roles WHERE project=a.project)
+            ELSE EXISTS(SELECT 1 FROM board_roles WHERE project=a.project AND role=?) END END
+      ON CONFLICT DO NOTHING`,
+    params:[role,purpose,mission,parent,job.kind,decision,project,job.kind,role,role,role,parent,parent],
+  },{
+    sql:`INSERT INTO board_roles(project,role,parent,mission,purpose)
+      SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE changes()=1 AND decision=? AND kind='role'`,
+    params:[decision],
+  },{
+    sql:'SELECT id,role,kind,parent,mission,purpose,state FROM staffing_jobs WHERE project=? AND decision=?',params:[project,decision],
+  },{
+    sql:`SELECT EXISTS(SELECT 1 FROM board_roles WHERE project=? AND role=? COLLATE NOCASE) AS role,
+      EXISTS(SELECT 1 FROM staffing_jobs WHERE project=? AND state IN ('pending','open')
+        AND (role=? OR (?='role' AND kind='role' AND role=? COLLATE NOCASE))) AS job,
+      EXISTS(SELECT 1 FROM agent_tags WHERE project=?) AS agents`,
+    params:[project,role,project,role,job.kind,role,project],
+  }]);
+  const first = found.rows[0];
+  if (first) {
+    // The same form sent again with other text is a new wish. Silence here would lose it.
+    if (first.kind!==job.kind || first.role!==role || first.parent!==parent || first.mission!==mission || first.purpose!==purpose)
+      throw new PolylinedbError('staffing_conflict','この画面からは「'+first.role+(first.kind==='role' ? '」の追加' : '」の募集')+'がもう済んでいます。いま書いた文は保存していません。別に追加するときは、もう一度押してください。',409);
+    if (first.state==='retired') throw new PolylinedbError('staffing_conflict','この画面から追加した「'+first.role+'」は、もう取り消されています。もう一度追加するときは、もう一度押してください。',409);
+    return {id:Number(first.id),role:String(first.role)};
+  }
+  if (!seen.rows[0].agents) throw new PolylinedbError('staffing_conflict','このプロジェクトには、まだエージェントが1人も登録されていません。先に1人が /pd-run で登録すると、追加できます。',409);
+  throw new PolylinedbError('staffing_conflict',made && seen.rows[0].role ? '同じ名前の部署がもうあります。'
+    : seen.rows[0].job ? (made ? '同じ名前の部署の提案が、もう承認を待っています。' : 'この部署の枠がもう1つあります。先にその枠を決めてください。')
+    : '部署が変わりました。Organization を開き直してください。',409);
 }
 
 // Only the human board route passes null. An agent grant covers its role and every role below it.
@@ -217,7 +269,8 @@ export async function decideJob(db: DB, project: string, who: Principal | null, 
     )`;
   const scope = [project,job,project];
   const [seen,result] = await db.batch([{
-    sql:`${chain} SELECT j.state,j.role,j.parent,j.kind,j.mission,EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
+    sql:`${chain} SELECT j.state,j.role,j.parent,j.kind,j.mission,
+        (SELECT r.role FROM board_roles r WHERE j.kind='role' AND r.project=j.project AND r.role=j.role COLLATE NOCASE) AS same,EXISTS(SELECT 1 FROM current_managers c JOIN chain ON c.role=chain.role
         WHERE c.project=j.project AND c.hiring=1 AND c.actor=? AND c.session_id=?) AS authorized
       FROM staffing_jobs j WHERE j.project=? AND j.id=?`,
     params:[...scope,who?.actor ?? null,who?.session ?? null,project,job],
@@ -228,9 +281,10 @@ export async function decideJob(db: DB, project: string, who: Principal | null, 
         WHERE c.project=staffing_jobs.project AND c.hiring=1 AND c.actor=? AND c.session_id=?))
       AND (? OR kind='opening' OR parent IS NOT NULL OR (NOT EXISTS(SELECT 1 FROM board_roles WHERE project=?)
         AND length(trim(coalesce(?,mission,'')))>0))
+      AND (? OR kind='opening' OR NOT EXISTS(SELECT 1 FROM board_roles r WHERE r.project=staffing_jobs.project AND r.role=staffing_jobs.role COLLATE NOCASE))
       RETURNING state,role`,
     params:[...scope,approve?'open':'rejected',token,who?.actor ?? 'human',chosen,project,job,Number(!who),
-      who?.actor ?? null,who?.session ?? null,Number(!approve),project,chosen],
+      who?.actor ?? null,who?.session ?? null,Number(!approve),project,chosen,Number(!approve)],
   },{
     sql:`INSERT INTO board_roles(project,role,parent,mission,purpose)
       SELECT project,role,parent,mission,purpose FROM staffing_jobs WHERE decision=? AND state='open' AND kind='role'`,
@@ -247,6 +301,7 @@ function refused(seen: Record<string,unknown> | undefined, who: Principal | null
   const reason = !seen ? `Job ${job} is not in this project. Refresh pd_run for current proposals.`
     : seen.state !== 'pending' ? `Job ${job} is already ${seen.state}. Refresh pd_run for current proposals.`
     : who && !seen.authorized ? `Job ${job} for role ${seen.role} is outside your hiring authority. Only the session that joined as leader with delegated hiring for the role or a role above it, or a person on /ui/board, can decide.`
+    : seen.same ? `The department ${seen.same} already has this name. Names that differ only in case count as the same. Reject this job.`
     : 'The project already has a root role. Reject this job, then propose the role again with a parent.';
   return new PolylinedbError('staffing_conflict',reason,409);
 }

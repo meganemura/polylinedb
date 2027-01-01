@@ -16,7 +16,7 @@ export type SidePanel = { panel: string; owner: readonly OwnerItem[]; zone: stri
 /** `manage` is a human who may write. Nobody else sees what waits for the owner. */
 export async function sidePanel(db: SqlExecutor, page: {
   projects: Awaited<ReturnType<typeof projectDirectory>>; project: NonNullable<Awaited<ReturnType<typeof roomProject>>>;
-  tab: 'board' | 'rooms' | 'projects' | 'today'; manage: boolean; url: URL; board?: Board; setting?: Awaited<ReturnType<typeof zoneSetting>>; links?: (board: Board) => string;
+  tab: 'board' | 'rooms' | 'projects' | 'today' | 'members'; manage: boolean; url: URL; board?: Board; setting?: Awaited<ReturnType<typeof zoneSetting>>; links?: (board: Board) => string;
 }): Promise<SidePanel> {
   const { current, key } = page.project;
   const [setting, board] = await Promise.all([page.setting ?? zoneSetting(db,current), page.board ?? visualBoard(db,key)]);

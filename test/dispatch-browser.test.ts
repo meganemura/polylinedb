@@ -120,7 +120,8 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
       let text = '';
       browser.stderr.on('data', chunk => { text += String(chunk); const match = /DevTools listening on (ws:\/\/\S+)/.exec(text); if (match) resolve(match[1]!); });
       void exited.then(how => reject(new Error(`browser ended with ${how}: ${text}`)));
-      setTimeout(() => reject(new Error(`browser opened no DevTools port: ${text}`)), 20_000).unref();
+      // A busy CI runner has needed more than 20 seconds to start the browser. The test itself ends at 60.
+      setTimeout(() => reject(new Error(`browser opened no DevTools port: ${text}`)), 45_000).unref();
     });
     const targets = await (await fetch(`http://${new URL(endpoint).host}/json/list`, { signal: AbortSignal.timeout(10_000) })).json() as { type: string; webSocketDebuggerUrl: string }[];
     cdp = await connect(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);

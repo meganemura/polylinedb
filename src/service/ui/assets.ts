@@ -118,6 +118,7 @@ main{display:block;width:100%;max-width:1240px;margin:0 auto;padding:16px max(16
 .filter-box>summary{list-style:none;display:inline-flex;cursor:pointer}
 .filter-box>summary::-webkit-details-marker{display:none}
 .filter-box .filter{margin:12px 0 0}
+.filter-box .filters{margin:12px 0 0}
 .panel{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);overflow:hidden;min-width:0}
 .panel-head{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 8px 8px 16px;background:var(--cw,var(--surface));border-bottom:1px solid var(--hair)}
 .panel-head h2{font-size:17px;font-weight:800;color:var(--c,var(--ink))}

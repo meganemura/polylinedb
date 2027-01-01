@@ -1,9 +1,9 @@
 // Exposes record commands and their domain types; storage and snapshot details use the persistence entry.
 export { executeOperation, parseOperation, operationSchemas } from './operations.ts';
 export { recentlyClosedIssues, projectSummaries, recentProjects, projectTools, projectIssues, projectClosedIssues, activeClaimIssues, watchedLeases, startedWithoutClaim, blockedIssues, recentUpdates, issueParent, issueChildren, issueDispatchScope } from './issues/issues.ts';
-export { attentionIssues } from './issues/attention.ts';
+export { attentionIssues, noAttention } from './issues/attention.ts';
 export type { Attention, AttentionIssue, AttentionLabel, OpenIssue, OwnerGroup, OwnerLabel, OwnerQueue } from './issues/attention.ts';
-export type { ProjectSummary, ProjectIssue, ActiveClaimIssue, BlockedIssue, StartedIssue, WatchedLease, IssueLink } from './issues/issues.ts';
+export type { ProjectSummary, ProjectFilters, ProjectIssue, ActiveClaimIssue, BlockedIssue, StartedIssue, WatchedLease, IssueLink } from './issues/issues.ts';
 export { claimDisplay } from './claims/claims.ts';
 export type { ClaimDisplay } from './claims/claims.ts';
 export { mcpAnnotationsFor, operationAccess, requiresExplicitLocalActor } from './operation-policy.ts';
@@ -49,6 +49,6 @@ export type {
 export { roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
-export { decideJob, grantHiring } from './rooms/staffing.ts';
-export { launches, pressLaunch, resendLaunch, settleLaunch } from './rooms/tools.ts';
+export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';
+export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './rooms/tools.ts';
 export type { LaunchSent } from './rooms/tools.ts';

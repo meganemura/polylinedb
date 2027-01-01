@@ -1,6 +1,6 @@
 /** Composes each /ui page from data the entry module already read. Nothing here reads the store or writes. */
 import { attentionStates, blockerIsActive, runStates, type ActivityEvent, type ActivityPage, type Attention, type ClaimDisplay, type Comment, type Hold, type Issue,
-  type IssueLink, type Item, type PostPage, type ProjectIssue, type ProjectSummary, type RoleDetail, type Status, type TeamRow, type TeamState,
+  type IssueLink, type Item, type PostPage, type ProjectFilters, type ProjectIssue, type ProjectSummary, type RoleDetail, type Status, type TeamRow, type TeamState,
   type WatchedLease } from '../../records/index.ts';
 import { avatar, bodyAfterTitle, canDispatch, canWrite, clockTime, disclose, document, duration, escape, fullTime, listTime, hidden, icon, idLink, issueHref, japanTime,
   joined, labelChip, lang, lanePanel, liveForm, mono, pageHead, person, plural, priorityChip, projectHref, secondsOf, shortProject, shortTitle, statusChip,
@@ -75,6 +75,12 @@ function agentsTabs(current: 'now' | 'feed'): string {
   return `<nav class="subtabs" aria-label="Agents views"><a href="/ui/agents"${mark('now')}>Now</a><a href="/ui/activity"${mark('feed')}>Feed</a></nav>`;
 }
 
+/** The agents of one project. The list itself comes from the roster, which orders every other list of them. */
+export function membersPage(list: string, count: number, viewer: Viewer): string {
+  return document({ title: 'Agents', viewer, counts: { today: 0, stuck: 0 }, tab: 'members',
+    body: pageHead('Agents', `${count} in ${escape(viewer.panelProject ?? '')}, by product, the newest first.`) + list });
+}
+
 export function agentsPage(lanes: Lanes, viewer: Viewer): string {
   const locks = lanes.locks.map(lock => `<p class="role-note">${icon('lock', true)} ${escape(holderName(viewer, lock))} holds the main lock for ${escape(shortProject(lock.issue.project))} `
     + `(${idLink(lock.issue.id)}) until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt, viewer.zone))}, so a push to main is under way.</p>`).join('');
@@ -87,8 +93,10 @@ export function agentsPage(lanes: Lanes, viewer: Viewer): string {
     empty: 'Every ready issue has an agent.', foot: lanes.ready.length === 0 ? '' : rest(lanes.ready.length > pageLimit ? `Showing ${pageLimit} of ${lanes.ready.length}.` : `All ${lanes.ready.length} shown. A page lists at most ${pageLimit}.`) });
   const elsewhere = lanes.expired.length + lanes.staleTotal === 0 ? '' : `<p class="role-note">${lanes.expired.length} expired ${plural(lanes.expired.length, 'claim', 'claims')} and ${lanes.staleTotal} started `
     + `${plural(lanes.staleTotal, 'issue', 'issues')} with no live claim are on the <a href="/ui/stuck">Stuck</a> page.</p>`;
-  return document({ title: 'Agents', viewer, counts: tabCounts(lanes), tab: 'agents',
-    body: pageHead('Agents', 'Who holds what, and when each lease ends.') + agentsTabs('now') + locks + `<div class="board">${holding}${readyPanel}</div>` + elsewhere });
+  // On a hosted board Agents names the people, so this page goes by what it lists.
+  const title = viewer.boardAvailable ? 'Claims' : 'Agents';
+  return document({ title, viewer, counts: tabCounts(lanes), tab: 'agents',
+    body: pageHead(title, 'Who holds what, and when each lease ends.') + agentsTabs('now') + locks + `<div class="board">${holding}${readyPanel}</div>` + elsewhere });
 }
 
 const eventWords: Record<string, string> = {
@@ -385,22 +393,40 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;
-export function projectPage(page: { tools: string[]; tool: string | null; project: string; status?: Status; label?: string; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
-  const href = (status?: Status, label?: string, tool = page.tool) => {
+export function projectPage(page: { tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
+  const now = page.filters;
+  const href = (change: { [K in keyof ProjectFilters]: ProjectFilters[K] | undefined }, tool = page.tool) => {
+    const next = { ...now, ...change };
     const params = new URLSearchParams();
-    if (status !== undefined) params.set('status', status);
-    if (label !== undefined) params.set('label', label);
+    for (const name of ['status', 'label', 'priority', 'work', 'agent', 'words'] as const) if (next[name] !== undefined) params.set(name, String(next[name]));
+    if (next.newest) params.set('order', 'updated');
     const query = params.toString();
     return `${projectHref(tool, page.project)}${query === '' ? '' : `?${query}`}`;
   };
   const chip = (target: string, text: string, current: boolean) => `<a href="${escape(target)}"${current ? ' aria-current="page"' : ''}>${escape(text)}</a>`;
   const tools = '<div class="filter" role="group" aria-label="Tool"><span class="lbl">Tool</span>'
-    + chip(href(page.status, page.label, null), 'All tools', page.tool === null)
-    + page.tools.map(tool => chip(href(page.status, page.label, tool), tool, page.tool === tool)).join('') + '</div>';
-  const states = `<div class="filter" role="group" aria-label="State"><span class="lbl">State</span>${chip(href(undefined, page.label), 'Unfinished', page.status === undefined)}`
-    + projectStatuses.map(status => chip(href(status, page.label), statusWord(status), page.status === status)).join('') + '</div>';
-  const marks = `<div class="filter" role="group" aria-label="Mark"><span class="lbl">Mark</span>${chip(href(page.status), 'Any label', page.label === undefined)}`
-    + workflowLabels.map(label => chip(href(page.status, label), label, page.label === label)).join('') + '</div>';
+    + chip(href({}, null), 'All tools', page.tool === null)
+    + page.tools.map(tool => chip(href({}, tool), tool, page.tool === tool)).join('') + '</div>';
+  const states = `<div class="filter" role="group" aria-label="State"><span class="lbl">State</span>${chip(href({ status: undefined }), 'Unfinished', now.status === undefined)}`
+    + projectStatuses.map(status => chip(href({ status }), statusWord(status), now.status === status)).join('') + '</div>';
+  const marks = `<div class="filter" role="group" aria-label="Mark"><span class="lbl">Mark</span>${chip(href({ label: undefined }), 'Any label', now.label === undefined)}`
+    + workflowLabels.map(label => chip(href({ label }), label, now.label === label)).join('') + '</div>';
+  const choice = (name: string, label: string, options: readonly (readonly [string, string])[], chosen: string) => `<div class="field"><label for="if-${name}">${label}</label><select id="if-${name}" name="${name}">`
+    + options.map(([value, text]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${text}</option>`).join('') + '</select></div>';
+  const words = (name: 'agent' | 'words', label: string, hint: string) => `<div class="field"><label for="if-${name}">${label}</label><input id="if-${name}" type="search" name="${name}" maxlength="256" value="${escape(now[name] ?? '')}" placeholder="${hint}" autocapitalize="none" spellcheck="false"></div>`;
+  const kept = (name: 'status' | 'label') => now[name] === undefined ? '' : `<input type="hidden" name="${name}" value="${escape(now[name])}">`;
+  // The form holds what the links above cannot list, and carries the chosen links along.
+  const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${kept('status')}${kept('label')}`
+    + choice('priority', 'Priority', [['', 'Any'], ...[0, 1, 2, 3, 4].map(value => [String(value), `P${value}`] as const)], now.priority === undefined ? '' : String(now.priority))
+    + choice('work', 'Work', [['', 'Any'], ['claimed', 'In progress by an agent'], ['waiting', 'Waiting on another issue'], ['free', 'Free to take']], now.work ?? '')
+    + words('agent', 'Agent', 'e.g. claude-pd') + words('words', 'Words or issue id', 'e.g. rooms')
+    + choice('order', 'Order', [['', 'Priority first'], ['updated', 'Newest update first']], now.newest ? 'updated' : '')
+    + '<button class="btn sm">Show</button></form>';
+  // Folded, so the issues start on the first screen of a phone. The closed line still says what narrows the list.
+  const workWords = { claimed: 'in progress by an agent', waiting: 'waiting on another issue', free: 'free to take' } as const;
+  const chosen = [now.label, now.priority === undefined ? undefined : `P${now.priority}`, now.work && workWords[now.work], now.agent, now.words && `“${now.words}”`, now.newest && 'newest update first'].filter(Boolean);
+  const more = `<details class="filter-box"><summary class="btn sm ghost">More filters${chosen.length === 0 ? '' : escape(`: ${chosen.join(' · ')}`)}</summary>${marks}${narrow}</details>`
+    + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}">Clear filters</a></div>`);
   const rows = page.issues.map(row => {
     const notes = [
       ...(page.tool === null ? [escape(row.issue.tool)] : []),
@@ -409,8 +435,8 @@ export function projectPage(page: { tools: string[]; tool: string | null; projec
     ];
     return plainRow(row.issue, viewer, notes.length === 0 ? '' : `<p class="sub-line">${notes.join(' · ')}</p>`);
   }).join('');
-  const filtered = page.status !== undefined || page.label !== undefined;
-  const list = lanePanel({ lane: null, icon: 'projects', heading: page.status === undefined ? 'Unfinished' : statusWord(page.status), count: page.issues.length, rows,
+  const filtered = Object.keys(now).length > 0;
+  const list = lanePanel({ lane: null, icon: 'projects', heading: now.status === undefined ? 'Unfinished' : statusWord(now.status), count: page.issues.length, rows,
     empty: filtered ? 'Nothing matches.' : 'Nothing is open.', foot: page.more ? rest('Showing 100. More match; narrow the filter.') : rest(`All ${page.issues.length} shown. A page lists at most 100.`) });
   const closed = lanePanel({ lane: 'land', icon: 'check', heading: 'Recently closed', count: page.closed.length, rows: page.closed.map(issue => plainRow(issue, viewer,
     (page.tool === null ? '<p class="sub-line">' + escape(issue.tool) + '</p>' : '') + (issue.closed_at != null ? `<p class="sub-line">Closed ${timeTag(secondsOf(issue.closed_at), listTime(secondsOf(issue.closed_at), viewer))} by ${escape(person(viewer, issue.closed_by ?? ''))}</p>` : '<p class="sub-line">No close record; the time below is the last update.</p>'))).join(''),
@@ -418,9 +444,9 @@ export function projectPage(page: { tools: string[]; tool: string | null; projec
   const target = page.tool ?? (page.tools.length === 1 ? page.tools[0] : undefined);
   const create = !canWrite(viewer) ? '' : target === undefined ? 'Choose a tool above to create an issue in this project.'
     : `<a class="btn sm" href="/ui/new?project=${encodeURIComponent(`${target}\n${page.project}`)}">${icon('plus', true)}New issue here</a>`;
-  return document({ title: page.project, viewer, counts, tab: 'projects',
+  return document({ title: page.project, viewer, counts, tab: 'issues',
     body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="/ui/projects">${icon('back', true)}Projects</a></nav>`
-      + pageHead(page.project, `${escape(page.tool ?? "All tools")} · unfinished issues, then the latest closed`) + tools + states + marks + `<div class="board">${list}${closed}</div><p class="closing">${create}</p>` });
+      + pageHead(page.project, `${escape(page.tool ?? "All tools")} · unfinished issues, then the latest closed`) + tools + states + more + `<div class="board">${list}${closed}</div><p class="closing">${create}</p>` });
 }
 
 export function searchPage(query: string, hits: readonly Issue[], more: boolean, rejected: boolean, viewer: Viewer, counts: TabCounts): string {

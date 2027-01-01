@@ -2,9 +2,9 @@ import { sidePanel } from './side-panel.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
-import { issueZone, readZone } from './zone.ts';
+import { defaultZone, issueZone, zoneSetting } from './zone.ts';
 import { escape } from './html.ts';
-import { roster } from './roster.ts';
+import { agentList, roster } from './roster.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
@@ -13,10 +13,10 @@ import { followProject, executeOperation, parseOperation, PolylinedbError, postH
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
-import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
+import { decisionsPage, messagePage, activityPage, agentsPage, issuePage, landingPage, membersPage, newPage, postsPage, projectPage, projectsPage, rolePage, searchPage, stuckPage, tabCounts, teamPage, todayPage,
   type IssueImage, type ActivityCursor, type PostsView } from './pages.ts';
 import { readActivity, readIssueView, readRole, readTeam, searchHits } from './reads.ts';
-import { composeLanes, readBadgeLanes, readLanes } from './today.ts';
+import { composeLanes, readBadgeLanes, readHostedLanes, readLanes } from './today.ts';
 import { doneParam, landedSentence, uiWrite, type WriteRoute } from './writes.ts';
 import type { DispatchControl, DispatchOutcome, Viewer, ViewerRole } from './html.ts';
 import { formLimitBytes, readForm } from './form.ts';
@@ -91,44 +91,55 @@ async function doneIssue(db: SqlExecutor, id: string, actor: Actor): Promise<Iss
 
 const lanePages: ReadonlySet<UiRoute['page']> = new Set(['today', 'agents', 'stuck', 'landing']);
 
-/** Every page reads the lanes for its tab badges, in the same parallel wave as its own reads. */
+/** Every page with tab badges reads their lanes in the same parallel wave as its own reads. */
 async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url: URL, issueImages?: UiHost['issueImages']): Promise<string | null> {
   const actor = baseViewer.actor;
   // Per-request data only. A single project always wins over a query hint.
   const selected = url.searchParams.get('project') ?? undefined;
   const scope = 'project' in route ? route.project ?? undefined
     : route.page === 'new' ? selected?.split('\n').at(-1) : selected;
-  const viewerRead = baseViewer.boardAvailable && route.page !== 'issue' && scope
-    ? readZone(db,scope).then(zone => ({...baseViewer,zone})) : Promise.resolve(baseViewer);
+  const settingRead = baseViewer.boardAvailable && route.page !== 'issue' && scope ? zoneSetting(db,scope) : undefined;
+  const viewerRead = settingRead ? settingRead.then(({zone}) => ({...baseViewer,zone})) : Promise.resolve(baseViewer);
   const done = doneParam(url.searchParams.get('done'));
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
-  const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
+  const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor)
+    : baseViewer.boardAvailable ? readHostedLanes(db, route.page === 'projects') : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
-  async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?]> {
+  async function withDirectory(tab:'projects'|'today'|'members',named=selected):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
     // Issue-only stores may not have installed the optional rooms tables.
-    const [[schema],viewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
-    if (!schema.rows.length) return [viewer];
-    const directory = await projectDirectory(db);
-    const name = selected ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
-    const room = name ? await roomProject(db,name) : null;
+    // A page that fails before it awaits the viewer must not leave this read unhandled.
+    viewerRead.catch(()=>{});
+    const [schema] = await db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='board_settings'",params:[]}]);
+    if (!schema.rows.length) return [await viewerRead];
+    // A project in the address needs no directory to find its room, so the two reads share a round.
+    const [directory,namedRoom] = await Promise.all([projectDirectory(db),named ? roomProject(db,named) : null]);
+    const name = named ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
+    const room = namedRoom ?? (name ? await roomProject(db,name) : null);
+    const viewer = await viewerRead;
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
-    const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url});
+    const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url,setting:named && named===scope ? await settingRead : undefined});
     const strip = viewer.roomsAvailable ? roster(board,room.current) : undefined;
-    return [{...viewer,...side,panelProject:room.current,strip},directory];
+    return [{...viewer,...side,panelProject:room.current,strip},directory,board];
   }
   switch (route.page) {
     case 'today': {
-      const [viewer,directory] = await withDirectory('today');
+      const [viewer,directory,board] = await withDirectory('today');
       if(done===null && !url.searchParams.has('tasks') && viewer.panelProject && directory?.some(p=>p.team && p.name===viewer.panelProject)){
         const room=await roomProject(db,viewer.panelProject);
-        return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7');
+        return outcomePage(db,viewer,room.key,room.current,url.searchParams.get('days')==='7',viewer.roomsAvailable ? board : undefined);
       }
       if(done===null && selected && viewer.panelProject && url.searchParams.get('tasks')==='1'){
         return decisionsPage(viewer,viewer.panelProject);
       }
       const [reads,issue]=await Promise.all([lanesRead(),doneRead]);
       return todayPage(composeLanes(reads), viewer, done === null ? null : { ...done, issue });
+    }
+    case 'members': {
+      const [viewer,,board] = await withDirectory('members');
+      // The same people see it who see the faces in the header.
+      if (!board || !viewer.roomsAvailable || !viewer.panelProject) return messagePage('Agents','This list is for an owner who may write, on a project with an organization.',viewer,{today:0,stuck:0});
+      return membersPage(agentList(board,viewer.panelProject,viewer.zone ?? defaultZone),board.agents.length,viewer);
     }
     case 'agents': {
       const [viewer, reads] = await Promise.all([viewerRead, lanesRead()]);
@@ -157,14 +168,14 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     }
     case 'project': {
       const read = (project: string) => Promise.all([
-        projectIssues(db, route.tool, project, projectIssueLimit, route.status ?? null, route.label ?? null),
+        projectIssues(db, route.tool, project, projectIssueLimit, route.filters),
         projectClosedIssues(db, route.tool, project, closedLimit), projectTools(db, project)]);
       // A rename moves all tools and keeps old names one hop from the current name.
       // Only look up a move for an empty project, not an empty filtered result.
-      const [viewer, reads, original] = await Promise.all([viewerRead, lanesRead(), read(route.project)]);
+      const [[viewer], reads, original] = await Promise.all([withDirectory('projects', route.project), lanesRead(), read(route.project)]);
       const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
       const [issues, closed, tools] = moved === undefined ? original : await read(moved);
-      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
+      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, filters: route.filters,
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {

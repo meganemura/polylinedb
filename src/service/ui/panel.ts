@@ -12,7 +12,39 @@ if(modal){
 panel.addEventListener('click',event=>{
   if(event.target.closest('a'))toggle.checked=false
 });
+// One tip for every face link. The title is its text, and stays when no script runs.
+const tip=document.createElement('div');
+tip.className='face-tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');
+document.body.append(tip);
+for(const link of document.querySelectorAll('.face-link[title]')){link.dataset.tip=link.title;link.removeAttribute('title')}
+// The face with the keyboard focus, while the tip is its own.
+const held=()=>{
+  const link=document.activeElement?.closest('[data-tip]');
+  return link&&!tip.hidden&&tip.textContent===link.dataset.tip?link:null;
+};
+const point=event=>{
+  const link=event.target.closest?.('[data-tip]');
+  // A scroll puts a resting pointer over something new, which must not take the tip of the focused face.
+  if(!link&&held())return;
+  tip.hidden=!link;
+  if(!link)return;
+  tip.textContent=link.dataset.tip;
+  const face=link.getBoundingClientRect(),box=tip.getBoundingClientRect(),below=face.bottom+6;
+  tip.style.left=Math.max(6,Math.min(face.left+(face.width-box.width)/2,document.documentElement.clientWidth-box.width-6))+'px';
+  tip.style.top=(below+box.height>innerHeight?face.top-box.height-6:below)+'px';
+};
+const unpoint=()=>{tip.hidden=true};
+addEventListener('pointerover',point);
+addEventListener('focusin',point);
+addEventListener('focusout',unpoint);
+document.documentElement.addEventListener('pointerleave',unpoint);
+// Tab scrolls the page to a face outside the view, so the tip of the focused face follows it. Any other tip goes.
+addEventListener('scroll',()=>{
+  const link=held();
+  if(link)point({target:link});else unpoint();
+},{capture:true,passive:true});
 addEventListener('keydown',event=>{
+  if(event.key==='Escape')unpoint();
   if(!modal?.open&&event.key==='Escape'&&toggle.checked){toggle.checked=false;toggle.focus()}
 });
 })();`;
@@ -35,6 +67,7 @@ export const panelStyles = `
 .outcomes h2{justify-content:flex-start;margin:0}
 .outcomes h2 a{font-size:clamp(21px,2.4vw,26px);line-height:1.35;color:var(--ink);font-weight:700;text-decoration:none;min-width:0}
 .outcomes h2 a:hover{color:var(--you);text-decoration:underline}
+.light{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",var(--sans)}
 .outcomes .sign{font-size:30px;line-height:1}
 .outcomes .standing{margin:6px 0 10px;color:var(--ink2);font-size:14px}.outcomes .standing b{font-size:17px;color:var(--ink)}
 .outcomes h3{margin:12px 0 4px;font-size:17px;line-height:1.55;letter-spacing:normal}
@@ -107,24 +140,45 @@ export const rosterStyles = `
 .top:has(.roster){position:relative;height:auto;min-height:var(--head-h);padding-block:6px}
 .roster{display:flex;align-items:center;gap:12px;flex:1;min-width:0;white-space:nowrap}
 .roster>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0}
-.roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px;max-width:100%}
+.roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;max-width:100%}
+.roster-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
+.roster-group.on{padding:0 6px 0 10px;border-radius:10px;background:var(--agents-wash);box-shadow:inset 0 -2px var(--agents)}
+.face-link.still svg{opacity:.5;filter:saturate(.35)}.face-link.still:is(:hover,:focus-visible) svg{opacity:1;filter:none}
 .roster-row.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}
 .roster-row+.roster-row.resting a:hover{background:var(--surface)}
-.roster-count{flex:none;color:var(--ink2);font-size:13px;font-weight:600}
-.roster-row .roster-count{margin-right:6px;font-size:12px}
-.roster a{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:9px}
-.roster a:focus-visible{outline-offset:-3px}
-.roster svg{display:block}
+.roster-count{flex:none;color:var(--ink2);font-size:13px;font-weight:400}.roster-count b{font-weight:700;color:var(--ink)}
+.roster-row .roster-count,.crew .roster-count{margin-right:6px;font-size:12px}
+.face-link{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:9px;text-decoration:none}
+.face-link:focus-visible{outline-offset:-3px}
+.face-link svg{display:block;pointer-events:none}
+.face-link .leads{position:absolute;top:0;right:1px;color:var(--you);font-size:12px;line-height:1;pointer-events:none}
+.face-tip{position:fixed;z-index:60;max-width:calc(100vw - 12px);padding:7px 11px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
+.crew{display:flex;flex-wrap:wrap;align-items:center;gap:2px;width:fit-content;max-width:100%;margin:2px 0}
+.crew.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}.crew.resting .face-link{opacity:.6}
+.crew.resting .face-link:is(:hover,:focus-visible){opacity:1}
 .context-links small{color:var(--ink2);font-size:12px}
-.roster a[data-state="オーナー待ち"],.roster a[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
-@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
+.face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
+@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
 .context-links ul ul ul ul ul{margin-left:0;border:0}
 .context-links a{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;min-height:44px;text-decoration:none;border-radius:9px;color:var(--ink)}
 .context-links p{margin:8px 10px;color:var(--ink2)}
-.context-links a:hover,.roster a:hover{background:var(--bg)}
-.context-links a[aria-current],.roster a[aria-current]{background:var(--you-wash);color:var(--you)}
+.context-links .menu-heading{margin:10px 10px 2px;color:var(--ink2);font-size:12px;line-height:1.5;font-weight:700;letter-spacing:.02em}
+.menu-heading small{font-weight:400}
+.panel-bottom .context-links{padding-top:4px;border-top:1px solid var(--hair)}
+.agent-list{margin-top:18px}.agent-list h2 small{color:var(--ink2);font-weight:400}
+.agent-list ul{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--hair);border-radius:12px;background:var(--surface);overflow:hidden}
+.agent-list li+li{border-top:1px solid var(--hair)}
+.agent-list a{display:grid;grid-template-columns:24px minmax(150px,1.2fr) minmax(110px,1fr) 104px minmax(0,2fr) 176px;align-items:center;gap:2px 12px;min-height:44px;padding:8px 14px;color:var(--ink);text-decoration:none;font-size:14px}
+.agent-list a:hover{background:var(--bg)}.agent-list a:focus-visible{outline-offset:-3px}
+.agent-list a>*{min-width:0;overflow-wrap:anywhere}.agent-list svg{display:block}
+.agent-list .of,.agent-list small,.agent-list .still .state{color:var(--ink2)}.agent-list .on .state{font-weight:700}
+.agent-list small{font-size:12px;white-space:nowrap;text-align:right}.agent-list .doing{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.agent-list .still svg{opacity:.5;filter:saturate(.35)}.agent-list .resting{background:var(--hair)}.agent-list .resting svg{opacity:.6}
+@media(max-width:970px){.agent-list a{grid-template-columns:24px minmax(0,1fr) auto}.agent-list a>span:first-child{grid-row:1/4;align-self:start}.agent-list b{grid-column:2}.agent-list .state{grid-area:1/3}.agent-list .of{grid-area:2/2}.agent-list small{grid-area:2/3}.agent-list .doing{grid-column:2/-1}}
+.context-links a:hover,.face-link:hover{background:var(--bg)}
+.context-links a[aria-current],.face-link[aria-current]{background:var(--you-wash);color:var(--you)}
 [id^="dept-"],#unassigned{scroll-margin-top:calc(76px + env(safe-area-inset-top))}
 [id^="dept-"]:target>.node,#unassigned:target{outline:2px solid var(--you);outline-offset:2px}
 `;
