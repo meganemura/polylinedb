@@ -9,6 +9,8 @@ const measure=()=>{
   const rest=head.offsetHeight-home.offsetHeight;
   frame.classList.toggle('small',rest>12&&scrollY>=rest-1);
 };
+// The observer answers after the browser has scrolled to the address of a row, so the first height is set here.
+measure();
 new ResizeObserver(measure).observe(head);
 addEventListener('scroll',measure,{passive:true});
 const modal=panel.querySelector("#projects-modal");
@@ -196,10 +198,16 @@ export const rosterStyles = `
 .roster>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0}
 .roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;max-width:100%}
 .roster-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
-.roster-group.on{padding:0 6px 0 10px;border-radius:10px;background:var(--agents-wash);box-shadow:inset 0 -2px var(--agents)}
-.face-link.still svg{opacity:.5;filter:saturate(.35)}.face-link.still:is(:hover,:focus-visible) svg{opacity:1;filter:none}
-.roster-row.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}
-.roster-row+.roster-row.resting a:hover{background:var(--surface)}
+/* Every group of faces has one shape on every page, so their words and faces start on one line. Only the colors differ. */
+.roster-group,.crew,.faces{padding:0 6px 0 10px;border-radius:10px;background:var(--bg);box-shadow:inset 0 -2px var(--edge)}
+/* The words hang to the left of the faces, so a second line of faces starts below the first. */
+.faces{align-items:center;padding:5px 6px 7px 121px}.faces .roster-count{width:106px;margin-left:-111px;white-space:nowrap}
+.crew{min-height:38px;background:var(--surface)}
+.roster-group.on,.faces.on{background:var(--agents-wash);box-shadow:inset 0 -2px var(--agents)}
+.resting .roster-group,.crew.resting,.faces.resting{background:var(--hair)}
+/* Only the face fades. The ground below it names the product, so it keeps its color in every state. */
+.still svg>g,.resting svg>g{opacity:.5;filter:saturate(.35)}
+:is(.face-link:is(:hover,:focus-visible),.face-chip:hover) svg>g{opacity:1;filter:none}
 .roster-count{flex:none;color:var(--ink2);font-size:13px;font-weight:400}.roster-count b{font-weight:700;color:var(--ink)}
 .roster-row .roster-count,.crew .roster-count{margin-right:6px;font-size:12px}
 .face-link{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:9px;text-decoration:none}
@@ -210,8 +218,6 @@ export const rosterStyles = `
 .face-tip a{display:block;color:inherit;text-decoration:underline}
 .face-tip{position:fixed;z-index:60;max-width:calc(100vw - 12px);padding:7px 11px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}
 .crew{display:flex;flex-wrap:wrap;align-items:center;gap:2px;width:fit-content;max-width:100%;margin:2px 0}
-.crew.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}.crew.resting .face-link{opacity:.6}
-.crew.resting .face-link:is(:hover,:focus-visible){opacity:1}
 .context-links small{color:var(--ink2);font-size:12px}
 .face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
 @media(max-width:970px){.top:has(.roster){padding:0 6px}.roster{padding-block:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
@@ -231,9 +237,9 @@ export const rosterStyles = `
 .agent-list a>*{min-width:0;overflow-wrap:anywhere}.agent-list svg{display:block}
 .agent-list .of,.agent-list small,.agent-list .still .state{color:var(--ink2)}.agent-list .on .state{font-weight:700}
 .agent-list small{font-size:12px;white-space:nowrap;text-align:right}.agent-list .doing{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.agent-list .still svg{opacity:.5;filter:saturate(.35)}.agent-list .resting{background:var(--hair)}.agent-list .resting svg{opacity:.6}
+.agent-list .resting{background:var(--hair)}
 @media(max-width:970px){.agent-list a{grid-template-columns:24px minmax(0,1fr) auto}.agent-list a>span:first-child{grid-row:1/4;align-self:start}.agent-list b{grid-column:2}.agent-list .state{grid-area:1/3}.agent-list .of{grid-area:2/2}.agent-list small{grid-area:2/3}.agent-list .doing{grid-column:2/-1}}
-.context-links a:hover,.face-link:hover{background:var(--bg)}
+.context-links a:hover{background:var(--bg)}.face-link:hover{background:var(--surface)}
 .context-links a[aria-current],.face-link[aria-current]{background:var(--you-wash);color:var(--you)}
 [id^="dept-"]:target>.node,#unassigned:target{outline:2px solid var(--you);outline-offset:2px}
 `;

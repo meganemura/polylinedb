@@ -47,7 +47,7 @@ article,.history{background:var(--surface);border:1px solid var(--hair);border-r
 .signal{display:block;font-size:14px;font-weight:700;color:var(--stuck);margin-top:5px}
 .signal.owner{color:var(--you)}
 .event{border-top:1px solid var(--hair);padding-top:10px;margin-top:10px}.event p{white-space:pre-wrap}
-.question{border-left:3px solid var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
+.question{border-radius:10px;box-shadow:inset 0 -2px var(--stuck);background:var(--stuck-wash);padding:10px 14px;margin-top:14px}
 em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px 0;border-bottom:1px solid var(--hair)}
 .org{overflow:auto;overflow-anchor:none;--joint:30px;padding:6px 6px 18px;margin-bottom:18px;--line:var(--edge);--gap:21px}
 .org ul{display:flex;flex-direction:column;justify-content:flex-start;list-style:none;padding:0;margin:0}
@@ -72,10 +72,7 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
-.faces .roster-count{min-width:76px;font-size:12px}.faces .roster-count b{font-size:inherit}
-.faces:is(.on,.resting){padding:5px 8px;border-radius:8px}
-.faces.on{background:var(--agents-wash);box-shadow:inset 3px 0 var(--agents)}.faces.resting{background:var(--hair)}
-.face-chip.still svg{opacity:.5;filter:saturate(.35)}.face-chip.still:hover svg{opacity:1;filter:none}
+.faces .roster-count{font-size:12px}.faces .roster-count b{font-size:inherit}
 .face-chip .leads{color:var(--you);font-size:12px;line-height:1}
 .resting-people{margin-top:14px;padding:4px 14px 12px;border-radius:10px;background:var(--hair)}
 textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:inherit;resize:vertical;margin:8px 0}
