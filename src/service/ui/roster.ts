@@ -162,6 +162,16 @@ export function agentList(board: Board, project: string, zone: string, cutoff = 
       Number(a.paused)-Number(b.paused) || (b.look?.seen ?? 0)-(a.look?.seen ?? 0)).map(item).join('')}</ul></section>`).join('') || '<p>No agents yet</p>';
 }
 
+/** The people of one department as they stand at its workbench: those at work behind it, everybody else beside it. */
+export function benchFaces(board: Board, project: string, role: string, cutoff = Date.now() - 15 * 60_000): { working: string[]; beside: string[] } {
+  const names = new Set(board.members.filter(member => member.role === role).map(member => String(member.name)));
+  const people = sorted(board,cutoff).filter(person => names.has(person.name));
+  const face = ({name,display,look,kind}: Person, size: number) => `<a class="tipped" href="${agentHref(project,name)}" title="${escape(display.label)}&#10;${escape(name)}" aria-label="${escape(name)}、${escape(display.label)}">${
+    faceSvg({name,slot:look?.slot,kind,state:display.state,title:name,size,motion:'hover'})}</a>`;
+  const at = (working: boolean, size: number) => people.filter(person => (person.display.state === 'working') === working).map(person => face(person,size));
+  return {working:at(true,36),beside:at(false,28)};
+}
+
 export function departmentLinks(board: Awaited<ReturnType<typeof teamBoard>>, project: string): string {
   const target = '/ui/board?project=' + encodeURIComponent(project);
   const assigned = new Set(board.members.map(m => m.name));

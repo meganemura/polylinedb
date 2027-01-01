@@ -1053,7 +1053,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(details,/直近の報告<\/strong>　Past task/);
     assert.match(details,/直近の相談<\/em><p>オーナー確認：Past blocker/);
     assert.match(decisions,/Waiting for you <b>1</);
-    assert.match(decisions,/☰<b>1</);
+    assert.match(decisions,/#i-menu"\/><\/svg><b>1</);
     assert.ok(decisions.indexOf('Enable &lt;preview') < decisions.indexOf('Department tree'));
     assert.match(decisions,/Enable &lt;preview&gt;\?/);
     assert.doesNotMatch(decisions,/Enable <preview>/);
@@ -1427,12 +1427,12 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await (await page(owner,undefined,undefined,role)).text(),/<details><summary>Hiring rights/);
     lastCheck.run(now - 900_001,project,"dev");
     const stale = await (await page(owner)).text();
-    assert.doesNotMatch(stale,/Waiting between agents · 1<|確認中 [1-9]|再現できません/);
-    assert.match(stale,/<b>開発<\/b>\s*<span class="badge">未確認<\/span>/);
+    assert.doesNotMatch(stale,/Waiting between agents · 1<|ブロック中 [1-9]部署|再現できません/);
+    assert.match(stale,/<b>開発<\/b>\s*<\/span>/,'the faces say who works, so the card does not');
     lastCheck.run(now - 900_000,project,"dev");
     await second('inbox');
     const refreshed = await (await page(viewer)).text();
-    assert.match(refreshed,/作業中 1人/);
+    assert.match(refreshed,/作業中 1人 · ブロック中/);
     assert.match(refreshed,/class="focus">review &lt;changes&gt;/);
     assert.match(refreshed,/所属 2人 · 直近15分以内に活動 2人/);
     lastCheck.run(now - 900_001,project,"review");
@@ -2039,7 +2039,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'待機中');
     await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
     assert.equal(await face('one'),'休止中');
-    assert.equal(await badge('Alpha'),'作業中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),undefined);
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
@@ -2067,7 +2067,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
-    assert.equal(await badge('Alpha'),'作業中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),undefined);
   });
 
   it('lets only a leader above record a pause for a stopped member', async t => {
