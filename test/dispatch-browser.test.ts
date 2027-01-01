@@ -123,8 +123,15 @@ test('Dispatch sends in place: the page stays, the button waits, success clears 
       // A busy CI runner has needed more than 20 seconds to start the browser. The test itself ends at 60.
       setTimeout(() => reject(new Error(`browser opened no DevTools port: ${text}`)), 45_000).unref();
     });
-    const targets = await (await fetch(`http://${new URL(endpoint).host}/json/list`, { signal: AbortSignal.timeout(10_000) })).json() as { type: string; webSocketDebuggerUrl: string }[];
-    cdp = await connect(targets.find(target => target.type === 'page')!.webSocketDebuggerUrl);
+    // Chromium can announce its port before the initial page appears.
+    const list = `http://${new URL(endpoint).host}/json/list`;
+    const signal = AbortSignal.timeout(10_000);
+    const pageSocket = await until(async () => {
+      const targets = await (await fetch(list, { signal })).json() as { type: string; webSocketDebuggerUrl?: string }[];
+      return targets.find(target => target.type === 'page' && target.webSocketDebuggerUrl)?.webSocketDebuggerUrl;
+    }, Boolean, 'the initial browser page');
+    assert.ok(pageSocket);
+    cdp = await connect(pageSocket);
     const evaluate = async (expression: string) => ((await cdp!.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result as { value: unknown }).value;
     await cdp.send('Page.navigate', { url: page });
     const form = "document.querySelector('form[action$=\\'/dispatch\\']')";

@@ -292,8 +292,8 @@ it('lets the owner add a department, open a place in it and start a Claude, from
 
   // Both ways in show while nothing is open.
   const organization = await page('');
-  assert.match(organization,/dept=Build&amp;hire=1#hire">＋ メンバーを募集/);
-  assert.match(await page('&dept=Build&hire=1'),/<details open><summary>メンバーを募集/);
+  assert.doesNotMatch(organization,/メンバーを募集|hire-link/);
+  assert.match(await page('&dept=Build'),/<details><summary>メンバーを募集/);
   assert.match(organization,/<summary>＋ 部署を追加<\/summary>/);
   assert.match(organization,/<option selected>HQ<\/option>/);
   const department = {add:'department',key:key(organization,'department'),role:'Support & care',parent:'Build',lead:'Readers get an answer.',
@@ -320,7 +320,7 @@ it('lets the owner add a department, open a place in it and start a Claude, from
   assert.equal(count("SELECT count(*) n FROM staffing_jobs WHERE role='Build' AND kind='opening' AND state='open'"),1);
   const id = /#job-(\d+)$/.exec(places[0]!.headers.get('location')!)![1]!;
   assert.match(await page('&dept=Build'),/【仕事の内容】\nAnswer &lt;mail&gt;\n\n【終わりの条件】\nNo mail waits/);
-  assert.match(await page(''),/dept=Build#hire">募集中の枠を見る/);
+  assert.match(await page(''),/<b>Build<\/b>\s*<span class="badge">募集中<\/span>/);
   // A second form, opened earlier in another tab, is refused and keeps what was typed.
   const second = await post({...opening,key:randomUUID(),work:'Typed text'});
   assert.equal(second.status,409);
@@ -362,7 +362,7 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   // A proposal that waits is decided where the department is shown.
   const {id} = await chief('team_role_define',{role:'Build',purpose:'One more',kind:'opening',term:'long'});
   await refused({add:'opening',term:'long',role:'Build',work:'a',end:'b'},409,/枠がもう1つあります/);
-  assert.match(await page(''),/dept=Build#hire">承認待ちの枠を見る/);
+  assert.match(await page(''),/<b>Build<\/b>\s*<span class="badge">承認待ち<\/span>/);
   assert.match((await post({job:String(id),role:'Build',decision:'approve'})).headers.get('location')!,/dept=Build#hire$/);
   await chief('team_role_define',{role:'Support',purpose:'Answers',parent:'HQ'});
   await refused(department,409,/提案が、もう承認を待っています/);
