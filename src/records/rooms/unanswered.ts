@@ -24,7 +24,7 @@ async function startsNewWork(db: Db, who: Who, issues: string[]): Promise<boolea
       FROM issues i WHERE i.id IN (SELECT value FROM json_each(?))`,
     params:[who.actor,who.session,who.actor,who.session,JSON.stringify(issues)],
   }]);
-  return named.rows.length > 0 && named.rows.every(row => !row.held);
+  return named.rows.some(row => !row.held);
 }
 
 async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
@@ -32,7 +32,8 @@ async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
     // A reply answers a request, as the board counts it. A start answers it
     // until its own estimate passes, and then only a new state does. A mission
     // review reaches the roles below through its state, so a reply is not enough.
-    sql:`SELECT m.id,(SELECT name FROM agent_tags WHERE id=m.writer) AS writer
+    sql:`SELECT m.id,(SELECT name FROM agent_tags WHERE id=m.writer) AS writer,
+        coalesce((SELECT current_name FROM room_projects WHERE project=m.project),m.project) AS project
       FROM agent_sessions s JOIN agent_tags a USING(project,name)
       JOIN room_delivery d ON d.reader=a.id JOIN room_messages m ON m.id=d.message
       WHERE s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)
@@ -46,7 +47,7 @@ async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
   }]);
   const count = open.rows.length;
   if (!count) return;
-  const requests = open.rows.slice(0,shown).map(row => `${row.id} from ${row.writer}`);
+  const requests = open.rows.slice(0,shown).map(row => `${row.id} from ${row.writer} in ${row.project}`);
   // A refused call is still contact, so the board does not show a silent agent.
   await db.batch([{
     sql:'UPDATE agent_tags SET last_check=? WHERE id IN (SELECT a.id FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.actor=? AND s.session_id=?)',
@@ -59,11 +60,12 @@ async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
     409);
 }
 
-// The task line names the work. One that names no other issue is a new wording.
+// The task line names the work. One that names no further issue is a new wording.
+// An issue beside the current one still counts: "finish pd-1, then pd-2" starts pd-2.
 export async function requireAnswersForTask(db: Db, who: Who, prior: string, task: string, now = Date.now()): Promise<void> {
   const known = new Set(issuesIn(prior));
-  const issues = [...new Set(issuesIn(task))];
-  if (!issues.length || issues.some(id => known.has(id))) return;
+  const issues = [...new Set(issuesIn(task))].filter(id => !known.has(id));
+  if (!issues.length) return;
   if (await startsNewWork(db,who,issues)) await requireAnswers(db,who,now);
 }
 
@@ -71,10 +73,11 @@ export async function requireAnswersForClaim(db: Db, actor: string, session: str
   // A store that never used rooms may lack their tables.
   const [rooms] = await db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='forum_seats'",params:[]}]);
   if (!rooms.rows.length) return;
+  // The first issue of the task is the work in hand. A later one may be a plan.
   const [tasks] = await db.batch([{
     sql:'SELECT a.task FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.actor=? AND s.session_id=?',params:[actor,session],
   }]);
-  if (!tasks.rows.length || tasks.rows.some(row => issuesIn(row.task).includes(issue))) return;
+  if (!tasks.rows.length || tasks.rows.some(row => issuesIn(row.task)[0] === issue)) return;
   const who = {actor,session};
   if (await startsNewWork(db,who,[issue])) await requireAnswers(db,who,now);
 }

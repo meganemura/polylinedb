@@ -201,6 +201,8 @@ async function execute(request: Request, env: Environment, operation: Operation,
   }
   const db = d1Executor(env.DB);
   if (operation.op === 'claim_acquire') await requireAnswersForClaim(db, caller.actor.id, operation.session_id, operation.issue_id);
+  // Accepting a request or holding a role through team_start is no issue, so it passes.
+  if (operation.op === 'team_start') await requireAnswersForClaim(db, caller.actor.id, operation.session_id, operation.target);
   return executeOperation(db, operation, caller.actor, { kind: 'cloud', url: new URL(request.url).origin });
 }
 

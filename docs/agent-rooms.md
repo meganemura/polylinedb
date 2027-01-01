@@ -280,10 +280,10 @@ trust domains.
 ### Requests come before the next work
 
 An agent answers the requests addressed to it before it takes the next
-issue. While one waits, two calls fail with `requests_waiting` and write no
-task or claim: `claim_acquire` for another issue, and `check` with a `task`
-that names another existing issue. The message lists up to five request IDs
-with their senders and how to answer them.
+issue. While one waits, three calls fail with `requests_waiting` and write no
+task or claim: `claim_acquire` and `team_start` for another issue, and `check`
+with a `task` that adds another existing issue, also beside the current one. The message lists up to five request IDs
+with their senders and projects, and how to answer them.
 
 A request waits when it is addressed to the agent and
 
@@ -294,7 +294,7 @@ A request waits when it is addressed to the agent and
   Finish it, decline it, or start it again with a new `expected`.
 
 These never ask for answers: an issue that the session claimed before or
-that its current task names, a forum seat, a task without another issue ID,
+that its current task names first, a forum seat, a task without another issue ID,
 `finished`, mail, `request_update`, claim renewal, release and handoff, and
 sessions without a registered agent. Send news as a `notice`, so that only a
 question that needs an answer holds up its recipient.

@@ -2798,15 +2798,23 @@ describe('agent rooms over authenticated MCP', () => {
     age(first);
     const refused=(await dev('check',{task:`${next}: start`},true)).error;
     assert.equal(refused.code,'requests_waiting');
-    assert.match(refused.message,new RegExp(`Answer 1 waiting request before new work: ${first} from chief\\.`));
+    assert.match(refused.message,new RegExp(`Answer 1 waiting request before new work: ${first} from chief in ${project}\\.`));
     assert.doesNotMatch(refused.message,/Private question/);
     assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()!.task,`${current}: again`);
     const blocked=await claim(next);
     assert.equal(blocked.error.code,'requests_waiting');
     assert.equal(blocked.error.details,undefined);
 
+    // The next issue counts beside the current one, and team_start is a claim too.
+    await dev('check',{task:`Finish ${current}, then ${next}`},true);
+    const start=async(target:string)=>(await callHttp(env,owner,{op:'team_start',project,target,session_id:session,request_id:randomUUID()})).json;
+    assert.equal((await start(next)).error.code,'requests_waiting');
+    sqlite.prepare("UPDATE agent_tags SET task=? WHERE name='dev'").run(`${current}, then ${next}`);
+    assert.equal((await claim(next)).error.code,'requests_waiting');
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM issue_claims WHERE issue_id=?').get(next)!.n,0);
+
     // Current work, its handoff and every way to answer stay open.
-    await dev('check',{task:`${current}: next to ${next}`});
+    assert.equal((await start(current)).error?.code,undefined);
     await dev('check',{task:'Answer the waiting requests'});
     assert.ok((await claim(current)).error.code!=='requests_waiting');
     await dev('check',{finished:true});
