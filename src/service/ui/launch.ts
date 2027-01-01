@@ -14,7 +14,8 @@ export async function launchPress(db: SqlExecutor, project: string, current: str
   const send = launcher.send(current);
   const kind = form.get('launch'), job = Number(form.get('job')), role = form.get('role') ?? '';
   const board = '/ui/board?project='+encodeURIComponent(current);
-  const location = form.has('job') ? `${board}&records=1#job-${job}` : `${board}&dept=${encodeURIComponent(role)}#launches`;
+  // An opening is shown among the records and in its department. The form says which page it came from.
+  const location = form.has('job') ? role ? `${board}&dept=${encodeURIComponent(role)}#job-${job}` : `${board}&records=1#job-${job}` : `${board}&dept=${encodeURIComponent(role)}#launches`;
   if (!send || await launches(db,project) === null) return location;
   let id: number | null = null;
   if (kind === 'again') {
@@ -43,16 +44,17 @@ export function launchParts(rows: readonly Row[] | null, mode: 'hidden' | 'unset
       : '失敗 · '+note;
   };
   // Each send may start one more session, so the record says when a repeat makes sense.
-  const line = (row: Row) => `<p role="status"><b>${state(row)}</b> · ${time(row.pressed_at)}${row.url ? ` · <a href="${escape(String(row.url))}">セッションを開く</a>` : ''}</p>${
-    !ready || (row.state !== 'waiting' && row.state !== 'sending') ? '' : row.resend ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job})},'もう一度送る')
+  const line = (row: Row, home?: string) => `<p role="status"><b>${state(row)}</b> · ${time(row.pressed_at)}${row.url ? ` · <a href="${escape(String(row.url))}">セッションを開く</a>` : ''}</p>${
+    !ready || (row.state !== 'waiting' && row.state !== 'sending') ? '' : row.resend ? form({launch:'again',id:row.id,...(row.job === null ? {role:row.role} : {job:row.job,...(home === undefined ? {} : {role:home})})},'もう一度送る')
       : '<p><small>1分たっても始まらないときは、このページを開き直すと、もう一度送れます。</small></p>'}`;
   const ready = mode === 'ready' && rows !== null;
   const unset = '<p><small>Claude の起動は未設定です。</small></p>';
   return {
-    opening(job: Record<string,unknown>): string {
+    /** `home` is the department whose page shows the opening. Without it the records do. */
+    opening(job: Record<string,unknown>, home?: string): string {
       if (mode === 'hidden') return '';
       const last = rows?.find(row => row.job === job.id);
-      return (last ? line(last) : '')+(live(last) ? '' : ready ? form({launch:'opening',job:job.id},
+      return (last ? line(last,home) : '')+(live(last) ? '' : ready ? form({launch:'opening',job:job.id,...(home === undefined ? {} : {role:home})},
         job.state === 'pending' ? '承認して Claude で始める' : 'Claude で始める') : unset);
     },
     takeover(agent: Outgoing): string {
