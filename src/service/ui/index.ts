@@ -10,7 +10,7 @@ import { floorPage } from './floor.ts';
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { departmentIssueIds, floor, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { departmentIssueIds, floor, issueDepartment, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
@@ -233,11 +233,12 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
         const [[viewer], {zone}] = await Promise.all([withDirectory('projects', project, setting), setting]);
         return {...viewer,zone};
       };
-      const [viewer, reads, view, issue, images] = await Promise.all([framed(), lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id)]);
+      const [viewer, reads, view, issue, images, department] = await Promise.all([framed(), lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id),
+        baseViewer.boardAvailable ? issueDepartment(db, route.id) : null]);
       if (view === null) return null;
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
-      return issuePage(view, viewer, tabCounts(lanes), top, '', images);
+      return issuePage(view, viewer, tabCounts(lanes), top, '', images, department);
     }
     default: { const unreachable: never = route; return unreachable; }
   }

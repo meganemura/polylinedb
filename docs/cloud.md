@@ -756,7 +756,7 @@ Only **Today** and **Stuck** show a count on their tab.
 | `/ui/p/<tool>/<project>` | One tool in a project, at most 100 unfinished issues, and its last 50 closed issues. Its links and its form filter by `status`, `label`, `priority`, `work` (`claimed`, `waiting` or `free`), `agent` (the label of the live claim) and `words`, and `order=updated` puts the newest update first. An old project name follows the move, retaining the tool and filters. |
 | `/ui/search?q=` | An issue id, then literal text matches in bodies and comments, at most 50. |
 | `/ui/new` | The new-issue form. `?project=<tool>%0A<project>` selects a project. **New project…** at the end of the list asks for a tool, a project, and an id prefix, to start a project from its first issue. |
-| `/ui/i/<id>` | One issue with its decision or action card, text, agent card, blockers, family, comments, and the Change card. |
+| `/ui/i/<id>` | One issue with its decision or action card, text, agent card, blockers, family, comments, and the Change card. On a store with a board, the page shows the state, the department, a panel each for what, why, where it stands and what comes next, the conditions, and the history with the newest comment first. Every other heading of the text is folded. The panels come from the second-level headings of the issue text: `概要` or `Goal`, `背景`, `なぜ` or `Why`, `現状` or `Status`, `次のステップ` or `Next`, and `完了条件`, `終わりの条件` or `Acceptance criteria`. |
 
 The earlier views answer `301` to their new place: `/ui/inbox` to `/ui/today` on the Worker, `/ui/working` to `/ui/agents`, `/ui/blocked` to `/ui/stuck`, and `/ui/recent` to `/ui/activity`.
 Any other path under `/ui` returns the JSON `404 not_found`.
