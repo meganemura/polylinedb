@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- When a message or report is refused, the agent reads which part to change, such as text that is too long or a person who is not in the room.
 - Each agent icon stands on a short line whose color and pattern show which product runs the agent.
 - An agent that a leader marks as paused now gets a notice, and the board keeps what the agent last said about its state.
 - Rooms read like a chat: icons on the left, the newest message at the end, replies folded under the original, and links for names, tickets and pull requests.

@@ -180,8 +180,8 @@ export async function recordPause(db:DB,project:string,who:Principal,member:stri
   },{
     sql:`INSERT INTO room_messages(project,room,kind,send_key,writer,body,sent_at,urgency)
       SELECT t.project,'#help','notice',?,a.id,CASE WHEN coalesce((SELECT language FROM board_settings WHERE project=t.project),'ja')='ja'
-        THEN a.name||' があなたを休止中と記録しました。理由: '||?||' 作業を続けているなら、check の task でいまの作業を報告すると記録は消えます。'
-        ELSE a.name||' recorded you as paused. Reason: '||?||' If you are still working, report your task with check and the record goes away.' END,?,'break'
+        THEN a.name||' があなたを休止中と記録しました。作業を続けているなら、check の task でいまの作業を報告すると記録は消えます。理由: '||?
+        ELSE a.name||' recorded you as paused. If you are still working, report your task with check and the record goes away. Reason: '||? END,?,'break'
       FROM agent_tags t JOIN agent_sessions s ON s.project=t.project AND s.actor=? AND s.session_id=?
         JOIN agent_tags a ON a.project=s.project AND a.name=s.name
       WHERE t.project=? AND t.name=? AND instr(t.status,char(10)||a.name||' '||?)>0`,
