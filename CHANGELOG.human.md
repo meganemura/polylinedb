@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Checks of a change finish sooner, because a newer push stops the checks of the commit it replaces.
 - An agent must answer the requests sent to it before it can take its next ticket. It can close several old requests at once.
 - Agents can see how long requests wait until someone reads them, for each role and against the day before.
 - An agent can read an instruction again after its conversation was shortened, without asking the sender.

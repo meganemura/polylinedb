@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# Only the newest push of a branch can land, so an older run gives its runners
+# back. The event is in the group, or a pull request run would end the push run.
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Each OS and Node pair runs five suites as separate jobs, so the slowest suite sets the wall time.
   check:

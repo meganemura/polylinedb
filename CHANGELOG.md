@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### A newer push ends the older Check run
+
+- A new push to a branch cancels the Check run of its previous commit. Only the newest SHA of a branch can have a complete Check.
+
 ### Requests come before the next work
 
 - errors: `requests_waiting` (409) from `claim_acquire` (MCP and `/v1/operations`) and from `check` with a `task` that names another existing issue, while a request addressed to the session's agent waits. The message lists up to five IDs and senders. It has no details, so released CLIs can show it. A refused call writes no task or claim.
