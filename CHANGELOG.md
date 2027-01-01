@@ -320,6 +320,10 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Agent strip aligns at the top
+
+- The agent strip of every `/ui` page aligns each icon and the first row of each name at the top. CSS only.
+
 ### A newer push ends the older Check run
 
 - A new push to a branch cancels the Check run of its previous commit. Only the newest SHA of a branch can have a complete Check.

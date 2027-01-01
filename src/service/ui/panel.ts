@@ -97,8 +97,8 @@ export const panelStyles = `
 
 export const rosterStyles = `
 .top:has(.roster){position:relative;height:auto;min-height:var(--head-h);padding-block:6px}
-.roster{position:relative;display:flex;flex:1;align-items:center;flex-wrap:wrap;min-width:0;gap:3px;white-space:nowrap}
-.roster a{min-width:0;width:max-content;max-width:148px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;padding:3px 6px;min-height:46px;border-radius:9px;color:var(--ink);font-size:12px;line-height:1.25;text-decoration:none}
+.roster{position:relative;display:flex;flex:1;align-items:flex-start;flex-wrap:wrap;min-width:0;gap:3px;white-space:nowrap}
+.roster a{min-width:0;width:max-content;max-width:148px;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;padding:3px 6px;min-height:46px;border-radius:9px;color:var(--ink);font-size:12px;line-height:1.25;text-decoration:none}
 .roster a:focus-visible{outline-offset:-3px}
 .roster svg{display:block}
 .roster b{max-width:100%;min-width:0;text-align:center;white-space:normal;overflow-wrap:anywhere}
