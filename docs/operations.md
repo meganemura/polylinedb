@@ -159,8 +159,8 @@ Search matches literal, case-sensitive substrings in bodies or comments.
 
 For `list`, `search` and `dependency_worklist`, use `view: "brief"` to keep the same filters, order and cursor
 while returning only `id`, `title`, `status`, `priority`, `labels`, `claim_holder` and `updated_at` per issue.
-The title comes from the first body line, without leading hashes, up to 120 UTF-8 bytes.
-A blank first line gives an empty title. The holder is the active claim's label or actor, otherwise null.
+The title comes from the first nonblank body line, without leading hashes, up to 120 UTF-8 bytes.
+The holder is the active claim's label or actor, otherwise null.
 
 Use `count_only: true` to return groups such as `{"counts":[{"status":"open","priority":2,"count":7}]}`.
 This counts all matches after the cursor, ignores the page limit and takes precedence over `view`.

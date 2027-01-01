@@ -9,6 +9,7 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 
 ## Unreleased
 
+- A blank line at the start of an issue no longer hides its title in brief lists.
 - Use --view brief with list, search, ready or blocked to scan titles and claim holders. Use --count-only to count matches by status and priority.
 - What waits for you stands in the side menu on every page, and the menu button shows the count on a phone. When nothing waits, the pages say nothing.
 - The Board is now called Organization. Headings and menus are in English on every page. Missions, reports and states keep their language.

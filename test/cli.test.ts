@@ -1225,7 +1225,7 @@ test('compact CLI reads keep page boundaries and count beyond the limit', t => {
   const { run } = fixture(t);
   run(['init']);
   for (const label of ['ready', 'later', 'ready']) {
-    run(['create', '--tool', 'test', '--project', 'demo', '--body', '# 日本語\nneedle', '--label', label]);
+    run(['create', '--tool', 'test', '--project', 'demo', '--body', '\r\n　\n\t## 日本語\nneedle', '--label', label]);
   }
   for (const command of [['list'], ['search', 'needle'], ['ready'], ['blocked']]) {
     const args = [...command, '--label', 'ready', '--limit', '1'];

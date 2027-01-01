@@ -320,6 +320,7 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+- Brief titles skip leading whitespace and blank lines before stripping heading markers.
 - list, search and dependency_worklist accept view: "brief" (CLI --view brief) for issues with id, title (first line without leading hashes, up to 120 UTF-8 bytes), status, priority, labels, claim_holder (active label or actor, otherwise null), updated_at and the usual next_cursor. count_only: true (--count-only) takes precedence and returns only counts grouped by status and priority after the cursor, ignoring limit. Both reject with_matches and with_land_order. Defaults and storage stay unchanged.
 
 ### Organization and the owner's list in the side panel
