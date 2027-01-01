@@ -22,11 +22,15 @@ export function delegatedReviewer(roles: Board['roles'], job: Board['jobs'][numb
 // nothing waits while another lists work. Without a board only tickets count.
 export async function ownerItems(db: SqlExecutor, project: string, board?: Pick<Board,'agents'|'jobs'|'roles'|'members'> | null): Promise<OwnerItem[]> {
   const [result] = await db.batch([{
-    sql: `WITH candidates AS (
+    // The index on tool, project and status reads only the unfinished issues, so the closed ones cost nothing.
+    sql: `WITH RECURSIVE tools(tool) AS (
+      SELECT min(tool) FROM issues
+      UNION ALL SELECT (SELECT min(tool) FROM issues WHERE tool>t.tool) FROM tools t WHERE t.tool IS NOT NULL
+    ), candidates AS (
       SELECT i.id,i.body,i.priority,i.sort_key,
         (SELECT text FROM issue_items WHERE issue_id=i.id AND kind='ask' AND state='open' ORDER BY n LIMIT 1) AS question,
         (SELECT value FROM json_each(i.labels_json) WHERE value IN ('owner-decision','owner-action') ORDER BY value='owner-decision' DESC LIMIT 1) AS label
-      FROM issues i WHERE i.project=? AND i.status IN ('open','in_progress')
+      FROM tools CROSS JOIN issues i ON i.tool=tools.tool WHERE i.project=? AND i.status IN ('open','in_progress')
     )
     SELECT id,body,question,label FROM candidates
     WHERE question IS NOT NULL OR label IS NOT NULL
