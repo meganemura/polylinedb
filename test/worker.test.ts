@@ -2394,10 +2394,10 @@ test('image reservations bind the actor, issue and verified snapshot across retr
   assert.deepEqual(await tools(owner,false),['image_complete','image_get','image_reserve']);
   assert.deepEqual(await tools(reader,false),['image_get']);
   const daily = (await rpc('list-tools',{},owner,false)).tools.map((entry:{name:string})=>entry.name);
-  assert.equal(daily.length,39);
-  assert.ok(daily.includes('team_job_review') && daily.includes('forum'));
+  assert.equal(daily.length,40);
+  assert.ok(daily.includes('team_job_review') && daily.includes('team_return') && daily.includes('forum'));
   const full = (await rpc('list-tools',{},owner)).tools.map((entry:{name:string})=>entry.name);
-  for (const name of ['team_leader_set','team_close_role','team_return','image_list']) {
+  for (const name of ['team_leader_set','team_close_role','image_list']) {
     assert.ok(!daily.includes(name) && full.includes(name));
   }
   assert.deepEqual(await tools(reader),['image_get','image_list']);

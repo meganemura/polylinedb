@@ -301,7 +301,7 @@ function start(kind?:string) {
   return `A project can span repositories. Keep the user's exact project across checkouts,
 including slashes. Never guess, create a room to probe, or ask for a repository.
 For missing tools use /mcp?tools=all with the same identity. Only use team_return
-on explicit request with the original session and confirmed assignment.
+on explicit request with the original session and confirmed assignment, then call pd_run again.
 
 1. Retain this conversation's UUID across restarts. Never infer it from a name
    or account. If lost on resume, ask for the UUID or a new assignment.

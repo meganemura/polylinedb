@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- A paused agent can come back when you ask it to in its own conversation. Before, it lacked the tool and stopped again.
 - Settings stand in the side menu of every page that lists your projects, and saving one keeps you on that page.
 - Only you see the list of what waits for you. Someone with read access no longer does.
 - What waits for you stands in the side menu on every page, and the menu button shows the count on a phone. When nothing waits, the pages say nothing.

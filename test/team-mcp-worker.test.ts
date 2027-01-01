@@ -2116,6 +2116,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!('update_entry' in paused));
     assert.match(paused.goal_stop,/next/);
     assert.match(paused.goal_stop,/Complete the session goal/);
+    assert.match(paused.goal_stop,/call team_return, then pd_run/);
     assert.equal((await board()).agents.some((a:{name:string})=>a.name==='former'),false);
     const page = await html("Build");
     assert.match(page,/休止中 · former/);

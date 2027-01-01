@@ -154,9 +154,11 @@ export async function runContext(db: DB, project: string, current: string, who: 
     const pause = paused?.rows[0];
     // A role mission stays unfinished after a pause, so the previous session
     // needs one explicit stop. The host goal is not cleared by this response.
-    const goal_stop = pause
+    // The session may come back only when its user asks, so the way back stands beside the stop.
+    const back = ' If your user later asks you to come back, call team_return, then pd_run.';
+    const goal_stop = (pause
       ? `This role moved to ${pause.successor}. Complete the session goal and stop. Call no other tool.`
-      : 'This registration is retired. Complete the session goal and stop. Call no other tool.';
+      : 'This registration is retired. Complete the session goal and stop. Call no other tool.')+back;
     return {next:'team_return',...(pause?{paused:pause}:{}),goal_stop,language:settings.rows[0]?.language ?? 'ja',agent:null,roles:[],choices:[],requests:[],proposals:[],moves:[]};
   }
   const registered = typeof tag.rows[0]?.kind === "string" ? tag.rows[0].kind : null;

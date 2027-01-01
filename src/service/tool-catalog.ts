@@ -11,14 +11,14 @@ const daily = new Set([
   'dependency_worklist', 'team_job_review',
 ]);
 
-// Make room only for image tools actually offered to this caller.
+// Make room only for image tools actually offered to this caller. team_return keeps its place:
+// a paused session has no other way back, and pd_run names it.
 function advertised(name: string, images: readonly {name: string}[]) {
   if (name === 'image_get' || name === 'image_reserve' || name === 'image_complete') {
     return images.some(tool => tool.name === name);
   }
   if (name === 'team_leader_set' && images.some(t => t.name === 'image_get')) return false;
   if (name === 'team_close_role' && images.some(t => t.name === 'image_reserve')) return false;
-  if (name === 'team_return' && images.some(t => t.name === 'image_complete')) return false;
   return daily.has(name);
 }
 

@@ -320,6 +320,11 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### A paused session can come back with a listed tool
+
+- `team_return` stays on the daily list of /mcp when images are on, which then has 40 tools for writers. `team_leader_set` and `team_close_role` are still on /mcp?tools=all only.
+- `goal_stop` of pd_run ends with the way back: when the user asks, call team_return, then pd_run. The permission rule is unchanged: only the original joining session returns, and it returns without a role.
+
 ### One side panel for every page with a project list
 
 - /ui pages only, no MCP tool, field or schema change. Organization and its sub-pages, Rooms, Outcomes, the waiting list and Projects build the owner's list, Records, Settings and Projects in one place, in one order. Outcomes, Projects, Glossary and Start and wake gain Settings.
