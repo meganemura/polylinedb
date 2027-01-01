@@ -27,6 +27,10 @@ const rowIcon = <Face name="Nova" size={16} state="working" motion="hover" />;
   nonempty `colors` palette of three- or six-digit hex colors including #.
 - Motion defaults to `auto`. Both auto and hover honor reduced motion.
   Use `off` for static output or `always` to explicitly override the preference.
+  A face makes one short gesture and then rests for most of its loop. The name
+  picks one of three gestures per state, the loop length and the start, so
+  faces side by side do not move together. A gesture may leave the square by up
+  to an eighth of its size. Leave that room and do not clip it.
   Animation needs inline CSS. Without it the expression remains visible.
 - The accessible label defaults to the name and state. A nonempty `title`
   replaces it. Pass a public alias if the identifier is sensitive.

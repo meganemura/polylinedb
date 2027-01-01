@@ -2988,7 +2988,8 @@
         "type": "string",
         "enum": [
           "offer",
-          "accept"
+          "accept",
+          "pause"
         ]
       },
       "member": {

@@ -13,7 +13,8 @@ export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:st
 
 type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 
-// A pause is declared by the member with this standby prefix. The board never
+// A pause is declared by the member with this standby prefix, or recorded by a
+// leader above, whose name and time stand on a second line. The board never
 // infers one from free text or from silence. The next reported task clears it.
 export const isPaused = (agent: Agent) => /^休止中[：:]/u.test(String(agent.standby ?? ''));
 

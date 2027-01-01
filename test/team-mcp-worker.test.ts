@@ -1816,7 +1816,7 @@ describe('agent rooms over authenticated MCP', () => {
   });
 
   it('shows a declared pause apart from standby until work resumes', async t => {
-    const {root,register,approve,html} = await retirementFixture(t);
+    const {root,register,approve,html,sqlite} = await retirementFixture(t);
     const one = await register('one');
     const two = await register('two');
     await approve('Alpha','HQ');
@@ -1842,9 +1842,58 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(page,/class="node paused"/);
     assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
     assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
+    assert.match(page,/<b>one<\/b>　08:12/);
+    assert.match(page,/<b>two<\/b>　使用量/);
+    assert.doesNotMatch(page,/🔴 判断待ち/);
+    // An open decision is still shown, ahead of the roles that go on.
+    sqlite.prepare("UPDATE board_roles SET mission='Ship' WHERE role='Alpha'").run();
+    await one('check',{signal_role:'Alpha',signal:'red',progress:'Stopped',evidence:'None',need:'Continue or close'});
+    const asked = await html();
+    assert.equal(await badge('Alpha'),'休止中');
+    assert.match(asked,/🔴 判断待ち/);
+    assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
     assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
+  });
+
+  it('lets only a leader above record a pause for a stopped member', async t => {
+    const {root,register,approve,html,sqlite} = await retirementFixture(t);
+    const lead = await register('lead'), member = await register('member'), side = await register('side');
+    await approve('Alpha','HQ');
+    await approve('Beta','HQ');
+    await approve('Gamma','Alpha');
+    await lead('team_role_join',{role:'Alpha'});
+    await side('team_role_join',{role:'Beta'});
+    await member('team_role_join',{role:'Gamma'});
+    await member('check',{task:'Trace the build',blocker:'Which one?'});
+    const row = (name:string) => sqlite.prepare('SELECT * FROM agent_tags WHERE name=?').get(name) as Record<string,unknown>;
+    const pause = {action:'pause',member:'member',reason:'使用量が切れた。<オーナー>の再開の指示まで'};
+    await side('team_relief',pause,true);
+    await member('team_relief',pause,true);
+    await member('team_relief',{...pause,member:'lead'},true);
+    await member('team_relief',{...pause,member:'chief'},true);
+    await root('team_relief',{...pause,member:'chief'},true);
+    await root('team_relief',{...pause,member:'nobody'},true);
+    await root('team_relief',{...pause,role:'Gamma'},true);
+    await root('team_relief',{action:'pause',member:'member',reason:' '},true);
+    const before = row('member');
+    assert.equal(before.status,null);
+    await lead('team_relief',pause);
+    assert.deepEqual({...row('member'),status:null},{...before});
+    let page = await html();
+    assert.match(page,/agent=member" data-state="休止中"/);
+    assert.match(page,/&lt;オーナー&gt;の再開の指示まで（lead が .+ に記録）/);
+    // The recorder can correct the text. The member's own words are kept.
+    await root('team_relief',{...pause,reason:'Corrected'});
+    assert.match(await html(),/Corrected（chief が/);
+    await member('check',{task:'Back again'});
+    assert.match(await html(),/agent=member" data-state="作業中"/);
+    await member('check',{finished:true,standby:'休止中：自分で書いた'});
+    await root('team_relief',pause,true);
+    page = await html();
+    assert.match(page,/自分で書いた/);
+    assert.doesNotMatch(page,/に記録/);
   });
 
   it('keeps declared standby visible and flags unanswered requests across shared rosters', async t => {

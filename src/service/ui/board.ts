@@ -385,9 +385,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const panel = (manage && board && current ? departmentLinks(board,current) : '')+switcher;
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   // The label already says 休止中, so the prefix is not repeated beside it.
-  const wake = (a: typeof agents[number]) => text(String(a.standby).replace(/^休止中[：:]\s*/u,''));
-  // The reason, the decision maker and the restart condition are the member's
-  // own words. The last operation is the closest saved time to the pause.
+  const wake = (a: typeof agents[number]) => {
+    const [own,record] = String(a.standby).split('\n');
+    const [name,at] = record?.split(' ') ?? [];
+    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '');
+  };
+  // The reason, the decision maker and the restart condition are the words of
+  // the member, or of the leader who recorded the pause. The last operation is the closest saved time to the pause.
   const pauseNote = (a: typeof agents[number]) =>
     wake(a)+'<small>最終ルーム操作 '+boardTime(a.last_check)+'</small>';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
@@ -415,6 +419,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return people.length>0 && people.every(isPaused);
   }
   const rank = (r:Record<string,unknown>) => r.signal==='red'?0:r.signal==='yellow'?1:2;
+  // A decision someone asked for stays open while the role is paused.
+  const settled = (r:Record<string,unknown>) => pausedRole(r.role) && r.signal!=='red';
   function signalLabel(r:Record<string,unknown>,detail=false) {
     if (!r.signal) return '<span class="badge outlook">未申告</span>';
     const at = Number(r.reported);
@@ -444,7 +450,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <small>${row.checked_at ? boardTime(row.checked_at) : '未確認'}</small></p>`).join('')}</details>`;
     }).join('')}</section>` : '';
   function tree(parent: unknown, totals = { working: 0, blocked: 0 }): string {
-    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>Number(pausedRole(a.role))-Number(pausedRole(b.role)) || rank(a)-rank(b));
+    const children = roles.filter(r => parent === undefined ? r.role === department : r.parent === parent).sort((a,b)=>Number(settled(a))-Number(settled(b)) || rank(a)-rank(b));
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
       .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
@@ -495,7 +501,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${dormant ? '<span class="pause-note">'+pauseNote(resting[0])+'</span>' : signalLabel(r)}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
+        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${faces ? '<span class="faces">'+faces+'</span>' : ''}${preview}</a>${branches}</li>`;
       return `<li><article><h1>${text(r.role)}</h1>${pullList}
       <div class="detail">${dormant ? `<section><h2>休止中のロール</h2><p>担当者は全員、休止中です。続けるか終わりにするかは、${r.parent===null ? 'オーナー' : '上の部署（'+text(r.parent)+'）のリーダー'}が見直せます。</p></section>` : ''}${signalLabel(r,true)}
       ${branches ? `<small class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</small>` : ''}
