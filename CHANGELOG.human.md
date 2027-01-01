@@ -8,6 +8,9 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Rooms shows one line for each message: who wrote to whom, whether it is a request or an answer, and whether a request is settled. Press a line to read the text. Answers stand under their request, and other news folds into one line.
+- Two departments can no longer have names that differ only in capital letters, also while one of them waits for approval.
+- When the mission of a new department is too long, the page says by how many characters.
 - The side menu lists every agent by product, newest first, with its department, its state and when it was first seen. Paused agents come last in each group.
 - Each mission on Outcomes shows how many agents carry it and who they are. A star marks the leader, and paused agents stand apart.
 - Point at a face, or move to it with the keyboard, to read its state, product and name on three lines. At the top, only the number is bold.

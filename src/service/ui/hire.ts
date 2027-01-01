@@ -52,6 +52,8 @@ export async function addByOwner(db: SqlExecutor, project: string, form: URLSear
     if (!field('lead')) return { reason: 'ミッションの短い一文を入力してください。', status: 400 };
     const details = field('details').split('\n').map(line => line.trim()).filter(Boolean);
     const mission = [field('lead').replace(/\s+/g,' '),...details.map(line => /^[-・]/u.test(line) ? line : '- '+line)].join('\n');
+    // Each detail is saved with a mark in front, so many short lines pass the field's own limit and still come out too long.
+    if (mission.length > 1000) return { reason: `ミッションは、詳細の各行に付く「- 」も入れて1000文字以内です。いま${mission.length}文字なので、${mission.length-1000}文字減らしてください。`, status: 400 };
     return await openByOwner(db,project,key,{ kind: 'role', role, parent: field('parent') || null, mission,
       purpose: field('purpose') || 'オーナーが画面で追加した部署です。任せる範囲は書かれていません。上の部署のリーダーに確かめてから始めてください。' });
   } catch (error) {

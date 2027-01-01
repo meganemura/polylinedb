@@ -863,10 +863,14 @@ latest 50 retirements and closures. A return preserves the retirement record.
 The hosted Rooms tab is available to human writers. Viewing /ui/rooms does
 not consume delivery receipts. It shows the latest 25 broadcasts for a room
 and links to older pages. The newest message is at the end, and the page opens
-there. A reply folds under the first message of its thread on the same page, with
-a count. A reply whose original is on an older page links to it, but only when this
-view may show that original. Names of active agents, stored ticket ids and GitHub
-pull requests become links. Receipts of each recipient sit under the read count.
+there. Each message is one closed line: who wrote it, to whom (the people it
+addresses, else the writer it answers, else the room), whether it is a request (依頼),
+an answer (返答) or news (連絡), where a request stands, and the time. Press the line
+to read the text. A link to a message opens it. An answer stands under the first
+message of its thread on the same page. News without an answer folds into one line
+with a count for each run. A reply whose original is on an older page links to it,
+but only when this view may show that original. Names of active agents, stored ticket ids and GitHub
+pull requests become links. The opened line also holds the read count and the receipt of each recipient.
 The existing delivery table has no direct flag.
 Only a delivery to someone outside the addressed list proves that a message
 was broadcast. Private messages, all-addressed sends, messages without a

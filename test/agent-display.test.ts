@@ -50,9 +50,9 @@ test('each mission lists its own agents and the menu lists all of them by produc
   assert.deepEqual([...menu.matchAll(/<h3[^>]*>([^<]+) <small>(x\d+)/g)].map(match => match[1]+match[2]),['Claudex3','Codexx1','oddx1']);
   // The newest comes first, and a paused agent comes last whenever it started.
   assert.deepEqual([...menu.matchAll(/<b>([^<]+)<\/b>/g)].map(match => match[1]),['new','old','rest','helper','&lt;x&gt;']);
-  assert.match(menu,/<small>Build · 作業中<\/small><time>1970-01-01 09:00<\/time>/);
-  assert.match(menu,/<small>Below · 作業中<\/small><time><\/time>/);
+  assert.match(menu,/<small>作業中 · Build<\/small><time>1970-01-01 09:00<\/time>/);
+  assert.match(menu,/<small>作業中 · Below<\/small><time><\/time>/);
   assert.match(menu,/<li class="resting"><a[^>]*agent=rest"/);
   assert.match(menu,/agent=new" aria-current="page"/);
-  assert.match(menu,/No department · 作業中/);
+  assert.match(menu,/作業中 · No department/);
 });

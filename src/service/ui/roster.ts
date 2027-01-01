@@ -107,7 +107,7 @@ export function agentMenu(board: Board, project: string, zone: string, selected?
   const item = ({name,display,look,paused}: Person) => {
     const roles = board.members.filter(member => member.name === name).map(member => String(member.role)).join('・') || 'No department';
     return `<li${paused ? ' class="resting"' : ''}><a href="${agentHref(project,name)}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,16,look)}</span>
-      <b>${escape(name)}</b><small>${escape(roles)} · ${display.label}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
+      <b>${escape(name)}</b><small>${display.label} · ${escape(roles)}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
   };
   return `<nav class="context-links agent-menu" aria-label="Agents"><h2 class="menu-heading">Agents <small>first seen, newest first</small></h2>${
     [...groups].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>

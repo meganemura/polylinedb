@@ -320,6 +320,14 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Rooms as one line per message, and department names that differ only in case
+
+- `/ui/rooms` shows each message as one closed `details.line` with the id `msg-<id>`: writer, recipient, kind (依頼, 返答 or 連絡), request state and time. The text, the read count and the receipts are inside. A link to `#msg-<id>` opens it. Notices that answer nothing and have no answer fold into `details.notices`. What the page may show is unchanged, and reading it changes no receipt. An unstarted request says 返事待ち in place of 依頼中.
+- The writer of an answered message is named only when this view may show that message.
+- `team_role_define` for a department, the board's own form and the approval of a proposal refuse a name that differs only in case from a department or from a pending proposal: `staffing_conflict`. Before, two proposals could both be approved. Existing departments stay as they are.
+- The form for a new department counts the `- ` that it puts before each detail, and says by how many characters a mission is over the limit of 1,000.
+- In the side menu an agent's state now stands before its department. No D1 change.
+
 ### Agents in the side menu and on Outcomes, and taking back an opening
 
 - `/ui` pages with the side menu list the project's agents for a person with write access: grouped by `kind`, newest first, paused agents last. The time is the agent's first message in a room or its earliest model report, whichever is older. No table records when an agent registered or started, so an agent with neither shows no time.

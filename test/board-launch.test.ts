@@ -366,6 +366,17 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   assert.match((await post({job:String(id),role:'Build',decision:'approve'})).headers.get('location')!,/dept=Build#hire$/);
   await chief('team_role_define',{role:'Support',purpose:'Answers',parent:'HQ'});
   await refused(department,409,/提案が、もう承認を待っています/);
+
+  // A name that differs only in case is the same department, before and after the approval.
+  await refused({...department,role:'SUPPORT'},409,/提案が、もう承認を待っています/);
+  await chief('team_role_define',{role:'support',purpose:'Answers',parent:'HQ'},true);
+  sqlite.exec("INSERT INTO staffing_jobs(project,proposer,role,purpose,parent,priority,kind) SELECT project,proposer,'build',purpose,'HQ',priority,'role' FROM staffing_jobs WHERE role='Support'");
+  const late = sqlite.prepare("SELECT id FROM staffing_jobs WHERE role='build'").get()!.id;
+  assert.match(await (await post({job:String(late),decision:'approve'})).text(),/department Build already has this name/);
+  assert.equal((await post({job:String(late),decision:'reject'})).status,303);
+
+  // Many short details fit the field and still pass the limit once each has its mark.
+  await refused({...department,role:'Docs',details:'x\n'.repeat(425)},400,/1000文字以内です。いま\d+文字なので、\d+文字減らして/);
 });
 
 it('takes back what nobody filled, and never loses a text that was sent again',async t=>{
