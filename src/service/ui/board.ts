@@ -59,7 +59,6 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .org li li:first-child:after{top:var(--joint)}.org li li:last-child:after{bottom:calc(100% - var(--joint))}
 .org details{margin:0}
 .node{width:clamp(270px,calc(30vw - 36px),330px);border:1px solid var(--hair);border-radius:var(--r2);background:var(--surface)}
-.org>ul>li>.node,.org>ul>li>.dept>.node{background:var(--agents-wash);border-color:var(--agents)}
 .org .node.proposed{border:2px dotted var(--agents);background:var(--agents-wash)}
 .org .node.paused{background:var(--bg);border-style:dashed}
 .org .node.paused .badge{background:var(--surface);color:var(--ink);border:1px solid var(--edge)}
