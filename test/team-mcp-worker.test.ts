@@ -3384,11 +3384,11 @@ describe('agent rooms over authenticated MCP', () => {
       sqlite.prepare('UPDATE room_delivery SET read_at=? WHERE message=? AND addressed=1').run(readAfter===null?null:sent+readAfter*1000,message);
       return message;
     };
-    await ask(['dev'],1,10);
+    const first=await ask(['dev'],1,10);
     await ask(['dev'],2,40);
-    await ask(['dev','guest'],3,100);
+    const shared=await ask(['dev','guest'],3,100);
     await ask(['dev'],4,null);
-    await ask(['dev'],30,600);
+    const prior=await ask(['dev'],30,600);
     await ask(['dev'],60,9);
     const withdrawn=await ask(['dev'],1,null);
     await root('request_update',{message:withdrawn,state:'withdrawn',recipient:'dev'});
@@ -3399,6 +3399,21 @@ describe('agent rooms over authenticated MCP', () => {
       previous:{requests:1,unread:0,median_first_read_seconds:600},
       roles:[{role:'Build',requests:4,unread:1,median_first_read_seconds:40},{role:null,requests:1,unread:0,median_first_read_seconds:100}]});
     assert.equal('waits' in await root('team_board'),false);
+    await dev('request_update',{message:prior,state:'started',expected:Date.now()+60000});
+    sqlite.exec(readFileSync(new URL('../migrations/request-starts.sql',import.meta.url),'utf8'));
+    for (const message of [first,shared]) await dev('request_update',{message,state:'started',expected:Date.now()+60000});
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM room_first_starts WHERE started_at>=?').get(Date.now()-10000)?.n,2);
+    sqlite.exec(`UPDATE room_first_starts SET started_at=(SELECT sent_at FROM room_messages WHERE id=message)+
+      CASE WHEN message=${first} THEN 20000 ELSE 121000 END;
+      UPDATE room_delivery SET expected=1 WHERE state='started'`);
+    for (const message of [first,prior]) await dev('request_update',{message,state:'started',expected:Date.now()+60000});
+    await dev('request_update',{message:first,state:'done'});
+    const measured=(await root('team_board',{full:true})).waits;
+    const samples={recorded_starts:2,median_first_start_seconds:70};
+    const unknown={recorded_starts:0,missing_starts:1,median_first_start_seconds:null};
+    assert.deepEqual(measured.recent,{...waits.recent,...samples,missing_starts:3});
+    assert.deepEqual(measured.previous,{...waits.previous,...unknown});
+    assert.deepEqual(measured.roles,[{...waits.roles[0],...samples,missing_starts:2},{...waits.roles[1],...unknown}]);
   });
   it('says which argument to repair without repeating private text',async t=>{
     const {root,register,sqlite}=await retirementFixture(t);
