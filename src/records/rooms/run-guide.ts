@@ -215,6 +215,28 @@ role. Releases, deployments, production data, visibility, money, new
 dependencies and force pushes belong under Ask the owner unless the owner said
 otherwise. Current members get a notice of a rewrite. A wider list starts for a
 member only when its own user confirms it.
+
+## Review missions from the top down
+
+When a mission changes, the leaders of the roles directly below get one review
+request for their next break. Their answers ask the roles below them, down to
+the lowest role. Each role answers once per round.
+
+- As the leader of a role, use team_mission_review with action ask and your role
+  to start a round without changing your mission. Do so when the state moved far
+  from what the missions assume. Answers to an open round come first.
+- On a request, read mission_reviews in pd_run. It has the missions from the top
+  down to the role above yours. Ask whether your mission still serves them in the
+  state you see now.
+- Answer with action keep and one line of reason. This is a full answer, and it
+  still asks the roles below you. Or send action propose with the whole new text.
+  The leader above writes it with team_role_update or answers keep.
+- As the leader above, settle the drafts under mission_reviews_below. The request
+  of a role that is vacant, or whose leader is paused, comes to you. Answer it
+  with keep or with team_role_update.
+- After your own mission changed, set the session goal to the new text and
+  report the signal and percentage again. A review never widens what a role may
+  do without asking.
 `,
   transitions: `# Relief, rename and retirement
 
@@ -389,6 +411,8 @@ notes, cache updates and long threads see shared context (guide=context).
   and tell the user. Report blockers only when action is needed. Address
   the decision maker with one question, e.g. 部署内：Build：どの版を試しますか？
   or オーナー確認：公開してよいですか？ Correct blocker_hint on the next check.
+- If pd_run returns mission_reviews, answer each at your next break with
+  team_mission_review (guide=staffing). Never just mark it done.
 - When the repository requires independent review, start a separate agent
   if the host can. Do not judge your own work. Before code changes and
   handoff follow completion (guide=finish). The project agent decides whether to merge to main,

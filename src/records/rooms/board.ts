@@ -1,9 +1,12 @@
 export { saveRootMission } from './root-mission.ts';
 export { practiceRows } from './practices.ts';
+export { missionReviews, reviewHistory, roundBelow } from './mission-review.ts';
+export type { ReviewRow, ReviewEntry } from './mission-review.ts';
 
 export { pullHistory } from './pulls.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { changeRecord, passDown } from './mission-review.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor: string; session: string };
@@ -56,15 +59,18 @@ export async function appoint(db: DB, project: string, who: Principal | null, ro
 
 // The text is direction for the role, never permission: each member acts on what its own user confirmed.
 export async function rewriteRole(db: DB, project: string, who: Principal, id: number, role: string,
-  text: { mission?: string; purpose?: string }) {
+  text: { mission?: string; purpose?: string; reason?: string }) {
   const mission = text.mission ?? null, purpose = text.purpose ?? null, key = crypto.randomUUID();
   const above = `WITH RECURSIVE ancestors(role) AS (
       SELECT parent FROM board_roles WHERE project=? AND role=?
       UNION SELECT r.parent FROM board_roles r JOIN ancestors p ON r.role=p.role WHERE r.project=?
     )`;
   const allowed = `EXISTS (SELECT role FROM ancestors WHERE role IN (${leads}))`;
-  // The notice compares against the old text, so it runs before the update and a retry tells nobody twice.
-  const [, , result] = await db.batch([{
+  const review = crypto.randomUUID();
+  const record = text.mission === undefined ? [] : [changeRecord({project,role,key:review,mission:text.mission,reason:text.reason,
+    cte:above,cteParams:[project,role,project],writer:'?',writerParams:[id],guard:allowed,guardParams:[project,who.actor,who.session]})];
+  // The notice and the record compare against the old text, so they run before the update and a retry tells nobody twice.
+  const results = await db.batch([...record,{
     sql: `${above}
       INSERT INTO room_messages(project,room,kind,send_key,writer,body,sent_at,urgency)
       SELECT b.project,'#help','notice',?,?,CASE WHEN coalesce((SELECT language FROM board_settings WHERE project=b.project),'ja')='ja'
@@ -89,9 +95,10 @@ export async function rewriteRole(db: DB, project: string, who: Principal, id: n
     sql: `UPDATE staffing_jobs SET (mission,purpose)=(SELECT mission,purpose FROM board_roles WHERE project=? AND role=?)
       WHERE project=? AND role=? AND kind='role' AND state='open'`,
     params: [project,role,project,role],
-  }]);
+  },...record.length ? passDown(project,review) : []]);
+  const [result, , asked] = results.slice(record.length+2);
   if (!result.rows.length) throw denied();
-  return result.rows[0];
+  return {...result.rows[0],...(asked?.rows.length ? {asked:asked.rows.map(r=>r.role)} : {})};
 }
 
 export async function setLanguage(db: DB, project: string, language: string) {

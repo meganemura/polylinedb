@@ -320,6 +320,17 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Mission reviews from the top down
+
+- New daily tool `team_mission_review` with `action` `ask`, `keep` or `propose`. `ask` takes your own `role` and an optional `reason`. `keep` takes `message` and `reason`. `propose` also takes `mission`.
+- A changed mission, by `team_role_update` or by the owner on the board, sends one request with urgency `break` to the leader of each role directly below. `ask` does the same without a change. Each answer asks the next level down, so a round reaches every role once. A new purpose or an identical mission asks nobody.
+- The request of a vacant role, or of one whose leader is paused, goes to the nearest leader above that works. Any leader above may answer for a role below it. Only a leader above writes a mission, as before.
+- `pd_run` returns `mission_reviews` (`role`, `message`, `asked`, `mission`, `missions_above`) for what you have to answer and `mission_reviews_below` (`role`, `message`, `asked`, `leader`, `paused`, `waiting_for`, optional `proposal`) for what is open below you. Both are left out when empty and on later request pages.
+- `team_role_update` takes an optional `reason` with a `mission`, kept with the former text, and returns `asked` with the roles that got a request.
+- New error `mission_review_conflict` (409): the review is already answered, a newer one replaced it (the message names it), the caller has no authority, or a round below is still open. `request_update` with `done` or `declined`, and `done_messages`, also return it for a review without an answer.
+- A department's page on `/ui/board` shows its last review, the answers below it as a count and a list, and former missions beside the new ones.
+- D1 does not change. Reviews are messages in the `#help` room, and missions changed before this version have no record.
+
 ### Rooms as a chat
 
 - `/ui/rooms` shows a page of 25 broadcasts with the oldest first and opens at the newest. `before` cursors and `#msg-ID` links keep working, and a link to a folded reply opens it.

@@ -1,0 +1,425 @@
+import { guideNames, runGuide, entryUpdate } from './run-guide.ts';
+import { editPractice, practiceContext, type PracticeEdit } from './practices.ts';
+
+import { registerPull } from './pulls.ts';
+import { discoverProjects } from './discovery.ts';
+import { relief, recordPause, checkPausedRecipients } from './relief.ts';
+import { forum } from './forum.ts';
+import { renameAgent } from './rename.ts';
+import { closeRole } from './close-role.ts';
+import { retire, returnMember } from './retirement.ts';
+import { runContext, decideJob, propose, reorganize } from './staffing.ts';
+import { roomProject, focusedBoard, teamBoard, comment, joinRole, appoint, rewriteRole } from './board.ts';
+import type { SqlExecutor } from '../store/sql.ts';
+import { PolylinedbError, requireFields } from '../store/errors.ts';
+import { roomSession, unreadCounts, summary } from './rooms.ts';
+
+const label = { type: 'string', maxLength: 64, pattern: '^[a-z0-9][a-z0-9._-]*$' };
+const number = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const line = { type: 'string', maxLength: 160, minLength: 1, pattern: '^[^\\r\\n]+$' };
+const mission = { type: 'string', minLength: 1, maxLength: 1000 };
+const choice = (...values: string[]) => ({ type: 'string', enum: values });
+const identity = { project: { ...line, maxLength: 256 }, session_id: { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } };
+type Field = { type: string; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; pattern?: string; enum?: string[]; items?: Field; minItems?: number; maxItems?: number; uniqueItems?: boolean };
+
+function tool(name: string, description: string, fields: Record<string, Field> = {}, required: string[] = []) {
+  return { name, description, inputSchema: {
+    type: 'object', properties: { ...identity, ...fields } as Record<string, Field>,
+    required: name === 'pd_run' ? ['session_id'] : ['project', 'session_id', ...required], additionalProperties: false,
+  }, annotations: { readOnlyHint: name === 'pd_run', destructiveHint: ['team_reorganize','team_retire','team_close_role'].includes(name), openWorldHint: false, idempotentHint: name === 'agent_register' || name === 'pd_run' || name === 'team_pull_register' || name === 'team_role_update' } };
+}
+
+export const roomTools = [
+  tool('team_pull_register','Register a GitHub PR you opened once, with your current role and canonical URL. The board keeps that attribution across handoffs.', {role:line,url:{...line,maxLength:256}}, ['role','url']),
+  tool('pd_run','Start or resume. Read guide=start once, fetch named references on demand. Without guide, omit project to discover projects or pass project for role and work context.', {
+    guide:choice(...guideNames), known_version:{type:'string',maxLength:64}, entry:choice('1'),
+    projects_after: identity.project,
+    requests_after: {type:'string',maxLength:22,pattern:'^(now|break):[1-9][0-9]{0,15}$'},
+    kind: label, role:line,
+  }),
+  tool('forum','Use a fresh issue for a discussion. Open with participants, moderator and two Unix ms deadlines. Read before drafting. Submit draft with role, body and premise_version. Optional model overrides your registration. Read returns claim_acquire arguments. Post under a live claim with body, round, generation, after and premise_version, then release. Moderator settles with body, action_issue, assignee and changed.',{
+    issue_id:line, action:choice('open','read','draft','post','settle'),
+    participants:{type:'array',items:label,maxItems:12},moderator:label,first_due:number,second_due:number,
+    role:line, model:line, body:{type:'string',minLength:1,maxLength:4000}, premise_version:number,
+    round:number, generation:number, after:{...number,minimum:0},action_issue:line,assignee:label,changed:{type:'boolean'},
+  },['issue_id','action']),
+  tool('team_job_review','Approve or reject a proposal or opening as the leader with delegated hiring for its role or any role above it.',{
+    job:number,decision:choice('approve','reject'),
+  },['job','decision']),
+  tool('team_reorganize','As common superior, move one member or merge a whole role including its children into another role. Give the reason.',{
+    source:line,destination:line,action:choice('transfer','merge'),member:label,reason:line,
+  },['source','destination','action','reason']),
+  tool('team_retire','End a membership across all roles with pending requests resolved first by default. Set pending to decline to notify senders with the reason, or handoff to transfer to a successor who already received the broadcast. The joining session or a leader above every role may retire a member. Use team_leader_set first for shared leadership. Without handoff, successor is a historical note. A call without pause_role retires. Offer a pause with team_relief. pause_role remains only for a connector that already shows it.',{
+    member:label,reason:line,successor:label,pending:choice('decline','handoff'),pause_role:line,return_at:number,
+  },['member','reason']),
+  tool('team_relief','Offer or accept a temporary pause of one role. Offer with action offer, member, role, successor and reason. Optional return_at is future Unix ms. The offer does not remove anyone. Accept with action accept, role and relieve set to the outgoing name, after the owner confirms the successor scope. A connector that does not advertise this tool must refresh before pausing. Do not call team_retire to pause. Without a successor, a leader above every role of a member that stopped may use action pause with member and reason. Say who decided it and what resumes it. Nothing is reassigned, and the next task the member reports clears it.',{
+    action:choice('offer','accept','pause'),member:label,role:line,successor:label,reason:line,return_at:number,relieve:label,
+  },['action']),
+  tool('team_return','Return a retired agent with its original joining session. Join roles separately.'),
+  tool('team_close_role','As an ancestor leader, archive a vacant leaf role without pending or open jobs.',{
+    role:line,reason:line,
+  },['role','reason']),
+  tool('team_board','See your team, nearby leaders and active request contacts. Use full=true for all roles, tasks, missions, openings, comments and history.', {full:{type:'boolean'}}),
+  tool('help_comment','Offer advice on an open topic from team_board. Use the project language. The author receives an inbox notice.', {
+    topic: line, body: {type:'string',minLength:1,maxLength:2000},
+  }, ['topic','body']),
+  tool('team_role_define','Propose a role with a job description and parent, or request one new agent for an existing role (kind opening). Requires approval. Give each new role a mission: the state it brings about, complete in itself, so that it works after /goal in Codex, Claude Code or Grok. Its first line is one short sentence and each later line is "- " with one detail. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. An opening takes no mission.', {
+    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000}, parent:line, priority:choice('high','normal','low'), kind:choice('role','opening'),
+  }, ['role','purpose']),
+  tool('team_role_update','As a higher role leader, replace the mission, the job description (purpose) or both of a descendant role. An omitted field stays. Current members get a notice. Write purpose as the job description: Track, Without asking, Ask the owner, Boundaries, Takes over. Members keep the permissions their user confirmed. Separately, a role leader can set a practice for their own role, department subtree or project (root only). Use scope, slot 1-7 and practice, source, decided_on YYYY-MM-DD or remove=true. Practices grant no permission.', {
+    scope:choice('project','department','role'), slot:number, practice:line, source:line, remove:{type:'boolean'},
+    decided_on:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},
+    role:line, mission, purpose:{type:'string',minLength:1,maxLength:4000},
+  }, ['role']),
+  tool('team_role_join','Join a defined role. First member leads. Retain the joining session UUID. To accept an offered pause after owner confirmation set relieve to the outgoing name.', {role:line,relieve:label}, ['role']),
+  tool('team_leader_set','As a higher role leader, appoint an existing member to lead a descendant role.', {
+    role:line, member:label,
+  }, ['role','member']),
+  tool('agent_register', 'Choose a name for this project and session. Use your host label for kind (for example claude, codex, grok or antigravity). Generate a fresh lowercase UUID for session_id and reuse it for every room call. Sessions naming the same agent share its inbox across Access accounts. To rename your unique registration supply the existing agent, room and kind plus rename_to. Old mentions still reach you. Include model and effort only if already known. Omission clears those labels. Do not poll for changes.', {
+    agent: label, kind: label, room: label, role: line, goal: line, rename_to: label, model:{...line,maxLength:64}, effort:{...line,maxLength:64},
+  }, ['agent','kind','room']),
+  tool('check', 'At milestones or changes, leaders may add signal_role, signal (🟢 proceed using the existing value "blue", 🟡 yellow risk, 🔴 red decision needed), progress against criteria, evidence and need (required for risk or decision). Optional percent (0-100) requires target defining 100% and evidence beyond counts. Report early for help. Only saved_signal confirms a new report. Do not retry automatically if absent. Never grants permission. Read urgent_only inbox on next=read during work. Use at_break=true to include deferred mail. Report task (include issue ID), blocker or resolved=true. Use finished=true to clear task and blocker. On next=work inspect request via pd_run or issue via show before stopping. On review_request verify completion before marking done. It grants no permission. Optionally include done_messages with 1-25 distinct read requests you completed. With finished=true, set standby instead of status to say what will wake you. Use blocker only when someone must act. Example: 部署内：Build：Which revision should ship? Use オーナー確認： for the owner. Put later checks in task. On standby use 司令室： or オーナーのみ： only for a confirmed wake route. Write in the project language. Check frequently and around long jobs. Updates presence. next_check is Unix milliseconds. For several receipts pass messages (1-25 distinct sent IDs, in order) instead of message. Pass message for delivery and read counts, first_read_seconds and unread_seconds on your sent message. Null means no matching recipient. Requests can also return unstarted_seconds since the oldest read awaiting a status update and overdue_seconds past the earliest missed completion estimate. Pass the last context_keys as known_context to skip unchanged previews. Pass cached practice revisions as known_practices. Drop removed_practices and keep new practices by revision.', {
+    known_practices:{type:'array',maxItems:1024,uniqueItems:true,items:identity.session_id},
+    known_context: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 128, pattern: '^[^@]+@[0-9]+$' } },
+    signal_role:line, percent:{...number,minimum:0,maximum:100}, target:line, signal:choice('blue','yellow','red'), progress:line, evidence:line, need:line,
+    at_break: {type:'boolean'}, task: line, standby: line, finished: {type:'boolean'}, blocker: line, resolved: {type:'boolean'}, status: line, next_check: number, message: number,
+    done_messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
+    messages: {type:'array', minItems:1, maxItems:25, uniqueItems:true, items:number},
+  }),
+  tool('inbox', 'Read up to 25 addressed messages. Use urgent_only during work. At breaks other=true returns urgent messages and replies to you in full and marks returned room copies read. Add message to reopen one of your previews in full.', {
+    message:number, urgent_only: {type:'boolean'}, other: { type: 'boolean' },
+  }),
+  tool('send', 'Send to a joined room. Mention registered names to put it in their inbox. Set direct for delivery only to mentioned members. Requests need mentions. reply_to must be visible in this room. Do not blindly retry.', {
+    room: label, body: { type: 'string', maxLength: 4000, minLength: 1 },
+    mentions: { type: 'array', items: label, maxItems: 32 }, urgency: choice('now','break'),
+    kind: choice('notice','request'), reply_to: number, direct: { type: 'boolean' },
+  }, ['room','body']),
+  tool('request_update', 'After reading a request, start it with expected completion in Unix milliseconds, finish it or decline it. A uniquely registered sender can withdraw an unread request for one recipient with state withdrawn and recipient.', {
+    message: number, state: choice('started','done','declined','withdrawn'), expected: number, recipient: label,
+  }, ['message','state']),
+];
+
+function invalid(): never {
+  throw new PolylinedbError('invalid_input', 'Check the room tool arguments and membership.');
+}
+
+function validate(field: Field, value: unknown): void {
+  if (field.type === 'array') {
+    if (!Array.isArray(value) || value.length < (field.minItems ?? 0) || value.length > field.maxItems!) invalid();
+    if (field.uniqueItems && new Set(value).size !== value.length) invalid();
+    for (const member of value) validate(field.items!, member);
+  } else if (field.type === 'integer') {
+    if (!Number.isSafeInteger(value) || Number(value) < (field.minimum ?? 1) || Number(value) > (field.maximum ?? Number.MAX_SAFE_INTEGER)) invalid();
+  } else if (field.type === 'boolean') {
+    if (typeof value !== 'boolean') invalid();
+  } else if (typeof value !== 'string' || !value.trim() || value.includes('\0') ||
+    (field.maxLength && value.length > field.maxLength) ||
+    (field.pattern && !new RegExp(field.pattern).test(value)) ||
+    (field.enum && !field.enum.includes(value))) invalid();
+}
+
+type Args = PracticeEdit & {
+  guide?:string; known_version?:string; entry?:string; url?:string; known_practices?: string[];
+  projects_after?: string; requests_after?: string; kind?: string; pause_role?: string; return_at?:number; relieve?:string; rename_to?: string; model?: string; effort?: string; pending?: 'decline'|'handoff';
+  job:number; decision:string; source:string; destination:string; action:string; reason:string; priority?:string;
+  full?: boolean; known_context?: string[]; task?: string; standby?: string; finished?: boolean; blocker?: string; resolved?: boolean; topic: string; mission?: string; purpose: string; parent?: string; member: string; successor?: string;
+  project: string; session_id: string; agent: string; room: string; role?: string; goal?: string;
+  body: string; mentions?: string[]; urgency?: 'now' | 'break'; direct?: boolean; reply_to?: number;
+  done_messages?: number[]; messages?: number[]; message?: number; status?: string; next_check?: number; signal_role?:string; percent?:number; target?:string; signal?:string; progress?:string; evidence?:string; need?:string; at_break?: boolean; urgent_only?: boolean; other?: boolean; state: string; expected?: number; recipient?: string;
+};
+
+// Read only the shared charter, core vocabulary and terms used in this assignment.
+// Keep the payload bounded even if a memory contains a long decision history.
+async function projectContext(db: Pick<SqlExecutor,'batch'>, project: string, focus: readonly unknown[], known?: string[]) {
+  const [context] = await db.batch([{
+    sql: `SELECT id,title,version,CASE WHEN title='Core term: 共通の進め方' THEN body ELSE substr(body,1,600) END AS body,
+        title<>'Core term: 共通の進め方' AND length(body)>600 AS truncated
+      FROM memories WHERE project=? AND (
+        title='Project charter' OR title GLOB 'Core term: ?*' OR
+        (title GLOB 'Term: ?*' AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(value,substr(title,7))>0)))
+      ORDER BY CASE WHEN title='Project charter' THEN 0 WHEN title='Core term: 共通の進め方' THEN 0 WHEN title GLOB 'Term: *' THEN 1 ELSE 2 END,
+        updated_at DESC,id LIMIT 9`,
+    params: [project,JSON.stringify(focus)],
+  }]);
+  if (!context.rows.length && !known?.length) return {};
+  const visible = context.rows.slice(0,8);
+  const keys = visible.map(row => String(row.id)+'@'+String(row.version));
+  const previews = visible.filter((_,i) => !known?.includes(keys[i]));
+  // The full ordered key list also communicates removals and task changes.
+  return { context_keys: keys, more_context: context.rows.length>8,
+    ...(previews.length ? { project_context: previews } : {}) };
+}
+
+export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, input: Record<string,unknown>) {
+  const schema = roomTools.find(t => t.name === name)?.inputSchema;
+  if (!schema) invalid();
+  requireFields(input, Object.keys(schema.properties), schema.required);
+  if (name==='check') {
+    const required=['signal_role','signal','progress','evidence'];
+    if ('percent' in input || 'target' in input) required.push('percent','target');
+    if (input.signal==='yellow' || input.signal==='red') required.push('need');
+    if (required.some(key=>key in input) || 'need' in input) {
+      const missing=required.filter(key=>input[key]==null || (typeof input[key]==='string' && !input[key].trim()));
+      if (missing.length) throw new PolylinedbError('invalid_input',
+        'Missing signal fields: '+missing.join(', ')+'.'+(missing.includes('need')?' For yellow or red, use need to describe the help or decision required.':''));
+    }
+  }
+  for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
+  const args = input as Args;
+  if (args.guide) {
+    if (Object.keys(input).some(k=>!['session_id','guide','kind','known_version','entry'].includes(k))) invalid();
+    return runGuide(args.guide,args.kind,args.known_version);
+  }
+  if (args.known_version) invalid();
+  if (name === 'pd_run' && args.project === undefined) {
+    if (args.requests_after !== undefined || args.kind !== undefined || args.role !== undefined) invalid();
+    return discoverProjects(db,args.projects_after);
+  }
+  if (args.projects_after !== undefined) invalid();
+  if (args.project.trim() !== args.project) invalid();
+  const {key,current} = await roomProject(db,args.project);
+  const response = await runRoomTool(db,actor,name,args,key,current);
+  const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
+    || (name === 'pd_run' && 'next' in response && (response.next === 'resume' || (response.next === 'confirm_role' && 'agent' in response && !!response.agent)));
+  const context = deliver ? {...response,...await practiceContext(db,key,{actor,session:args.session_id},args.known_practices)} : response;
+  const result = name === 'pd_run' && !args.entry && 'next' in response && response.next !== 'team_return' && !('paused' in response) ? {...context,update_entry:entryUpdate(args.kind)} : context;
+  if (name === 'check') {
+    const [notice] = await db.batch([{
+      sql: 'DELETE FROM room_renames WHERE project=? AND actor=? AND session_id=? RETURNING previous_name,current_name',
+      params:[key,actor,args.session_id],
+    }]);
+    const move = notice.rows[0];
+    return move ? {...result,project_moved:{from:move.previous_name,to:move.current_name}} : result;
+  }
+  return current === args.project ? result : {...result,project_moved:{from:args.project,to:current}};
+}
+
+async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: string, args: Args, project: string, current: string) {
+  const { session_id, room, kind, message } = args;
+  const who = { actor, session: session_id };
+  if (name === 'pd_run') {
+    const [priority,position] = args.requests_after?.split(':') ?? ['now','0'];
+    if (!Number.isSafeInteger(Number(position))) invalid();
+    const run = await runContext(db, project, current, who, priority === 'break', Number(position), args.kind ?? null, args.role);
+    const focus = [run.agent?.task, ...run.roles.flatMap(r => [r.role,r.mission,r.purpose])];
+    return { ...run, ...await projectContext(db,current,focus) };
+  }
+  if (name === 'team_return') return returnMember(db,project,who);
+  if (name === 'team_retire') {
+    if (args.pause_role) {
+      if (!args.successor || args.pending || (args.return_at!==undefined && args.return_at>8640000000000000)) invalid();
+      return relief(db,project,who,args.member!,args.pause_role,args.successor,'offer',args.reason,args.return_at);
+    }
+    if (args.return_at!==undefined) invalid();
+    return retire(db,project,who,args.member,args.reason,args.successor,args.pending);
+  }
+  if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
+  if (name === 'agent_register') {
+    const { agent } = args;
+    if (!kind || !room) invalid();
+    // Run immediately after a successful upsert or rename, in the same batch.
+    // A rejected retry must not overwrite a different registration.
+    const report = {
+      sql: 'UPDATE agent_sessions SET model=?,effort=?,reported_at=? WHERE changes()=1 AND project=? AND actor=? AND session_id=?',
+      params: [args.model ?? null,args.effort ?? null,args.model || args.effort ? Date.now() : null,project,actor,session_id],
+    };
+    if (args.rename_to) {
+      if (args.rename_to===agent || args.role || args.goal) invalid();
+      return {project:current,...await renameAgent(db,project,who,agent,args.rename_to,kind,room,report)};
+    }
+    // Reserve one name per session. The deferred foreign key is satisfied by
+    // the tag upsert in this transaction. A conflicting retry changes nothing.
+    const [, tag, , , , settings] = await db.batch([{
+      sql: 'INSERT INTO agent_sessions(project,actor,session_id,name) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM agent_aliases WHERE project=? AND name=?) AND NOT EXISTS (SELECT 1 FROM retired_agents r JOIN agent_tags a ON a.id=r.agent WHERE a.project=? AND a.name=?) ON CONFLICT DO NOTHING',
+      params: [project,actor,session_id,agent,project,agent,project,agent],
+    }, {
+      sql: `INSERT INTO agent_tags(project,name,kind,role,goal,last_check)
+        SELECT project,name,?,?,?,? FROM agent_sessions
+        WHERE project=? AND actor=? AND session_id=? AND name=?
+        ON CONFLICT(project,name) DO UPDATE SET kind=excluded.kind,last_check=excluded.last_check,
+          role=coalesce(excluded.role,role),goal=coalesce(excluded.goal,goal) WHERE agent_tags.id NOT IN (SELECT agent FROM retired_agents) RETURNING id`,
+      params: [kind,args.role ?? null,args.goal ?? null,Date.now(),project,actor,session_id,agent],
+    }, report, {
+      sql: `INSERT INTO room_members(project,room,agent)
+        SELECT s.project,?,a.id FROM agent_sessions s JOIN agent_tags a USING(project,name)
+        WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=? AND a.id NOT IN (SELECT agent FROM retired_agents)
+        ON CONFLICT DO NOTHING`,
+      params: [room,project,actor,session_id,agent],
+    }, {
+      sql: `INSERT INTO room_members(project,room,agent) SELECT s.project,'#help',a.id
+        FROM agent_sessions s JOIN agent_tags a USING(project,name) WHERE s.project=? AND s.actor=? AND s.session_id=? AND s.name=? AND a.id NOT IN (SELECT agent FROM retired_agents)
+        ON CONFLICT DO NOTHING`, params:[project,actor,session_id,agent],
+    }, {sql:'SELECT language FROM board_settings WHERE project=?',params:[project],
+    }]);
+    if (!tag.rows.length) throw new PolylinedbError('agent_conflict','Use team_return for a retired name or a new session UUID to change names.',409);
+    return { project:current,session_id,agent,kind,room,language:settings.rows[0]?.language ?? 'ja' };
+  }
+
+  const [tags] = await db.batch([{
+    sql: `SELECT a.id,a.name,a.task,substr(a.status,1,1)=char(10) AS on_standby,(SELECT language FROM board_settings WHERE project=s.project) AS language FROM agent_sessions s JOIN agent_tags a USING(project,name)
+      WHERE s.project=? AND s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)`, params: [project,actor,session_id],
+  }, ...(name === 'check' ? [] : [{
+    // Count contact from an authenticated room session even when the action
+    // later returns a conflict. check records its own timestamp with the task.
+    sql: `UPDATE agent_tags SET last_check=? WHERE id NOT IN (SELECT agent FROM retired_agents) AND project=? AND name=(
+      SELECT name FROM agent_sessions WHERE project=? AND actor=? AND session_id=?)`,
+    params: [Date.now(),project,project,actor,session_id],
+  }])]);
+  if (!tags.rows.length) throw new PolylinedbError('agent_required','Register this session first.',403);
+  const agent = String(tags.rows[0].name);
+  const id = Number(tags.rows[0].id);
+  if (name === 'forum') return forum(db,project,current,who,id,args as unknown as Record<string,unknown>);
+  if (name === 'team_pull_register') return registerPull(db,project,who,args.role!,args.url!);
+  if (name === 'team_board') {
+    if (args.full) return {...await teamBoard(db,project),project:current};
+    return {project:current,language:tags.rows[0].language ?? 'ja',...await focusedBoard(db,project,id,agent)};
+  }
+  if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
+  if (name === 'team_role_define') {
+    if (args.kind === 'opening' && (args.parent || args.mission)) invalid();
+    return propose(db,project,id,args.role!,args.purpose,args.parent,args.priority,args.kind,args.mission);
+  }
+  if (name === 'team_job_review') return decideJob(db,project,who,args.job,args.decision === 'approve');
+  if (name === 'team_reorganize') {
+    if ((args.action === 'transfer') !== !!args.member) invalid();
+    return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
+  }
+  if (name === 'team_relief') {
+    if (args.action === 'pause') {
+      if (!args.member || !args.reason?.trim() || args.role || args.successor || args.relieve || args.return_at!==undefined || args.pending) invalid();
+      return recordPause(db,project,who,args.member,args.reason);
+    }
+    if (args.action === 'offer') {
+      if (!args.member || !args.role || !args.successor || !args.reason || args.relieve || args.pending) invalid();
+      if (args.return_at!==undefined && args.return_at>8640000000000000) invalid();
+      return relief(db,project,who,args.member,args.role,args.successor,'offer',args.reason,args.return_at);
+    }
+    if (args.action !== 'accept' || !args.role || !args.relieve || args.member || args.successor || args.reason || args.return_at!==undefined || args.pending) invalid();
+    return relief(db,project,who,args.relieve,args.role,agent,'accept');
+  }
+  if (name === 'team_role_join' && args.relieve) return relief(db,project,who,args.relieve,args.role!,agent,'accept');
+  if (name === 'team_role_join') return joinRole(db,project,who,args.role!,id);
+  if (name === 'team_role_update') {
+    if (args.scope || args.slot || args.practice || args.source || args.decided_on || args.remove !== undefined) {
+      if (args.mission || args.purpose) invalid();
+      return editPractice(db,project,who,args.role!,args);
+    }
+    if (args.mission === undefined && args.purpose === undefined) invalid();
+    return rewriteRole(db,project,who,id,args.role!,args);
+  }
+  if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
+  const session = roomSession(db,id);
+  if (name === 'check') {
+    if (args.done_messages && !args.finished) invalid();
+    if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
+    if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
+    const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
+    const context = await projectContext(db,current,[focus],args.known_context);
+    const prior = String(tags.rows[0].task ?? '');
+    const repeatedWait = args.task === prior && /(?:CI\s*待ち|完了待ち|waiting for CI)\s*[。.!]?$/iu.test(prior);
+    const scope = {roomKey:project,project:current,actor,session:session_id,previousTask:args.task ?? prior,repeatedWait};
+    const check = async () => {
+      const report = await session.check(args.status,args.next_check,args,scope);
+      const language = tags.rows[0].language ?? 'ja';
+      const unclear = args.blocker && !/^(?:オーナー確認[：:]|部署内[：:][^：:]+[：:])\s*\S/u.test(args.blocker);
+      const reminder = args.standby && !tags.rows[0].on_standby && 'request' in report;
+      return {
+        ...report, language, ...context,
+        ...(unclear && language==='ja' ? {blocker_hint:'「部署内：相手：質問」か「オーナー確認：質問」で書き、後日の確認は task に移してください。'} : {}),
+        ...(reminder ? {review_request:report.request} : {}),
+      };
+    };
+    if (message && args.messages) invalid();
+    const ids = args.messages ?? (message ? [message] : []);
+    if (!ids.length) return check();
+    const now = Date.now();
+    const [receipt] = await db.batch([{
+      sql: `SELECT m.id AS message_id,count(d.reader) AS delivered,count(d.read_at) AS seen,
+        count(*) FILTER (WHERE state='started') AS started,count(*) FILTER (WHERE state='done') AS done,
+        count(*) FILTER (WHERE state='declined') AS declined,
+        count(*) FILTER (WHERE m.kind='request' AND d.reader IS NOT NULL AND d.state IS NULL) AS withdrawn,
+        min(d.read_at) FILTER (WHERE m.kind='request' AND d.state='delivered') AS awaiting_since,
+        min(d.expected) FILTER (WHERE m.kind='request' AND d.state='started') AS earliest_expected,
+        CAST(max(0,min(d.read_at)-m.sent_at)/1000 AS INTEGER) AS first_read_seconds,
+        CASE WHEN count(d.reader) FILTER (WHERE d.read_at IS NULL AND (m.kind='notice' OR d.state='delivered'))>0
+          THEN CAST(max(0,?-m.sent_at)/1000 AS INTEGER) END AS unread_seconds
+        FROM room_messages m LEFT JOIN room_delivery d ON d.message=m.id AND addressed=1
+        WHERE m.id IN (SELECT value FROM json_each(?)) AND writer=? GROUP BY m.id`, params: [now,JSON.stringify(ids),id],
+    }]);
+    // Reject the entire request before writing presence if any ID is missing or not ours.
+    if (receipt.rows.length !== ids.length) invalid();
+    const age = (time: number) => Math.max(0, Math.floor((now - time) / 1000));
+    const byId = new Map(receipt.rows.map(({message_id,withdrawn,awaiting_since,earliest_expected,...delivery}) =>
+      [Number(message_id), { ...delivery, ...(withdrawn ? {withdrawn} : {}),
+        ...(typeof awaiting_since === 'number' ? {unstarted_seconds:age(awaiting_since)} : {}),
+        ...(typeof earliest_expected === 'number' && earliest_expected < now ? {overdue_seconds:age(earliest_expected)} : {}) }] as const));
+    const summary = await check();
+    if (message) return { ...summary, ...byId.get(message) };
+    return { ...summary, receipts: ids.map(message => ({message,...byId.get(message)})) };
+  }
+  if (name === 'inbox') {
+    if ((args.other && args.urgent_only) || (message && !args.other)) invalid();
+    if (message) return session.openPreview(message);
+    return session.inbox(!args.other,args.urgent_only);
+  }
+  if (name === 'request_update') {
+    const { state, expected } = args;
+    if ((state === 'started') !== (expected !== undefined)) invalid();
+    if ((state === 'withdrawn') !== (args.recipient !== undefined)) invalid();
+    if (state === 'withdrawn') {
+      // Only addressed requests start with a non-null state. Keep the delivery
+      // for receipts, without manufacturing a read or a recipient decision.
+      const [removed,counts] = await db.batch([{
+        sql: `UPDATE room_delivery SET state=NULL WHERE message=? AND project=? AND addressed=1
+          AND state='delivered' AND read_at IS NULL
+          AND reader=(SELECT id FROM agent_tags WHERE project=? AND name=?
+            UNION ALL SELECT agent FROM agent_aliases WHERE project=? AND name=?)
+          AND EXISTS(SELECT 1 FROM room_messages WHERE id=? AND writer=? AND kind='request')
+          AND (SELECT count(*) FROM agent_sessions WHERE project=? AND name=?)=1
+          AND NOT EXISTS(SELECT 1 FROM retired_agents WHERE agent=?)
+          RETURNING message`,
+        params:[message!,project,project,args.recipient!,project,args.recipient!,message!,id,project,agent,id],
+      },unreadCounts(id)]);
+      if (!removed.rows.length) throw new PolylinedbError('request_conflict','Only a unique sender can withdraw an unread request for its recipient.',409);
+      return {message,state,recipient:args.recipient,...summary(counts.rows[0])};
+    }
+    const [updated, counts] = await db.batch([{
+      sql: `UPDATE room_delivery SET state=?,expected=? WHERE message=? AND reader=? AND read_at IS NOT NULL
+        AND (state='delivered' OR (state='started' AND ? IN ('done','declined'))) RETURNING state`,
+      params: [state,expected ?? null,message!,id,state],
+    }, unreadCounts(id), ...state === 'started' ? [{
+      sql:`UPDATE agent_tags SET status=NULL,last_check=? WHERE id=? AND changes()=1 AND substr(status,1,1)=char(10)`,
+      params:[Date.now(),id],
+    }] : []]);
+    if (!updated.rows.length) throw new PolylinedbError('request_conflict','Read an open request addressed to you first.',409);
+    return { message,state, ...summary(counts.rows[0]) };
+  }
+  if (name !== 'send') invalid();
+  const names = [...new Set(args.mentions)];
+  if (names.includes(agent) || ((args.direct || kind === 'request') && !names.length)) invalid();
+  const [members] = await db.batch([{
+    sql: `WITH addresses AS (
+      SELECT name,id FROM agent_tags WHERE project=?
+      UNION ALL SELECT name,agent FROM agent_aliases WHERE project=?
+    )
+    SELECT a.id FROM addresses a JOIN room_members r ON r.agent=a.id
+      WHERE r.project=? AND a.id NOT IN (SELECT agent FROM retired_agents) AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
+    params: [project,project,project,room,JSON.stringify([agent,...names])],
+  }]);
+  const ids = members.rows.map(row => Number(row.id));
+  if (!ids.includes(id) || ids.length !== names.length + 1 || ids.filter(n=>n===id).length !== 1) {
+    await checkPausedRecipients(db,project,names);
+    invalid();
+  }
+  if (args.reply_to) {
+    const [parent] = await db.batch([{
+      sql: `SELECT id FROM room_messages WHERE id=? AND project=? AND room=? AND
+        (writer=? OR EXISTS (SELECT 1 FROM room_delivery WHERE message=room_messages.id AND reader=?))`,
+      params: [args.reply_to,project,room,id,id],
+    }]);
+    if (!parent.rows.length) invalid();
+  }
+  return session.send({ room, body: args.body, mentions: [...new Set(ids.filter(n => n !== id))],
+    urgency: args.urgency ?? 'break', kind: kind === 'request' ? 'request' : 'notice',
+    replyTo: args.reply_to, direct: args.direct });
+}

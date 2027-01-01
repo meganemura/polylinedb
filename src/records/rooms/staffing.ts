@@ -1,3 +1,4 @@
+import { reviewContext } from './mission-review.ts';
 import { missionText } from './root-mission.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
@@ -172,7 +173,9 @@ export async function runContext(db: DB, project: string, current: string, who: 
   const matching = role === undefined ? choices.rows : choices.rows.filter(r=>r.role===role);
   const offered = roles.rows.length ? choices.rows : offerChoices(matching as ChoiceRow[], kind ?? registered, taken)
     .map(choice=>tag.rows.length ? {...choice,suggested_name:String(tag.rows[0].name)} : choice);
-  return {next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
+  const led = afterId ? [] : roles.rows.filter(r=>r.leader).map(r=>String(r.role));
+  const reviews = led.length ? await reviewContext(db,project,led,String(tag.rows[0]?.name)) : {};
+  return {...reviews,next: roles.rows.length ? 'resume' : 'confirm_role', language:settings.rows[0]?.language ?? 'ja',
     agent:tag.rows[0] ?? null,roles:roles.rows,choices:offered,
     ...(!roles.rows.length ? {other_roles:choices.rows.filter(r=>!offered.some(o=>o.role===r.role)).map(r=>r.role)} : {}),
     requests:requests.rows.slice(0,25),

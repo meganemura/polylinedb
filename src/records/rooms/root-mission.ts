@@ -1,5 +1,6 @@
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { changeRecord, passDown } from './mission-review.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 
@@ -17,7 +18,8 @@ export async function saveRootMission(db:DB,project:string,role:string,previous:
   const key='board-mission:'+crypto.randomUUID();
   const guard="project=? AND role=? AND parent IS NULL AND coalesce(mission,'')=?";
   const scope=[project,role,previous];
-  const [seen,, ,result]=await db.batch([{
+  const review=crypto.randomUUID();
+  const [seen,, , ,result]=await db.batch([{
     // A duplicate submission may carry the old value after the first save.
     sql:`SELECT mission FROM board_roles WHERE project=? AND role=? AND parent IS NULL`,params:[project,role],
   },{
@@ -35,13 +37,16 @@ export async function saveRootMission(db:DB,project:string,role:string,previous:
     sql:`INSERT INTO room_delivery(project,room,message,reader,addressed)
       SELECT m.project,m.room,m.id,b.agent,1 FROM room_messages m JOIN board_members b ON b.project=m.project
       WHERE m.send_key=? AND b.role=?`,params:[key,role],
-  },{
+  },changeRecord({project,role,key:review,mission,owner:true,guard,guardParams:scope,
+    // A root without a member still asks the roles below, so any member of the room can carry the record.
+    writer:`coalesce((SELECT min(agent) FROM board_members WHERE project=? AND role=?),(SELECT min(agent) FROM room_members WHERE project=? AND room='#help'))`,
+    writerParams:[project,role,project]}),{
     sql:`UPDATE board_roles SET mission=? WHERE ${guard} AND mission IS NOT ? RETURNING role`,
     params:[mission,...scope,mission],
   },{
     sql:`UPDATE staffing_jobs SET mission=? WHERE changes()=1 AND project=? AND role=? AND kind='role' AND state='open'`,
     params:[mission,project,role],
-  }]);
+  },...passDown(project,review)]);
   if (!result.rows.length && seen.rows[0]?.mission!==mission)
     throw new PolylinedbError('board_conflict','最上位の部署を開き直して、現在のミッションを確認してください。',409);
 }

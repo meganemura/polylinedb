@@ -120,7 +120,7 @@ describe('team coordination over Cloud HTTP and Remote MCP', () => {
         return result.json.result.tools.map((tool: { name: string }) => tool.name) as string[];
       };
       const writer = await list(await makeJwt('alice'));
-      assert.equal(writer.length,37);
+      assert.equal(writer.length,38);
       const user = await makeJwt('alice');
       assert.ok(!writer.includes('posts'));
       assert.ok(!writer.includes('dependency_owner_waits'));
@@ -1487,7 +1487,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await post('HQ','Ship','Ship')).status,303);
     const inbox=await root('inbox');
     assert.deepEqual(inbox.messages.map((m:{writer:string})=>m.writer),['Board']);
-    assert.equal((await dev('inbox')).messages.length,0);
+    assert.deepEqual((await dev('inbox')).messages.map((m:{kind:string})=>m.kind),['request'],'only the review request reaches the role below');
     assert.equal((await root('pd_run')).roles[0].mission,'Ship');
     const report={signal:'blue',progress:'Ready',evidence:'Passed',target:'All ready'};
     await root('check',{...report,signal_role:'HQ',percent:35});
