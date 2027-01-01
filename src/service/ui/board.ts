@@ -365,7 +365,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const people = new Map(agents.map(a=>[String(a.name),a]));
     const identity = (name:string) => {
       const agent = people.get(name);
-      return (agent ? agentFace(name,agentDisplay(agent,cutoff),16,board?.slots.get(name)) : '')+text(name);
+      return (agent ? agentFace(name,agentDisplay(agent,cutoff),16,board?.looks.get(name)) : '')+text(name);
     };
     const summary=memberName===null
       ? '返事待ち · <span>'+identity(name)+' が返す依頼 '+top.incoming+'件</span> <span>'+identity(sender)+' が待つ返事 '+most.outgoing+'件</span>'
@@ -393,9 +393,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   // The label already says 休止中, so the prefix is not repeated beside it.
   const wake = (a: typeof agents[number]) => {
-    const [own,record] = String(a.standby).split('\n');
+    const [own,record,before] = String(a.standby).split('\n');
     const [name,at] = record?.split(' ') ?? [];
-    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '');
+    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '')+(before ? '<br>その前の状態 · '+text(before) : '');
   };
   // The reason, the decision maker and the restart condition are the words of
   // the member, or of the leader who recorded the pause. The last operation is the closest saved time to the pause.
@@ -403,7 +403,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     wake(a)+'<small>最終ルーム操作 '+boardTime(a.last_check)+'</small>';
   function person(a: typeof agents[number],leader?: unknown,full = !manage) {
     const display = agentDisplay(a, cutoff);
-    const face = agentFace(String(a.name), display, 24,board?.slots.get(String(a.name)));
+    const face = agentFace(String(a.name), display, 24,board?.looks.get(String(a.name)));
     const standby = a.standby ? `<p>${display.label}${requestInfo(a)} · ${wake(a)} · 最終ルーム操作 ${boardTime(a.last_check)}</p>` : '';
     if (!full) return `<div class="person">${face}<b>${text(a.name)}</b>${a.name===leader?' <span class="badge">リーダー</span>':''}
       <a href="${action}&amp;agent=${encodeURIComponent(String(a.name))}">詳細</a>
@@ -478,7 +478,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         .sort((a,b)=>Number(b.name===r.leader)-Number(a.name===r.leader));
       const needs = visibleAttention.filter(item=>item.member && names.has(item.member));
       const busy = people.filter(working);
-      const blocked = people.filter(consulting);
+      // A pause stops the count, never the question: that stays listed for its reader.
+      const blocked = people.filter(a=>consulting(a) && !isPaused(a));
       const below = { working: 0, blocked: 0 };
       const branches = tree(r.role,below);
       totals.working += below.working + Number(busy.length > 0);
@@ -502,7 +503,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
       const faces = people.map(a => {
         const display = agentDisplay(a,cutoff);
-        const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24,board?.slots.get(String(a.name)));
+        const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24,board?.looks.get(String(a.name)));
         return `<span class="face-chip">${icon}<span class="face-name" aria-hidden="true">${text(a.name)}</span></span>`;
       }).join('');
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
@@ -571,7 +572,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     return boardResponse(current,manage,name,`
       <header><a href="${action}">← 部署とミッション</a>${selected.last_check?'':`<small>${text(zoneLabel(zone))}</small>`}</header>
       <article class="member-overview">
-        <div class="compact">${agentFace(name,display,24,board?.slots.get(name))}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
+        <div class="compact">${agentFace(name,display,24,board?.looks.get(name))}<h1>${text(name)}</h1><span class="badge">${display.label}</span></div>
         <small>最終ルーム操作 ${clock}${requestInfo(selected)}</small>
         ${tasks[0]?issue(tasks[0]):''}
         <p class="current">${task || (selected.standby ? wake(selected) : tasks.length ? '' : '現在の仕事は未報告です')}</p>

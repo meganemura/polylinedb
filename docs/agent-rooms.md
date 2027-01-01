@@ -665,12 +665,17 @@ identify a read, unfinished request. Verify its outcome before marking it done.
 The prefix 休止中： declares a pause. Follow it with the start time, who
 decided it and what resumes it. Board, Rooms and Projects then show 休止中
 for the member even with open requests. A role whose members are all paused
-shows 休止中 with each member's text after the active roles. A reported 🔴
+shows 休止中 with each member's text after the active roles. A paused member
+with an open question counts as paused, not as waiting, and the question stays
+in the list of waits. A reported 🔴
 keeps its label and its place at the front. With some paused, it shows
 their number. The next check with a task clears the pause.
 A member that stopped without warning cannot write this. A leader above every
 role it holds records it with team_relief using action pause, member and
-reason. The board adds who recorded it and when. Membership, leadership,
+reason. The board adds who recorded it and when, and keeps what the member
+last said about its state below. The member gets a notice at its next break,
+so one that still works can report its task and clear the record. The result
+carries last_check, the last time the member used a room tool. Membership, leadership,
 requests, claims and the last task stay. A pause the member declared itself is
 not replaced. The board never
 infers one from other text or from silence. A closed role leaves the tree and

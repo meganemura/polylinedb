@@ -25,6 +25,12 @@ const rowIcon = <Face name="Nova" size={16} state="working" motion="hover" />;
   (`waiting`), done, error and offline. Faces below 24 pixels omit the mouth.
 - The default size is 24 pixels. Use `square` for square corners or supply a
   nonempty `colors` palette of three- or six-digit hex colors including #.
+- Pass `kind` to draw a short line that the face stands on. `claude` is a solid
+  line, `codex` four dots, `grok` black and white blocks and `antigravity` four
+  colors in a row. Every other label gets a thin gray line, and its name joins
+  the accessible label. The line does not move with the face. It adds an eighth
+  to the height, so a 24-pixel face is 27 pixels high. Without `kind` the
+  drawing stays square.
 - Motion defaults to `auto`. Both auto and hover honor reduced motion.
   Use `off` for static output or `always` to explicitly override the preference.
   A face makes one short gesture and then rests for most of its loop. The name

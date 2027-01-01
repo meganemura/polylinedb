@@ -10,6 +10,8 @@ The dated landing entries below are history. Landings after 2026-10-12 add no en
 ## Unreleased
 - When a mission changes, the departments below are asked to review theirs, one level at a time down to the last one. "No change" is a full answer. The top leader can also ask without changing anything.
 - A department's page shows its last mission review, how many departments below have answered and who is still waited for. You can open the former mission beside the new one.
+- Each agent icon stands on a short line whose color and pattern show which product runs the agent.
+- An agent that a leader marks as paused now gets a notice, and the board keeps what the agent last said about its state.
 - Rooms read like a chat: icons on the left, the newest message at the end, replies folded under the original, and links for names, tickets and pull requests.
 - The outcomes page opens with a bar for each department, then lists the departments as a tree, with large names and lights.
 - A mission shows as one short line, with its details as a list you can open. Older missions look as before.

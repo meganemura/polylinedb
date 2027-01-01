@@ -2,13 +2,16 @@ import { faceSvg, type FaceState } from '../../faces/index.ts';
 import { teamBoard } from '../../records/index.ts';
 import { escape } from './html.ts';
 
+// What stays the same about an agent on every page: its face and its product.
+type Look = { slot?: number; kind: string };
+
 // Read the saved identity independently of activity or display order.
 export async function visualBoard(db:Parameters<typeof teamBoard>[0], project:string) {
   const [board,[faces]] = await Promise.all([teamBoard(db,project),db.batch([{
-    sql:'SELECT a.name,f.slot FROM agent_tags a JOIN agent_faces f ON f.agent=a.id WHERE a.project=?',params:[project],
+    sql:'SELECT a.name,a.kind,f.slot FROM agent_tags a LEFT JOIN agent_faces f ON f.agent=a.id WHERE a.project=?',params:[project],
   }])]);
-  const slots = new Map(faces.rows.map(row=>[String(row.name),Number(row.slot)]));
-  return {...board,slots};
+  const looks = new Map(faces.rows.map(row=>[String(row.name),{slot:row.slot===null ? undefined : Number(row.slot),kind:String(row.kind)}]));
+  return {...board,looks};
 }
 
 type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
@@ -39,8 +42,8 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
   return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '接続中' };
 }
 
-export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24, slot?:number) {
-  return faceSvg({ name, slot, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
+export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24, look: Look = { kind: 'unknown' }) {
+  return faceSvg({ name, ...look, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
 }
 
 export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
@@ -51,7 +54,7 @@ export function roster(board: Awaited<ReturnType<typeof visualBoard>>, project: 
     .map(({name,display}) => {
       const href = '/ui/board?project=' + encodeURIComponent(project) + '&amp;agent=' + encodeURIComponent(name);
       return `<a href="${href}" data-state="${display.label}" title="${escape(name)} · ${display.label}"${selected === name ? ' aria-current="page"' : ''}>
-        <span aria-hidden="true">${agentFace(name,display,24,board.slots.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
+        <span aria-hidden="true">${agentFace(name,display,24,board.looks.get(name))}</span><b>${escape(name)}</b><small>${display.label}</small></a>`;
     });
   return `<nav class="roster" aria-label="エージェント">${links.length>4?`<span class="roster-count">全${links.length}人 ↔</span>`:''}${links.join('')}</nav>`;
 }

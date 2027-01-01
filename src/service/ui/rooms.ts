@@ -79,7 +79,7 @@ export async function serveRooms(request: Request, db: SqlExecutor) {
   }]).then(([result])=>result.rows) : []]);
   const board = project ? await visualBoard(db,project.key) : undefined;
   // A still face: the state of an agent now says nothing about an old message.
-  const face = (name: unknown, size: number) => faceSvg({name:String(name),slot:board?.slots.get(String(name)),title:String(name),size,motion:'off'});
+  const face = (name: unknown, size: number) => faceSvg({name:String(name),kind:'unknown',...board?.looks.get(String(name)),title:String(name),size,motion:'off'});
   const agentPage = (name: unknown) => '/ui/board?project='+encodeURIComponent(project!.current)+'&amp;agent='+encodeURIComponent(String(name));
   const when = (ms: unknown) => timeTag(Number(ms)/1000,compactTime(Number(ms)/1000,zone));
   const forum = params.get('forum');

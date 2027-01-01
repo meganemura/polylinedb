@@ -1820,7 +1820,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(updated,/dept=Build">Build/);
     assert.match(updated,/id="dept-Build"/);
     assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="24"[^>]*pdface-waiting-/);
-    assert.match(updated,/aria-label="a-peer · オーナー待ち"/);
+    assert.match(updated,/aria-label="a-peer · オーナー待ち · [^"]+"/);
     assert.doesNotMatch(updated,/class="person"|採用権の管理/);
     assert.match(await html("Build"),/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
@@ -1894,11 +1894,32 @@ describe('agent rooms over authenticated MCP', () => {
     let page = await html();
     assert.match(page,/agent=member" data-state="休止中"/);
     assert.match(page,/&lt;オーナー&gt;の再開の指示まで（lead が .+ に記録）/);
+    // An open question waits for an answer, but the agent counts only as paused.
+    assert.match(page,/Which one\?/);
+    assert.match(page,/<span class="badge">休止中<\/span>/);
+    assert.match(page,/作業中 0人 · 待ち 0人/);
+    assert.match(page,/返答・対応待ち 1人/);
+    const notices = () => sqlite.prepare(`SELECT m.body,a.name AS reader FROM room_messages m JOIN room_delivery d ON d.message=m.id
+      JOIN agent_tags a ON a.id=d.reader WHERE m.body LIKE '%休止中と記録しました%' ORDER BY m.id`).all() as {body:string;reader:string}[];
+    assert.deepEqual(notices().map(n=>n.reader),['member']);
+    assert.match(notices()[0].body,/^lead があなたを休止中と記録しました。理由: 使用量が切れた。<オーナー>/);
     // The recorder can correct the text. The member's own words are kept.
     await root('team_relief',{...pause,reason:'Corrected'});
     assert.match(await html(),/Corrected（chief が/);
+    assert.equal(notices().length,2);
     await member('check',{task:'Back again'});
     assert.match(await html(),/agent=member" data-state="作業中"/);
+    // What the member last said about its state stays below the record.
+    for (const [said,before] of [[{finished:true,standby:'司令室：CI のあと'},'司令室：CI のあと'],[{status:'あと1件'},'あと1件']] as const) {
+      await member('check',said);
+      await root('team_relief',pause);
+      await root('team_relief',{...pause,reason:'Corrected again'});
+      assert.equal(String(row('member').status).split('\n').slice(3).join('|'),before);
+      assert.match(await html(),new RegExp('その前の状態 · '+before));
+    }
+    const sent = notices().length;
+    await side('team_relief',pause,true);
+    assert.equal(notices().length,sent);
     await member('check',{finished:true,standby:'休止中：自分で書いた'});
     await root('team_relief',pause,true);
     page = await html();
