@@ -27,6 +27,7 @@ import { requireAnswersForTask } from './unanswered.ts';
 export { requireAnswersForClaim } from './unanswered.ts';
 export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './launch.ts';
 export type { LaunchSent } from './launch.ts';
+export { saveTargetValues, type Sample } from './target-values.ts';
 export { countStandings, followedMetrics, setTarget } from './metrics.ts';
 export type { Cause, Branch } from './metric-tree.ts';
 export type { Followed, Point, Standing } from './metrics.ts';

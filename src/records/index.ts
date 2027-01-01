@@ -54,6 +54,7 @@ export { ownerAction, roomTools, executeRoomTool, requireAnswersForClaim } from 
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
 export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';
+export { saveTargetValues, type Sample } from './rooms/tools.ts';
 export { countStandings, followedMetrics, setTarget, departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './rooms/tools.ts';
 export type { Cause, Branch, Followed, Point, Standing } from './rooms/tools.ts';
 export { floorNow, issueDepartment } from './rooms/tools.ts';

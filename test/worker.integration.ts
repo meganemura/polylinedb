@@ -42,6 +42,8 @@ const runtime = new Miniflare({
         PUBLIC_RELEASE_REPOSITORIES: {type:'text',value:'example/parser'},
         PUBLIC_PULL_PROJECT: {type:'text',value:'parser'},
         PUBLIC_PULL_REPOSITORIES: {type:'text',value:'example/parser'},
+        PUBLIC_TARGET_METRICS: {type:'text',value:JSON.stringify({project:'parser',repository:'example/stats',from:1,
+          coverage:{metric:'Coverage',version:1},subjects:{app:'App'}})},
         IMAGES: { type:'r2', name:'test-images' },
         IMAGE_ACCOUNT: {type:'text',value:'a'.repeat(32)},
         IMAGE_BUCKET: {type:'text',value:'test-images'},
@@ -80,6 +82,16 @@ const runtime = new Miniflare({
             assert.equal(request.headers.get('Authorization'),null);
             assert.equal(request.headers.get('Cookie'),null);
             return MiniflareResponse.json({number:17,state:'open',draft:false,merged:false});
+          }
+          if(request.url==='https://api.github.com/repos/example/stats/branches/targets'){
+            assert.equal(request.headers.get('Authorization'),null);
+            return MiniflareResponse.json({commit:{sha:'c'.repeat(40)}});
+          }
+          if(request.url==='https://raw.githubusercontent.com/example/stats/'+'c'.repeat(40)+'/generation.jsonl'){
+            assert.equal(request.headers.get('Cookie'),null);
+            return MiniflareResponse.json({target:'app',pin:'a'.repeat(40),sha:'b'.repeat(40),versions:{ruby:'4.0'},
+              value_coverage:{typed:2,total:3,percentage:66.66,files:2,unread:0,templates_left_out:1,
+                measured_at:'2024-01-01T00:00:00Z',infer_types:true,check_tests:true}});
           }
           assert.equal(request.url, `${issuer}/cdn-cgi/access/certs`, 'Unexpected Worker egress is forbidden');
           assert.equal(request.method, 'GET');
@@ -448,6 +460,14 @@ try {
   assert.ok((await pageInZone('today?project=parser')).includes('Wrong types'));
   const rule = await roomCall('lead','team_role_update',{role:'開発',scope:'project',slot:1,practice:'Share results',source:'Lead',decided_on:'2026-12-31'});
   assert.equal((await roomCall('dev','team_role_join',{role:'開発'})).leader,'lead');
+  await roomCall('lead','department',{action:'define',metric:'Coverage',confirms:'Has types',method:'Value coverage',unit:'%',direction:'up'});
+  for(let i=0;i<2;i++){
+    const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled?cron=15+1+*+*+*');
+    assert.equal(response.status,200,await response.text());
+  }
+  const imported=await roomCall('dev','department',{action:'history',metric:'Coverage',subject:'App'});
+  assert.equal((imported.values as unknown[]).length,1);
+  assert.equal(record((imported.values as unknown[])[0]).value,66.66);
   const attributed = await roomCall('dev','team_pull_register',{role:'開発',url:'https://github.com/example/parser/pull/17'});
   assert.equal(attributed.registered_name,'dev');
   const tick=async()=>{const response=await runtime.dispatchFetch('http://polylinedb.test/cdn-cgi/local/scheduled'); assert.equal(response.status,200,await response.text());};
