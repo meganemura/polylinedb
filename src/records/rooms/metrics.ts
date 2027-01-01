@@ -78,7 +78,7 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
         FROM metric_values v JOIN metrics m ON m.id=v.metric WHERE m.project=? AND v.retracted IS NULL) WHERE place<=? ORDER BY metric,subject,place DESC`,
       params:[project,trendPoints],
     },{
-      sql:`SELECT * FROM (SELECT t.*,row_number() OVER (PARTITION BY t.metric,t.subject ORDER BY t.starts DESC,t.id DESC) AS place
+      sql:`SELECT * FROM (SELECT t.*,row_number() OVER (PARTITION BY t.metric,t.subject ORDER BY t.approved DESC,t.id DESC) AS place
         FROM metric_targets t JOIN metrics m ON m.id=t.metric WHERE m.project=? AND t.starts<=?) WHERE place=1`,params:[project,now],
     }]);
   } catch (error) { if (metricsMissing(error)) return null; throw error; }

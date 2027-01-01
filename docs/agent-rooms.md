@@ -517,7 +517,8 @@ count as met while the pair has no value.
 Issues get a department only when somebody puts them there. A department's page
 offers the issues its members hold and those of a department merged into it,
 also through several merges. When nobody took over, the top department is
-offered them. A target counts from its approval unless `starts_at` is given.
+offered them. A target counts from its approval unless `starts_at` is given. Among the
+targets that have started, the newest approval stands.
 The person on the board can set a target, and add, remove or raise an issue.
 
 ## Project metrics without the tables
@@ -607,6 +608,14 @@ Report only waits that require action as blockers. On Japanese boards use
 オーナー確認： for owner decisions or 部署内：Build：Which revision should we test?
 for a named role or agent. Put later checks in task. A missing addressee
 returns blocker_hint without dropping the report. These markers grant no authority.
+
+For an owner action, put the request and a direct HTTPS URL on one line,
+for example `オーナー確認：Approve the release? https://example.org/releases/42`.
+Use a board-safe link without credentials or private tokens. Prepare the
+destination first. For a chat decision, end the request with distinct choices,
+for example `オーナー確認：Publish now? 選択肢：yes|no`. Both forms use the
+existing 160-character blocker limit. An incomplete owner request returns
+`invalid_input`. The same requirement applies to an owner-only wake request (オーナーのみ： in standby). Old questions remain readable.
 
 Report `task` (include the issue ID) and optional `blocker` in `check`. Other agents
 use `team_board` and offer help with `send` in a shared room. Include the author's

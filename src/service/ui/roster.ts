@@ -1,5 +1,5 @@
 import { faceSvg, productName, type FaceState } from '../../faces/index.ts';
-import { teamBoard } from '../../records/index.ts';
+import { ownerAction, teamBoard } from '../../records/index.ts';
 import { compactTime, escape } from './html.ts';
 
 // What stays the same about an agent on every page: its face and its product.
@@ -91,10 +91,13 @@ const agentHref = (project: string, name: string) => `/ui/board?project=${encode
 const counted = (count: number, label: string) => `<span class="roster-count"><b>x${count}</b> ${label}</span>`;
 
 // Only the face shows. The panel script turns the title into a tip that also follows the keyboard.
-function faceLink({name,display,look,kind}: Person, project: string, selected = false, leads = false): string {
+function faceLink({agent,name,display,look,kind}: Person, project: string, selected = false, leads = false): string {
+  const action = display.state === 'waiting' ? ownerAction(String(agent.standby || agent.blocker)) : null;
   const words = [display.label,productName(kind) || 'kind 未登録',name,...(leads ? ['リーダー'] : [])].map(escape);
-  const label = [name,...(leads ? ['リーダー'] : []),display.label,productName(kind)].filter(Boolean).map(escape).join(' · ');
-  return `<a class="face-link${lively(display) ? '' : ' still'}" href="${agentHref(project,name)}" data-state="${display.label}" title="${words.join('&#10;')}" aria-label="${label}"${selected ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}${leads ? '<span class="leads">★</span>' : ''}</span></a>`;
+  const label = [name,...(leads ? ['リーダー'] : []),display.label,productName(kind),...(action ? [action.question,action.destination] : [])].filter(Boolean).map(escape).join(' · ');
+  if (action) words.push(escape(action.question),escape(action.destination));
+  const destination = action?.href ? ' data-action="'+escape(action.href)+'" data-host="'+escape(action.destination)+'"' : '';
+  return `<a class="face-link${lively(display) ? '' : ' still'}" href="${agentHref(project,name)}" data-state="${display.label}"${destination} title="${words.join('&#10;')}" aria-label="${label}"${selected ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}${leads ? '<span class="leads">★</span>' : ''}</span></a>`;
 }
 
 export function roster(board: Board, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {

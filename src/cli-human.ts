@@ -3,7 +3,7 @@ import type { Comment, Field, Hold, Issue, Item, LandOrder, MemoryFreshness, Ope
 import { attentionStates, runStates } from './records/index.ts';
 
 type IssueDetails = Extract<OperationResult, { issue: Issue; comments: Comment[] }>;
-type IssuePage = Extract<OperationResult, { issues: Issue[]; next_cursor: string | null }>;
+type IssuePage = Extract<OperationResult, { issues: Issue[] | import("./records/index.ts").BriefIssue[]; next_cursor: string | null }>;
 type HumanIssueRead =
   | { command: 'show'; result: IssueDetails }
   | { command: 'list' | 'search'; result: IssuePage };
@@ -115,6 +115,10 @@ function renderIssuePage(title: string, result: IssuePage, color: boolean): stri
   for (const issue of result.issues) {
     if (issueCount > 0) lines.push('');
     issueCount += 1;
+    if ('title' in issue) {
+      lines.push(visibleText([issue.id, issue.status, 'P' + issue.priority, issue.title, issue.claim_holder ?? '', ...issue.labels].join('  ').trim(), false));
+      continue;
+    }
     lines.push(
       visibleText(issue.id, false)
       + '  ' + visibleText(issue.status, false)

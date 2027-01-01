@@ -1,3 +1,4 @@
+import { ownerAction } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { title, type OwnerItem } from './html.ts';
 import type { visualBoard } from './roster.ts';
@@ -44,9 +45,18 @@ export async function ownerItems(db: SqlExecutor, project: string, board?: Pick<
   // A blocker older than 15 minutes stays on the member page as an earlier one.
   const cutoff = Date.now() - 15 * 60_000;
   for (const agent of board.agents) {
-    const question = /^オーナー確認[：:]\s*(.*)$/su.exec(String(agent.blocker ?? ''))?.[1];
-    if (question === undefined || Number(agent.last_check) < cutoff) continue;
+    const wake = /^オーナーのみ[：:]/u.test(String(agent.standby ?? ''));
+    const raw = String((wake ? agent.standby : agent.blocker) ?? '');
+    const question = (wake ? /^オーナーのみ[：:]\s*(.*)$/su : /^オーナー確認[：:]\s*(.*)$/su).exec(raw)?.[1];
+    if (question === undefined || (!wake && Number(agent.last_check) < cutoff)) continue;
     const roles = board.members.filter(m=>m.name===agent.name).map(m=>String(m.role)).join('・');
+    const action = ownerAction(raw);
+    if (action) {
+      items.push({ href: action.href ?? page+'&agent='+encodeURIComponent(String(agent.name)), source:String(agent.name),
+        text:action.question, destination:action.destination, context:roles || '部署未設定',
+        action:action.href ? '開く · '+action.destination : '会話で回答 · '+action.destination });
+      continue;
+    }
     items.push({ href:page+'&agent='+encodeURIComponent(String(agent.name)), source:String(agent.name),
       text:question || 'オーナーの確認が必要です', context:roles || '部署未設定', action:'担当者の質問を見る' });
   }

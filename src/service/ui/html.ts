@@ -20,7 +20,7 @@ export type DispatchOutcome =
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
 /** One thing only the owner can settle: a ticket, an agent's question to the owner, or an opening nobody else may approve. */
-export type OwnerItem = { href: string; source: string; text: string; context: string; action: string };
+export type OwnerItem = { destination?: string; href: string; source: string; text: string; context: string; action: string };
 export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
@@ -274,7 +274,7 @@ function ownerList(items: readonly OwnerItem[], project: string): string {
   if (!items.length) return '';
   const all = `/ui/today?project=${encodeURIComponent(project)}&tasks=1`;
   return `<nav class="owner-items" aria-label="Waiting for you"><a class="pending-link" href="${escape(all)}">Waiting for you <b>${items.length}</b></a>
-    <ul>${items.slice(0,5).map(item=>`<li><a href="${escape(item.href)}"><span>${escape(item.text)}</span><small>${escape(item.source)}</small></a></li>`).join('')}</ul>${
+    <ul>${items.slice(0,5).map(item=>`<li><a href="${escape(item.href)}"><span${item.destination ? ' class="owner-question"' : ''}>${escape(item.text)}</span><small>${escape(item.source)}${item.destination ? ' · '+escape(item.action) : ''}</small></a></li>`).join('')}</ul>${
     items.length>5 ? `<a class="more" href="${escape(all)}">Show all ${items.length}</a>` : ''}</nav>`;
 }
 
@@ -302,12 +302,12 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>' : ''}
+${hosted ? '<div class="frame">' : ''}<header class="top">
+${hosted ? '<div class="home"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${scope?ownerList(owner,scope):''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${scope?ownerList(owner,scope):''}${panel}</aside></div>`:''}`;
 }
 
 export function pageHeadMetadata(title: string, dark = false): string {

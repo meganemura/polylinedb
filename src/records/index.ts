@@ -7,11 +7,11 @@ export type { ProjectSummary, ProjectFilters, ProjectIssue, ActiveClaimIssue, Bl
 export { claimDisplay } from './claims/claims.ts';
 export type { ClaimDisplay } from './claims/claims.ts';
 export { mcpAnnotationsFor, operationAccess, requiresExplicitLocalActor } from './operation-policy.ts';
-export type { Operation, OperationResult } from './operations.ts';
+export type { Operation, OperationResult, FullResult } from './operations.ts';
 export type { OperationAccess } from './operation-policy.ts';
 export { PolylinedbError } from './store/errors.ts';
 export type { Actor, Run, RunState, ReportedActivity } from '../transition/index.ts';
-export type { Status, IssueType, Field, Values, Issue, Comment, CommentPost, CommentStars, ShownComment, StoredComment } from './store/issue-record.ts';
+export type { Status, IssueType, Field, Values, BriefIssue, BriefPage, IssueCounts, Issue, Comment, CommentPost, CommentStars, ShownComment, StoredComment } from './store/issue-record.ts';
 export type { Change, SearchMatch } from './issues/issues.ts';
 export { parseIssueId, parsePrefix, parseRequestId } from './store/issue-id.ts';
 export { parseMemoryId, parseMemoryRevision, observedMemoryProject } from './memories/memories.ts';
@@ -46,7 +46,7 @@ export type {
   TeamContextResult, TeamStartResult, TeamUpdateResult, TeamAskResult, TeamHandoffResult, TeamDoneResult,
   TeamWorkState, TeamRequest, TeamKnowledge, TeamNotification, TeamReadCursor, NotificationDigest, KnowledgeInput, Marked, Unreadable,
 } from './team/team.ts';
-export { roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
+export { ownerAction, roomTools, executeRoomTool, requireAnswersForClaim } from './rooms/tools.ts';
 export { missionReviews, reviewHistory, roundBelow, saveRootMission, practiceRows, pullHistory, teamBoard, appoint, setLanguage, boardProjects, boardTerms, missionTerms, roomProject } from './rooms/board.ts';
 export type { ReviewRow, ReviewEntry } from './rooms/board.ts';
 export { decideJob, grantHiring, openByOwner } from './rooms/staffing.ts';

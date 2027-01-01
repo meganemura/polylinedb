@@ -467,6 +467,14 @@ describe('agent rooms over authenticated MCP', () => {
       const url = new URL('https://pd.example/ui/'+path);
       assert.equal(html.split('name="back" value="'+(url.pathname+url.search).replaceAll('&','&amp;')+'"').length,3,entry);
     }
+    const opened = await get('i/'+issue.id);
+    assert.deepEqual(parts(opened),order,"an issue keeps the menu of its project");
+    assert.match(opened.split('<header class="top">')[1]!.split('</header>')[0]!,/class="roster"[^]*agent=dev"/);
+    assert.match(opened,/aria-label="Agents">/);
+    assert.doesNotMatch(await get('i/'+issue.id,reader),/class="roster"|class="owner-items"/);
+    await callHttp(env,owner,{op:'create',project:'test/no-team',tool:'app',prefix:'nt',request_id:randomUUID(),body:'No team'});
+    assert.match(await get('projects?project=test%2Ftime'),/project=test%2Fno-team"/);
+    assert.doesNotMatch(await get('members?project=test%2Ftime'),/project=test%2Fno-team"/);
     for(const entry of shared) for(const who of [agent,reader]){
       const html = await get(entry.includes('&') ? entry.replace('&','?project=test%2Ftime&') : entry+'?project=test%2Ftime',who);
       assert.deepEqual(parts(html),order.slice(1),entry);
@@ -803,7 +811,7 @@ describe('agent rooms over authenticated MCP', () => {
       const names = [...head.matchAll(/ title="[^"]+&#10;[^"]+&#10;([^"]+)" aria-label="\1 · /g)].map(match=>match[1]);
       assert.ok(names.includes('writer'));
       assert.ok(head.includes('<b>x'+names.length+'</b> Agents'));
-      assert.doesNotMatch(head,/<b>(?!x\d)|<small>/,'a name shows only on request');
+      assert.doesNotMatch(head,/<b>(?!x\d|pd<)|<small>/,'a name shows only on request');
       assert.match(head,/agent=writer"/);
       const side = pageHtml.split('<aside class="side-panel"')[1].split('</aside>')[0];
       assert.match(side,/<a href="\/ui\/members\?project=test%2Frooms" aria-label="Agents">/);
@@ -822,10 +830,22 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(waiting,/Review \&lt;script/);
     assert.doesNotMatch(waiting,/private message|all addressed|止まっている仕事はありません/);
     for (const jwt of [reader,agent]) assert.doesNotMatch(await boardPage(jwt),/Review &lt;script|private message|all addressed/);
-    await writer('check',{blocker:'オーナー確認：Need clarification'});
+    await assert.rejects(writer("check",{blocker:"オーナーのみ：相談"}),/for blocker/);
+    await assert.rejects(writer("check",{finished:true,standby:"オーナー確認：相談"}),/for standby/);
+    for (const missing of ["Approve?", "Approve? http://example.org", "Approve? https://name@example.org", "Approve? 選択肢：yes", "Approve? 選択肢：yes|yes", "https://example.org"]) {
+      await assert.rejects(writer("check",{blocker:"オーナー確認："+missing}),/HTTPS URL/);
+    }
+    await writer('check',{blocker:'オーナー確認：Need clarification https://example.org/release'});
     const clarification = await boardPage();
-    assert.match(clarification,/agent=writer"><span>Need clarification<\/span><small>writer</);
+    assert.match(clarification,/data-action="https:\/\/example\.org\/release" data-host="example\.org"/);
+    assert.ok(clarification.includes('href="https://example.org/release"><span class="owner-question">Need clarification</span><small>writer · 開く · example.org</small>'));
     assert.ok(clarification.indexOf('Need clarification') < clarification.indexOf('<main'));
+    await assert.rejects(writer("check",{finished:true,standby:"オーナーのみ：再開"}),/HTTPS URL/);
+    await writer("check",{finished:true,standby:"オーナーのみ：再開しますか？ 選択肢：再開|待機"});
+    const wake = await boardPage();
+    assert.match(wake,/再開しますか？&#10;再開 \/ 待機/);
+    assert.match(wake,/writer · 会話で回答 · 再開 \/ 待機/);
+    await writer("check",{blocker:"オーナー確認：Need clarification https://example.org/release"});
     const topic = (await writer('team_board')).agents[0].topic;
     await reviewer('help_comment',{topic,body:'help thread only'});
 
@@ -1848,8 +1868,9 @@ describe('agent rooms over authenticated MCP', () => {
     const people = (await html("Build")).split('<div class="person">');
     assert.match(people[1],/^<svg [^>]*width="24"[^>]*>[^]*?<\/svg><b>z-lead<\/b> <span class="badge">リーダー/);
     assert.match(people[2],/^<svg [^>]*pdface-thinking-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
-    await peer('check',{blocker:'オーナー確認：進めますか？'});
+    await peer('check',{blocker:'オーナー確認：進めますか？ 選択肢：はい|いいえ'});
     const updated = await html();
+    assert.match(updated,/進めますか？&#10;はい \/ いいえ/);
     assert.ok(updated.indexOf('agent=a-peer') < updated.indexOf('agent=z-lead'));
     assert.match(updated,/dept=Build">Build/);
     assert.match(updated,/id="dept-Build"/);
@@ -2001,7 +2022,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最も早い依頼または期限/);
     await dev('check',{finished:true,standby:'司令室：次の依頼'});
     await expectState('司令室が対応');
-    await dev('check',{finished:true,standby:'オーナーのみ：次の依頼'});
+    await dev('check',{finished:true,standby:'オーナーのみ：次の依頼 選択肢：再開|待機'});
     await expectState('オーナーが呼ぶ番');
     await dev('check',{finished:true,standby:'司令室から連絡'});
     await expectState('依頼の対応待ち');
@@ -2747,7 +2768,7 @@ describe('agent rooms over authenticated MCP', () => {
     const wait={task:child+' CI 待ち'};
     await member('check',wait);
     assert.equal((await member('check',wait)).issue,parent);
-    assert.equal((await member('check',{task:parent+'、'+child,blocker:'オーナー確認：公開'})).issue,sibling);
+    assert.equal((await member('check',{task:parent+'、'+child,blocker:'オーナー確認：公開 選択肢：はい|いいえ'})).issue,sibling);
   });
 
   it('suggests one available issue at a stop only for the session holding that role',async t=>{
@@ -2780,7 +2801,7 @@ describe('agent rooms over authenticated MCP', () => {
     const later=await create(ready,3), first=await create(ready,1);
     assert.equal((await member('check')).issue,undefined);
     assert.equal((await other('check',{finished:true})).issue,undefined);
-    assert.equal((await member('check',{blocker:'オーナー確認：公開しますか？'})).issue,first);
+    assert.equal((await member('check',{blocker:'オーナー確認：公開しますか？ 選択肢：はい|いいえ'})).issue,first);
     const wait={task:first+' CI 待ち'};
     assert.equal((await member('check',wait)).issue,undefined);
     assert.equal((await member('check',wait)).issue,later);
@@ -2799,7 +2820,7 @@ describe('agent rooms over authenticated MCP', () => {
     const reminder=await member('check',{finished:true});
     assert.equal(reminder.request,message);
     assert.equal(reminder.issue,undefined);
-    const ownerWait={blocker:'オーナー確認：公開しますか？'};
+    const ownerWait={blocker:'オーナー確認：公開しますか？ 選択肢：はい|いいえ'};
     assert.equal((await member('check',ownerWait)).request,message);
     await member('request_update',{message,state:'started',expected:Date.now()+60000});
     const alternative=await member('check',ownerWait);
@@ -2911,14 +2932,14 @@ describe('agent rooms over authenticated MCP', () => {
     await dev('inbox');
     assert.equal((await dev('check')).request,undefined);
     assert.equal((await dev('check',{blocker:'部署内：review'})).request,undefined);
-    const waiting=await dev('check',{blocker:'オーナー確認：release'});
+    const waiting=await dev('check',{blocker:'オーナー確認：release https://example.org'});
     assert.equal(waiting.next,'work');
     assert.equal(waiting.request,first);
     assert.equal((await root('check',{message:first})).started,0);
     await dev('request_update',{message:first,state:'started',expected:Date.now()+60000});
     assert.equal((await dev('check',{finished:true,standby:'wake'})).request,second);
     await dev('request_update',{message:second,state:'started',expected:Date.now()-60000});
-    assert.equal((await dev('check',{blocker:'オーナー確認: release'})).request,second);
+    assert.equal((await dev('check',{blocker:'オーナー確認: release https://example.org'})).request,second);
     assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,first);
     assert.equal((await dev('check',{finished:true,done_messages:[second]})).request,undefined);
     assert.equal((await dev('check',{finished:true,done_messages:[first]})).next,'continue');

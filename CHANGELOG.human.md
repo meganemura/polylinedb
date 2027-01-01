@@ -8,9 +8,14 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- One header runs across the whole screen, with the logo on the left and the agents beside it. The side menu starts below it and stays clear of it, however many rows of agents there are. On a phone the menu button and the logo stay at the top while you scroll, and the agents scroll away.
+- An issue's own page has the same header and side menu as the list it came from. The list of projects on the Agents page names only projects that have an organization.
 - When a department closes, its open issues are offered to whoever took over in the end, or to the top department.
+- Owner waits now show the question and a link with its destination host or choices for a chat reply. You can see them on a face and in Waiting for you.
 - Each goal has its own record: the target, every measured value with its time and evidence, and how far is left. Outcomes and the department pages show them, and you can change a target there. Renaming or merging departments loses nothing.
 - A department's page lists the issues it works on, in order. Put issues in, take them out, or move one up. The Issues page can be narrowed to one department.
+- A blank line at the start of an issue no longer hides its title in brief lists.
+- Use --view brief with list, search, ready or blocked to scan titles and claim holders. Use --count-only to count matches by status and priority.
 - The side menu has one Agents entry, and the list opens on the right: one agent to a row, with its department, its state and what it says it does.
 - A department's card puts the agents at work, those who wait and those who are paused in rows of their own, named as in the header.
 - The pages with a side panel ask the database for less, so a project's issues open faster.
@@ -316,6 +321,8 @@ A role on the team board now has a mission of its own, short enough to be an age
 Start and resume with `/polylinedb:pd-run`. Discuss work in rooms and keep tasks for ownership, state and acceptance checks. The kitchen plugin and shared landing process are scheduled for removal.
 
 - See how long a handoff took to reach its first reader and how long other recipients have been waiting to read it.
+
+- Resuming a department assignment now checks that the goal covers the whole mission. Agents move on to other work while a ticket waits for a decision or checks.
 
 ## 0.8.1 (2026-12-23)
 

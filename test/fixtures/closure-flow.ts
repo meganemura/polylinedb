@@ -26,7 +26,7 @@ export async function runClosureFlow(run: Run, actor: string): Promise<void> {
   const shown = await run({ op: 'show', id: created.id }); assert.ok('comments' in shown);
   assert.deepEqual(closure(shown.issue), closure(closed), 'show reports the closure');
   const listed = await run({ op: 'list', tool: 'test', project: 'closure', status: 'closed' }); assert.ok('issues' in listed);
-  assert.deepEqual(listed.issues.map(issue => [issue.id, ...closure(issue)]), [[created.id, ...closure(closed)]], 'list reports the closure');
+  assert.deepEqual(listed.issues.map(issue => { assert.ok('body' in issue); return [issue.id, ...closure(issue)]; }), [[created.id, ...closure(closed)]], 'list reports the closure');
 
   const reopened = issueOf(await run({ op: 'reopen', id: created.id, expected: 3 }));
   assert.deepEqual(closure(reopened), [null, null], 'reopen clears the closure');

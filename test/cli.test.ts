@@ -1220,3 +1220,22 @@ test('CLI role commands create, hold, report, leave, and print the team board an
   assert.equal(run(['role', 'leave', '--reason', 'x'], { status: 2 }).error.message, 'role leave requires --hold-proof');
   assert.equal(run(['role', 'show', 'absent', '--project', 'kettle'], { status: 3 }).error.code, 'role_not_found');
 });
+
+test('compact CLI reads keep page boundaries and count beyond the limit', t => {
+  const { run } = fixture(t);
+  run(['init']);
+  for (const label of ['ready', 'later', 'ready']) {
+    run(['create', '--tool', 'test', '--project', 'demo', '--body', '\r\n　\n\t## 日本語\nneedle', '--label', label]);
+  }
+  for (const command of [['list'], ['search', 'needle'], ['ready'], ['blocked']]) {
+    const args = [...command, '--label', 'ready', '--limit', '1'];
+    const full = run(args);
+    const brief = run([...args, '--view', 'brief']);
+    assert.equal(brief.next_cursor, full.next_cursor);
+    assert.deepEqual(run([...args, '--count-only']).counts, command[0] === 'blocked' ? [] : [{ status: 'open', priority: 2, count: 2 }]);
+    if (command[0] === 'blocked') continue;
+    assert.equal(brief.issues[0].title, '日本語');
+    const next = [...args, '--after', brief.next_cursor];
+    assert.equal(run([...next, '--view', 'brief']).issues[0].id, run(next).issues[0].id);
+  }
+});

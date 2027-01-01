@@ -2,7 +2,7 @@ import { sidePanel } from './side-panel.ts';
 import { outcomePage } from "./outcomes.ts";
 import { projectDirectory } from './project-picker.ts';
 import { roomProject } from '../../records/index.ts';
-import { defaultZone, issueZone, zoneSetting } from './zone.ts';
+import { defaultZone, zoneSetting } from './zone.ts';
 import { escape } from './html.ts';
 import { agentList, roster } from './roster.ts';
 /**
@@ -105,7 +105,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor)
     : baseViewer.boardAvailable ? readHostedLanes(db, route.page === 'projects') : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
-  async function withDirectory(tab:'projects'|'today'|'members',named=selected):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
+  async function withDirectory(tab:'projects'|'today'|'members',named=selected,setting=named===scope?settingRead:undefined):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
     // Issue-only stores may not have installed the optional rooms tables.
     // A page that fails before it awaits the viewer must not leave this read unhandled.
@@ -118,7 +118,7 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     const room = namedRoom ?? (name ? await roomProject(db,name) : null);
     const viewer = await viewerRead;
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
-    const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url,setting:named && named===scope ? await settingRead : undefined});
+    const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url,setting:named ? await setting : undefined});
     const strip = viewer.roomsAvailable ? roster(board,room.current) : undefined;
     return [{...viewer,...side,panelProject:room.current,strip},directory,board];
   }
@@ -210,10 +210,18 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       return view === null ? null : rolePage(view, viewer, tabCounts(composeLanes(reads)));
     }
     case 'issue': {
-      let viewer = baseViewer;
-      const [reads, view, issue, images, zone] = await Promise.all([lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id), viewer.boardAvailable ? issueZone(db,route.id) : undefined]);
+      // The menu and the agents are those of the issue's project, as on the list that led here.
+      const framed = async (): Promise<Viewer> => {
+        if (!baseViewer.boardAvailable) return baseViewer;
+        const [found] = await db.batch([{ sql: 'SELECT project FROM issues WHERE id=coalesce((SELECT issue_id FROM issue_keys WHERE key=?),?)', params: [route.id,route.id] }]);
+        if (!found.rows[0]) return baseViewer;
+        const project = String(found.rows[0].project);
+        const setting = zoneSetting(db, project);
+        const [[viewer], {zone}] = await Promise.all([withDirectory('projects', project, setting), setting]);
+        return {...viewer,zone};
+      };
+      const [viewer, reads, view, issue, images] = await Promise.all([framed(), lanesRead(), readIssueView(db, route.id, actor), doneRead, issueImages?.(route.id)]);
       if (view === null) return null;
-      if (zone) viewer = {...viewer,zone};
       const lanes = composeLanes(reads);
       const top = done !== null && done.id === route.id ? flash(done.kind, issue, done.id, lanes, viewer) : '';
       return issuePage(view, viewer, tabCounts(lanes), top, '', images);

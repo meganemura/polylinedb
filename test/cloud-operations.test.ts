@@ -142,6 +142,22 @@ test('cloud transport runs every operation against signed Worker requests throug
     const inspection = await run({ op: 'claim_show', issue_id: id }); assert.ok('claim' in inspection);
     const claimCommand = { op: 'claim_acquire', issue_id: id, incarnation: inspection.claim.store_incarnation, session_id: crypto.randomUUID(), request_id: crypto.randomUUID(), agent_label: 'Codex' };
     const owner = await run(claimCommand); assert.ok('claim_receipt' in owner);
+    const compact = await run({ op: "list", view: "brief", claimed: true });
+    assert.ok("issues" in compact);
+    const first = compact.issues[0];
+    assert.ok("title" in first);
+    assert.equal(first.title, "edited");
+    assert.equal(first.claim_holder, "Codex");
+    assert.deepEqual(await run({ op: "search", query: "confirmed", count_only: true }),
+      { counts: [{ status: first.status, priority: first.priority, count: 1 }] });
+    for (const [input, damaged] of [
+      [{ view: "brief" }, { ...compact, issues: [{ ...first, title: "界".repeat(41) }] }],
+      [{ view: "brief" }, { ...compact, issues: [{ ...first, claim_holder: undefined }] }],
+      [{ count_only: true }, { counts: [{ status: "open", priority: 1, count: 0 }] }],
+    ]) {
+      await assert.rejects(executeCloudOperation({ origin: "https://issues.example", operation: parseOperation({ op: "list", ...input }),
+        authorize: async () => "secret", fetch: async () => Response.json(damaged) }), { code: "cloud_invalid_response" });
+    }
     const claim_proof = { issue_id: id, incarnation: owner.claim_receipt.incarnation, session_id: owner.claim_receipt.session_id, generation: owner.claim_receipt.generation };
     await assert.rejects(run({ op: 'close', id, expected: 3, force: true, reason: 'Exception' }), { code: 'claim_required' });
     await run({ op: 'close', id, expected: 3, claim_proof });

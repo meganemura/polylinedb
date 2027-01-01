@@ -22,8 +22,9 @@ import { enumeration, handleSchema, id, integer, invalid, issueRow, labels, name
 import type { Comment, Field, Issue, IssueType, Status, StoredComment, Values } from '../store/issue-record.ts';
 import type { SqlExecutor, SqlStatement } from '../store/sql.ts';
 
+import { briefPage, compactSchemas, issueCounts, type BriefPage, type IssueCounts } from '../store/issue-record.ts';
 export type Change = { [K in Field]: { field: K; value: Values[K]; expected: number } }[Field];
-type Filters = { tool?: string; project?: string; status?: Status; type?: IssueType;
+type Filters = { view?: 'brief'; count_only?: boolean; tool?: string; project?: string; status?: Status; type?: IssueType;
   priority?: number; label?: string; after?: string; limit: number };
 // What a post declares about itself; each part is optional, and none of them authorizes anything.
 type Voice = { handle: string; via: string; reply_to: string };
@@ -41,7 +42,7 @@ export type Operation =
   | { op: 'actor' };
 export type SearchMatch = { issue_id: string; excerpt: string } & ({ location: 'body' } | { location: 'comment'; comment_id: string });
 /** show reads the discovery links; an older Worker sends none, so a cloud result may lack them. */
-export type OperationResult = { issue: Issue } | ({ issue: Issue; comments: Comment[]; next_comments_before?: string | null; claim: ClaimInspection } & Partial<Discovery>)
+export type OperationResult = BriefPage | IssueCounts | { issue: Issue } | ({ issue: Issue; comments: Comment[]; next_comments_before?: string | null; claim: ClaimInspection } & Partial<Discovery>)
   | { issues: Issue[]; next_cursor: string | null } | { issues: Issue[]; next_cursor: string | null; matches: SearchMatch[] }
   | { comment: Comment } | { actor: string };
 
@@ -69,7 +70,7 @@ const voiceSchemas = {
 const withLandOrderSchema = { const: true, description: 'Also return land_order: which issues this one lands after and before. It never blocks work.' };
 const objectSchema = (properties: Record<string, unknown>, required: readonly string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const valueSchemas = Object.fromEntries(fields.map((field) => [field, fieldRegistry[field].schema]));
-const filterSchemas = { tool: nameSchema, project: nameSchema, status: fieldRegistry.status.schema,
+const filterSchemas = { ...compactSchemas, tool: nameSchema, project: nameSchema, status: fieldRegistry.status.schema,
   type: fieldRegistry.type.schema, priority: fieldRegistry.priority.schema, label: nameSchema,
   after: idSchema, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 } };
 export const operationSchemas = {
@@ -110,7 +111,13 @@ function parseChange(value: unknown, index: number): Change {
   }
 }
 function parseFilters(input: Record<string, unknown>): Filters {
+  if (input.view !== undefined && input.view !== 'brief') return invalid('view must be brief');
+  if (input.count_only !== undefined && typeof input.count_only !== 'boolean') return invalid('count_only must be boolean');
+  if ((input.view || input.count_only) && (input.with_matches || input.with_land_order))
+    return invalid('Compact reads cannot include matches or land order');
   return {
+    ...(input.view === 'brief' ? {view:'brief'} : {}),
+    ...(input.count_only ? {count_only:true} : {}),
     ...(input.tool === undefined ? {} : { tool: name(input.tool, 'tool') }),
     ...(input.project === undefined ? {} : { project: name(input.project, 'project') }),
     ...(input.status === undefined ? {} : { status: enumeration(input.status, 'status', statuses) }),
@@ -438,18 +445,21 @@ export async function executeOperation(db: SqlExecutor, operation: Operation, by
     case 'reopen': return update(db, operation.id, [{ field: 'status', value: 'open', expected: operation.expected }], caller, {}, operation.claim_proof);
     case 'update': return update(db, operation.id, operation.changes, caller, operation, operation.claim_proof);
     case 'list': case 'search': {
-      const query = operation.tool === undefined ? operation.project === undefined ? issueQueries.list : issueQueries.listByProject
-        : operation.project === undefined ? issueQueries.listByTool
-        : operation.status === undefined ? issueQueries.listByScope
-        : issueQueries.listByStatus;
-      const rows = await db.reads.all(query, {
+      const key = operation.tool === undefined ? operation.project === undefined ? 'list' : 'listByProject'
+        : operation.project === undefined ? 'listByTool'
+        : operation.status === undefined ? 'listByScope' : 'listByStatus';
+      const params = {
         tool: operation.tool ?? null, project: operation.project ?? null,
         status: operation.status ?? null, type: operation.type ?? null,
         priority: operation.priority ?? null, label: operation.label ?? null,
         after: operation.after === undefined ? '' : issueSortKey(operation.after),
-        query: operation.op === 'search' ? operation.query : null, limit: operation.limit + 1,
+        query: operation.op === 'search' ? operation.query : null,
         claimed: operation.op === 'list' && operation.claimed !== undefined ? Number(operation.claimed) : null,
-      });
+      };
+      if (operation.count_only) return issueCounts(await db.reads.all(issueQueries[`${key}Counts`],params));
+      const page = {...params,limit:operation.limit+1};
+      if (operation.view) return briefPage(await db.reads.all(issueQueries[`${key}Brief`],page),operation.limit);
+      const rows = await db.reads.all(issueQueries[key],page);
       const all = rows.map(issueRow);
       const issues = all.slice(0, operation.limit);
       const next_cursor = all.length > operation.limit ? issues[issues.length - 1]?.id ?? null : null;
