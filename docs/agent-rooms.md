@@ -544,7 +544,8 @@ It never creates definitions or changes targets.
 
 Each run pins the public targets branch and uses unauthenticated requests.
 Renames use the last 20 kpi.jsonl rows with matching index.json app commits,
-the everything_on switches and recorded tool versions. The run ID gives UTC
+the everything_on switches and recorded tool versions. The options retain
+the target patch identifier from the index, or patch=none when absent. The run ID gives UTC
 time to the minute. Only freely changeable methods enter the denominator.
 A failed run retains the failure reason even if an individual step passed.
 Coverage uses the last 100 generation.jsonl rows and only top-level

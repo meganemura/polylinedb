@@ -17,7 +17,7 @@ const all={methods:6,fixed_names:2,free_renamable:3,share_of_free:0.75,
   switches:['infer_types','check_templates','check_tests','check_db']};
 const run='2025-12-01T0000Z-bbbbbbb';
 const kpi={run,sigfactory:sha,targets:{app:{status:0,scarp:{version:'1.2',flags:[]},kpi:{version:1,everything_on:all}}}};
-const index=[{run,sigfactory:sha,targets:{app:{status:0,target_commit:pin}}}];
+const index=[{run,sigfactory:sha,targets:{app:{status:0,target_commit:pin,target_patch:'da9bb43d3e5b'}}}];
 
 it('takes only complete test-inclusive measurements and records explicit failure separately',()=>{
   const values=(v:unknown)=>coverageSamples(source,pin,JSON.stringify({...generation,on:{value_coverage},value_coverage:v}),now);
@@ -34,6 +34,9 @@ it('takes only complete test-inclusive measurements and records explicit failure
   const [failure]=renameSamples(source,pin,JSON.stringify(bad),JSON.stringify(meta),now);
   assert.equal(failure.reason,'run failed');
   assert.equal(failure.value,undefined);
+  assert.match(failure.options,/patch=da9bb43d3e5b$/);
+  meta[0].targets.app.target_patch='invalid patch';
+  assert.deepEqual(renameSamples(source,pin,JSON.stringify(bad),JSON.stringify(meta),now),[]);
   assert.deepEqual(renameSamples(source,pin,JSON.stringify(bad),JSON.stringify(index),now),[]);
 });
 
@@ -60,6 +63,7 @@ it('pins source files and preserves metric versions, provenance and retractions 
   assert.equal(await collect(),0);
   const results=sqlite.prepare('SELECT * FROM metric_values ORDER BY metric').all();
   assert.deepEqual(results.map(x=>x.value),[75,66.66]);
+  assert.match(String(results[0].options),/patch=da9bb43d3e5b$/);
   assert.equal(results[1].revision,pin);
   assert.ok(String(results[1].tools).includes(sha));
   sqlite.exec("UPDATE metric_values SET retracted=1,retraction='bad',retracted_by='tester'");

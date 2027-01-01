@@ -26,7 +26,9 @@ export function renameSamples(source:Source,pin:string,lines:string,index:string
           target.kpi.version!==1 || JSON.stringify(k.switches)!==JSON.stringify(switches) ||
           !simple.test(target.scarp?.version??'') || !Array.isArray(target.scarp?.flags) ||
           !target.scarp.flags.every((flag:unknown)=>typeof flag==='string' && /^--[a-z0-9-]+$/.test(flag))) continue;
-      const options=[...switches,...target.scarp.flags].join(' ');
+      const patch=meta.target_patch??'none';
+      if (typeof patch!=='string' || !simple.test(patch)) continue;
+      const options=[...switches,...target.scarp.flags,'patch='+patch].join(' ');
       if (!label(options)) continue;
       const base={subject,measured,revision:meta.target_commit,tools:'sigfactory '+row.sigfactory+' scarp '+target.scarp.version,
         options,evidence:`https://github.com/${source.repository}/blob/${pin}/kpi.jsonl ${row.run} ${app} everything_on`};
