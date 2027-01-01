@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentDisplay, agentFace, agentMenu, crew, roster } from '../src/service/ui/roster.ts';
+import { agentDisplay, agentFace, agentList, cardFaces, crew, roster } from '../src/service/ui/roster.ts';
 
 test('board and roster use explicit signals and a shared activity cutoff', () => {
   const current = { last_check: 100, task: 'check a change' };
@@ -43,7 +43,7 @@ test('the header groups agents by what they wait for, as they wrote it', () => {
   assert.deepEqual([...html.matchAll(/class="face-link still"[^>]*agent=(\w+)/g)].map(match => match[1]),['ci','old','call','lead','free','gone']);
 });
 
-test('each mission lists its own agents and the menu lists all of them by product', () => {
+test('each mission lists its own agents and the list shows all of them by product', () => {
   const at = (name: string, kind: string, seen?: number, standby?: string) => ({ name, kind, seen, standby: standby ?? null, last_check: 200, task: 'Build' });
   const agents = [at('old','claude',1_000), at('new','claude',2_000), at('rest','claude',3_000,'休止中：usage'), at('helper','codex'), at('<x>','odd')];
   const board = { agents, looks: new Map(agents.map(a => [a.name, { kind: a.kind, seen: a.seen }])),
@@ -57,13 +57,21 @@ test('each mission lists its own agents and the menu lists all of them by produc
   assert.doesNotMatch(own,/helper/);
   assert.match(crew(board,'demo','Nobody',100),/<b>x0<\/b> Agents/);
 
-  const menu = agentMenu(board,'demo','Asia/Tokyo','new',100);
-  assert.deepEqual([...menu.matchAll(/<h3[^>]*>([^<]+) <small>(x\d+)/g)].map(match => match[1]+match[2]),['Claudex3','Codexx1','oddx1']);
+  const menu = agentList(board,'demo','Asia/Tokyo',100);
+  assert.deepEqual([...menu.matchAll(/<h2>([^<]+) <small>(x\d+)/g)].map(match => match[1]+match[2]),['Claudex3','Codexx1','oddx1']);
   // The newest comes first, and a paused agent comes last whenever it started.
   assert.deepEqual([...menu.matchAll(/<b>([^<]+)<\/b>/g)].map(match => match[1]),['new','old','rest','helper','&lt;x&gt;']);
-  assert.match(menu,/<small>作業中 · Build<\/small><time>1970-01-01 09:00<\/time>/);
-  assert.match(menu,/<small>作業中 · Below<\/small><time><\/time>/);
+  assert.match(menu,/>Build<\/span><span class="state">作業中<\/span><span class="doing">Build<\/span><small>first seen 1970-01-01 09:00<\/small>/);
+  assert.match(menu,/>Below<\/span>[^]*?<small><\/small>/);
   assert.match(menu,/<li class="resting"><a[^>]*agent=rest"/);
-  assert.match(menu,/agent=new" aria-current="page"/);
-  assert.match(menu,/作業中 · No department/);
+  // Its own words stand without the prefix that only chose the state.
+  assert.match(menu,/休止中<\/span><span class="doing">usage<\/span>/);
+  assert.match(menu,/>No department<\/span>/);
+
+  const card = cardFaces(board,[...agents,at('ci','codex',1,'結果待ち：CI')] as unknown as Parameters<typeof cardFaces>[1],'rest',100);
+  assert.deepEqual([...card.matchAll(/class="faces( \w+)?"><span class="roster-count"><b>(x\d+)<\/b> ([^<]+)/g)].map(match => [match[1],match[2],match[3]]),
+    [[' on','x4','Working'],[undefined,'x1','Waiting'],[' resting','x1','Paused']]);
+  // The leader stays marked in whichever row it stands.
+  assert.match(card,/★<\/span><span class="face-name" aria-hidden="true">rest</);
+  assert.equal(card.split('★').length,2);
 });

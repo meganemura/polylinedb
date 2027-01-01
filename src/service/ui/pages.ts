@@ -75,6 +75,12 @@ function agentsTabs(current: 'now' | 'feed'): string {
   return `<nav class="subtabs" aria-label="Agents views"><a href="/ui/agents"${mark('now')}>Now</a><a href="/ui/activity"${mark('feed')}>Feed</a></nav>`;
 }
 
+/** The agents of one project. The list itself comes from the roster, which orders every other list of them. */
+export function membersPage(list: string, count: number, viewer: Viewer): string {
+  return document({ title: 'Agents', viewer, counts: { today: 0, stuck: 0 }, tab: 'members',
+    body: pageHead('Agents', `${count} in ${escape(viewer.panelProject ?? '')}, by product, the newest first.`) + list });
+}
+
 export function agentsPage(lanes: Lanes, viewer: Viewer): string {
   const locks = lanes.locks.map(lock => `<p class="role-note">${icon('lock', true)} ${escape(holderName(viewer, lock))} holds the main lock for ${escape(shortProject(lock.issue.project))} `
     + `(${idLink(lock.issue.id)}) until ${timeTag(lock.expiresAt, clockTime(lock.expiresAt, viewer.zone))}, so a push to main is under way.</p>`).join('');
@@ -87,8 +93,10 @@ export function agentsPage(lanes: Lanes, viewer: Viewer): string {
     empty: 'Every ready issue has an agent.', foot: lanes.ready.length === 0 ? '' : rest(lanes.ready.length > pageLimit ? `Showing ${pageLimit} of ${lanes.ready.length}.` : `All ${lanes.ready.length} shown. A page lists at most ${pageLimit}.`) });
   const elsewhere = lanes.expired.length + lanes.staleTotal === 0 ? '' : `<p class="role-note">${lanes.expired.length} expired ${plural(lanes.expired.length, 'claim', 'claims')} and ${lanes.staleTotal} started `
     + `${plural(lanes.staleTotal, 'issue', 'issues')} with no live claim are on the <a href="/ui/stuck">Stuck</a> page.</p>`;
-  return document({ title: 'Agents', viewer, counts: tabCounts(lanes), tab: 'agents',
-    body: pageHead('Agents', 'Who holds what, and when each lease ends.') + agentsTabs('now') + locks + `<div class="board">${holding}${readyPanel}</div>` + elsewhere });
+  // On a hosted board Agents names the people, so this page goes by what it lists.
+  const title = viewer.boardAvailable ? 'Claims' : 'Agents';
+  return document({ title, viewer, counts: tabCounts(lanes), tab: 'agents',
+    body: pageHead(title, 'Who holds what, and when each lease ends.') + agentsTabs('now') + locks + `<div class="board">${holding}${readyPanel}</div>` + elsewhere });
 }
 
 const eventWords: Record<string, string> = {

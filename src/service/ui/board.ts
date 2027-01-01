@@ -1,7 +1,7 @@
 import { projectDirectory } from './project-picker.ts';
 import { settingsReturn, sidePanel, type SidePanel } from './side-panel.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
-import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks } from './roster.ts';
+import { visualBoard, agentDisplay, isPaused, agentFace, cardFaces, roster, departmentLinks } from './roster.ts';
 import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { missionReview, reviewStyles } from './mission-review.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
@@ -71,7 +71,11 @@ em{font-style:normal;color:var(--stuck)}.reply{white-space:pre-wrap;padding:12px
 .node .board-row{gap:6px}
 .faces{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .faces svg{display:block}
-.faces.resting{padding:6px 8px;border-radius:8px;background:var(--hair)}
+.faces .roster-count{min-width:76px;font-size:12px}.faces .roster-count b{font-size:inherit}
+.faces:is(.on,.resting){padding:5px 8px;border-radius:8px}
+.faces.on{background:var(--agents-wash);box-shadow:inset 3px 0 var(--agents)}.faces.resting{background:var(--hair)}
+.face-chip.still svg{opacity:.5;filter:saturate(.35)}.face-chip.still:hover svg{opacity:1;filter:none}
+.face-chip .leads{color:var(--you);font-size:12px;line-height:1}
 .resting-people{margin-top:14px;padding:4px 14px 12px;border-radius:10px;background:var(--hair)}
 textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:inherit;resize:vertical;margin:8px 0}
 .node{position:relative;anchor-name:--node;anchor-scope:--node}
@@ -488,19 +492,13 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         <span class="focus">作業中 ${busy.length}人 · 待ち ${blocked.length}人</span>
         ${branches ? `<span class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</span>` : ''}
         ${task ? `<span class="focus">${short(String(task))}</span>` : ''}</span>`;
-      const faces = (group: typeof people, kind = '') => group.length ? `<span class="faces${kind}">`+group.map(a => {
-        const display = agentDisplay(a,cutoff);
-        const icon = agentFace(String(a.name),{...display,label:String(a.name)+' · '+display.label},24,board?.looks.get(String(a.name)));
-        return `<span class="face-chip">${icon}<span class="face-name" aria-hidden="true">${text(a.name)}</span></span>`;
-      }).join('')+'</span>' : '';
-      // People who rest stand one row lower, on gray, and never between the others.
       const awake = people.filter(a=>!isPaused(a));
       const own = jobs.filter(j=>j.role===r.role);
       const hire = manage ? `<a class="hire-link" href="${href}${own.length ? '' : '&amp;hire=1'}#hire">${own.length ? (own[0]!.state==='open' ? '募集中' : '承認待ち')+'の枠を見る' : '＋ メンバーを募集'}</a>` : '';
       if (department !== r.role) return `<li id="dept-${text(r.role)}"><div class="dept"><a href="${href}" class="node${group.length?'':' vacant'}${dormant?' paused':''}">
         <span class="board-row"><b>${text(r.role)}</b>
         <span class="badge${blocked.length?' blocked':''}">${state}</span></span>
-        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${faces(awake)}${faces(resting,' resting')}${preview}</a>${hire}</div>${branches}</li>`;
+        ${dormant && r.signal!=='red' ? '' : signalLabel(r)}${dormant ? resting.map(a=>'<span class="pause-note">'+(resting.length>1 ? '<b>'+text(a.name)+'</b>　' : '')+pauseNote(a)+'</span>').join('') : ''}${cardFaces(board,people,r.leader,cutoff)}${preview}</a>${hire}</div>${branches}</li>`;
       const rootForm = (fields: string) => manage && r.parent===null ? `<form method="post" action="${action}">
         <input type="hidden" name="role" value="${text(r.role)}">
         <input type="hidden" name="previous" value="${text(r.mission)}">${fields}</form>` : '';
@@ -548,7 +546,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   <details class="history"><summary>Overall records</summary>
     <section>登録済み ${agents.length}人　15分以内の操作 ${recent.size}人　部署 ${roles.length}件</section>
     <small>取り組み中・待ちは15分以内に操作があった人です。それ以前の報告と相談は各人の詳細に残ります。</small><nav class="overview">
-    <a href="/ui/agents">Agents and ready work</a><a href="/ui/team">Roles</a><a href="/ui/activity">Activity</a>
+    <a href="/ui/agents">Claims and ready work</a><a href="/ui/team">Roles</a><a href="/ui/activity">Activity</a>
   </nav></details>
   ${events ? `<details class="history"><summary>Retirements and closures (latest ${history.length})</summary><ol>${events}</ol></details>` : ''}
   `,'',panel,strip);

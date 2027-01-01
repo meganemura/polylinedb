@@ -320,6 +320,12 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Agents have a page, and cards group them
+
+- `/ui/members` lists every agent of a project by product, the newest first, with its department, state, own words and when it was first seen. The side menu holds one Agents entry for it in place of the list. Only a person who may write sees either.
+- On a hosted board `/ui/agents` is now titled Claims, since it lists claims and ready issues. Its address and its links stay.
+- A department's card shows its agents in the groups of the header, each named with its count: Working, Waiting for you, Waiting, On call, Free, Not seen and Paused. The leader comes first in its row and has a star. No tool or schema changes.
+
 ### Hosted pages read no tab badges
 
 - The side panel of a hosted board has no badges, so its pages no longer read the lanes that counted them. With a project in the address, the project list, its room and the time zone are read side by side. A project page goes from 22 statements in 6 rounds to 17 in 5. No tool or schema changes.

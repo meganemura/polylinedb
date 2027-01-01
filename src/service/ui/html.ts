@@ -251,11 +251,13 @@ export function pageHead(heading: string, line = ''): string {
   return `<div class="page-head"><h1>${escape(heading)}</h1>${line === '' ? '' : `<p>${line}</p>`}</div>`;
 }
 
-export type Tab = 'today' | 'agents' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects' | 'issues';
+export type Tab = 'today' | 'agents' | 'members' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects' | 'issues';
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
   { key: 'board', href: '/ui/board', label: 'Organization', icon: 'board', lane: null },
+  // Who works here. The Agents tab of an issue-only store lists claims instead.
+  { key: 'members', href: '/ui/members', label: 'Agents', icon: 'agents', lane: null },
   { key: 'rooms', href: '/ui/rooms', label: 'Rooms', icon: 'comment', lane: null },
   { key: 'today', href: '/ui', label: 'Today', icon: 'today', lane: 'you' },
   { key: 'agents', href: '/ui/agents', label: 'Agents', icon: 'agents', lane: 'agents' },
@@ -284,13 +286,13 @@ export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const owner = page.owner ?? page.viewer?.owner ?? [];
   const nav = tabs.filter(({key}) => hosted
-    ? key === 'board' || (key === 'issues' && scope) || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
-    : key !== 'board' && key !== 'rooms' && key !== 'issues').map(tab => {
+    ? key === 'board' || (key === 'issues' && scope) || (key === 'rooms' && rooms) || (key === 'members' && rooms && scope) || key === 'today' || (key === 'projects' && !panel)
+    : key !== 'board' && key !== 'rooms' && key !== 'issues' && key !== 'members').map(tab => {
     const label=hosted && tab.key==="today" ? "Outcomes" : tab.label;
     const count = !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const path = tab.key === 'issues' && scope ? projectHref(null, scope) : hosted && tab.key === 'today' ? '/ui/today' : tab.href;
-    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
+    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'members' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
       ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null || (hosted && tab.key==='today') ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
