@@ -19,7 +19,9 @@ export type DispatchOutcome =
 
 /** human sees every control; agent sees no Dispatch; reader sees no form. The POST handlers check again. */
 export type ViewerRole = 'human' | 'agent' | 'reader';
-export type Viewer = { zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+/** One thing only the owner can settle: a ticket, an agent's question to the owner, or an opening nobody else may approve. */
+export type OwnerItem = { href: string; source: string; text: string; context: string; action: string };
+export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -253,7 +255,7 @@ export type Tab = 'today' | 'agents' | 'team' | 'board' | 'rooms' | 'posts' | 'l
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
-  { key: 'board', href: '/ui/board', label: 'Board', icon: 'board', lane: null },
+  { key: 'board', href: '/ui/board', label: 'Organization', icon: 'board', lane: null },
   { key: 'rooms', href: '/ui/rooms', label: 'Rooms', icon: 'comment', lane: null },
   { key: 'today', href: '/ui', label: 'Today', icon: 'today', lane: 'you' },
   { key: 'agents', href: '/ui/agents', label: 'Agents', icon: 'agents', lane: 'agents' },
@@ -265,16 +267,26 @@ const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; la
 ];
 const roleWords: Record<ViewerRole, string> = { human: 'owner', agent: 'agent', reader: 'reader' };
 
-export function pageHeader(page: { strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+// Nothing waiting leaves no text. The whole list is one link away.
+function ownerList(items: readonly OwnerItem[], project: string): string {
+  if (!items.length) return '';
+  const all = `/ui/today?project=${encodeURIComponent(project)}&tasks=1`;
+  return `<nav class="owner-items" aria-label="Waiting for you"><a class="pending-link" href="${escape(all)}">Waiting for you <b>${items.length}</b></a>
+    <ul>${items.slice(0,5).map(item=>`<li><a href="${escape(item.href)}"><span>${escape(item.text)}</span><small>${escape(item.source)}</small></a></li>`).join('')}</ul>${
+    items.length>5 ? `<a class="more" href="${escape(all)}">Show all ${items.length}</a>` : ''}</nav>`;
+}
+
+export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
   const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : page.tab;
   const scope = page.project ?? page.viewer?.panelProject;
   const panel = page.panel ?? page.viewer?.panel ?? '';
+  const owner = page.owner ?? page.viewer?.owner ?? [];
   const nav = tabs.filter(({key}) => hosted
     ? key === 'board' || (key === 'rooms' && rooms) || key === 'today' || (key === 'projects' && !panel)
     : key !== 'board' && key !== 'rooms').map(tab => {
-    const label=hosted && tab.key==="today" ? "成果" : tab.label;
+    const label=hosted && tab.key==="today" ? "Outcomes" : tab.label;
     const count = !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const path = hosted && tab.key === 'today' ? '/ui/today' : tab.href;
@@ -285,17 +297,17 @@ export function pageHeader(page: { strip?: string; panel?: string; project?: str
   }).join('');
   const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
   const who = page.viewer ? `<span class="who">${page.viewer.labels.has(page.viewer.actor.id) ? `<b>${escape(person(page.viewer, page.viewer.actor.id))}</b> ` : ''}${roleWords[page.viewer.role]}</span>` : '';
-  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Board' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
+  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="ナビゲーション" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰</label>' : ''}
+${hosted ? '<input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">☰'+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${who}
 ${plus}
 </header>
-${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${panel}</aside>`:''}`;
+${hosted?`<aside class="side-panel" id="side-panel" data-project="${escape(scope ?? '')}">${brand}${links}${scope&&!panel.includes('class="project-picker"')?`<p class="scope">${escape(scope)}</p>`:''}${scope?ownerList(owner,scope):''}${panel}</aside>`:''}`;
 }
 
 export function pageHeadMetadata(title: string, dark = false): string {

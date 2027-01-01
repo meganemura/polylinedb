@@ -81,11 +81,11 @@ function request(where: string, params: Params): Statement {
           'ロール「'||c.role||'」のミッションを見直してください。上の「'||p.role||'」'||
           CASE ${outcome} WHEN 'changed' THEN 'のミッションが変わりました。' WHEN 'kept' THEN 'は変更なしと答えました。' ELSE 'からの見直しの依頼です。' END||
           coalesce('理由：'||${reason}||'。','')||char(10)||
-          '作業の区切りで pd_run の mission_reviews を読み、上からのミッションといまの状況を合わせて考え、team_mission_review で1回だけ答えてください。変えないなら keep、変えるなら propose です。任されている範囲は広がりません。'
+          '作業の区切りで pd_run の mission_reviews を読み、上からのミッションといまの状況を合わせて考え、team_mission_review で1回だけ答えてください。変えないなら keep、変えるなら propose です。この道具が見えないときは、request_update の declined が「変更なし」の答えになります。任されている範囲は広がりません。'
         ELSE 'Review the mission of role "'||c.role||'". Role "'||p.role||'" above it '||
           CASE ${outcome} WHEN 'changed' THEN 'has a new mission.' WHEN 'kept' THEN 'keeps its mission.' ELSE 'asks for a review.' END||
           coalesce(' Reason: '||${reason}||'.','')||char(10)||
-          'At your next break read mission_reviews in pd_run, weigh the missions above against the current state, and answer once with team_mission_review: keep, or propose a new text. This widens no permission.' END,
+          'At your next break read mission_reviews in pd_run, weigh the missions above against the current state, and answer once with team_mission_review: keep, or propose a new text. If you do not see that tool, request_update with declined answers that the mission stays. This widens no permission.' END,
         ?,'break'
       FROM room_messages m JOIN board_roles p ON p.project=m.project AND m.topic=${topicOf('p.role')}
         JOIN board_roles c ON c.project=p.project AND c.parent=p.role
@@ -96,14 +96,16 @@ function request(where: string, params: Params): Statement {
 
 // The request looks for the record by its key. A batch that wrote no record asks nobody.
 export function passDown(project: string, key: string): Statement[] {
-  return [request('m.send_key IN (?,?,?)',['mission-answer:'+key,'mission-change:'+key,'mission-ask:'+key]),...deliverReviews(project)];
+  return [request('m.send_key IN (?,?,?)',['mission-answer:'+key,'mission-change:'+key,'mission-ask:'+key]),...deliverReviews(project,false)];
 }
 
 // Puts each open request, or its draft, in the inbox of the one leader who has
 // to act, and closes every other copy. Whatever changes a leader runs this in the
 // same batch. Else the former leader keeps a request it may no longer answer, and
 // the new one never hears of it. With no working leader the last copy stays.
-export function deliverReviews(project: string): Statement[] {
+// A copy that its reader declined without the right to answer comes back only when
+// a leader changes, since an answer elsewhere gives that reader no new right.
+export function deliverReviews(project: string, leaderChanged = true): Statement[] {
   const current = `WITH RECURSIVE ${responders}, current(message,role,reader) AS (
       SELECT coalesce(r.proposal,r.review),r.role,s.agent FROM (
         SELECT b.role,b.parent,${openReview('b')} AS review,${proposalFor(openReview('b'))} AS proposal FROM board_roles b WHERE b.project=?) r
@@ -127,13 +129,20 @@ export function deliverReviews(project: string): Statement[] {
       INSERT INTO room_delivery(project,room,message,reader,addressed,state)
       SELECT ?,'#help',message,reader,1,'delivered' FROM current WHERE reader IS NOT NULL
       ON CONFLICT(message,reader) DO UPDATE SET addressed=1,state='delivered',expected=NULL,read_at=NULL
-        WHERE room_delivery.state IS NULL OR room_delivery.state NOT IN ('delivered','started')`,
+        WHERE room_delivery.state IS NULL OR room_delivery.state NOT IN ('delivered','started'${leaderChanged ? '' : ",'declined'"})`,
     params: [...scope,project],
   }];
 }
 
 const lineage = `lineage(role) AS (SELECT ? UNION SELECT r.parent FROM board_roles r JOIN lineage l ON r.role=l.role WHERE r.project=? AND r.parent IS NOT NULL)`;
 const leads = 'SELECT role FROM current_managers WHERE project=? AND actor=? AND session_id=?';
+
+// Whether a session, bound as actor and session ID, may answer the review or the
+// draft in row m. An agent can hold a copy that its session cannot answer: it
+// registered again under its name, or it left the role and nobody took over.
+export const mayAnswer = (m: string) => `EXISTS (WITH RECURSIVE line(role) AS (SELECT substr(${m}.topic,16)
+    UNION SELECT r.parent FROM board_roles r JOIN line l ON r.role=l.role WHERE r.project=${m}.project AND r.parent IS NOT NULL)
+  SELECT 1 FROM current_managers c JOIN line l ON l.role=c.role WHERE c.project=${m}.project AND c.actor=? AND c.session_id=?)`;
 
 // The owner's words as an agent reported them, and when they were said.
 export type Approval = { words: string; at: number };
@@ -257,7 +266,30 @@ export async function requireAnswered(db: DB, agent: number, messages: readonly 
     params: [agent,JSON.stringify(messages)],
   }]);
   if (open.rows.length) throw conflict('Answer mission review #'+open.rows.map(r=>r.message).join(', #')+
-    ' with team_mission_review (keep or propose), or approve a draft with team_role_update. That closes the request.');
+    ' with team_mission_review (keep or propose), or approve a draft with team_role_update. That closes the request.'+
+    ' Without those tools, or if this session may not answer, use request_update with declined: it keeps the mission, or closes only your copy.');
+}
+
+// Declining a review or a draft says that the mission stays, so the round goes on.
+// From a session that may not answer, it closes that agent's copy and records
+// nothing, and the review stays open for the leaders above. The statements follow
+// the update of the deliveries in its batch, and do nothing if it changed none.
+export async function keepDeclined(db: DB, project: string, who: Principal, agent: number, messages: readonly number[]): Promise<Statement[]> {
+  const reviews = "project=? AND id IN (SELECT value FROM json_each(?)) AND send_key GLOB 'mission-[rp]*'";
+  const named = [project,JSON.stringify(messages)];
+  const [found] = await db.batch([{sql:`SELECT id FROM room_messages WHERE ${reviews} ORDER BY id`,params:named}]);
+  if (!found.rows.length) return [];
+  const key = crypto.randomUUID()+':';
+  return [{
+    sql: `INSERT INTO room_messages(project,room,topic,reply_to,kind,send_key,writer,body,sent_at,urgency)
+      SELECT m.project,'#help',m.topic,m.review,'notice','mission-answer:'||?||m.id,?,
+        json_object('outcome','kept','round',${askedRound('b')}),?,'break'
+      FROM (SELECT id,project,topic,CASE WHEN send_key GLOB 'mission-proposal:*' THEN CAST(substr(send_key,18) AS INTEGER) ELSE id END AS review
+          FROM room_messages WHERE ${reviews}) m
+        JOIN board_roles b ON b.project=m.project AND m.topic=${topicOf('b.role')}
+      WHERE changes()>0 AND ${openReview('b')}=m.review AND ${mayAnswer('m')} RETURNING substr(topic,16) AS role`,
+    params: [key,agent,Date.now(),...named,who.actor,who.session],
+  },...found.rows.flatMap(row=>passDown(project,key+row.id))];
 }
 
 type Review = { action: string; role?: string; message?: number; mission?: string; reason?: string };
@@ -309,7 +341,7 @@ export async function missionReview(db: DB, project: string, who: Principal, id:
       record(role.role,'mission-answer:',role.review,{outcome:'kept',reason:input.reason},
         `EXISTS (SELECT 1 FROM lineage WHERE role IN (${leads}))`,own),
       ...passDown(project,key)]);
-    if (!saved.rows.length) throw conflict('Only the leader of '+role.role+' or of a role above it can answer, in the session that joined.');
+    if (!saved.rows.length) throw conflict('Only the leader of '+role.role+' or of a role above it can answer, in the session that joined. To close your copy, use request_update with declined.');
     return {action:'keep',role:role.role,asked:asked.rows.map(r=>r.role)};
   }
 

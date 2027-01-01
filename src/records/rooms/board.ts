@@ -18,11 +18,13 @@ const leads = `SELECT l.role FROM board_leads l JOIN board_members m
   WHERE m.project=? AND m.actor=? AND m.session_id=?`;
 
 
-export async function joinRole(db: DB, project: string, who: Principal, role: string, id: number) {
+export async function joinRole(db: DB, project: string, who: Principal, role: string, id: number, job: number | null = null) {
+  // A named job admits its one member, so a join that came first leaves nothing to join.
   const [, , result] = await db.batch([{
     sql: `INSERT INTO board_members(project,role,agent,actor,session_id)
-      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? AND ? NOT IN (SELECT agent FROM retired_agents) ON CONFLICT DO NOTHING RETURNING joined`,
-    params: [id,who.actor,who.session,project,role,id],
+      SELECT project,role,?,?,? FROM board_roles WHERE project=? AND role=? AND ? NOT IN (SELECT agent FROM retired_agents)
+        AND (? IS NULL OR EXISTS(SELECT 1 FROM staffing_jobs WHERE id=? AND state='open')) ON CONFLICT DO NOTHING RETURNING joined`,
+    params: [id,who.actor,who.session,project,role,id,job,job],
   }, {
     sql: `UPDATE staffing_jobs SET state='filled' WHERE project=? AND role=? AND state='open' AND changes()=1`,
     params:[project,role],

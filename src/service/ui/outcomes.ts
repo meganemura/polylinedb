@@ -101,23 +101,23 @@ export async function outcomePage(db:SqlExecutor,viewer:Viewer,key:string,curren
     const {lead,details}=missionParts(roles.get(role)!.mission);
     // A mission written as one paragraph has no short line to lead with.
     const mission=!lead ? '' : details.length || lead.length<=60 ? missionBlock(roles.get(role)!.mission)
-      : '<div class="mission"><details><summary>ミッション</summary>'+missionDetails([lead])+'</details></div>';
+      : '<div class="mission"><details><summary>Mission</summary>'+missionDetails([lead])+'</details></div>';
     const reports=rows.map(r=>`<div class="report">${r.current_report?'':'<small>担当・ミッション変更前</small>'}<h3>${escape(String(r.progress))}</h3><p>${linkText(String(r.evidence),issues)}</p>
       ${r.target ? '<small>100%の基準　'+escape(String(r.target))+'</small><br>' : ''}<small>申告　${escape(fullTime(Number(r.reported)/1000,zone))}</small></div>`);
     const below=children(role).map(node).join('');
     return `<li><section id="outcome-${order.indexOf(role)}"><h2><span class="sign" aria-hidden="true">${sign[0]}</span><a href="${board(role)}">${escape(role)}</a></h2>
       <p class="standing">${roles.get(role)!.parent===null?'全体 · ':''}${sign[1]}${percent===null?'':' · <b>'+percent+'%</b>'} · ${escape(note)}</p>
       ${mission}${reports[0]??'<p>まだ報告なし</p>'}
-      ${reports.length>1?'<details class="earlier"><summary>これより前の報告　'+(reports.length-1)+'件</summary>'+reports.slice(1).join('')+'</details>':''}
+      ${reports.length>1?'<details class="earlier"><summary>Earlier reports · '+(reports.length-1)+'</summary>'+reports.slice(1).join('')+'</details>':''}
       ${last?.target ? '<small>前回の100%の基準　'+escape(String(last.target))+'</small>' : ''}</section>${below?'<ul>'+below+'</ul>':''}</li>`;
   }
   const tree=children(null).map(node).join('');
   const tab=(seven:boolean,label:string)=>`<a href="${href}${seven?'&amp;days=7':''}"${week===seven?' aria-current="page"':''}>${label}</a>`;
-  return document({title:'成果',viewer,tab:'today',counts:{today:0,stuck:0},
-    body:`<style>${missionStyles}</style><div class="outcomes" lang="ja"><header><h1>成果</h1><nav aria-label="集計期間">${tab(false,'今日 '+today)}${tab(true,'7日間')}</nav></header>
-      ${tree ? `<ul class="bars" aria-label="部署ごとの達成率">${bars}</ul>
+  return document({title:'Outcomes',viewer,tab:'today',counts:{today:0,stuck:0},
+    body:`<style>${missionStyles}</style><div class="outcomes" lang="ja"><header><h1>Outcomes</h1><nav aria-label="Period">${tab(false,'Today '+today)}${tab(true,'7 days')}</nav></header>
+      ${tree ? `<ul class="bars" aria-label="Progress by department">${bars}</ul>
       <p><small>達成率は各部署の自己申告です。100%の基準は部署ごとに違うので、部署どうしは比べられません。</small></p>
       <ul class="outcome-tree">${tree}</ul>` : '<p>まだ報告なし</p>'}
-      <p><a href="${href}&amp;tasks=1">判断と完了の操作一覧</a></p></div>`,
+      </div>`,
     footer:'部署ごとの自己申告 · '+escape(zoneLabel(zone))});
 }

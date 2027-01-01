@@ -34,5 +34,5 @@ export const missionStyles = `
 export function missionBlock(value: unknown): string {
   const {lead,details} = missionParts(value);
   return `<div class="mission"><p class="lead">${escape(lead)}</p>
-    ${details.length ? '<details><summary>ミッションの詳細</summary>'+missionDetails(details)+'</details>' : ''}</div>`;
+    ${details.length ? '<details><summary>Mission details</summary>'+missionDetails(details)+'</details>' : ''}</div>`;
 }

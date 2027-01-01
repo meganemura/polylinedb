@@ -129,8 +129,7 @@ it('asks each role once per round and passes an unchanged mission down',async t=
 
   // The message cannot be closed without an answer.
   assert.match(await build('request_update',{message:mine.message,state:'done'},true),/Answer mission review/);
-  assert.match(await build('request_update',{message:mine.message,state:'declined'},true),/Answer mission review/);
-  assert.match(await build('request_update',{messages:[mine.message],state:'done'},true),/Answer mission review/);
+  assert.match(await build('request_update',{messages:[mine.message],state:'done'},true),/Answer mission review.*declined/);
   assert.match(await build('check',{finished:true,done_messages:[mine.message]},true),/Answer mission review/);
   await build('request_update',{message:mine.message,state:'started',expected:Date.now()+60000});
 
@@ -400,4 +399,85 @@ it('registers the mission that the owner approved in a conversation of the top r
   assert.equal(mission().mission,'Lead HQ');
   assert.match(await html('HQ'),/変更あり<\/b> · オーナー · /);
   assert.doesNotMatch(await html('Build'),/rootMission/);
+});
+
+// Names an issue that the session does not hold, which is refused while a request waits.
+const nextWork = async (call: (name: string, args: Record<string,unknown>) => Promise<any>) => {
+  const {issue} = await call('create',{session_id:undefined,tool:'test',prefix:'tt',request_id:randomUUID(),body:'Work'});
+  return {task:issue.id+': start'};
+};
+
+it('takes a declined review or draft as no change, for a leader without the review tool',async t=>{
+  const {chief,build,docs,parser,review,html,sqlite} = await team(t);
+  const work = await nextWork(chief);
+  const asked = await chief('team_mission_review',{action:'ask',role:'HQ'});
+  assert.equal(asked.asked.length,2);
+  const {message} = await review(build);
+  assert.match((await build('inbox')).messages[0].body,/request_update の declined/);
+  assert.match(await build('check',work,true),/requests_waiting/);
+  sqlite.prepare(`INSERT INTO room_messages(project,room,reply_to,kind,send_key,writer,body,sent_at,urgency)
+    SELECT project,'#help',?,'notice','a-reply',id,'Yes',1,'break' FROM agent_tags WHERE name='build'`).run(message);
+  assert.match(await build('check',work,true),/requests_waiting/,'a reply asks nobody below');
+
+  // One request that cannot change leaves the review open too.
+  const foreign = (await review(docs)).message;
+  assert.match(await build('request_update',{messages:[message,foreign],state:'declined'},true),/request_conflict/);
+  assert.equal((await review(build)).message,message);
+  assert.equal(await review(parser),undefined);
+
+  const {message:plain} = await chief('send',{room:'general',kind:'request',mentions:['build'],body:'Look'});
+  await build('inbox');
+  const declined = await build('request_update',{messages:[plain,message],state:'declined'});
+  assert.deepEqual([declined.state,declined.missions_kept],['declined',['Build']]);
+  await build('request_update',{message,state:'declined'},true);
+  assert.ok(await review(parser),'the answer asks the next level');
+  assert.match(await html('HQ'),/回答 1 \/ 3/);
+  await build('check',work);
+
+  await docs('team_mission_review',{action:'propose',message:foreign,mission:'Write less',reason:'Shorter'});
+  const [draft] = (await chief('inbox')).messages.filter((m: any)=>m.kind==='request');
+  assert.match(await chief('check',work,true),/requests_waiting/);
+  assert.deepEqual((await chief('request_update',{message:draft.id,state:'declined'})).missions_kept,['Docs']);
+  await chief('check',work);
+  assert.match(await html('HQ'),/回答 2 \/ 3/);
+  assert.equal((await chief('request_update',{message:draft.id,state:'declined'},true)).includes('request_conflict'),true);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM room_messages WHERE send_key GLOB 'mission-answer:*'").get()!.n,2);
+});
+
+it('does not hold up a leader whose new session may not answer',async t=>{
+  const {chief,build,docs,register,parser,review} = await team(t);
+  const work = await nextWork(chief);
+  await chief('team_mission_review',{action:'ask',role:'HQ'});
+  const {message} = await review(build);
+  const again = await register('build');
+  await again('inbox');
+  await again('check',work);
+  await again('check',{task:'Nothing'});
+  assert.match(await again('team_mission_review',{action:'keep',message,reason:'Fine'},true),/declined/);
+  const closed = await again('request_update',{message,state:'declined'});
+  assert.deepEqual(closed.missions_kept,[]);
+  assert.equal((await again('pd_run')).requests.length,0);
+  assert.equal(await review(parser),undefined,'nobody answered');
+  assert.deepEqual((await chief('pd_run')).mission_reviews_below.map((r: any)=>[r.role,r.message]).filter((r: any)=>r[0]==='Build'),[['Build',message]]);
+  await docs('team_mission_review',{action:'keep',message:(await review(docs)).message,reason:'Fine'});
+  assert.equal((await again('pd_run')).requests.length,0,'an answer elsewhere does not bring it back');
+  assert.deepEqual((await chief('team_mission_review',{action:'keep',message,reason:'For Build'})).asked,['Parser']);
+});
+
+it('lets a former leader go on when no leader above works',async t=>{
+  const {chief,build,register,parser,review,sqlite} = await team(t);
+  const work = await nextWork(chief);
+  await chief('team_mission_review',{action:'ask',role:'HQ'});
+  const {message} = await review(build);
+  await build('inbox');
+  sqlite.exec("UPDATE agent_tags SET status=char(10)||'休止中：使用量を待つ' WHERE name='chief'");
+  sqlite.exec("DELETE FROM board_members WHERE role='Build'");
+  assert.ok(openCopies(sqlite).includes('Build:build'));
+  await build('check',work);
+  assert.deepEqual((await build('request_update',{message,state:'declined'})).missions_kept,[]);
+  assert.equal(await review(parser),undefined);
+  const next = await register('next');
+  await next('team_role_join',{role:'Build'});
+  assert.equal((await review(next)).message,message,'whoever takes the role over is asked');
+  assert.ok(openCopies(sqlite).includes('Build:next'));
 });

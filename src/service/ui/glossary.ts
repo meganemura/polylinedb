@@ -40,10 +40,10 @@ export function glossary(rows: readonly Record<string,unknown>[], current: strin
     return `<details><summary><b>${escape(term.name)}</b>${status}
       <span class="excerpt">${escape(excerpt)}</span></summary>
       <div class="definition"><p>${escape(term.body)}</p>
-      ${links ? `<nav aria-label="関連語"><small>関連語</small>${links}</nav>` : ''}</div></details>`;
+      ${links ? `<nav aria-label="Related terms"><small>Related terms</small>${links}</nav>` : ''}</div></details>`;
   }).join('');
   return `<section id="glossary" aria-labelledby="glossary-title">
-    <div class="board-row"><h2 id="glossary-title">用語集 <small>${terms.length}件</small></h2>
+    <div class="board-row"><h2 id="glossary-title">Glossary <small>${terms.length}</small></h2>
     <form method="get" action="/ui/board#glossary" role="search">
       <input type="hidden" name="project" value="${escape(current)}">
       <input type="search" name="q" value="${escape(query)}" aria-label="用語と本文を検索" placeholder="用語と本文を検索">
