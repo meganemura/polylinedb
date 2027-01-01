@@ -393,13 +393,15 @@ export function projectsPage(projects: readonly ProjectSummary[][], more: boolea
 }
 
 const projectStatuses = ['open', 'in_progress', 'deferred', 'closed'] as const;
-export function projectPage(page: { departments?: readonly string[]; tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
+export function projectPage(page: { floor?: boolean; departments?: readonly string[]; tools: string[]; tool: string | null; project: string; filters: ProjectFilters; issues: readonly ProjectIssue[]; more: boolean; closed: readonly Issue[] }, viewer: Viewer, counts: TabCounts): string {
   const now = page.filters;
   const href = (change: { [K in keyof ProjectFilters]: ProjectFilters[K] | undefined }, tool = page.tool) => {
     const next = { ...now, ...change };
     const params = new URLSearchParams();
     for (const name of ['status', 'label', 'priority', 'work', 'agent', 'department', 'words'] as const) if (next[name] !== undefined) params.set(name, String(next[name]));
     if (next.newest) params.set('order', 'updated');
+    // Without this the address of the whole list is the address of the floor.
+    if (page.floor && tool === null && [...params.keys()].every(name => name === 'department')) params.set('view','list');
     const query = params.toString();
     return `${projectHref(tool, page.project)}${query === '' ? '' : `?${query}`}`;
   };
@@ -416,7 +418,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const words = (name: 'agent' | 'words', label: string, hint: string) => `<div class="field"><label for="if-${name}">${label}</label><input id="if-${name}" type="search" name="${name}" maxlength="256" value="${escape(now[name] ?? '')}" placeholder="${hint}" autocapitalize="none" spellcheck="false"></div>`;
   const kept = (name: 'status' | 'label') => now[name] === undefined ? '' : `<input type="hidden" name="${name}" value="${escape(now[name])}">`;
   // The form holds what the links above cannot list, and carries the chosen links along.
-  const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${kept('status')}${kept('label')}`
+  const narrow = `<form class="filters" action="${escape(projectHref(page.tool, page.project))}" method="get">${page.floor ? '<input type="hidden" name="view" value="list">' : ''}${kept('status')}${kept('label')}`
     + choice('priority', 'Priority', [['', 'Any'], ...[0, 1, 2, 3, 4].map(value => [String(value), `P${value}`] as const)], now.priority === undefined ? '' : String(now.priority))
     + choice('work', 'Work', [['', 'Any'], ['claimed', 'In progress by an agent'], ['waiting', 'Waiting on another issue'], ['free', 'Free to take']], now.work ?? '')
     + (page.departments?.length || now.department ? choice('department', 'Department', [['', 'Any'], ...[...new Set([...page.departments ?? [], ...now.department ? [now.department] : []])].map(name => [escape(name), escape(name)] as const)], escape(now.department ?? '')) : '')
@@ -427,7 +429,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const workWords = { claimed: 'in progress by an agent', waiting: 'waiting on another issue', free: 'free to take' } as const;
   const chosen = [now.label, now.priority === undefined ? undefined : `P${now.priority}`, now.work && workWords[now.work], now.agent, now.department, now.words && `“${now.words}”`, now.newest && 'newest update first'].filter(Boolean);
   const more = `<details class="filter-box"><summary class="btn sm ghost">More filters${chosen.length === 0 ? '' : escape(`: ${chosen.join(' · ')}`)}</summary>${marks}${narrow}</details>`
-    + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}">Clear filters</a></div>`);
+    + (Object.keys(now).length === 0 ? '' : `<div class="filter"><a href="${escape(projectHref(page.tool, page.project))}${page.floor ? '?view=list' : ''}">Clear filters</a></div>`);
   const rows = page.issues.map(row => {
     const notes = [
       ...(page.tool === null ? [escape(row.issue.tool)] : []),
@@ -446,7 +448,7 @@ export function projectPage(page: { departments?: readonly string[]; tools: stri
   const create = !canWrite(viewer) ? '' : target === undefined ? 'Choose a tool above to create an issue in this project.'
     : `<a class="btn sm" href="/ui/new?project=${encodeURIComponent(`${target}\n${page.project}`)}">${icon('plus', true)}New issue here</a>`;
   return document({ title: page.project, viewer, counts, tab: 'issues',
-    body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="/ui/projects">${icon('back', true)}Projects</a></nav>`
+    body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="${page.floor ? escape(projectHref(null, page.project)) : '/ui/projects'}">${icon('back', true)}${page.floor ? 'Issues' : 'Projects'}</a></nav>`
       + pageHead(page.project, `${escape(page.tool ?? "All tools")} · unfinished issues, then the latest closed`) + tools + states + more + `<div class="board">${list}${closed}</div><p class="closing">${create}</p>` });
 }
 

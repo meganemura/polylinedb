@@ -26,7 +26,7 @@ function store() {
       VALUES(?,?,'pd',?,?,?,'task',2,?,?,'a',?,'a',?,?)`).run(id,String(next).padStart(6,'0'),project,body,status,JSON.stringify(labels),at(40),at(updated),closed === null ? null : at(closed),closed === null ? null : 'a');
     return id;
   };
-  return {sqlite,issue,read:(options = {}) => floor(db as never,'key','shop',{now,...options})};
+  return {sqlite,issue,read:async(options = {}) => (await floor(db as never,'key','shop',{now,...options}))!};
 }
 
 it('puts an issue where its state says, and a stopped one on the bench with the day it stopped',async()=>{
@@ -34,8 +34,8 @@ it('puts an issue where its state says, and a stopped one on the bench with the 
   issue('# Not begun'); issue('Left alone',{status:'in_progress',updated:3}); issue('Put off',{status:'deferred',updated:15});
   issue('Closed',{status:'closed',closed:2}); issue('Long closed',{status:'closed',closed:9}); issue('Elsewhere',{project:'other'});
   const boxes = await read();
-  assert.deepEqual(boxes.map(box=>[box.title,box.stage,box.stopped === null ? null : (now-box.stopped)/day]),
-    [['Not begun','waiting',null],['Left alone','bench',3],['Put off','bench',15],['Closed','done',null]]);
+  assert.deepEqual(boxes.map(box=>[box.text,box.stage,box.stopped === null ? null : (now-box.stopped)/day]),
+    [['# Not begun','waiting',null],['Left alone','bench',3],['Put off','bench',15],['Closed','done',null]]);
 });
 
 it('holds a closed issue back until its repository has a newer release, however long ago it closed',async()=>{
@@ -43,7 +43,7 @@ it('holds a closed issue back until its repository has a newer release, however 
   issue('Before the release',{status:'closed',closed:21,labels}); issue('After it',{status:'closed',closed:19,labels});
   issue('No release known',{status:'closed',closed:1,labels:['repo:a/notes']});
   const at20 = new Map([['a/app',now-20*day]]);
-  assert.deepEqual((await read({released:at20})).map(box=>[box.title,box.stage]),[['After it','release'],['No release known','done']]);
+  assert.deepEqual((await read({released:at20})).map(box=>[box.text,box.stage]),[['After it','release'],['No release known','done']]);
   assert.deepEqual((await read({released:new Map([['a/app',now]]),doneFor:30*day})).map(box=>box.stage),['done','done','done']);
 });
 
@@ -75,4 +75,10 @@ it('gives a held issue to the department its holder works in, until the lease en
   const seen = async (ahead: number) => (await read({now:now+ahead})).map(box=>[box.stage,box.holder,box.department]);
   assert.deepEqual(await seen(0),[['bench','painter','Owner Screens']]);
   assert.deepEqual(await seen(61_000),[['waiting',null,'Types']]);
+});
+
+it('answers nothing in a store without the department tables',async()=>{
+  const {sqlite,read} = store();
+  sqlite.exec('DROP TABLE issue_departments');
+  assert.equal(await read(),null);
 });

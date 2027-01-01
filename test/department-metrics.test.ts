@@ -137,7 +137,8 @@ it('numbers the present departments and refuses calls before the tables are ther
   const issues = '/ui/projects/'+encodeURIComponent(project);
   assert.doesNotMatch(await get(issues),/name="department"/,'no filter that could only answer nothing');
   sqlite.exec(load('metrics'));
-  assert.match(await get(issues),/name="department"/);
+  assert.match(await get(issues+'?view=list'),/name="department"/);
+  assert.match(await get(issues),/class="floor"/);
   assert.deepEqual(sqlite.prepare('SELECT d.name,p.name AS parent,d.closed FROM departments d LEFT JOIN departments p ON p.id=d.parent ORDER BY d.id').all().map(row=>({...row})),
     [['HQ',null],['Types','HQ'],['Trust','HQ'],['Tools','HQ']].map(([name,parent])=>({name,parent,closed:null})));
 });
@@ -286,7 +287,7 @@ it('orders the issues of a department inside one priority and keeps every change
   assert.deepEqual(await page(),[urgent,c,a,b],'a repeated press does not turn the order back');
   await post({raise:c,above:urgent,role:'Types'});
   assert.deepEqual(await order(),[urgent,c,a,b],'the place never passes a priority');
-  const filtered = /href="([^"]+\?department=Types)"/.exec(await get(types))![1]!;
+  const filtered = /href="([^"]+\?view=list&amp;department=Types)"/.exec(await get(types))![1]!.replace('&amp;','&');
   const found = (path: string) => get(path).then(html=>[...new Set([...html.split('Recently closed')[0]!.matchAll(/href="\/ui\/i\/(pd-\d+)/g)].map(match=>match[1]))]);
   assert.deepEqual(await found(filtered),[urgent,c,a,b]);
   assert.deepEqual(await found(filtered.replace('=Types','=Nowhere')),[]);

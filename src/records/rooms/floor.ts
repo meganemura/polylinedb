@@ -3,11 +3,14 @@
  * users, done. It reads and decides nothing else: what a box looks like belongs to the page.
  */
 import type { SqlExecutor } from '../store/sql.ts';
+import { metricsMissing } from './metrics.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 export type Stage = 'waiting' | 'bench' | 'release' | 'done';
 export type Box = {
-  id: string; title: string; priority: number; stage: Stage; department: string | null;
+  id: string;
+  /** The start of the text, title first. */
+  text: string; priority: number; stage: Stage; department: string | null;
   holder: string | null;
   /** When work on a box that is on the bench stopped, in milliseconds. Null while someone holds it. */
   stopped: number | null;
@@ -27,25 +30,27 @@ const repository = 'repo:';
 const slug = (name: string) => name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu,'-');
 const time = (value: unknown) => value === null || value === undefined ? null : Date.parse(String(value));
 
-/** project is the board's key and current the name its issues carry. Needs migrations/metrics.sql. */
-export async function floor(db: DB, project: string, current: string, {released = new Map(),doneFor = week,now = Date.now()}: FloorOptions = {}): Promise<Box[]> {
+/** project is the board's key and current the name its issues carry. Null while migrations/metrics.sql is missing. */
+export async function floor(db: DB, project: string, current: string, {released = new Map(),doneFor = week,now = Date.now()}: FloorOptions = {}): Promise<Box[] | null> {
   // The oldest closing that can still matter: one in sight, or one that waits for the next release.
   const since = Math.min(now-doneFor,...released.values());
-  const [departments,rows] = await db.batch([
+  const read = await db.batch([
     {sql:'SELECT name FROM departments WHERE project=? AND closed IS NULL ORDER BY id',params:[project]},
     {sql:`WITH held(issue,name) AS (
         SELECT c.issue_id,s.name FROM issue_claims c JOIN memory_store_identity d ON d.singleton=1 AND d.incarnation=c.incarnation
         JOIN agent_sessions s ON s.project=? AND s.actor=c.actor AND s.session_id=c.session_id
         WHERE c.released_at IS NULL AND c.expires_at>?
       )
-      SELECT coalesce(k.key,i.id) AS id,substr(i.body,1,160) AS body,i.priority,i.status,i.labels_json,i.updated_at,i.closed_at,
+      SELECT coalesce(k.key,i.id) AS id,substr(i.body,1,400) AS body,i.priority,i.status,i.labels_json,i.updated_at,i.closed_at,
         h.name AS holder,o.name AS placed,(SELECT m.role FROM agent_tags a JOIN board_members m ON m.project=a.project AND m.agent=a.id
           WHERE a.project=? AND a.name=h.name ORDER BY m.joined DESC LIMIT 1) AS working
       FROM issues i LEFT JOIN issue_keys k ON k.issue_id=i.id AND k.current=1 LEFT JOIN held h ON h.issue=i.id
       LEFT JOIN issue_departments p ON p.issue=i.id LEFT JOIN departments o ON o.id=p.department AND o.closed IS NULL
       WHERE i.project=? AND (i.status<>'closed' OR i.closed_at>=?)
       ORDER BY i.priority,p.position IS NULL,p.position,i.sort_key`,params:[project,Math.floor(now/1000),project,current,new Date(since).toISOString()]},
-  ]);
+  ]).catch(error => { if (metricsMissing(error)) return null; throw error; });
+  if (!read) return null;
+  const [departments,rows] = read as [typeof read[number],typeof read[number]];
   const bySlug = new Map(departments.rows.map(row => [slug(String(row.name)),String(row.name)]));
   return rows.rows.flatMap((row): Box[] => {
     const labels = JSON.parse(String(row.labels_json)) as string[];
@@ -56,7 +61,7 @@ export async function floor(db: DB, project: string, current: string, {released 
     const stage: Stage = closed !== null ? last !== undefined && closed>last ? 'release' : 'done'
       : holder !== null || row.status === 'in_progress' || row.status === 'deferred' ? 'bench' : 'waiting';
     if (stage === 'done' && closed!<now-doneFor) return [];
-    return [{id:String(row.id),title:String(row.body).split('\n',1)[0]!.replace(/^#+\s*/,''),priority:Number(row.priority),stage,
+    return [{id:String(row.id),text:String(row.body),priority:Number(row.priority),stage,
       department:department === null ? null : String(department),holder,stopped:stage === 'bench' && holder === null ? time(row.updated_at) : null,closed}];
   });
 }

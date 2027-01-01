@@ -5,11 +5,12 @@ import { roomProject } from '../../records/index.ts';
 import { defaultZone, zoneSetting } from './zone.ts';
 import { escape } from './html.ts';
 import { agentList, roster } from './roster.ts';
+import { floorPage } from './floor.ts';
 /**
  * The /ui entry: maps a route to its reads, renders the page, and adds the page headers (ETag, CSP by hash). GET never writes.
  * POST routes go to writes.ts. Access, origin checks, and Server-Timing belong to the Worker entry.
  */
-import { departmentIssueIds, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
+import { departmentIssueIds, floor, followProject, executeOperation, parseOperation, PolylinedbError, postHandles, postProjects, projectClosedIssues, projectIssues, projectTools, recentProjects, projectSummaries, type Actor, type Issue, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { pageScript, speculationRules } from './assets.ts';
 import { flash } from './brief.ts';
@@ -170,6 +171,17 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     }
     case 'project': {
       const {department} = route.filters;
+      // The floor is the first look. Any filter but a department, and the list the reader asks for, keep the rows.
+      const asked = Object.keys(route.filters), list = url.searchParams.get('view') === 'list';
+      const frame = withDirectory('projects', route.project), numberedRead = departmentIssueIds(db,'','').then(ids => ids !== null, () => false);
+      if (baseViewer.roomsAvailable && route.tool === null && !list && asked.every(name => name === 'department')) {
+        frame.catch(() => {});
+        const [known,tables] = await Promise.all([roomProject(db,route.project).catch(() => null),numberedRead]);
+        if (known && tables) {
+          const [[viewer,,board],reads,boxes] = await Promise.all([frame,lanesRead(),floor(db,known.key,known.current)]);
+          if (board?.roles.length && boxes) return floorPage({boxes,board,project:known.current,department,releases:false},viewer,tabCounts(composeLanes(reads)));
+        }
+      }
       const chosen = async (project: string) => {
         if (department === undefined) return undefined;
         // A department that is gone, or a store without departments, has no issue to show.
@@ -181,11 +193,10 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
       // A rename moves all tools and keeps old names one hop from the current name.
       // Only look up a move for an empty project, not an empty filtered result.
       // The list of departments narrows nothing until the store holds the department of an issue, and no name answers null then.
-      const [[viewer,,board], reads, original, numbered] = await Promise.all([withDirectory('projects', route.project), lanesRead(), read(route.project),
-        departmentIssueIds(db,'','').then(ids => ids !== null, () => false)]);
+      const [[viewer,,board], reads, original, numbered] = await Promise.all([frame, lanesRead(), read(route.project), numberedRead]);
       const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
       const [issues, closed, tools] = moved === undefined ? original : await read(moved);
-      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, filters: route.filters, departments: numbered ? board?.roles.map(row => String(row.role)) ?? [] : [],
+      return projectPage({ floor: numbered && !!board?.roles.length && !!viewer.roomsAvailable, tools, tool: route.tool, project: moved ?? route.project, filters: route.filters, departments: numbered ? board?.roles.map(row => String(row.role)) ?? [] : [],
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {
