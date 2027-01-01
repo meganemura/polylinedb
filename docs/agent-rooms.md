@@ -661,7 +661,8 @@ identify a read, unfinished request. Verify its outcome before marking it done.
 The prefix 休止中： declares a pause. Follow it with the start time, who
 decided it and what resumes it. Board, Rooms and Projects then show 休止中
 for the member even with open requests. A role whose members are all paused
-shows 休止中 with that text after the active roles. With some paused, it shows
+shows 休止中 with each member's text after the active roles. A reported 🔴
+keeps its label and its place at the front. With some paused, it shows
 their number. The next check with a task clears the pause.
 A member that stopped without warning cannot write this. A leader above every
 role it holds records it with team_relief using action pause, member and

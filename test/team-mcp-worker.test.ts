@@ -1816,7 +1816,7 @@ describe('agent rooms over authenticated MCP', () => {
   });
 
   it('shows a declared pause apart from standby until work resumes', async t => {
-    const {root,register,approve,html} = await retirementFixture(t);
+    const {root,register,approve,html,sqlite} = await retirementFixture(t);
     const one = await register('one');
     const two = await register('two');
     await approve('Alpha','HQ');
@@ -1842,6 +1842,16 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(page,/class="node paused"/);
     assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
     assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
+    assert.match(page,/<b>one<\/b>　08:12/);
+    assert.match(page,/<b>two<\/b>　使用量/);
+    assert.doesNotMatch(page,/🔴 判断待ち/);
+    // An open decision is still shown, ahead of the roles that go on.
+    sqlite.prepare("UPDATE board_roles SET mission='Ship' WHERE role='Alpha'").run();
+    await one('check',{signal_role:'Alpha',signal:'red',progress:'Stopped',evidence:'None',need:'Continue or close'});
+    const asked = await html();
+    assert.equal(await badge('Alpha'),'休止中');
+    assert.match(asked,/🔴 判断待ち/);
+    assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
     assert.equal(await badge('Alpha'),'休止中 1人 · 取り組み中 1人');
