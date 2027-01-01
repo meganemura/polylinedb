@@ -277,7 +277,13 @@ it('routes a ready label through successive department names without editing the
   assert.equal(await department(),'Types');
   sqlite.exec(load('department-renames'));
   await chief('team_role_update',{role:'Types',new_name:'First Name'});
-  await chief('team_role_update',{role:'First Name',new_name:'Syntax'});
+  await chief('team_role_update',{role:'First Name',new_name:'Build_Team'});
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run('["ready","role:build_team"]',id);
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  await chief('team_role_update',{role:'Build_Team',new_name:'Syntax'});
+  assert.equal(await department(),'Syntax');
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run(labels,id);
   assert.equal(await department(),'Syntax');
   assert.equal((await chief('check',{finished:true})).issue,undefined);
   assert.equal((await typist('check',{finished:true})).issue,id);

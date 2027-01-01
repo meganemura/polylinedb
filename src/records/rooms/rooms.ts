@@ -38,7 +38,7 @@ async function readyForRole(db: Pick<SqlExecutor,'batch'>, scope: WorkScope) {
     sql: `WITH membership AS (SELECT role,project FROM board_members
       WHERE project=? AND actor=? AND session_id=?), assignments(label) AS (
       SELECT 'role:' || lower(replace(role,' ','-')) FROM membership
-      UNION ALL SELECT 'role:' || (a.value->>0) FROM membership m JOIN json_each(?) a ON m.role=(a.value->>1)
+      UNION ALL SELECT 'role:' || lower(replace(a.value->>0,' ','-')) FROM membership m JOIN json_each(?) a ON m.role=(a.value->>1)
     )
     SELECT i.id FROM issues i
     WHERE EXISTS (SELECT 1 FROM assignments) AND i.project=? AND i.status='open'

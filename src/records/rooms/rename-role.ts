@@ -27,6 +27,10 @@ export function formerLabels(rows:readonly Record<string,unknown>[]) {
     const key=slug(String(row.former)),name=String(row.name);
     if (!live.has(key)) candidates.set(key,candidates.has(key) && candidates.get(key)!==name ? null : name);
   }
+  // check historically replaced spaces only. Keep those spellings for unambiguous names.
+  for (const row of rows) if (row.former && candidates.get(slug(String(row.former)))===row.name) {
+    candidates.set(String(row.former),String(row.name));
+  }
   return [...candidates].filter((entry):entry is [string,string]=>entry[1]!==null);
 }
 
