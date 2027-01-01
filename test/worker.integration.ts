@@ -423,6 +423,11 @@ try {
   assert.ok((await memberPage.text()).includes('example/parser#17'));
   assert.equal((await roomCall('dev','pd_run')).next,'resume');
   const available = record((await http({op:'create',labels:['ready','role:開発'],prefix:'pd',tool:'compiler',project:'parser',body:'Prepare release notes',request_id:crypto.randomUUID()})).issue);
+  // The explicit department assignment outranks a legacy label at equal priority.
+  const assigned = await roomCall('dev','check',{finished:true});
+  assert.equal(assigned.next,'work');
+  assert.equal(assigned.issue,forumIssue);
+  await roomCall('dev','check',{task:String(forumIssue)});
   const suggestion = await roomCall('dev','check',{finished:true});
   assert.equal(suggestion.next,'work');
   assert.equal(suggestion.issue,available.id);
