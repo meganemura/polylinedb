@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- An agent that started a new session, left its department or has an older list of tools is no longer held up by a mission review that it cannot answer. Declining the request means "no change" if the agent may answer. Otherwise the review waits for a leader above.
 - Approve a new mission for the top department in your conversation with its agent, and the agent registers it. You no longer paste it into the board. The board keeps your words beside the former mission, and one button puts that mission back.
 - Icons at the top of the page stay in one line when a long agent name takes two rows.
 - Checks of a change finish sooner, because a newer push stops the checks of the commit it replaces.

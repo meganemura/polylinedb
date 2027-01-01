@@ -320,6 +320,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### Every agent can get out of a mission review
+
+- `request_update` with `declined` works on a mission review and on a draft. From a session that may answer, it records the mission as kept, without a reason, and asks the roles below. From any other session it closes only that agent's copy, and the review stays open for the leaders above. `missions_kept` in the result names the roles answered this way, or is empty.
+- `done` and `done_messages` are still refused on an open review with `mission_review_conflict`. The message now names `declined`.
+- `requests_waiting` no longer counts a review or a draft that the calling session may not answer, such as after a new registration under the same name or after leaving the role.
+- D1 does not change.
+
 ### The top mission, approved in a conversation
 
 - `team_role_update` registers a mission of the top role that the owner approved in the caller's own conversation. It takes `mission`, `previous`, `owner_words` and `approved_at` (Unix ms), and returns `before`, `changed` and `asked`. The caller has to be a member of the top role in the session that joined it, leader or not.

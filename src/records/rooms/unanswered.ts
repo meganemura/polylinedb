@@ -4,6 +4,7 @@
 // and every way to answer stay open, or a refusal would stop the answer itself.
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
+import { mayAnswer } from './mission-review.ts';
 
 type Db = Pick<SqlExecutor,'batch'>;
 type Who = { actor: string; session: string };
@@ -32,18 +33,19 @@ async function requireAnswers(db: Db, who: Who, now: number): Promise<void> {
     // A reply answers a request, as the board counts it. A start answers it
     // until its own estimate passes, and then only a new state does. A mission
     // review reaches the roles below through its state, so a reply is not enough.
+    // A review or a draft that this session may not answer holds up nobody.
     sql:`SELECT m.id,(SELECT name FROM agent_tags WHERE id=m.writer) AS writer,
         coalesce((SELECT current_name FROM room_projects WHERE project=m.project),m.project) AS project
       FROM agent_sessions s JOIN agent_tags a USING(project,name)
       JOIN room_delivery d ON d.reader=a.id JOIN room_messages m ON m.id=d.message
       WHERE s.actor=? AND s.session_id=? AND a.id NOT IN (SELECT agent FROM retired_agents)
-        AND m.kind='request' AND d.addressed=1 AND (
+        AND m.kind='request' AND d.addressed=1 AND (m.send_key NOT GLOB 'mission-[rp]*' OR ${mayAnswer('m')}) AND (
           (d.state='started' AND d.expected<?) OR
           (d.state='delivered' AND (d.read_at IS NOT NULL OR m.urgency='now' OR m.sent_at<?)
             AND (m.send_key GLOB 'mission-review:*'
               OR NOT EXISTS(SELECT 1 FROM room_messages r WHERE r.reply_to=m.id AND r.writer=a.id))))
       ORDER BY m.urgency<>'now',m.id`,
-    params:[who.actor,who.session,now,now-grace],
+    params:[who.actor,who.session,who.actor,who.session,now,now-grace],
   }]);
   const count = open.rows.length;
   if (!count) return;
