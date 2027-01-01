@@ -24,7 +24,7 @@ export { requireAnswersForClaim } from './unanswered.ts';
 export { launches, pressLaunch, resendLaunch, settleLaunch, withdrawJob } from './launch.ts';
 export type { LaunchSent } from './launch.ts';
 export { countStandings, followedMetrics, setTarget } from './metrics.ts';
-export type { Followed, Standing } from './metrics.ts';
+export type { Followed, Point, Standing } from './metrics.ts';
 export { departmentIssueIds, offeredIssues, raiseIssue, assignIssues } from './department-issues.ts';
 import { roomSession, unreadCounts, summary } from './rooms.ts';
 
