@@ -263,12 +263,101 @@ it('leaves a role out of the count when it was added after the round',async t=>{
   assert.match(await html('HQ'),/回答 3 \/ 3/);
 });
 
-it('lets a leader finish the request of a role that was merged away',async t=>{
-  const {chief,build,review} = await team(t);
+const openCopies = (sqlite: DatabaseSync) => sqlite.prepare(`SELECT substr(m.topic,16) AS role,a.name FROM room_delivery d JOIN room_messages m ON m.id=d.message
+  JOIN agent_tags a ON a.id=d.reader WHERE m.topic GLOB 'mission-review:*' AND d.state IN ('delivered','started') ORDER BY 1,2`).all().map(r=>r.role+':'+r.name);
+
+it('asks the moved roles when a merge passes over an answer that is still open',async t=>{
+  const {chief,build,docs,parser,review,html,sqlite} = await team(t);
+  await chief('team_mission_review',{action:'ask',role:'HQ'});
+  await docs('team_mission_review',{action:'keep',message:(await review(docs)).message,reason:'Fine'});
+  await docs('team_reorganize',{source:'Build',destination:'Docs',action:'merge',reason:'Not mine'},true);
+  assert.deepEqual(openCopies(sqlite),['Build:build'],'a refused merge asks nobody');
+  await build('inbox');
+  await chief('team_reorganize',{source:'Build',destination:'Docs',action:'merge',reason:'One team'});
+  assert.deepEqual(openCopies(sqlite),['Parser:parser'],'the request of the merged role left the inbox');
+  assert.match(await html('HQ'),/回答 1 \/ 2/);
+  const last = await review(parser);
+  assert.deepEqual(last.missions_above.map((m: any)=>m.role),['HQ','Docs']);
+  await parser('team_mission_review',{action:'keep',message:last.message,reason:'Fine'});
+  assert.match(await html('HQ'),/回答 2 \/ 2 · <b>そろいました/);
+});
+
+it('waits for the new parent after a merge, and asks a moved role once per round',async t=>{
+  for (const answered of [false,true]) {
+    const {chief,build,docs,parser,review,html,sqlite} = await team(t);
+    await chief('team_mission_review',{action:'ask',role:'HQ'});
+    if (answered) {
+      await build('team_mission_review',{action:'keep',message:(await review(build)).message,reason:'Fine'});
+      await parser('team_mission_review',{action:'keep',message:(await review(parser)).message,reason:'Fine'});
+    }
+    await chief('team_reorganize',{source:'Build',destination:'Docs',action:'merge',reason:'One team'});
+    assert.deepEqual(openCopies(sqlite),['Docs:docs']);
+    const kept = await docs('team_mission_review',{action:'keep',message:(await review(docs)).message,reason:'Fine'});
+    assert.deepEqual(kept.asked,answered ? [] : ['Parser']);
+    if (!answered) await parser('team_mission_review',{action:'keep',message:(await review(parser)).message,reason:'Fine'});
+    assert.match(await html('HQ'),/回答 2 \/ 2 · <b>そろいました/);
+  }
+});
+
+it('asks a role that the round left out when a merge moves waiting roles below it',async t=>{
+  const {chief,docs,parser,register,post,html,review,sqlite} = await team(t);
+  await chief('team_mission_review',{action:'ask',role:'HQ'});
+  await docs('team_mission_review',{action:'keep',message:(await review(docs)).message,reason:'Fine'});
+  const later = await register('later');
+  const {id} = await chief('team_role_define',{role:'Later',parent:'HQ',purpose:'New',mission:'Lead Later'});
+  assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+  await later('team_role_join',{role:'Later'});
+  await chief('team_reorganize',{source:'Build',destination:'Later',action:'merge',reason:'New team'});
+  assert.deepEqual(openCopies(sqlite),['Later:later']);
+  assert.match(await html('HQ'),/回答 1 \/ 3/);
+  await later('team_mission_review',{action:'keep',message:(await review(later)).message,reason:'Fine'});
+  await parser('team_mission_review',{action:'keep',message:(await review(parser)).message,reason:'Fine'});
+  assert.match(await html('HQ'),/回答 3 \/ 3/);
+});
+
+it('moves an open request to whoever has to answer it now',async t=>{
+  const {chief,build,register,review,html,sqlite} = await team(t);
+  const next = await register('next');
+  await next('team_role_join',{role:'Build'});
   await chief('team_mission_review',{action:'ask',role:'HQ'});
   const {message} = await review(build);
   await build('inbox');
-  await chief('team_reorganize',{source:'Build',destination:'Docs',action:'merge',reason:'One team'});
-  assert.equal(await review(build),undefined);
-  await build('request_update',{message,state:'done'});
+  await build('request_update',{message,state:'started',expected:Date.now()+60000});
+  const reader = () => openCopies(sqlite).find(r=>r.startsWith('Build:'));
+
+  await chief('team_leader_set',{role:'Build',member:'next'});
+  assert.equal(reader(),'Build:next');
+  assert.equal((await build('pd_run')).requests.length,0,'the former leader has nothing to close');
+  assert.deepEqual((await next('inbox')).messages.filter((m: any)=>m.kind==='request').map((m: any)=>m.id),[message]);
+  assert.match(await html('Build'),/next の回答待ち/);
+
+  await chief('team_leader_set',{role:'Build',member:'build'});
+  assert.equal(reader(),'Build:build','a copy that came back is open again');
+  await chief('team_relief',{action:'pause',member:'build',reason:'Out of usage'});
+  assert.equal(reader(),'Build:chief');
+  await chief('team_leader_set',{role:'Build',member:'next'});
+  await chief('team_reorganize',{source:'Build',destination:'Docs',action:'transfer',member:'build',reason:'Help there'});
+  await chief('team_reorganize',{source:'Build',destination:'Docs',action:'transfer',member:'next',reason:'Help there'});
+  assert.equal(reader(),'Build:chief','nobody is left in the role');
+  await next('team_role_join',{role:'Build'});
+  assert.equal(reader(),'Build:next');
+  await chief('team_retire',{member:'next',reason:'Done',pending:'decline'});
+  assert.equal(reader(),'Build:chief');
+  await chief('team_mission_review',{action:'keep',message,reason:'Fine'});
+  assert.equal(reader(),undefined);
+});
+
+it('hands an open request and an open draft to a successor',async t=>{
+  const {chief,build,register,review,sqlite} = await team(t);
+  const next = await register('next');
+  await chief('team_mission_review',{action:'ask',role:'HQ'});
+  const {message} = await review(build);
+  await build('team_relief',{action:'offer',member:'build',role:'Build',successor:'next',reason:'Out of usage'});
+  await next('team_relief',{action:'accept',relieve:'build',role:'Build'});
+  assert.ok(openCopies(sqlite).includes('Build:next'));
+  const draft = await next('team_mission_review',{action:'propose',message,mission:'Smaller',reason:'Try'});
+  assert.equal(draft.sent_to,'chief');
+  const top = await register('top');
+  await top('team_role_join',{role:'HQ'});
+  assert.equal((await top('pd_run')).requests.length,0);
 });

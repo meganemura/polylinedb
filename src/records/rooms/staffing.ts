@@ -1,4 +1,4 @@
-import { reviewContext } from './mission-review.ts';
+import { askAfterMerge, askRoles, deliverReviews, missionReviews, reviewContext } from './mission-review.ts';
 import { missionText } from './root-mission.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
@@ -266,6 +266,11 @@ export async function reorganize(db: DB, project: string, who: Principal, source
   reason: string, member?: string) {
   const token = crypto.randomUUID();
   const guard = 'EXISTS(SELECT 1 FROM team_moves WHERE token=?)';
+  // Which roles the merge has to ask follows from the reviews and the hierarchy.
+  // The stamp refuses the move when either changed after they were read.
+  const stamp = `(SELECT count(*) FROM team_moves WHERE project=?)||':'||(SELECT count(*) FROM room_messages WHERE project=? AND topic GLOB 'mission-review:*')`;
+  const [seen] = await db.batch([{sql:`SELECT ${stamp} AS stamp`,params:[project,project]}]);
+  const ask = member ? null : askAfterMerge(await missionReviews(db,project),source,destination);
   const [result] = await db.batch([{
     sql:`WITH RECURSIVE tree(manager,role) AS (
         SELECT c.joined,r.role FROM board_roles r JOIN current_managers c ON c.project=r.project AND r.parent=c.role
@@ -278,9 +283,10 @@ export async function reorganize(db: DB, project: string, who: Principal, source
       SELECT ?,?,?,?,?,?,a.id,? FROM agent_sessions s JOIN agent_tags a USING(project,name)
       WHERE s.project=? AND s.actor=? AND s.session_id=? AND EXISTS(SELECT 1 FROM tree x JOIN tree y USING(manager) WHERE x.role=? AND y.role=?) AND ? NOT IN below
       AND (? IS NULL OR EXISTS(SELECT 1 FROM board_members m JOIN agent_tags t ON t.id=m.agent
-        WHERE m.project=? AND m.role=? AND t.name=?)) RETURNING source,destination,member`,
+        WHERE m.project=? AND m.role=? AND t.name=?)) AND ${stamp}=? RETURNING source,destination,member`,
     params:[project,who.actor,who.session,project,source,project,token,project,source,destination,member ?? null,
-      reason,Date.now(),project,who.actor,who.session,source,destination,destination,member ?? null,project,source,member ?? null],
+      reason,Date.now(),project,who.actor,who.session,source,destination,destination,member ?? null,project,source,member ?? null,
+      project,project,seen.rows[0].stamp as string],
   },{
     sql:`INSERT INTO board_members(project,role,agent,actor,session_id)
       SELECT m.project,?,m.agent,m.actor,m.session_id FROM board_members m JOIN agent_tags a ON a.id=m.agent
@@ -304,7 +310,8 @@ export async function reorganize(db: DB, project: string, who: Principal, source
     {sql:`UPDATE staffing_jobs SET state='retired' WHERE project=? AND (role=? OR parent=?) AND state IN ('pending','open') AND ${guard}`,
       params:[project,source,source,token]},
     {sql:`DELETE FROM board_roles WHERE project=? AND role=? AND ${guard}`,params:[project,source,token]},
-  ]]);
+    ...ask ? [askRoles(project,token,ask.record,ask.roles)] : [],
+  ],...deliverReviews(project)]);
   if (!result.rows.length) throw conflict();
   return result.rows[0];
 }

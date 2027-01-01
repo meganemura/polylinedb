@@ -12,6 +12,8 @@ import { PolylinedbError } from '../store/errors.ts';
 //   mission-ask:<key>                a leader asked for a review without a change
 // The last three are records. A record has a JSON body and no reader, and it is
 // what asks the roles below. An unanswered request is replaced by a newer one.
+// A record without a request starts a round, and its id names the round. An answer
+// carries that id on, so a role that moves keeps its place in the round.
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Statement = Parameters<DB['batch']>[0][number];
@@ -27,6 +29,11 @@ const openReview = (r: string) => `(SELECT q.id FROM room_messages q
   AND NOT EXISTS (SELECT 1 FROM room_messages s WHERE s.project=q.project AND s.topic=q.topic AND s.reply_to=q.id))`;
 const proposalFor = (review: string) => `(SELECT max(p.id) FROM room_messages p JOIN room_messages v ON v.id=${review}
   WHERE p.project=v.project AND p.topic=v.topic AND p.send_key GLOB 'mission-proposal:'||v.id||':*')`;
+
+// The round of a record, and the round that the latest request of a role belongs to.
+const roundOf = (m: string) => `coalesce(json_extract(${m}.body,'$.round'),${m}.id)`;
+const askedRound = (r: string) => `(SELECT ${roundOf('k')} FROM room_messages k WHERE k.id=(SELECT CAST(substr(send_key,16) AS INTEGER) FROM room_messages
+  WHERE id=(SELECT max(id) FROM room_messages WHERE project=${r}.project AND topic=${topicOf(r+'.role')} AND send_key GLOB 'mission-review:*')))`;
 
 // A vacant role, or one whose leader is paused, is reviewed by the nearest
 // leader above that works. Without this, one stopped role would end the round.
@@ -52,19 +59,20 @@ export function changeRecord(change: { project: string; role: string; key: strin
       INSERT INTO room_messages(project,room,topic,reply_to,kind,send_key,writer,body,sent_at,urgency)
       SELECT project,'#help',${topicOf('role')},review,'notice',
         CASE WHEN review IS NULL THEN 'mission-change:' ELSE 'mission-answer:' END||?,writer,
-        json_object('outcome','changed','reason',?,'before',mission,'after',?,'owner',?),?,'break'
-      FROM (SELECT b.*,${openReview('b')} AS review,${change.writer} AS writer FROM board_roles b WHERE b.project=? AND b.role=?)
+        json_object('outcome','changed','reason',?,'before',mission,'after',?,'owner',?,
+          'round',CASE WHEN review IS NOT NULL THEN round END),?,'break'
+      FROM (SELECT b.*,${openReview('b')} AS review,${askedRound('b')} AS round,${change.writer} AS writer FROM board_roles b WHERE b.project=? AND b.role=?)
       WHERE writer IS NOT NULL AND mission IS NOT ? AND ${change.guard}`,
     params: [...change.cteParams ?? [],change.key,change.reason ?? null,change.mission,Number(!!change.owner),Date.now(),
       ...change.writerParams,change.project,change.role,change.mission,...change.guardParams],
   };
 }
 
-// Every statement looks for the record by its key. A batch that wrote no record asks nobody.
-export function passDown(project: string, key: string): Statement[] {
-  const keys = ['mission-answer:'+key,'mission-change:'+key,'mission-ask:'+key];
+// Asks the children of the role that wrote the record. After a kept mission, a
+// child that the same round already asked, before it moved here, is not asked again.
+function request(where: string, params: Params): Statement {
   const reason = "json_extract(m.body,'$.reason')", outcome = "json_extract(m.body,'$.outcome')";
-  return [{
+  return {
     sql: `INSERT INTO room_messages(project,room,topic,kind,send_key,writer,body,sent_at,urgency)
       SELECT c.project,'#help',${topicOf('c.role')},'request','mission-review:'||m.id||':'||c.role,m.writer,
         CASE WHEN ${japanese('c.project')} THEN
@@ -76,34 +84,50 @@ export function passDown(project: string, key: string): Statement[] {
           CASE ${outcome} WHEN 'changed' THEN 'has a new mission.' WHEN 'kept' THEN 'keeps its mission.' ELSE 'asks for a review.' END||
           coalesce(' Reason: '||${reason}||'.','')||char(10)||
           'At your next break read mission_reviews in pd_run, weigh the missions above against the current state, and answer once with team_mission_review: keep, or propose a new text. This widens no permission.' END,
-        m.sent_at,'break'
+        ?,'break'
       FROM room_messages m JOIN board_roles p ON p.project=m.project AND m.topic=${topicOf('p.role')}
         JOIN board_roles c ON c.project=p.project AND c.parent=p.role
-      WHERE m.send_key IN (?,?,?) RETURNING substr(topic,16) AS role`,
-    params: keys,
-  },{
-    sql: `WITH RECURSIVE ${responders}
-      INSERT INTO room_delivery(project,room,message,reader,addressed,state)
-      SELECT q.project,q.room,q.id,s.agent,1,'delivered' FROM room_messages m CROSS JOIN responders s
-        JOIN room_messages q ON q.send_key='mission-review:'||m.id||':'||s.role
-      WHERE m.send_key IN (?,?,?)`,
-    params: [project,project,project,...keys],
-  },closeSettled(project)];
+      WHERE (${outcome}='changed' OR ${askedRound('c')} IS NOT ${roundOf('m')}) AND ${where} RETURNING substr(topic,16) AS role`,
+    params: [Date.now(),...params],
+  };
 }
 
-// A delivery stays open only while its reader has to act. One that a newer
-// request replaced goes back to no state, as a sender's withdrawal does.
-function closeSettled(project: string): Statement {
-  return {
-    sql: `UPDATE room_delivery SET expected=NULL,state=(SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM room_messages n
-          WHERE n.project=m.project AND n.topic=m.topic AND n.id>m.id AND n.send_key GLOB 'mission-review:*') THEN 'done' END
-        FROM room_messages m WHERE m.id=room_delivery.message)
-      WHERE project=? AND state IN ('delivered','started') AND message IN (
-        SELECT m.id FROM room_messages m JOIN board_roles b ON b.project=m.project AND m.topic=${topicOf('b.role')}
-        WHERE b.project=? AND m.kind='request'
-          AND m.id IS NOT coalesce(${proposalFor(openReview('b'))},${openReview('b')}))`,
-    params: [project,project],
-  };
+// The request looks for the record by its key. A batch that wrote no record asks nobody.
+export function passDown(project: string, key: string): Statement[] {
+  return [request('m.send_key IN (?,?,?)',['mission-answer:'+key,'mission-change:'+key,'mission-ask:'+key]),...deliverReviews(project)];
+}
+
+// Puts each open request, or its draft, in the inbox of the one leader who has
+// to act, and closes every other copy. Whatever changes a leader runs this in the
+// same batch. Else the former leader keeps a request it may no longer answer, and
+// the new one never hears of it. With no working leader the last copy stays.
+export function deliverReviews(project: string): Statement[] {
+  const current = `WITH RECURSIVE ${responders}, current(message,role,reader) AS (
+      SELECT coalesce(r.proposal,r.review),r.role,s.agent FROM (
+        SELECT b.role,b.parent,${openReview('b')} AS review,${proposalFor(openReview('b'))} AS proposal FROM board_roles b WHERE b.project=?) r
+      LEFT JOIN responders s ON s.role=CASE WHEN r.proposal IS NULL THEN r.role ELSE r.parent END
+      WHERE r.review IS NOT NULL)`;
+  const scope = [project,project,project,project];
+  return [{
+    // Done means the reader acted. A copy that a newer request replaced, or that
+    // moved to another leader, goes back to no state, as a withdrawal does.
+    sql: `${current}
+      UPDATE room_delivery SET expected=NULL,state=(SELECT CASE WHEN m.id NOT IN (SELECT message FROM current)
+            AND EXISTS (SELECT 1 FROM board_roles b WHERE b.project=m.project AND m.topic=${topicOf('b.role')})
+            AND NOT EXISTS (SELECT 1 FROM room_messages n WHERE n.project=m.project AND n.topic=m.topic AND n.id>m.id AND n.send_key GLOB 'mission-review:*')
+          THEN 'done' END FROM room_messages m WHERE m.id=room_delivery.message)
+      WHERE project=? AND state IN ('delivered','started')
+        AND message IN (SELECT id FROM room_messages WHERE project=? AND kind='request' AND topic GLOB 'mission-review:*')
+        AND NOT EXISTS (SELECT 1 FROM current c WHERE c.message=room_delivery.message AND coalesce(c.reader,room_delivery.reader)=room_delivery.reader)`,
+    params: [...scope,project,project],
+  },{
+    sql: `${current}
+      INSERT INTO room_delivery(project,room,message,reader,addressed,state)
+      SELECT ?,'#help',message,reader,1,'delivered' FROM current WHERE reader IS NOT NULL
+      ON CONFLICT(message,reader) DO UPDATE SET addressed=1,state='delivered',expected=NULL,read_at=NULL
+        WHERE room_delivery.state IS NULL OR room_delivery.state NOT IN ('delivered','started')`,
+    params: [...scope,project],
+  }];
 }
 
 const lineage = `lineage(role) AS (SELECT ? UNION SELECT r.parent FROM board_roles r JOIN lineage l ON r.role=l.role WHERE r.project=? AND r.parent IS NOT NULL)`;
@@ -114,8 +138,8 @@ export type ReviewRow = {
   // The open request, its draft if there is one, and who has to act on it.
   review: number | null; proposal: number | null; asked: number | null; waiting_for: string[];
   last: { outcome: 'changed' | 'kept'; reason: string | null; before: string | null; after: string | null; at: number; by: string | null } | null;
-  // The record that last asked the roles below, and the record that last asked this role.
-  record: number | null; cause: number | null;
+  // The record that last asked the roles below, its round, and the round in which this role was last asked.
+  record: number | null; round: number | null; asked_round: number | null;
 };
 
 // Who was asked and who answered follows from the log. There is no stored round to fall out of step.
@@ -123,15 +147,16 @@ export async function missionReviews(db: DB, project: string): Promise<ReviewRow
   const [result] = await db.batch([{
     sql: `SELECT b.role,b.parent,b.mission,a.name AS leader,
         coalesce(a.status,'') GLOB char(10)||'休止中[：:]*' AS paused,
-        CAST(substr(q.send_key,16) AS INTEGER) AS cause,q.sent_at AS asked,
+        ${askedRound('b')} AS asked_round,q.sent_at AS asked,
         ${openReview('b')} AS review,${proposalFor(openReview('b'))} AS proposal,
-        (SELECT max(id) FROM room_messages WHERE project=b.project AND topic=${topicOf('b.role')} AND ${records}) AS record,
+        k.id AS record,CASE WHEN k.id IS NOT NULL THEN ${roundOf('k')} END AS round,
         last.body AS last,last.sent_at AS answered_at,w.name AS writer,
         (SELECT json_group_array(t.name) FROM room_delivery d JOIN agent_tags t ON t.id=d.reader
           WHERE d.message=coalesce(${proposalFor(openReview('b'))},${openReview('b')}) AND d.state IN ('delivered','started')) AS waiting_for
       FROM board_roles b JOIN board_leads l ON l.project=b.project AND l.role=b.role
       LEFT JOIN agent_tags a ON a.id=l.leader
       LEFT JOIN room_messages q ON q.id=(SELECT max(id) FROM room_messages WHERE project=b.project AND topic=${topicOf('b.role')} AND send_key GLOB 'mission-review:*')
+      LEFT JOIN room_messages k ON k.id=(SELECT max(id) FROM room_messages WHERE project=b.project AND topic=${topicOf('b.role')} AND ${records})
       LEFT JOIN room_messages last ON last.id=(SELECT max(id) FROM room_messages WHERE project=b.project AND topic=${topicOf('b.role')}
         AND ${records} AND send_key NOT GLOB 'mission-ask:*')
       LEFT JOIN agent_tags w ON w.id=last.writer
@@ -146,7 +171,7 @@ export async function missionReviews(db: DB, project: string): Promise<ReviewRow
       waiting_for:JSON.parse(String(row.waiting_for)),
       last:last && {outcome:last.outcome,reason:last.reason ?? null,before:last.before ?? null,after:last.after ?? null,
         at:Number(row.answered_at),by:last.owner ? null : row.writer as string | null},
-      record:row.record as number | null,cause:row.cause as number | null};
+      record:row.record as number | null,round:row.round as number | null,asked_round:row.asked_round as number | null};
   });
 }
 
@@ -158,7 +183,7 @@ export function roundBelow(rows: readonly ReviewRow[], top: string) {
   const walk = (above: ReviewRow, passed: boolean) => {
     for (const row of rows) if (row.parent===above.role) {
       const state = row.proposal!==null ? 'proposed' : row.review!==null ? 'waiting' : !passed ? 'later'
-        : row.cause===above.record ? 'answered' : null;
+        : row.asked_round===above.round ? 'answered' : null;
       if (state===null) continue;
       round.push({row,state});
       walk(row,state==='answered');
@@ -168,6 +193,35 @@ export function roundBelow(rows: readonly ReviewRow[], top: string) {
   if (start && start.record!==null) walk(start,start.review===null);
   return round;
 }
+
+// A merge can leave a role behind: its former parent had not passed the round on,
+// and its new parent already has. Returns who has to ask whom after the merge.
+export function askAfterMerge(rows: readonly ReviewRow[], source: string, destination: string) {
+  const byRole = new Map(rows.map(row=>[row.role,row]));
+  const state = (row: ReviewRow): 'pending' | 'passed' | 'left out' => {
+    if (row.review!==null) return 'pending';
+    const parent = row.parent===null ? undefined : byRole.get(row.parent);
+    if (parent && state(parent)==='pending') return 'pending';
+    if (row.record===null) return 'left out';
+    const same = !parent || parent.record===null || row.asked_round===parent.round || row.record>parent.record;
+    return same ? 'passed' : 'left out';
+  };
+  const merged = byRole.get(source);
+  if (!merged || state(merged)!=='pending') return null;
+  let asked = rows.filter(row=>row.parent===source);
+  // A role above that the round left out is asked first, and its answer reaches the moved roles.
+  for (let above = byRole.get(destination); above && asked.length; above = above.parent===null ? undefined : byRole.get(above.parent)) {
+    const reached = state(above);
+    if (reached==='pending') return null;
+    if (reached==='passed') return {record:above.record!,roles:asked.filter(row=>row.review===null).map(row=>row.role)};
+    asked = [above];
+  }
+  return null;
+}
+
+export const askRoles = (project: string, move: string, record: number, roles: readonly string[]): Statement =>
+  request('m.project=? AND m.id=? AND c.role IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM team_moves WHERE token=?)',
+    [project,record,JSON.stringify(roles),move]);
 
 // What a session has to answer, with the missions from the top down to the role
 // above, and what is still open below it. Draft texts are among its requests.
@@ -213,7 +267,7 @@ export async function missionReview(db: DB, project: string, who: Principal, id:
   const record = (role: string, prefix: string, review: number | null, body: unknown, guard: string, params: Params): Statement => ({
     sql: `WITH RECURSIVE ${lineage}
       INSERT INTO room_messages(project,room,topic,reply_to,kind,send_key,writer,body,sent_at,urgency)
-      SELECT b.project,'#help',${topicOf('b.role')},?,'notice',?,?,?,?,'break' FROM board_roles b
+      SELECT b.project,'#help',${topicOf('b.role')},?,'notice',?,?,json_set(?,'$.round',CASE WHEN ${openReview('b')} IS NOT NULL THEN ${askedRound('b')} END),?,'break' FROM board_roles b
       WHERE b.project=? AND b.role=? AND ${openReview('b')} IS ? AND ${guard} RETURNING id`,
     params: [role,project,review,prefix+key,id,JSON.stringify(body),Date.now(),project,role,review,...params],
   });
@@ -259,7 +313,7 @@ export async function missionReview(db: DB, project: string, who: Principal, id:
   if (!led.has(role.role)) throw conflict('Only the leader of '+role.role+' proposes its mission. A leader above writes it with team_role_update.');
   // A bound number reads as a float inside text, so the number goes in as text.
   const number = String(role.review), draft = 'mission-proposal:'+number+':'+key;
-  const [saved,sent] = await db.batch([{
+  const [saved,,,sent] = await db.batch([{
     sql:`INSERT INTO room_messages(project,room,topic,kind,send_key,writer,body,sent_at,urgency)
       SELECT b.project,'#help',${topicOf('b.role')},'request',?,?,
         CASE WHEN ${japanese('b.project')} THEN
@@ -268,13 +322,10 @@ export async function missionReview(db: DB, project: string, who: Principal, id:
         ?,'break' FROM board_roles b
       WHERE b.project=? AND b.role=? AND ${openReview('b')} IS ? AND b.role IN (${leads}) RETURNING id`,
     params:[draft,id,input.reason!,number,mission,input.reason!,number,mission,Date.now(),project,role.role,role.review,...own],
-  },{
-    sql:`WITH RECURSIVE ${responders}
-      INSERT INTO room_delivery(project,room,message,reader,addressed,state)
-      SELECT m.project,m.room,m.id,s.agent,1,'delivered' FROM room_messages m JOIN responders s ON s.role=?
-      WHERE m.send_key=? RETURNING (SELECT name FROM agent_tags WHERE id=reader) AS name`,
-    params:[project,project,project,role.parent,draft],
-  },closeSettled(project)]);
+  },...deliverReviews(project),{
+    sql:`SELECT a.name FROM room_messages m JOIN room_delivery d ON d.message=m.id AND d.state='delivered' JOIN agent_tags a ON a.id=d.reader WHERE m.send_key=?`,
+    params:[draft],
+  }]);
   if (!saved.rows.length) throw conflict('The leader or the review changed. Read pd_run again.');
   return {action:'propose',role:role.role,proposal:saved.rows[0].id,sent_to:sent.rows[0]?.name ?? null};
 }

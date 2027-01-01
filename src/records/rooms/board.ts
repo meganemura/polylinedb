@@ -6,7 +6,7 @@ export type { ReviewRow, ReviewEntry } from './mission-review.ts';
 export { pullHistory } from './pulls.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
-import { changeRecord, passDown } from './mission-review.ts';
+import { changeRecord, deliverReviews, passDown } from './mission-review.ts';
 
 type DB = Pick<SqlExecutor,'batch'>;
 type Principal = { actor: string; session: string };
@@ -31,7 +31,7 @@ export async function joinRole(db: DB, project: string, who: Principal, role: st
       JOIN board_members m ON m.project=l.project AND m.role=l.role
       WHERE l.project=? AND l.role=? AND m.agent=? AND m.actor=? AND m.session_id=?`,
     params: [project,role,id,who.actor,who.session],
-  }]);
+  },...deliverReviews(project)]);
   if (!result.rows.length) throw denied();
   return {role, ...result.rows[0]};
 }
@@ -52,7 +52,7 @@ export async function appoint(db: DB, project: string, who: Principal | null, ro
       Number(!who),project,who?.actor ?? null,who?.session ?? null],
   }, {
     sql:`DELETE FROM hiring_grants WHERE project=? AND role=? AND NOT EXISTS (SELECT 1 FROM current_managers c WHERE c.joined=hiring_grants.joined)`,params:[project,role],
-  }]);
+  },...deliverReviews(project)]);
   if (!result.rows.length) throw denied();
   return {role,leader:member};
 }

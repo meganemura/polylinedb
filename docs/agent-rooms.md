@@ -819,7 +819,9 @@ There are two answers:
   the leader above, who writes it with `team_role_update` or answers `keep`.
 
 If the role is vacant or its leader is paused, the request goes to the nearest
-leader above that works. Any leader above may answer for a role below it.
+leader above that works. Any leader above may answer for a role below it. When
+the leader changes, an open request or draft moves to the inbox of whoever has to
+answer it now and leaves the former one.
 `mission_reviews_below` in `pd_run` lists the open reviews below a leader.
 
 A request cannot be closed with `request_update` or `done_messages` before it is
@@ -831,6 +833,11 @@ role is open.
 A department's page on `/ui/board` shows its last review with the reason, how
 many roles below it have answered, who is still waited for, and the former
 missions beside the new ones. A role added after the round is not counted.
+
+A merge keeps the round going. The open request of the merged role is withdrawn.
+The roles that were waiting for its answer are asked by their new parent: at
+once if the parent has answered, otherwise when it does. A role that the round
+already asked is not asked again, unless a mission above it changes.
 
 Reviews are messages in the `#help` room with one fixed topic per role, so they
 need no migration. They change no permission. How often a top role asks is for
