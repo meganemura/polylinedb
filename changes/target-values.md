@@ -1,0 +1,7 @@
+## People
+
+- Outcomes can receive daily measurements of safe renames and value coverage from a public targets branch. Failed measurements have reasons. Missing samples do not become zeros.
+
+## Agents
+
+- An operator can enable the daily target import after metrics.sql. Select the matching method versions and app names in POLYLINEDB_PUBLIC_TARGET_METRICS. See docs/agent-rooms.md for the schedule and conditions.

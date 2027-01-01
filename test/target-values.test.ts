@@ -1,0 +1,69 @@
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { storageOf } from 'solarsql/node';
+import { collectTargetValues,coverageSamples,renameSamples } from '../src/service/target-values.ts';
+import type { SqlExecutor } from '../src/records/store/sql.ts';
+
+const source={project:'example',repository:'example/measurements',from:1,subjects:{app:'App'},
+  rename:{metric:'Free names',version:1},coverage:{metric:'Values',version:1}};
+const pin='a'.repeat(40),sha='b'.repeat(40),target='app',measured_at='2025-12-01T00:00:00Z';
+const now=Date.parse(measured_at)+1000;
+const value_coverage={typed:2,total:3,files:7,unread:0,templates_left_out:1,percentage:66.66,
+  measured_at,infer_types:true,check_tests:true};
+const generation={target,pin,sha,versions:{ruby:'4.0'},value_coverage};
+const all={methods:6,fixed_names:2,free_renamable:3,share_of_free:0.75,
+  switches:['infer_types','check_templates','check_tests','check_db']};
+const run='2025-12-01T0000Z-bbbbbbb';
+const kpi={run,sigfactory:sha,targets:{app:{status:0,scarp:{version:'1.2',flags:[]},kpi:{version:1,everything_on:all}}}};
+const index=[{run,sigfactory:sha,targets:{app:{status:0,target_commit:pin}}}];
+
+it('takes only complete test-inclusive measurements and records explicit failure separately',()=>{
+  const values=(v:unknown)=>coverageSamples(source,pin,JSON.stringify({...generation,on:{value_coverage},value_coverage:v}),now);
+  for (const v of [undefined,{...value_coverage,unread:1},{...value_coverage,percentage:66.67},
+    {...value_coverage,check_tests:false},{...value_coverage,total:0},{...value_coverage,infer_types:false}])
+    assert.equal(values(v).length,0);
+  assert.equal(values({...value_coverage,typed:0,percentage:0})[0].value,0);
+  const [failed]=values({measured_at,infer_types:true,check_tests:true,reason:'stats_failed'});
+  assert.equal(failed.value,undefined);
+  assert.equal(failed.reason,'stats_failed');
+  const bad=structuredClone(kpi),meta=structuredClone(index);
+  bad.targets.app.status=meta[0].targets.app.status=1;
+  Object.assign(bad.targets.app.kpi.everything_on,{share_of_free:null,reasons:{share_of_free:'run failed'}});
+  const [failure]=renameSamples(source,pin,JSON.stringify(bad),JSON.stringify(meta),now);
+  assert.equal(failure.reason,'run failed');
+  assert.equal(failure.value,undefined);
+  assert.deepEqual(renameSamples(source,pin,JSON.stringify(bad),JSON.stringify(index),now),[]);
+});
+
+it('pins source files and preserves metric versions, provenance and retractions across retries',async t=>{
+  const sqlite=new DatabaseSync(':memory:');
+  t.after(()=>sqlite.close());
+  for (const name of ['agent-rooms','pd-run','metrics'])
+    sqlite.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+  const storage=storageOf(sqlite);
+  const db:Pick<SqlExecutor,'batch'>={batch:async statements=>statements.map(s=>({rows:storage.sql.exec(s.sql,...s.params).toArray()}))};
+  for(const [id,name] of [[1,'Free names'],[2,'Values']] as const){
+    sqlite.prepare("INSERT INTO metrics VALUES (?,'example',?,'test','%','up',7,0)").run(id,name);
+    sqlite.prepare("INSERT INTO metric_methods VALUES (?,1,'method','tester',0)").run(id);
+  }
+  const read=async(url:RequestInfo|URL,options?:RequestInit)=>{
+    assert.equal(options?.redirect,'manual');
+    assert.equal(new Headers(options?.headers).has('Authorization'),false);
+    if (String(url)==='https://api.github.com/repos/example/measurements/branches/targets') return Response.json({commit:{sha:pin}});
+    assert.ok(String(url).startsWith('https://raw.githubusercontent.com/example/measurements/'+pin+'/'));
+    return Response.json(String(url).endsWith('kpi.jsonl')?kpi:String(url).endsWith('index.json')?index:generation);
+  };
+  const collect=()=>collectTargetValues(db,JSON.stringify(source),read,now);
+  assert.equal(await collect(),2);
+  assert.equal(await collect(),0);
+  const results=sqlite.prepare('SELECT * FROM metric_values ORDER BY metric').all();
+  assert.deepEqual(results.map(x=>x.value),[75,66.66]);
+  assert.equal(results[1].revision,pin);
+  assert.ok(String(results[1].tools).includes(sha));
+  sqlite.exec("UPDATE metric_values SET retracted=1,retraction='bad',retracted_by='tester'");
+  assert.equal(await collect(),0);
+  sqlite.exec("INSERT INTO metric_methods VALUES(1,2,'other','tester',1)");
+  assert.equal(await collect(),0);
+});

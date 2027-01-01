@@ -1,4 +1,5 @@
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
+import { collectTargetValues } from './target-values.ts';
 import { refreshPublicPull } from './pull-refresh.ts';
 import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
 import { catalog, countHidden } from './tool-catalog.ts';
@@ -17,6 +18,7 @@ import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts
 export type Environment = AccessSettings & ImageEnvironment & LaunchSettings & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
+  PUBLIC_TARGET_METRICS?: string;
   PUBLIC_PULL_REPOSITORIES?: string;
 } & { [Name in (typeof dispatchSecretNames)[number]]?: string };
 
@@ -374,6 +376,10 @@ export async function handleRequest(
 
 export default {
   scheduled: async (_event: unknown, env: Environment) => {
+    if (env.PUBLIC_TARGET_METRICS && (_event as {cron?:string})?.cron==='15 1 * * *') {
+      await collectTargetValues(d1Executor(env.DB),env.PUBLIC_TARGET_METRICS);
+      return;
+    }
     if (env.PUBLIC_PULL_REPOSITORIES) await refreshPublicPull(d1Executor(env.DB),env.PUBLIC_PULL_REPOSITORIES);
   },
   fetch: (request: Request, env: Environment) => handleRequest(request, env) };
