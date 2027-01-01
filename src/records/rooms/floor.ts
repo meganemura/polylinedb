@@ -35,7 +35,8 @@ const time = (value: unknown) => value === null || value === undefined ? null : 
 export async function floor(db: DB, project: string, current: string, {released = new Map(),doneFor = week,now = Date.now()}: FloorOptions = {}): Promise<Box[] | null> {
   // The oldest closing that can still matter: one in sight, or one that waits for the next release. An old one is read only
   // where its own repository was released before it closed, since a repository without releases for weeks would else make every
-  // page read all that the others finished since. A pile shows no more of a closed issue than its title.
+  // page read all that the others finished since. Every release asked about costs a read for each old issue, so a newer one,
+  // after which no old issue closed, is left out. A pile shows no more of a closed issue than its title.
   const since = Math.min(now-doneFor,...released.values());
   const read = await withFormerNames(history=>db.batch([
     departmentNames(project,history),
@@ -52,7 +53,7 @@ export async function floor(db: DB, project: string, current: string, {released 
       WHERE i.project=? AND (i.status<>'closed' OR i.closed_at>=? OR i.closed_at>=? AND EXISTS (
         SELECT 1 FROM json_each(?) r WHERE i.closed_at>r.value AND instr(lower(i.labels_json),'"repo:'||r.key||'"')))
       ORDER BY i.priority,p.position IS NULL,p.position,i.sort_key`,params:[project,Math.floor(now/1000),project,current,
-      new Date(now-doneFor).toISOString(),new Date(since).toISOString(),JSON.stringify(Object.fromEntries([...released].map(([name,last]) => [name,new Date(last).toISOString()])))]},
+      new Date(now-doneFor).toISOString(),new Date(since).toISOString(),JSON.stringify(Object.fromEntries([...released].filter(([,last]) => last<now-doneFor).map(([name,last]) => [name,new Date(last).toISOString()])))]},
   ])).catch(error => { if (metricsMissing(error)) return null; throw error; });
   if (!read) return null;
   const [departments,rows] = read as [typeof read[number],typeof read[number]];

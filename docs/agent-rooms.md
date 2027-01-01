@@ -385,12 +385,15 @@ If no addressed request remains, the same check may return one issue ID
 as `next=work, issue=...`. The same hint applies on repeating an identical
 task ending in CI 待ち, 完了待ち or waiting for CI. Ordinary checks skip this
 lookup. Work must be open in the current project, explicitly marked ready,
-and labeled role: followed by a joined role in ASCII lowercase with spaces
-replaced by hyphens. For example, Build Team matches role:build-team.
+and assigned to a department the session joined. Reassignment overrides
+old labels. Removing an assignment or closing its department suppresses
+the old label. For an issue without an assignment record, or before the
+department tables exist, the role label still routes the hint. For example,
+Build Team matches role:build-team.
 The session must itself hold that role. A shared display name is insufficient.
 Open asks, active claims, unresolved dependencies, owner waits, main-lock,
-main-wait and IDs in the current task are excluded. Priority then issue order
-break ties. Use show to verify the suggestion before claiming it. It never
+main-wait and IDs in the current task are excluded. Priority comes first. Within a priority, assigned issues follow
+department position, then unassigned legacy issues follow issue order. Use show to verify the suggestion before claiming it. It never
 starts a session, assigns work, changes an issue or authorizes an action.
 
 To complete incoming requests when reporting finished work, include
