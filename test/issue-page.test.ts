@@ -35,9 +35,17 @@ it('loses nothing a reader could miss, whatever a line starts or ends with',()=>
     ['```done: 3```','done: 3'],['```',''],['## なぜ','なぜ'],['## 完了条件','完了条件'],['## Other','Other'],['## 終わりの条件（1月5日まで）','終わりの条件（1月5日まで）'],['- [ ] epsilon','epsilon'],['現状',''],['# delta','delta'],['a_b < c & d'],['d55969961038b58e69f0a48e10f924680a42817f'],['']] as string[][]);
   hegel.test(testCase => {
     const lines = testCase.draw(gs.arrays(line,{maxSize:12}));
-    const html = seen(page(view(['# Title',...lines.map(([text]) => text)].join('\n')),{role:'reader'}));
-    for (const [text,read] of lines) assert.ok(html.includes(read ?? text!),`${text} of ${JSON.stringify(lines)}`);
+    const html = page(view(['# Title',...lines.map(([text]) => text)].join('\n')),{role:'reader'});
+    const visible = seen(html);
+    // Within a code block, punctuation such as paired asterisks is literal.
+    const literal = new Set([...html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].flatMap(match => seen(match[1]!).split('\n')));
+    for (const [text,read] of lines) assert.ok(visible.includes(read ?? text!) || literal.has(text!),`${text} of ${JSON.stringify(lines)}`);
   });
+});
+
+it('keeps formatting marks literal inside a fenced completion condition',()=>{
+  const body = ['# Title','## 完了条件','```','**重要** です','`code` x','```'].join('\n');
+  assert.ok(page(view(body),{role:'reader'}).includes('<pre>**重要** です\n`code` x</pre>'));
 });
 
 it('reads a mark only where it is one',()=>{
