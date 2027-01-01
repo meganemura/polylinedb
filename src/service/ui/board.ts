@@ -390,9 +390,9 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   const strip = manage && board && current ? roster(board,current,selected ? String(selected.name) : undefined, cutoff) : '';
   // The label already says 休止中, so the prefix is not repeated beside it.
   const wake = (a: typeof agents[number]) => {
-    const [own,record] = String(a.standby).split('\n');
+    const [own,record,before] = String(a.standby).split('\n');
     const [name,at] = record?.split(' ') ?? [];
-    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '');
+    return text(own.replace(/^休止中[：:]\s*/u,''))+(name ? '（'+text(name)+' が '+boardTime(Date.parse(at))+' に記録）' : '')+(before ? '<br>その前の状態 · '+text(before) : '');
   };
   // The reason, the decision maker and the restart condition are the words of
   // the member, or of the leader who recorded the pause. The last operation is the closest saved time to the pause.
@@ -475,7 +475,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         .sort((a,b)=>Number(b.name===r.leader)-Number(a.name===r.leader));
       const needs = visibleAttention.filter(item=>item.member && names.has(item.member));
       const busy = people.filter(working);
-      const blocked = people.filter(consulting);
+      // A pause stops the count, never the question: that stays listed for its reader.
+      const blocked = people.filter(a=>consulting(a) && !isPaused(a));
       const below = { working: 0, blocked: 0 };
       const branches = tree(r.role,below);
       totals.working += below.working + Number(busy.length > 0);
