@@ -515,3 +515,31 @@ it('carries the short scope through a transfer and a merge without losing it to 
   await chief('team_reorganize',{...move,destination:'Other',action:'merge'},true);
   await scope('Build');
 });
+
+it('refuses to lose a short assignment to an existing membership at offer or acceptance',async t=>{
+  const {post,chief,register,sqlite}=await fixture(t);
+  const {id}=await chief('team_role_define',{role:'Build',kind:'opening',term:'short',purpose:'One review',finish:'Record outcome'});
+  assert.equal((await post({job:String(id),decision:'approve'})).status,303);
+  const former=await register('reviewer','codex'), next=await register('substitute','claude');
+  await former('team_role_join',{role:'Build'});
+  const offer={action:'offer',member:'reviewer',role:'Build',reason:'Quota',successor:'substitute'};
+  const accept={action:'accept',role:'Build',relieve:'reviewer'};
+  await former('team_relief',offer);
+  const pending=(await next('pd_run')).relief_offers[0];
+  assert.equal(pending.term,'short');
+  assert.match(pending.assignment,/Record outcome/);
+  await next('team_role_join',{role:'Build'});
+  assert.equal((await next('pd_run')).relief_offers,undefined);
+  assert.match(await next('team_relief',accept,true),/short assignment/);
+  assert.match(await former('team_relief',offer,true),/short assignment/);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM agent_retirements').get()!.n,0);
+  assert.equal((await next('pd_run')).roles[0].assignment,null);
+  const original=(await former('pd_run')).roles[0];
+  assert.equal(original.term,'short');
+  assert.match(original.assignment,/Record outcome/);
+  const fresh=await register('fresh','claude');
+  await former('team_relief',{...offer,successor:'fresh'});
+  await fresh('team_relief',accept);
+  assert.equal((await fresh('pd_run')).roles[0].assignment,original.assignment);
+  assert.equal((await former('pd_run')).paused.successor,'fresh');
+});

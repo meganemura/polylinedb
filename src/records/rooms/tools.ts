@@ -47,7 +47,7 @@ function tool(name: string, description: string, fields: Record<string, Field> =
 }
 
 export const roomTools = [
-  tool('team_pull_register','Register a GitHub PR you opened once, with your current role and canonical URL. The board keeps that attribution across handoffs.', {role:line,url:{...line,maxLength:256}}, ['role','url']),
+  tool('team_pull_register','For a pull with missing attribution, register a GitHub PR you opened once with your role and canonical URL. The board keeps that attribution across handoffs.', {role:line,url:{...line,maxLength:256}}, ['role','url']),
   tool('pd_run','Start or resume. Read guide=start once, fetch named references on demand. Without guide, omit project to discover projects or pass project for role and work context.', {
     guide:choice(...guideNames), known_version:{type:'string',maxLength:64}, entry:choice('1'),
     projects_after: identity.project,

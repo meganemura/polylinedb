@@ -1,3 +1,5 @@
+import { collectMergedPulls } from '../src/service/merged-pulls.ts';
+import { mergedPullCounts, todayJst } from '../src/records/index.ts';
 import { refreshPublicPull } from '../src/service/pull-refresh.ts';
 import { d1Executor } from '../src/service/d1.ts';
 /** Verifies the 6 daily team coordination operations across Cloud HTTP (/v1/operations) and Remote MCP (/mcp), including mixed HTTP/MCP collaboration and handover. */
@@ -455,7 +457,8 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(await returned(back),'/ui/board?project=test%2Ftime',back);
     }
     // One list of pages: a page with the project list shows the same parts in the same order, whoever reads it.
-    const shared = ['board','board&records=1','board&q=Clock','today','today&tasks=1','today&days=7','projects'];
+    const shared = ['board','board&records=1','board&q=Clock','today','today&tasks=1','today&days=7','projects',
+      'agents','stuck','landing','activity','posts','team','new','search&q=Clock'];
     const parts = (html:string)=>[...html.split('<aside class="side-panel"')[1]!.split('</aside>')[0]!
       .matchAll(/class="owner-items"|aria-label="Records"|class="panel-settings"|class="project-picker"/g)].map(m=>m[0]);
     await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'tz',request_id:randomUUID(),body:'Pick one',labels:['owner-decision']});
@@ -467,6 +470,8 @@ describe('agent rooms over authenticated MCP', () => {
       const url = new URL('https://pd.example/ui/'+path);
       assert.equal(html.split('name="back" value="'+(url.pathname+url.search).replaceAll('&','&amp;')+'"').length,3,entry);
     }
+    // With no project in the address, a page about the whole store shows the first one, where nothing waits.
+    for(const entry of ['stuck','activity','search?q=Clock']) assert.deepEqual(parts(await get(entry)),order.slice(1),entry);
     const opened = await get('i/'+issue.id);
     assert.deepEqual(parts(opened),order,"an issue keeps the menu of its project");
     assert.match(opened.split('<header class="top">')[1]!.split('</header>')[0]!,/class="roster"[^]*agent=dev"/);
@@ -1754,6 +1759,57 @@ describe('agent rooms over authenticated MCP', () => {
     const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
     assert.equal(removed.practices,undefined);
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
+  it('collects merged pulls without registration and keeps incomplete scans off the board',async t=>{
+    const {sqlite,env,project,owner,root}=await retirementFixture(t);
+    const db=d1Executor(env.DB);
+    assert.equal(await mergedPullCounts(db,project),null);
+    sqlite.exec(readFileSync(new URL('../migrations/merged-pulls.sql',import.meta.url),'utf8'));
+    assert.equal(await mergedPullCounts(db,project),null);
+    const {issue}=(await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'pd',request_id:randomUUID(),body:'Ship'})).json;
+    const session=sqlite.prepare("SELECT actor,session_id FROM agent_sessions WHERE name='chief'").get()!;
+    const incarnation=(await callHttp(env,owner,{op:'claim_show',issue_id:issue.id})).json.claim.store_incarnation;
+    const lease=await callHttp(env,owner,{op:'claim_acquire',issue_id:issue.id,incarnation,session_id:session.session_id,
+      agent_label:'chief',request_id:randomUUID(),ttl:300});
+    assert.equal(lease.status,200);
+    const repo='example/repo', sha='a'.repeat(40), now=Date.now()+2000, start=todayJst(now);
+    const handoff=(number:number,handle:string)=>sqlite.prepare(`INSERT INTO comments(id,issue_id,body,created_at,created_by,handle)
+      VALUES(?,?,?,?,?,?)`).run(randomUUID(),issue.id,`[HANDOFF] ${issue.id} https://github.com/${repo}/pull/${number} head ${sha}。`,
+      new Date(now-1000).toISOString(),session.actor,handle);
+    handoff(1,'chief'); handoff(2,'chief'); handoff(2,'other'); handoff(3,'chief');
+    const pull=(number:number,time=now)=>({number,base:{ref:'main',repo:{full_name:repo}},head:{ref:'chief/ship',sha},
+      merged_at:new Date(time).toISOString(),updated_at:new Date(time).toISOString()});
+    const read=async(url:RequestInfo|URL,init?:RequestInit)=>{
+      assert.equal(init?.redirect,'manual');
+      assert.equal(new Headers(init?.headers).has('Authorization'),false);
+      assert.equal(new URL(String(url)).searchParams.get('base'),'main');
+      return Response.json([pull(1),pull(2),{...pull(3),head:{ref:'chief/ship',sha:'b'.repeat(40)}},
+        {...pull(4),merged_at:null},pull(5,start-1),pull(6,start-7*86400000)]);
+    };
+    assert.equal(await collectMergedPulls(db,project,repo,read,now),true);
+    const snapshot=await mergedPullCounts(db,project,now);
+    assert.deepEqual(snapshot?.today,{total:3,unknown:2,agents:[{name:'chief',count:1}],roles:[{name:'HQ',count:1}]});
+    assert.equal(snapshot?.week.total,4);
+    assert.equal(await collectMergedPulls(db,project,repo+',other/repo',async url=>String(url).includes('other/repo')
+      ?new Response(null,{status:429}):Response.json([]),now+1),false);
+    assert.deepEqual(await mergedPullCounts(db,project,now),snapshot);
+    assert.equal(await mergedPullCounts(db,project,start+86400000),null);
+    await root('team_pull_register',{role:'HQ',url:'https://github.com/example/repo/pull/2'});
+    assert.equal((await mergedPullCounts(db,project,now))?.today.unknown,1);
+    await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+2);
+    assert.equal((await mergedPullCounts(db,project,now+2))?.today.total,0);
+    sqlite.exec('UPDATE memory_store_identity SET incarnation=lower(hex(randomblob(16))) WHERE singleton=1');
+    handoff(10,'chief');
+    const page=Array.from({length:100},(_,i)=>pull(i+10));
+    const paged=async(url:RequestInfo|URL)=>Response.json(String(url).endsWith('page=1')?page:[pull(109),pull(110)]);
+    assert.equal(await collectMergedPulls(db,project,repo,paged,now+3),true);
+    assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
+    assert.equal((await mergedPullCounts(db,project,now+3))?.today.unknown,101,'old store leases cannot establish attribution');
+    await collectMergedPulls(db,project,repo,async()=>Response.json([]),now+1);
+    assert.equal((await mergedPullCounts(db,project,now+3))?.today.total,101);
+    assert.equal(await collectMergedPulls(db,project,'example/..',read,now+4),false);
+    assert.equal(await collectMergedPulls(db,project,repo,async()=>Response.json([{}]),now+4),false);
   });
 
   it('attributes each pull once to the registering session and retains the role after relief', async t => {

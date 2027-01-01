@@ -123,11 +123,15 @@ export async function runContext(db: DB, project: string, current: string, who: 
         GROUP BY b.role ORDER BY min(b.joined),b.role LIMIT 5`,
       params:[current,...params],
     },{
-      sql:`SELECT o.role,t.name AS member,o.reason,o.return_at,o.offered_at,b.mission,b.purpose
+      sql:`SELECT o.role,t.name AS member,o.reason,o.return_at,o.offered_at,b.mission,b.purpose,j.term,j.purpose AS assignment
         FROM agent_sessions s JOIN agent_tags a USING(project,name)
         JOIN agent_reliefs o ON o.successor=a.id JOIN agent_tags t ON t.id=o.member
         JOIN board_roles b ON b.project=o.project AND b.role=o.role
+        JOIN board_members m ON m.joined=o.joined AND m.agent=o.member AND m.role=o.role AND m.project=o.project
+        LEFT JOIN staffing_jobs j ON j.id=m.opening_id
         WHERE s.project=? AND s.actor=? AND s.session_id=? AND o.accepted_token IS NULL
+          AND (j.term IS NOT 'short' OR NOT EXISTS(
+            SELECT 1 FROM board_members current WHERE current.agent=a.id AND current.role=o.role))
           AND (SELECT count(*) FROM agent_sessions u WHERE u.project=s.project AND u.name=s.name)=1
           AND o.joined IS NOT NULL AND o.offered_at>unixepoch()*1000-86400000
         ORDER BY o.offered_at DESC,o.id DESC LIMIT 11`,params,

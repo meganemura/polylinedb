@@ -127,9 +127,8 @@ main{display:block;width:100%;max-width:1240px;margin:0 auto;padding:16px max(16
 .panel-note{padding:12px 16px;font-size:14px;color:var(--ink2);border-top:1px solid var(--hair)}
 .empty{display:flex;gap:12px;align-items:center;padding:20px 16px;color:var(--ink2);font-size:15px}
 .empty .i{color:var(--c,var(--ink2));width:24px;height:24px}
-.row{position:relative;padding:12px 16px 12px 24px;border-top:1px solid var(--hair);min-width:0}
+.row{position:relative;padding:12px 16px;border-top:1px solid var(--hair);min-width:0}
 .rows>.row:first-child{border-top:0}
-.row::before{content:"";position:absolute;left:10px;top:14px;bottom:14px;width:4px;border-radius:2px;background:var(--c,var(--edge))}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--ink2)}
 .meta .mono{color:var(--ink)}
 .title{display:block;padding:10px 0;margin:-6px 0 -2px;font-size:17px;line-height:1.4;font-weight:650;text-decoration:none;overflow-wrap:anywhere}
@@ -166,10 +165,10 @@ textarea:focus-visible,input:focus-visible,select:focus-visible{border-color:var
 .check{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px}
 .check input{width:24px;height:24px;margin:0;accent-color:var(--c,var(--ink))}
 .hint{font-size:13px;color:var(--ink2);margin:0 0 12px}
-.live{margin-top:8px;padding:8px 12px;border-left:4px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.live{margin-top:8px;padding:8px 12px;border-radius:10px;box-shadow:inset 0 -2px var(--edge);background:var(--surface);color:var(--ink);font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .live:empty{display:none}
-.live[data-state=ok]{background:var(--land-wash);border-left-color:var(--land)}
-.live[data-state=error]{background:var(--stuck-wash);border-left-color:var(--stuck)}
+.live[data-state=ok]{background:var(--land-wash);box-shadow:inset 0 -2px var(--land)}
+.live[data-state=error]{background:var(--stuck-wash);box-shadow:inset 0 -2px var(--stuck)}
 [data-row][data-done]>.meta,[data-row][data-done]>.title,[data-row][data-done]>.sub-line,[data-row][data-done]>.lease{opacity:.55}
 [data-row][data-done] .btn,[data-row][data-done] .field,[data-row][data-done] .check,[data-row][data-done] .hint{display:none}
 [data-row][data-done] .pane{padding:0;border:0;background:none;margin-top:0}
@@ -264,8 +263,7 @@ mark{background:var(--you-wash);color:var(--ink);border-radius:3px;padding:0 2px
 .stat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px;font-size:12px;color:var(--ink2)}
 .stat b{display:block;font-size:20px;color:var(--ink);line-height:1.1}
 .num{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--c);color:var(--on);font-weight:800;font-size:14px}
-.row.has-num{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 12px;padding-left:16px}
-.row.has-num::before{display:none}
+.row.has-num{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 12px}
 
 @media (min-width:700px){
   .issue-title{font-size:26px}

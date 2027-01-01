@@ -291,7 +291,9 @@ not advertised, refresh tool discovery. If it is still missing, stop. Do
 not call team_retire to pause: a connector that drops unknown fields turns
 that call into a retirement. Check relief_offers before joining. Only the
 named successor, after confirming scope, uses team_relief with action
-accept, role and relieve set to the outgoing name. A successor that already
+accept, role and relieve set to the outgoing name. For short assignments, confirm
+the offer's assignment and finish before accepting. Choose a successor
+who has not joined that role. For continuous work a successor that already
 joined the role can receive and accept the offer without leaving it.
 team_role_join with relieve still accepts when that field is already advertised. Inspect
 recorded_work and role_handoffs. On relief, run step 5 immediately after
@@ -482,7 +484,6 @@ notes, cache updates and long threads see shared context (guide=context).
   handoff follow completion (guide=finish). The project agent decides whether to merge to main,
   open a PR or hand off within authorization. Verify final checks and remote
   results. Preserve the proof through the last status write, then release.
-  If offered, use team_pull_register once for your own board-safe PR URL and role.
   Report PR URL, head and remaining checks. Update Role handoff: <role>
   with issue, revision, failed attempts, unverified work and next step.
 - At milestones review staffing gaps and overlaps. Before proposing,
