@@ -1,7 +1,10 @@
 // Pins changelog section extraction, including the real 0.4.0 and 0.3.1 headings, and absolute link targets.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { collectChanges, pendingChanges } from '../scripts/collect-changes.ts';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { absoluteLinks, releaseNotes, repositoryUrl } from '../scripts/release-notes.ts';
@@ -167,4 +170,44 @@ test('neither changelog names a pd issue id', () => {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /\bpd\s*[-#]?\s*\d/i, `${file} names no pd issue id`);
   }
+});
+
+test('pending notes have both audiences and no private issue references', () => {
+  pendingChanges(fileURLToPath(new URL('..', import.meta.url)));
+});
+
+test('collecting changes validates before writing and keeps past releases and both audiences separate', t => {
+  const root = mkdtempSync(join(tmpdir(), 'pd-changes-'));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const put = (file:string,text:string) => writeFileSync(join(root,file),text);
+  const read = (file:string) => readFileSync(join(root,file),'utf8');
+  const agent = 'CHANGELOG.md', human = 'CHANGELOG.human.md';
+  const old = '## 1.0.0 (2026-01-01)\n\n- Old release\n';
+  const base = '# History\n\n## Unreleased\n\n- Existing\n\n'+old;
+  put(agent,base); put(human,base);
+  assert.deepEqual(pendingChanges(root),[]);
+  mkdirSync(join(root,'changes'));
+  const note = (name:string) => '## People\n\n- Human '+name+'\n\n## Agents\n\n- API '+name+'\n';
+  const collect = () => collectChanges(root,'1.1.0','2026-03-01');
+  put('changes/z.md',note('Z'));
+  for (const bad of ['## People\n\n## Agents\n- Detail',note('pd-123'),note('A')+'## Injected\n']) {
+    put('changes/a.md',bad);
+    assert.throws(collect);
+    assert.equal(read(agent),base);
+    assert.equal(read(human),base);
+    assert.equal(read('changes/z.md'),note('Z'));
+  }
+  put('changes/a.md',note('A'));
+  put(agent,old);
+  assert.throws(collect,/Unreleased/);
+  assert.equal(read(human),base);
+  put(agent,base);
+  assert.throws(()=>collectChanges(root,'1.1.0','2026-02-30'),/Usage/);
+  collect();
+  assert.deepEqual(pendingChanges(root),[]);
+  for (const [file,label] of [[agent,'API'],[human,'Human']]) {
+    assert.equal(read(file),'# History\n\n## Unreleased\n\n## 1.1.0 (2026-03-01)\n\n- '+label+' A\n\n- '+label+' Z\n\n- Existing\n\n'+old);
+  }
+  assert.match(releaseNotes(read(agent),'1.1.0',repository),/API A[^]*API Z/);
+  assert.throws(collect,/already includes/);
 });

@@ -3,7 +3,7 @@
 This is the agent changelog. It records the behavior that an agent or an operator script depends on.
 People should read [CHANGELOG.human.md](CHANGELOG.human.md), which says the same changes in plain English.
 
-Each work commit adds its own entry under `## Unreleased` here and in `CHANGELOG.human.md`.
+Each work commit adds one file in `changes/` (see [workflow](docs/agent-workflow.md)), with a People section and an Agents section. Only release preparation collects these entries into both changelogs.
 An entry covers MCP and CLI behavior, new or changed return fields, error and no-op semantics, required Worker secrets and bindings by name, D1 schema versions and migrations, and deploy prerequisites.
 Entries never contain secret values, tokens, account IDs, or webhook URLs.
 Entries never name pd issue ids, because readers cannot open pd. Each entry describes the change in words.

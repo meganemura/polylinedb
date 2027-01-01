@@ -29,7 +29,7 @@ Version `0.8.1` fixes the outgoing requests of a role and the prefix of a new re
 1. Choose a version that has never been tagged or published. A version that npm or a tag already holds cannot be reused.
 2. In one commit, set the version in `package.json` and in both `version` and `packages[""].version` of `package-lock.json`.
    `npm version X.Y.Z --no-git-tag-version` updates the manifest and the lockfile. MCP initialization and `server_info` read the same package version.
-3. In the same commit, turn `## Unreleased` in `CHANGELOG.md` into `## X.Y.Z (YYYY-MM-DD)` and add an empty `## Unreleased` above it. End the section with an `### Upgrade from` subsection when users must act. Mention the release in `CHANGELOG.human.md`.
+3. Run `node scripts/collect-changes.ts X.Y.Z YYYY-MM-DD` from the repository root with the release date. It validates the [change files](agent-workflow.md), collects them in filename order into both version sections, preserves existing Unreleased text, and removes the collected files. Inspect the diff, including removals. End the agent section with an `### Upgrade from` subsection when users must act. Include both histories and the deleted notes with the version bump. The version check rejects pending files for a new release.
 4. Check the notes from a source checkout. The command fails when the section is missing or empty:
 
    ```sh

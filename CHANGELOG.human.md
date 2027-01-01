@@ -3,7 +3,7 @@
 This is the changelog for people who use polylinedb. It says in plain English what you can now do and what changed in `/ui` and in the workflow.
 Agents and scripts should read [CHANGELOG.md](CHANGELOG.md), which lists the exact fields, errors, secrets, and schema versions behind each change.
 
-Each change adds a short entry under `## Unreleased` here, in the same commit as the change, and a detailed entry to `CHANGELOG.md`.
+Read pending changes in `changes/` for work since the last release. Each change has a plain English summary and details for agents.
 A release commit turns `## Unreleased` into a version section such as `## X.Y.Z (YYYY-MM-DD)`.
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 

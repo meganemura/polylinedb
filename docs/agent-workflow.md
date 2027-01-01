@@ -37,7 +37,19 @@ Cloud connections derive a human actor from authentication until per-agent token
 A ready ID that the order omits stays claimable, and the skill never limits its choice to the order.
 The ready worklist leaves out issues labeled `main-lock`, so the repository lock issue never enters the ranking.
 For existing `main-wait` issues, read the verified tip comment and confirm whether the changes are already on main before resuming. Close completed work before releasing the claim. Keep unmerged work open and share the next step in the room.
-Each work commit adds its own entry under `## Unreleased` in both changelogs: [CHANGELOG.md](../CHANGELOG.md) for agents, with fields, errors, secrets by name, schema, and deploy steps, and [CHANGELOG.human.md](../CHANGELOG.human.md) for people, in plain English.
+Each work commit adds one uniquely named `changes/lowercase-slug.md` in English. Use a descriptive name without a ticket number. Leave both shared changelogs alone until release preparation. Use exactly these two sections, with a blank line around each heading:
+
+```md
+## People
+
+- Describe what people can do now.
+
+## Agents
+
+- State affected fields, errors, schema and deployment steps. Name required secrets without values.
+```
+
+Write relative links from the repository root, where the collected notes will live. Run `node --test test/release-notes.test.ts` before pushing.
 Neither changelog names pd issue ids, because readers cannot open pd. Each entry describes the change in words.
 Commit messages follow the same rule: they describe the change in words and never name a pd issue id. The `tip:` comment on the issue links pd to git.
 The `commit-messages` job in `.github/workflows/check.yml` runs `scripts/commit-messages.ts` on the pushed range only, so earlier history is not checked again.
@@ -53,7 +65,7 @@ For a handoff, the agent records progress and releases the lease while leaving t
 The project agent decides whether to merge to main, request review or leave a handoff.
 
 1. Fetch the current main and start a dedicated worktree from `origin/main` or resume the existing work branch.
-2. Reconcile concurrent changes, keeping both changelog entries. Run the full suite on the final revision.
+2. Reconcile concurrent changes, keeping each change file intact. Run the full suite on the final revision.
 3. With authorization, push the work branch without force and verify its remote SHA. Require a successful Check on the exact candidate before merging to main. Respect branch protection and required reviews. If main moves, reconcile and verify again.
 4. Record the result in the room. Keep pending work open with the branch or PR link. For completed work record the evidence, close the task and release its claim.
 
