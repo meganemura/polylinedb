@@ -2160,7 +2160,9 @@ describe('agent rooms over authenticated MCP', () => {
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
     assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最も早い依頼または期限/);
     await dev('check',{finished:true,standby:'司令室：次の依頼'});
-    await expectState('司令室が対応');
+    await expectState('Mission Control が対応');
+    await dev('check',{finished:true,standby:'Mission Control：次の依頼'});
+    await expectState('Mission Control が対応');
     await dev('check',{finished:true,standby:'オーナーのみ：次の依頼 選択肢：再開|待機'});
     await expectState('オーナーが呼ぶ番');
     await dev('check',{finished:true,standby:'司令室から連絡'});
