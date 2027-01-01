@@ -41,6 +41,11 @@ export async function requireLeader(db: DB, project: string, who: Who, role?: st
   if (!lead.rows.length) refuse(role ? 'Only the leader of this department or of one above it can do this.' : 'Only a leader can do this.','leader_required',403);
 }
 
+// Who took over a closed department in the end, since its successor may have been merged into another one too.
+export const heirs = `later(former,at) AS (SELECT id,successor FROM departments WHERE project=? AND closed IS NOT NULL
+  UNION SELECT later.former,d.successor FROM later JOIN departments d ON d.id=later.at WHERE d.closed IS NOT NULL),
+  heirs(former,id,name) AS (SELECT later.former,d.id,d.name FROM later JOIN departments d ON d.id=later.at WHERE d.closed IS NULL)`;
+
 export type Point = { value: number | null; measured: number; condition: string };
 export type Standing = {
   subject: string; state: 'unmeasured' | 'failed' | 'no_target' | 'met' | 'missed' | 'undecided'; stale: boolean;
@@ -65,9 +70,9 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
       sql:`SELECT m.*,v.version,v.method FROM metrics m JOIN metric_methods v ON v.metric=m.id
         AND v.version=(SELECT max(version) FROM metric_methods WHERE metric=m.id) WHERE m.project=? ORDER BY m.id`,params:[project],
     },{
-      sql:`SELECT l.metric,d.name AS role,l.kind,p.name AS pair,l.closed,s.name AS successor FROM metric_links l JOIN metrics m ON m.id=l.metric
-        JOIN departments d ON d.id=l.department LEFT JOIN departments s ON s.id=d.successor AND s.closed IS NULL LEFT JOIN metrics p ON p.id=l.pair
-        WHERE m.project=? ORDER BY l.opened,l.id`,params:[project],
+      sql:`WITH RECURSIVE ${heirs} SELECT l.metric,d.name AS role,l.kind,p.name AS pair,l.closed,s.name AS successor FROM metric_links l JOIN metrics m ON m.id=l.metric
+        JOIN departments d ON d.id=l.department LEFT JOIN heirs s ON s.former=d.id LEFT JOIN metrics p ON p.id=l.pair
+        WHERE m.project=? ORDER BY l.opened,l.id`,params:[project,project],
     },{
       sql:`SELECT * FROM (SELECT v.*,row_number() OVER (PARTITION BY v.metric,v.subject ORDER BY v.measured DESC,v.id DESC) AS place
         FROM metric_values v JOIN metrics m ON m.id=v.metric WHERE m.project=? AND v.retracted IS NULL) WHERE place<=? ORDER BY metric,subject,place DESC`,
@@ -196,7 +201,8 @@ export async function setTarget(db: DB, project: string, recorder: string, args:
   if (!owner_words || !approved_at) return refuse('A target is the owner\'s. Give owner_words, as the owner wrote them, and approved_at.');
   if (approved_at > now+60_000) return refuse('approved_at lies in the future.');
   const metric = await metricNamed(db,project,args.metric);
-  const starts = starts_at ?? now;
+  // An approval stored late must not stand above a newer one, so a target counts from its approval.
+  const starts = starts_at ?? approved_at;
   if (due !== undefined && due < starts) return refuse('due lies before the target starts.');
   const [saved] = await db.batch([{
     sql:`INSERT INTO metric_targets(metric,subject,value,starts,due,words,approved,recorder,created)
