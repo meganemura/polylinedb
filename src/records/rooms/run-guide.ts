@@ -280,8 +280,13 @@ member. After the change, verify who still holds the role and who owns any
 unfinished requests. Several members can be intentional. Report an unexpected
 remaining assignment to the role leader. Do not retire anyone on that basis.
 
-After measuring a number in the shared memory Project metrics, update its
-line there: - subject | value | YYYY-MM-DD | your registered name.
+After measuring, use department with action metrics to check the definition.
+Use department with action record for the matching metric, subject (app),
+value, measured_at (original Unix milliseconds) and evidence. Include revision,
+tools with versions, options and applicable numerator and denominator.
+For a failed measurement give reason without value. Zero is a measurement.
+If department is unavailable, refresh tool discovery and keep the evidence
+for later recording. Do not substitute a shared note.
 
 At checkpoints refresh Role handoff: <role> with issue, branch and SHA,
 failed attempts, next step and unverified work. For a quota pause, the
@@ -485,6 +490,8 @@ notes, cache updates and long threads see shared context (guide=context).
   If offered, use team_pull_register once for your own board-safe PR URL and role.
   Report PR URL, head and remaining checks. Update Role handoff: <role>
   with issue, revision, failed attempts, unverified work and next step.
+- After measuring a project metric, use department with action record
+  (guide=transitions). No approval is needed to record a measurement.
 - At milestones review staffing gaps and overlaps. Before proposing,
   reviewing or moving roles read staffing (guide=staffing).
   Before joining a forum read forum (guide=forum).
