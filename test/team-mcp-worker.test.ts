@@ -717,7 +717,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(wrap.entries.length,6);
     assert.equal(wrap.participants.find((p:{name:string})=>p.name==='away').absent_round,1);
     const summaryPage = await page();
-    assert.match(summaryPage,/まとめ中/);
+    assert.match(summaryPage,/集計中/);
     assert.match(summaryPage,/欠席/);
     await forum('design','settle',summary,true);
     await forum('lead','settle',summary);
@@ -726,7 +726,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(result.assignee,'review');
     assert.equal(result.action_issue,action_issue);
     const closed = await page();
-    assert.match(closed,/決着/);
+    assert.match(closed,/終了/);
     assert.match(closed,/review round 2/);
     assert.doesNotMatch(closed,/independent-away/);
     await forum('lead','settle',{...summary,body:'overwrite'},true);
@@ -774,7 +774,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(first,/design、reviewer/);
     assert.match(first,/完了 1/);
     for(const summary of first.matchAll(/<details class="line"[^>]*><summary>(.*?)<\/summary>/gs)){
-      assert.match(summary[1],/<time .*?class="kind">(依頼|連絡|返答)<.*?class="marks">.*?class="from">.*?→.*?class="to">/s);
+      assert.match(summary[1],/<time .*?class="kind">(依頼|連絡|返信)<.*?class="marks">.*?class="from">.*?→.*?class="to">/s);
     }
     const next=first.match(/class="room-more" href="([^"]+)"/)![1].replaceAll('&amp;','&');
     const rest=await render(next);
@@ -872,7 +872,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.match(pageHtml,/agent=writer"/);
     }
     const waiting = await boardPage();
-    assert.ok(waiting.includes("reviewer が返す依頼 1件"));
+    assert.ok(waiting.includes("reviewer が未回答の依頼 1件"));
     const replies = waiting.split('class="reply-load"')[1].split("</details>")[0];
     assert.equal(replies.split("</summary>")[0].match(/<svg /g)?.length,2);
     assert.match(replies,/<th><a [^>]+><svg [^>]*width="16"/);
@@ -929,13 +929,13 @@ describe('agent rooms over authenticated MCP', () => {
     const chat=await inspect();
     assert.doesNotMatch(chat,/<details class="line"[^>]* open/);
     const original=chat.slice(chat.indexOf('id="msg-'+message+'"'));
-    assert.match(original,/依頼<[^]*?返事待ち<[^]*?writer<[^]*?→[^]*?reviewer</);
-    assert.match(chat,/返答<[^]*?reviewer<[^]*?writer<[^]*?Answered/);
+    assert.match(original,/依頼<[^]*?返信待ち<[^]*?writer<[^]*?→[^]*?reviewer</);
+    assert.match(chat,/返信<[^]*?reviewer<[^]*?writer<[^]*?Answered/);
     assert.ok(chat.indexOf('id="msg-'+message+'"')>chat.indexOf('id="msg-'+extra.message+'"'));
     assert.ok(chat.indexOf('id="msg-'+extra.message+'"')>chat.indexOf('id="msg-'+late_reply+'"'));
-    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/返答<[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
+    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/返信<[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
     assert.ok(!chat.includes('direct original only') && !chat.includes('#msg-'+hidden));
-    assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
+    assert.doesNotMatch(await boardPage(),/reviewer が未回答の依頼/);
     await writer('check',{resolved:true});
     assert.doesNotMatch(await boardPage(),/Waiting for you|waiting for you|判断待ち/);
     await reviewer('inbox');
@@ -943,16 +943,16 @@ describe('agent rooms over authenticated MCP', () => {
     await client('witness');
     await writer('send',{...request,mentions:['reviewer','observer'],body:'One request for two people'});
     const outgoing = async ()=>(await (await panelPage(memberPath)).text()).split('Requests sent')[1]!.split('</details>')[0]!;
-    assert.match(await outgoing(),/作業中/);
+    assert.match(await outgoing(),/対応中/);
     const grouped = await boardPage();
     assert.match(grouped,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>2/);
     assert.match(grouped,/observer<\/a><\/th>\s*<td>1 [^]*?<\/td>\s*<td>0/);
     assert.doesNotMatch(grouped,/One request for two people/);
     const started = await inspect();
     assert.match(started,/既読/);
-    assert.match(started,/進行中/);
+    assert.match(started,/対応中/);
     await reviewer('request_update',{message,state:'done'});
-    assert.doesNotMatch(await outgoing(),/作業中/);
+    assert.doesNotMatch(await outgoing(),/対応中/);
     assert.equal((await callHttp(env,owner,{op:'project_rename',from:project,to:'delivery'})).status,200);
     assert.match(await inspect('delivery'),/完了/);
     const renamed = 'board?project=delivery&agent=writer';
@@ -970,8 +970,8 @@ describe('agent rooms over authenticated MCP', () => {
     const preview = async ()=>(await (await panelPage(renamed)).text());
     const twenty = await preview();
     const totals = await (await panelPage("board?project=delivery")).text();
-    assert.match(totals,/reviewer が返す依頼 21件/);
-    assert.match(totals,/writer が待つ返事 22件/);
+    assert.match(totals,/reviewer が未回答の依頼 21件/);
+    assert.match(totals,/writer が返信待ち 22件/);
     assert.match(totals,/writer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>22/);
     assert.match(twenty,/reviewer<\/a><\/th>\s*<td>0 [^]*?<\/td>\s*<td>21/);
     assert.doesNotMatch(totals,/body only in Rooms|Long message hidden/);
@@ -984,10 +984,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await preview(),/既読・未着手/);
     await reviewer('request_update',{message:last,state:'started',expected:Date.now()-1000});
     const late = await preview();
-    assert.match(late,/予定超過 1件/);
+    assert.match(late,/期限超過 1件/);
     assert.ok(late.includes('#msg-'+last));
     await reviewer('check',{finished:true,done_messages:[last]});
-    assert.doesNotMatch(await preview(),/予定超過 1件/);
+    assert.doesNotMatch(await preview(),/期限超過 1件/);
   });
 
   it('shows team ownership and live issue links under one board with session and project boundaries', async t => {
@@ -1025,7 +1025,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!html.includes('Other project task'));
     sqlite.prepare('UPDATE issue_claims SET acquired_at=1,changed_at=1,expires_at=10 WHERE issue_id=?').run(id);
     assert.ok(!(await page()).includes('Fix &lt;parser&gt;'));
-    assert.doesNotMatch(html,/返事待ち|作業が停止中/);
+    assert.doesNotMatch(html,/返信待ち|作業が停止中/);
     sqlite.prepare("UPDATE issues SET status='in_progress' WHERE id=?").run(id);
     const stopped = await page();
     assert.doesNotMatch(stopped,/Waiting for you|waiting for you|判断待ち/);
@@ -1037,13 +1037,13 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(ask.status,200);
     sqlite.prepare("UPDATE agent_tags SET last_check=1,task='Past task',blocker='オーナー確認：Past blocker' WHERE name='builder'").run();
     const decisions = await page();
-    assert.match(decisions,/agent=builder" data-state="状況未確認"/);
+    assert.match(decisions,/agent=builder" data-state="未確認"/);
     assert.doesNotMatch(decisions,/Past blocker|Past task/);
     const details = await (await handleRequest(new Request('https://pd.example/ui/board?project=demo%2Fwork&agent=builder',{
       headers:{'cf-access-jwt-assertion':owner},
     }),env,authenticate)).text();
-    assert.match(details,/前回の報告<\/strong>　Past task/);
-    assert.match(details,/前回の相談<\/em><p>オーナー確認：Past blocker/);
+    assert.match(details,/直近の報告<\/strong>　Past task/);
+    assert.match(details,/直近の相談<\/em><p>オーナー確認：Past blocker/);
     assert.match(decisions,/Waiting for you <b>1</);
     assert.match(decisions,/☰<b>1</);
     assert.ok(decisions.indexOf('Enable &lt;preview') < decisions.indexOf('Department tree'));
@@ -1333,7 +1333,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await reports()).signal,'red');
     assert.equal((await reports()).evidence,undefined);
     await root('team_leader_set',{role,member:'dev'});
-    assert.match(await (await page(owner)).text(),/🔴 判断待ち/);
+    assert.match(await (await page(owner)).text(),/🔴 要判断/);
     assert.equal((await reports()).signal,'red');
     assert.match(await (await page(owner,undefined,undefined,role)).text(),/根拠　&lt;test&gt;/);
     await root('team_leader_set',{role,member:'review'});
@@ -1343,7 +1343,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal((await reports()).signal,'blue');
     for (const dept of ["",role]) {
       const html = await (await page(owner,undefined,undefined,dept)).text();
-      assert.match(html,/🟢 継続/);
+      assert.match(html,/🟢 順調/);
     }
     assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,2);
     assert.equal((await first('check')).unread,0);
@@ -1402,32 +1402,32 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(html.includes("Department tree") && html.includes("records=1"));
     assert.doesNotMatch(html,/Overall records|Proposals and openings|Retirements and closures/);
     assert.match(html,/<a href="[^"]+dept=[^"]+" class="node">/);
-    assert.match(html,/所属 2人 · 直近15分の操作 1人/);
+    assert.match(html,/所属 2人 · 直近15分以内に活動 1人/);
     const records = await (await handleRequest(new Request("https://pd.example/ui/board?project=test%2Fboard&records=1",{headers:{"cf-access-jwt-assertion":owner}}),env,authenticate)).text();
     assert.match(records,/Overall records/);
-    assert.match(records,/15分以内の操作 [0-9]+人/);
+    assert.match(records,/15分以内に活動 [0-9]+人/);
     assert.match(html,/<details class="panel-settings"><summary>Settings [^]*Chat language/);
     assert.doesNotMatch(html,/<h1>Organization/);
     assert.doesNotMatch(html,/登録済み/);
     assert.match(html,/Waiting between agents · 1</);
-    assert.match(html,/review に相談中/);
-    assert.match(html,/下位 · 作業 0部署 · 相談 [1-9]/);
-    assert.doesNotMatch(html,/class="focus working">取り組み中 [0-9]+人<\/span>\s*<span class="focus">review/);
+    assert.match(html,/review に確認中/);
+    assert.match(html,/配下の部署 · 作業中 0 · 確認中 [1-9]/);
+    assert.doesNotMatch(html,/class="focus working">作業中 [0-9]+人<\/span>\s*<span class="focus">review/);
     assert.doesNotMatch(html,/Hiring rights/);
     assert.match(await (await page(owner,undefined,undefined,role)).text(),/<details><summary>Hiring rights/);
     lastCheck.run(now - 900_001,project,"dev");
     const stale = await (await page(owner)).text();
-    assert.doesNotMatch(stale,/Waiting between agents · 1<|相談 [1-9]部署|再現できません/);
-    assert.match(stale,/<b>開発<\/b>\s*<span class="badge">状況未確認<\/span>/);
+    assert.doesNotMatch(stale,/Waiting between agents · 1<|確認中 [1-9]|再現できません/);
+    assert.match(stale,/<b>開発<\/b>\s*<span class="badge">未確認<\/span>/);
     lastCheck.run(now - 900_000,project,"dev");
     await second('inbox');
     const refreshed = await (await page(viewer)).text();
-    assert.match(refreshed,/取り組み中 1人/);
+    assert.match(refreshed,/作業中 1人/);
     assert.match(refreshed,/class="focus">review &lt;changes&gt;/);
-    assert.match(refreshed,/所属 2人 · 直近15分の操作 2人/);
+    assert.match(refreshed,/所属 2人 · 直近15分以内に活動 2人/);
     lastCheck.run(now - 900_001,project,"review");
     await second('send',{room:'work',body:'確認中',mentions:['dev'],direct:true});
-    assert.match(await (await page(viewer)).text(),/所属 2人 · 直近15分の操作 2人/);
+    assert.match(await (await page(viewer)).text(),/所属 2人 · 直近15分以内に活動 2人/);
     await first('inbox');
     clock.mock.restore();
     assert.doesNotMatch(html,/Track: 不具合|Without asking:/);
@@ -1601,7 +1601,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await today.text(),/HQ<\/a>[^]*?全体 · [^]*?35%[^]*?All ready[^]*?Build<\/a>/);
     assert.equal((await post('HQ','Ship','New goal')).status,303);
     const reset=await handleRequest(new Request(path.replace('/board','/today'),{headers:{'cf-access-jwt-assertion':owner}}),env,authenticate);
-    assert.match(await reset.text(),/HQ<\/a>[^]*?全体 · [^]*?まだ報告なし[^]*?Build<\/a>[^]*?60%/);
+    assert.match(await reset.text(),/HQ<\/a>[^]*?全体 · [^]*?報告なし[^]*?Build<\/a>[^]*?60%/);
   });
   async function retirementFixture(t: import('node:test').TestContext) {
     const {sqlite,env} = makeWorkerEnv();
@@ -1875,7 +1875,7 @@ describe('agent rooms over authenticated MCP', () => {
     const registration = {agent:'chief',kind:'codex',room:'work'};
     const before = await root('pd_run');
     const status = await root('check');
-    assert.doesNotMatch(await detail(),/自己申告/);
+    assert.doesNotMatch(await detail(),/自己報告/);
     const start = Date.now();
     await root('agent_register',{...registration,model:'<test-model>',effort:'fast & steady'});
     const report = (await board()).agents[0];
@@ -1883,7 +1883,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(report.effort,'fast & steady');
     assert.ok(report.reported_at>=start && report.reported_at<=Date.now());
     assert.doesNotMatch(await html(),/test-model|fast &amp; steady/);
-    assert.match(await detail(),/自己申告 · [^<]+ JST · モデル &lt;test-model&gt; · effort fast &amp; steady/);
+    assert.match(await detail(),/自己報告 · [^<]+ JST · モデル &lt;test-model&gt; · effort fast &amp; steady/);
     assert.deepEqual(await root('pd_run'),before);
     assert.deepEqual(await root('check'),status);
     await root('agent_register',{...registration,model:'bad\nlabel'},true);
@@ -1896,7 +1896,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(partial.effort,'light');
     await root('agent_register',registration);
     assert.equal((await board()).agents[0].reported_at,null);
-    assert.doesNotMatch(await detail(),/自己申告/);
+    assert.doesNotMatch(await detail(),/自己報告/);
     await root('agent_register',{...registration,rename_to:'chief-two',model:'a different model'});
     assert.equal((await board()).agents[0].model,'a different model');
   });
@@ -1924,8 +1924,8 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(updated.indexOf('agent=a-peer') < updated.indexOf('agent=z-lead'));
     assert.match(updated,/dept=Build">Build/);
     assert.match(updated,/id="dept-Build"/);
-    assert.match(updated,/data-state="オーナー待ち"[^>]*>[^]*?width="24"[^>]*pdface-waiting-/);
-    assert.match(updated,/aria-label="a-peer · オーナー待ち · [^"]+"/);
+    assert.match(updated,/data-state="オーナー確認待ち"[^>]*>[^]*?width="24"[^>]*pdface-waiting-/);
+    assert.match(updated,/aria-label="a-peer · オーナー確認待ち · [^"]+"/);
     assert.doesNotMatch(updated,/class="person"|Hiring rights/);
     assert.match(await html("Build"),/width="24"[^>]*pdface-waiting-[^>]*>[^]*?<\/svg><b>a-peer<\/b>/);
   });
@@ -1947,7 +1947,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await face('one'),'待機中');
     await one('check',{finished:true,standby:'休止中：08:12 <オーナー決定>。再開の指示まで'});
     assert.equal(await face('one'),'休止中');
-    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),'作業中 1人 · 休止中 1人');
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
@@ -1961,21 +1961,21 @@ describe('agent rooms over authenticated MCP', () => {
     assert.equal(await badge('Alpha'),'休止中');
     assert.match(page,/class="node paused"/);
     assert.doesNotMatch(page,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=one/);
-    assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終ルーム操作/);
+    assert.match(page,/08:12 &lt;オーナー決定&gt;。再開の指示まで<small>最終活動/);
     assert.ok(page.indexOf('<b>Beta</b>')<page.indexOf('<b>Alpha</b>'));
     assert.match(page,/<b>one<\/b>　08:12/);
     assert.match(page,/<b>two<\/b>　使用量/);
-    assert.doesNotMatch(page,/🔴 判断待ち/);
+    assert.doesNotMatch(page,/🔴 要判断/);
     // An open decision is still shown, ahead of the roles that go on.
     sqlite.prepare("UPDATE board_roles SET mission='Ship' WHERE role='Alpha'").run();
     await one('check',{signal_role:'Alpha',signal:'red',progress:'Stopped',evidence:'None',need:'Continue or close'});
     const asked = await html();
     assert.equal(await badge('Alpha'),'休止中');
-    assert.match(asked,/🔴 判断待ち/);
+    assert.match(asked,/🔴 要判断/);
     assert.ok(asked.indexOf('<b>Alpha</b>')<asked.indexOf('<b>Beta</b>'));
     await one('check',{task:'Resume'});
     assert.equal(await face('one'),'作業中');
-    assert.equal(await badge('Alpha'),'取り組み中 1人 · 休止中 1人');
+    assert.equal(await badge('Alpha'),'作業中 1人 · 休止中 1人');
   });
 
   it('lets only a leader above record a pause for a stopped member', async t => {
@@ -2008,7 +2008,7 @@ describe('agent rooms over authenticated MCP', () => {
     // An open question waits for an answer, but the agent counts only as paused.
     assert.match(page,/Which one\?/);
     assert.match(page,/<span class="badge">休止中<\/span>/);
-    assert.match(page,/作業中 0人 · 待ち 0人/);
+    assert.match(page,/作業中 0人 · ブロック中 0人/);
     assert.match(page,/Waiting between agents · 1</);
     const notices = () => sqlite.prepare(`SELECT m.body,a.name AS reader FROM room_messages m JOIN room_delivery d ON d.message=m.id
       JOIN agent_tags a ON a.id=d.reader WHERE m.body LIKE '%休止中と記録しました%' ORDER BY m.id`).all() as {body:string;reader:string}[];
@@ -2064,39 +2064,39 @@ describe('agent rooms over authenticated MCP', () => {
     sqlite.prepare("UPDATE agent_tags SET last_check=? WHERE name='dev'").run(Date.parse('2025-12-31T15:01:00Z'));
     assert.match(await page('board',{agent:'dev'}),/2026-01-01 00:01 JST/);
     const {message} = await root('send',{room:'work',kind:'request',direct:true,mentions:['dev'],body:'Review build'});
-    await expectState('依頼の対応待ち');
+    await expectState('依頼対応待ち');
     await dev('check',{finished:true,standby:'定期確認',next_check:Date.now()+1800000});
-    await expectState('次の確認で対応');
+    await expectState('次回確認で対応');
     await dev('check',{finished:true,standby:'定期確認',next_check:Date.now()-1});
     sqlite.prepare('UPDATE room_messages SET sent_at=? WHERE id=?').run(Date.now()-15*60_000,message);
-    assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最も早い依頼または期限/);
+    assert.match(await page('board',{agent:'dev'}),/未完了 1件 · 最古の依頼または期限/);
     await dev('check',{finished:true,standby:'司令室：次の依頼'});
     await expectState('司令室が対応');
     await dev('check',{finished:true,standby:'オーナーのみ：次の依頼 選択肢：再開|待機'});
-    await expectState('オーナーが呼ぶ番');
+    await expectState('オーナー対応待ち');
     await dev('check',{finished:true,standby:'司令室から連絡'});
-    await expectState('依頼の対応待ち');
+    await expectState('依頼対応待ち');
     await dev('inbox');
-    await expectState('依頼の対応待ち');
+    await expectState('依頼対応待ち');
     await dev('check',{task:'Review build'});
     await expectState('作業中');
     age();
-    await expectState('状況未確認');
+    await expectState('未確認');
     const standby = {finished:true,standby:'司令室から連絡'};
     assert.equal((await dev('check',standby)).review_request,message);
     assert.equal((await dev('check',standby)).review_request,undefined);
     await dev('request_update',{message,state:'started',expected:Date.now()+60000});
     age();
-    await expectState('状況未確認');
+    await expectState('未確認');
 
     // Old sent_at must not turn a recently missed estimate into a long wait.
     await dev('check',{finished:true,standby:'司令室から連絡'});
     await expectState('待機中');
     const estimate = sqlite.prepare("UPDATE room_delivery SET expected=? WHERE message=? AND state='started'");
     estimate.run(Date.now()-60000,message);
-    await expectState('依頼の対応待ち');
+    await expectState('依頼対応待ち');
     estimate.run(Date.now()-16*60_000,message);
-    await expectState('依頼の対応待ち');
+    await expectState('依頼対応待ち');
     await dev('check',{task:'Review again'});
     await expectState('作業中');
     await dev('check',{finished:true,standby:'司令室から連絡',done_messages:[message]});
@@ -3116,10 +3116,10 @@ describe('agent rooms over authenticated MCP', () => {
     const shift=(days:number)=>sqlite.prepare('UPDATE mission_signals SET reported=? WHERE id=(SELECT max(id) FROM mission_signals)').run(Date.now()-days*86400000);
     const unmeasured={...signal,target:undefined};
     await dev("check",unmeasured);
-    assert.match(await view(),/未申告 前回 0%（\d{2}\/\d{2}）/);
+    assert.match(await view(),/未報告 前回 0%（\d{2}\/\d{2}）/);
     sqlite.exec("DELETE FROM mission_signals WHERE percent IS NULL");
     await dev("check",{...signal,percent:1});
-    assert.match(await view(7),/1% 比較対象なし/);
+    assert.match(await view(7),/1% 比較なし/);
     sqlite.exec("DELETE FROM mission_signals WHERE percent=1");
     shift(7);
     await dev('check',{...signal,percent:70});
@@ -3128,10 +3128,10 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(await view(),/前回 70%/);
     await dev('check',{...signal,percent:42});
     assert.match(await view(),/42% 前日比 −28pt/);
-    assert.match(await view(7),/42% 7日前比 \+42pt/);
+    assert.match(await view(7),/42% 前週比 \+42pt/);
     await dev('check',{...signal,percent:90,target:'New <target>'});
     const changed=await view();
-    assert.match(changed,/90% 基準を変更/);
+    assert.match(changed,/90% 基準変更/);
     assert.match(changed,/New &lt;target&gt;/);
     assert.doesNotMatch(changed,/前日比/);
     await dev("check",unmeasured);
@@ -3139,16 +3139,16 @@ describe('agent rooms over authenticated MCP', () => {
       const page=await view(days);
       assert.match(page,/前回 90%/);
       assert.match(page,/前回の100%の基準　New &lt;target&gt;/);
-      assert.doesNotMatch(page,/前日比|7日前比/);
+      assert.doesNotMatch(page,/前日比|前週比/);
     }
     await dev("check",{...signal,percent:99});
     await dev("check",{...signal,percent:100});
-    assert.match(await view(),/100% 基準を変更/);
+    assert.match(await view(),/100% 基準変更/);
     await root("team_role_update",{role:"Build",mission:"Different goal"});
     await dev("check",unmeasured);
     assert.doesNotMatch(await view(7),/前回の見積もり/);
     await dev("check",{...signal,percent:4});
-    assert.match(await view(),/4% 基準を変更/);
+    assert.match(await view(),/4% 基準変更/);
   });
   it('shows dated team outcomes with evidence and keeps actions accessible',async t=>{
     const {root,register,approve,sqlite,env,owner,project}=await retirementFixture(t);
@@ -3162,7 +3162,7 @@ describe('agent rooms over authenticated MCP', () => {
       assert.equal(res.status,200);
       return res.text();
     };
-    assert.match(await view(),/まだ報告なし/);
+    assert.match(await view(),/報告なし/);
     assert.doesNotMatch(await view(),/<h2>Metrics/);
     const metric=(app:string)=>'## Places without a type\n目標: 0\n- '+app+' | 2 | 2027-01-01 | dev';
     const {memory}=(await callHttp(env,owner,{op:'memory_create',prefix:'pd',project,title:'Project metrics',body:metric('First'),request_id:randomUUID()})).json;
@@ -3181,7 +3181,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.ok(!current.includes('/ui/i/utf-8'));
     assert.match(current,/Waiting for you <b>1</);
     assert.ok(current.includes('href="https://github.com/sample/test/pull/8"'));
-    assert.match(current,/Build 継続 未申告 /);
+    assert.match(current,/Build 順調 未報告 /);
     assert.match(current,/tasks=1/);
     const tasks=await view('&tasks=1');
     assert.match(tasks,/判断する/);
@@ -3194,9 +3194,9 @@ describe('agent rooms over authenticated MCP', () => {
     const historical=await view('&days=7');
     assert.match(historical,/担当・ミッション変更前/);
     assert.match(historical,/<p class="lead">Short &lt;lead&gt;<\/p>[^]*<b>How to tell<\/b><ul><li>All &lt;pass&gt;<\/li><li>Stays true<\/li><\/ul>/);
-    assert.match(historical,/Build 未申告 /);
+    assert.match(historical,/Build 未報告 /);
     assert.match(historical,/Faster/);
-    assert.doesNotMatch(historical,/Build 継続 /);
+    assert.doesNotMatch(historical,/Build 順調 /);
   });
   it('measures how long requests waited beside the unread ones',async t=>{
     const {root,register,approve,sqlite}=await retirementFixture(t);
@@ -3284,18 +3284,18 @@ describe('agent rooms over authenticated MCP', () => {
     const report={signal_role:'Build',signal:'yellow',progress:'4/5',evidence:'CI #4',need:'Runner',
       finished:true,done_messages:[message]};
     await dev('check',report,true);
-    assert.match(await html('Build'),/未申告/);
+    assert.match(await html('Build'),/未報告/);
     await dev('inbox');
     const result=await dev('check',report);
     const row=sqlite.prepare('SELECT id,role,signal,reported,percent FROM mission_signals').get();
     assert.deepEqual(result.saved_signal,{...row});
-    assert.match(await html('Build'),/🟡 懸念あり/);
+    assert.match(await html('Build'),/🟡 注意/);
     assert.ok(!('saved_signal' in await dev('check',{task:'Next'})));
     assert.ok(!('saved_signal' in await dev('check',report)));
     assert.equal(sqlite.prepare('SELECT count(*) n FROM mission_signals').get()?.n,1);
     assert.equal(sqlite.prepare("SELECT task FROM agent_tags WHERE name='dev'").get()?.task,'Next');
     sqlite.exec('UPDATE mission_signals SET reported=reported-86400001');
-    assert.match(await html('Build'),/前回 · 🟡 懸念あり/);
+    assert.match(await html('Build'),/前回 · 🟡 注意/);
     const setTime=sqlite.prepare("UPDATE mission_signals SET reported=? WHERE role='Build'");
     setTime.run(Date.parse('2020-03-08T06:59:00Z'));
     for (const dept of ['', 'Build']) assert.match(await html(dept),/2020-03-08 15:59 JST/);

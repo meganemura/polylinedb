@@ -213,7 +213,7 @@ export const rosterStyles = `
 .crew.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}.crew.resting .face-link{opacity:.6}
 .crew.resting .face-link:is(:hover,:focus-visible){opacity:1}
 .context-links small{color:var(--ink2);font-size:12px}
-.face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
+.face-link[data-state="オーナー確認待ち"],.face-link[data-state="オーナー対応待ち"]{color:var(--you);background:var(--you-wash)}
 @media(max-width:970px){.top:has(.roster){padding:0 6px}.roster{padding-block:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}

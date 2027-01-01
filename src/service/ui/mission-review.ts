@@ -4,11 +4,11 @@ import { roundBelow } from '../../records/index.ts';
 import { escape } from './html.ts';
 import { missionBlock } from './mission.ts';
 
-const outcomes = {changed:'変更あり',kept:'変更なし',asked:'変えずに、下の部署へ見直しを依頼'};
+const outcomes = {changed:'変更あり',kept:'変更なし',asked:'変更せず、配下の部署へ見直しを依頼'};
 
 function answerer(row: Row): string {
   return row.waiting_for.length ? row.waiting_for.map(escape).join('、')
-    : row.leader ? escape(row.leader)+(row.paused ? '（休止中）' : '') : '上の部署のリーダー';
+    : row.leader ? escape(row.leader)+(row.paused ? '（休止中）' : '') : '上位の部署のリーダー';
 }
 
 function waiting(row: Row, time: (value: unknown) => string): string {
@@ -29,10 +29,10 @@ export function missionReview(rows: readonly Row[], role: unknown, history: read
   const former = history.filter(entry=>entry.outcome==='changed');
   return `<div class="review"><h2>Mission review</h2>
     ${row.review!==null ? `<p class="open">${waiting(row,time)}</p>` : ''}
-    ${row.last ? `<p>最後の見直し · ${answered(row.last,time)}</p>` : ''}
-    ${round.length ? `<p>下の部署の回答 ${done} / ${round.length}${done===round.length ? ' · <b>そろいました</b>' : ''}</p>
+    ${row.last ? `<p>前回の見直し · ${answered(row.last,time)}</p>` : ''}
+    ${round.length ? `<p>配下の部署の回答 ${done} / ${round.length}${done===round.length ? ' · <b>すべて回答済み</b>' : ''}</p>
       <ul>${round.map(({row:below,state})=>`<li><a href="${href(below.role)}">${escape(below.role)}</a>　${
-        state==='later' ? '上の部署の回答のあとに届きます' : state==='answered' ? answered(below.last!,time) : waiting(below,time)}</li>`).join('')}</ul>` : ''}
+        state==='later' ? '上位の部署の回答のあとに届きます' : state==='answered' ? answered(below.last!,time) : waiting(below,time)}</li>`).join('')}</ul>` : ''}
     ${former.length ? `<details><summary>Compare with the earlier mission</summary>${former.map(entry=>
       `<div class="change"><p>${answered(entry,time)}</p><h3>Before</h3>${entry.before ? missionBlock(entry.before) : '<p>未設定</p>'}
       <h3>After</h3>${missionBlock(entry.after)}${entry.before && entry.before!==row.mission ? restore(entry.before) : ''}</div>`).join('')}</details>` : ''}</div>`;

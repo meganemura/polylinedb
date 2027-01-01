@@ -102,19 +102,19 @@ export async function memberRequests(db: SqlExecutor, roomKey: string, project: 
     params:[name,name,now,roomKey,name,name],
   }]);
   const first = result.rows[0];
-  const alerts = first ? [first.unread && '未読 '+first.unread+'件',first.overdue && '予定超過 '+first.overdue+'件'].filter(Boolean).join(' · ') : '';
+  const alerts = first ? [first.unread && '未読 '+first.unread+'件',first.overdue && '期限超過 '+first.overdue+'件'].filter(Boolean).join(' · ') : '';
   const groups = [1,0].map(direction=>{
     const rows = result.rows.filter(r=>r.incoming===direction);
     const total = Number(rows[0]?.total ?? 0);
     const items = rows.map(r=>{
       const age = Math.max(0,Math.floor((now-Number(r.sent_at))/60000));
       const elapsed = age<1?'1分未満':age<60?age+'分':age<1440?Math.floor(age/60)+'時間':Math.floor(age/1440)+'日';
-      const state = r.alert===2?'予定超過':r.state==='started'?'作業中':r.read_at===null?'未読':'既読・未着手';
+      const state = r.alert===2?'期限超過':r.state==='started'?'対応中':r.read_at===null?'未読':'既読・未着手';
       return `<li><a class="message-line" href="${roomLink(project,r)}"><b>${escape(String(r.peer))}</b>
         <span>${headline(r.heading)}</span><small>${state}</small><small>${elapsed}</small></a></li>`;
     }).join('');
     return `<details class="member-group"><summary>${direction?'Requests received':'Requests sent'} · ${total}</summary>
-      ${items?'<ol>'+items+'</ol>':''}${total>20?'<small>予定超過、未読の順に20件まで表示</small>':''}</details>`;
+      ${items?'<ol>'+items+'</ol>':''}${total>20?'<small>期限超過、未読の順に20件まで表示</small>':''}</details>`;
   });
   return {alerts,groups:groups.join('')};
 }

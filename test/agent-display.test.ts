@@ -38,8 +38,8 @@ test('the header groups agents by what they wait for, as they wrote it', () => {
     .map(([name,rest]) => ({name,kind:'claude',last_check:100,...rest}));
   const html = roster({agents,looks:new Map()} as unknown as Parameters<typeof roster>[0],'demo',undefined,100);
   const shown = html.split('<span class="roster-group').slice(1).map(part => [part.match(/<b>(x\d+)<\/b> ([^<]+)/)!.slice(1).join(' '),...[...part.matchAll(/aria-label="([^ ]+) · ([^ "]+)/g)].map(match => match[1]+' '+match[2])]);
-  assert.deepEqual(shown,[['x1 Working','busy 作業中'],['x1 Waiting for you','owner オーナー待ち'],['x2 Waiting','ci 結果待ち','old 待機中'],
-    ['x2 On call','call 呼ばれ待ち','lead 呼ばれ待ち'],['x1 Free','free 手が空いている'],['x1 Not seen','gone 状況未確認']]);
+  assert.deepEqual(shown,[['x1 Working','busy 作業中'],['x1 Waiting for you','owner オーナー確認待ち'],['x2 Waiting','ci 結果待ち','old 待機中'],
+    ['x2 On call','call 呼び出し待ち','lead 呼び出し待ち'],['x1 Free','free 空き'],['x1 Not seen','gone 未確認']]);
   assert.deepEqual([...html.matchAll(/class="face-link still"[^>]*agent=(\w+)/g)].map(match => match[1]),['ci','old','call','lead','free','gone']);
 });
 

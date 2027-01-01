@@ -133,7 +133,7 @@ const states = (sqlite: DatabaseSync) => sqlite.prepare('SELECT state FROM board
 it('hands the work of a Codex agent to one Claude after one confirmation',async t=>{
   const {post,page,sent,sqlite,build,caller} = await fixture(t);
   const before = await page('&dept=Build');
-  assert.match(before,/Hand over to Claude[\s\S]*リーダーも引き継ぎます。[\s\S]*Write the parser[\s\S]*15分以内に動いています/);
+  assert.match(before,/Hand over to Claude[\s\S]*リーダーも引き継ぎます。[\s\S]*Write the parser[\s\S]*直近15分以内に活動しています/);
   assert.doesNotMatch(await page('&dept=HQ'),/Hand over to Claude/,'a Claude needs no handover');
 
   const pressed = await post(press);
@@ -146,7 +146,7 @@ it('hands the work of a Codex agent to one Claude after one confirmation',async 
   assert.equal(new Headers(sent[0].init.headers).get('authorization'),'Bearer '+token);
   assert.equal(new Headers(sent[0].init.headers).get('anthropic-version'),'2023-06-01');
   const waiting = await page('&dept=Build');
-  assert.match(waiting,/起動を頼みました/);
+  assert.match(waiting,/起動をリクエストしました/);
   assert.match(waiting,new RegExp(session));
   assert.doesNotMatch(waiting,/引き継ぎを始める/);
   // Nothing moves before the successor is there.
@@ -180,7 +180,7 @@ it('approves and fills an opening with a Claude',async t=>{
   assert.match((await post({launch:'opening',job:String(id)})).headers.get('location')!,new RegExp(`records=1#job-${id}$`));
   await post({launch:'opening',job:String(id)});
   assert.equal(sent.length,1);
-  assert.match(await page('&records=1'),/募集中[\s\S]*起動を頼みました/);
+  assert.match(await page('&records=1'),/募集中[\s\S]*起動をリクエストしました/);
   const next = caller(), work = await next('team_launch',{action:'take'});
   assert.deepEqual([work.operation,work.job,work.member,work.register_as],['opening',id,null,'claude-build']);
   await next('agent_register',{agent:work.register_as,kind:'claude',room:'general'});
@@ -226,15 +226,15 @@ it('ends a refused send, keeps an unknown one, and lets an old press go',async t
   answers.push(()=>{ throw new Error('timeout'); });
   await post(press);
   const unknown = await page('&dept=Build');
-  assert.match(unknown,/送信の結果は確かめられていません[\s\S]*1分たっても/);
-  assert.doesNotMatch(unknown,/もう一度送る/);
+  assert.match(unknown,/送信結果を確認できません[\s\S]*1分経過しても/);
+  assert.doesNotMatch(unknown,/>再送信</);
   const id = String(sqlite.prepare("SELECT id FROM board_launches WHERE state='waiting'").get()!.id);
   const again = () => post({launch:'again',id,role:'Build'});
   const minute = () => sqlite.exec('UPDATE board_launches SET pressed_at=pressed_at-61000,taken_at=taken_at-61000');
   await again();
   assert.equal(sent.length,2,'no repeat in the first minute');
   minute();
-  assert.match(await page('&dept=Build'),/もう一度送る/);
+  assert.match(await page('&dept=Build'),/再送信/);
   await Promise.all([again(),again(),again()]);
   await again();
   assert.equal(sent.length,3);
@@ -244,7 +244,7 @@ it('ends a refused send, keeps an unknown one, and lets an old press go',async t
   minute();
   await again();
   assert.deepEqual(states(sqlite),['unsent','waiting'],'a refused repeat leaves the first send its session');
-  assert.match(await page('&dept=Build'),/もう一度の送信は断られました。[^<]*429[\s\S]*1分たっても/);
+  assert.match(await page('&dept=Build'),/再送信できませんでした。[^<]*429[\s\S]*1分経過しても/);
 
   // A Worker that stopped in the middle of a send leaves the press open, and a repeat goes out later.
   sqlite.exec("UPDATE board_launches SET state='sending' WHERE state='waiting'");
@@ -263,7 +263,7 @@ it('ends a refused send, keeps an unknown one, and lets an old press go',async t
   await post(press);
   sqlite.exec('UPDATE board_launches SET pressed_at=pressed_at-3700000 WHERE id=(SELECT max(id) FROM board_launches)');
   assert.equal((await caller()('team_launch',{action:'take'})).launch,null);
-  assert.match(await page('&dept=Build'),/1時間たっても/);
+  assert.match(await page('&dept=Build'),/1時間経過しても/);
   await post(press);
   assert.deepEqual(states(sqlite),['unsent','failed','failed','waiting']);
 });
@@ -355,7 +355,7 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   await refused({...department,details:'x'.repeat(1000)},400,/1000文字/);
   await refused({...department,key:'again'},400,/開き直して/);
   await refused({add:'opening',term:'long',role:'Nowhere',work:'a',end:'b'},409,/部署が変わりました/);
-  await refused({add:'opening',term:'long',role:'Build',work:'a',end:''},400,/終わりの条件/);
+  await refused({add:'opening',term:'long',role:'Build',work:'a',end:''},400,/完了条件/);
   assert.equal((await post({key:randomUUID(),...department},'https://elsewhere.example')).status,403);
   assert.equal(jobs(),before);
 
@@ -392,7 +392,7 @@ it('takes back what nobody filled, and never loses a text that was sent again',a
   assert.notEqual(key,department.key);
   const child = job(await post({...department,key,role:'Docs',parent:'Support',lead:'Typed again'}));
 
-  assert.match(await page('&dept=Support'),/Support は誰も参加していないので、部署ごと消えます/);
+  assert.match(await page('&dept=Support'),/Support は誰も参加していないため、部署も削除されます/);
   const held = await post({withdraw:made,role:'Support'});
   assert.equal(held.status,409);
   assert.match(await held.text(),/先に下の部署を取り消してください/);
