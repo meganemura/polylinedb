@@ -41,7 +41,7 @@ function lane(t: TestContext, labels: string[] = []) {
         }, 300);
       });
     });
-    return finished;
+    return Object.assign(finished, { child });
   }
   run(['init']);
   run(['create', '--tool', 'test', '--project', 'test', '--body', 'Long checks', ...labels.flatMap(label => ['--label', label])]);
@@ -49,8 +49,11 @@ function lane(t: TestContext, labels: string[] = []) {
   const incarnation = run(['claim', 'show', '1']).claim.store_incarnation as string;
   const acquire = (ttl: string) => run(['claim', 'acquire', '1', '--incarnation', incarnation, '--session-id', session, '--ttl', ttl]).claim_receipt;
   const claim = () => run(['claim', 'show', '1']).claim;
-  const waitForRevision = async (revision: number) => {
-    for (let attempt = 0; attempt < 100 && claim().lease.revision < revision; attempt++) await delay(100);
+  const waitForRevision = async (revision: number, check = () => {}) => {
+    for (let attempt = 0; attempt < 100 && claim().lease.revision < revision; attempt++) {
+      check();
+      await delay(100);
+    }
     assert.ok(claim().lease.revision >= revision, `revision reached ${revision}`);
   };
   const release = (receipt: object) => {
@@ -135,11 +138,18 @@ describe('pd claim keepalive', { concurrency: true }, () => {
     // Keep the process alive until the first renewal, even on a busy runner.
     const watched = spawn(process.execPath, ['-e', 'process.stdin.resume()']);
     const running = keepalive(['--claim-proof', JSON.stringify(receipt), '--ttl', '30', '--max-duration', '60', '--pid', String(watched.pid)]);
+    const stillWatching = () => {
+      assert.equal(running.child.exitCode, null);
+      assert.equal(running.child.signalCode, null);
+    };
     try {
-      const first = await Promise.race([waitForRevision(receipt.revision + 1).then(() => 'renewed'), running]);
-      assert.equal(first, 'renewed');
+      await waitForRevision(receipt.revision + 1, stillWatching);
+      // Let the watcher poll the live PID before we close its input.
+      await delay(550);
+      stillWatching();
     } finally {
       watched.stdin.end();
+      await running;
     }
     assert.deepEqual(await running, { status: 0, error: undefined });
     const after = claim();
