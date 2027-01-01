@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { storageOf } from 'solarsql/node';
 import { createAccessVerifier } from '../src/service/access.ts';
 import { handleRequest } from '../src/service/index.ts';
+import { floor } from '../src/records/rooms/floor.ts';
+import { d1Executor } from '../src/service/d1.ts';
 import { SCHEMA_SQL } from '../src/records/persistence/schema.ts';
 
 const pair = await crypto.subtle.generateKey(
@@ -120,7 +122,7 @@ async function fixture(t: TestContext,{tables = true} = {}) {
       body:JSON.stringify({op:'create',prefix:'pd',request_id:randomUUID(),tool:'tests',project,body,priority})}),env,authenticate);
     return (await response.json() as any).issue.id as string;
   };
-  return {caller,sqlite,chief,typist,post,get,visit,define,count,issue};
+  return {caller,sqlite,env,chief,typist,post,get,visit,define,count,issue};
 }
 const typed = {metric:'Typed share',confirms:'How much of the code has a type',method:'Value coverage of all places',unit:'%',direction:'up'};
 const wrong = {metric:'Wrong types',confirms:'No type is false',method:'Count of false types',unit:'件',direction:'down'};
@@ -271,6 +273,36 @@ it('breaks the line between conditions and lets the owner change a target on the
   assert.match(await get(types),/目標未設定[\s\S]*目標なし/);
 });
 
+it('routes a ready label through successive department names without editing the issue',async t=>{
+  const {sqlite,env,chief,typist,issue}=await fixture(t);
+  const id=await issue('Former name');
+  const labels='["ready","role:types"]';
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run(labels,id);
+  const department=async()=> (await floor(d1Executor(env.DB),project,project))?.find(box=>box.id===id)?.department;
+  assert.equal(await department(),'Types');
+  sqlite.exec(load('department-renames'));
+  await chief('team_role_update',{role:'Types',new_name:'First Name'});
+  await chief('team_role_update',{role:'First Name',new_name:'Build_Team'});
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run('["ready","role:build_team"]',id);
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  await chief('team_role_update',{role:'Build_Team',new_name:'Syntax'});
+  assert.equal(await department(),'Syntax');
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run(labels,id);
+  assert.equal(await department(),'Syntax');
+  assert.equal((await chief('check',{finished:true})).issue,undefined);
+  assert.equal((await typist('check',{finished:true})).issue,id);
+  assert.equal(sqlite.prepare('SELECT labels_json FROM issues WHERE id=?').get(id)?.labels_json,labels);
+  sqlite.prepare('UPDATE issues SET labels_json=? WHERE id=?').run('["ready","role:first-name"]',id);
+  assert.equal(await department(),'Syntax');
+  await chief('team_role_update',{role:'Tools',new_name:'First-Name'});
+  assert.equal(await department(),'First-Name');
+  assert.equal((await typist('check',{finished:true})).issue,undefined);
+  await chief('team_role_update',{role:'First-Name',new_name:'Build'});
+  assert.equal(await department(),null);
+  assert.equal((await typist('check',{finished:true})).issue,undefined);
+});
+
 it('department renames preserve membership, ancestry and former names', async t=>{
   const {sqlite,chief,typist,caller,visit,count,issue} = await fixture(t);
   const page = (role: string) => '/ui/board?project='+encodeURIComponent(project)+'&dept='+role;
@@ -323,6 +355,29 @@ it('department renames preserve membership, ancestry and former names', async t=
   await guest('team_role_join',{role:'Types'});
   assert.equal(count("board_members WHERE role='Syntax'"),2);
   assert.equal(count("board_roles WHERE parent='Mission Control'"),3);
+  const back={role:'Syntax',new_name:'Types'};
+  await chief(rename,back,true);
+  sqlite.exec(load('department-returns'));
+  await chief(rename,{...back,new_name:'types'},true);
+  await chief(rename,{role:'Tools',new_name:'Types'},true);
+  await typist(rename,back,true);
+  await chief(rename,back);
+  assert.equal(count("board_members WHERE role='Types'"),2);
+  assert.equal(count("memories WHERE title='Role handoff: Types' AND version=4"),1);
+  await chief(rename,{role:'Types',new_name:'Syntax'});
+  await chief(rename,back);
+  await chief(rename,{role:'Tools',new_name:'Syntax'},true);
+  assert.equal(count("department_rename_history WHERE old_name='Types'"),2);
+  assert.equal(count("department_rename_history WHERE old_name='Syntax'"),2);
+  assert.equal(count("department_renames WHERE old_name='Types'"),0);
+  assert.deepEqual(sqlite.prepare('SELECT id,parent FROM departments WHERE name=?').get('Types'),before);
+  const restore={role:'Mission Control',new_name:'HQ'};
+  await chief(rename,restore,true);
+  await chief(rename,{...restore,owner_words:'Restore HQ',approved_at:Date.now()});
+  assert.equal(count("board_roles WHERE parent='HQ'"),3);
+  assert.equal(count("department_rename_history WHERE owner_words IS NOT NULL"),2);
+  assert.equal(count("department_rename_history"),7);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
 it('orders the issues of a department inside one priority and keeps every change',async t=>{
