@@ -4,10 +4,11 @@ import { readZone } from './zone.ts';
  * form observed, and answers a 303 to a /ui path, JSON for the fixed script, or a full page: 409 with a diff when a version is stale.
  * The update goes first and the note second, so a note never claims a change that did not happen. Origin checks belong to the entry module.
  */
-import { executeOperation, issueDepartment, parseIssueId, parseOperation, projectSummaries, PolylinedbError, type ClaimInspection, type Issue, type ItemResolve, type Status } from '../../records/index.ts';
+import { executeScreenOperation, issueDepartment, parseIssueId, parseOperation, projectSummaries, PolylinedbError, type ClaimInspection, type Issue, type ItemResolve, type Status } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
 import { escape, fullTime, hidden, icon, idLink, joined, person, secondsOf, shortTitle, statusWord, type DispatchOutcome, type Viewer } from './html.ts';
 import { doneKinds, type DoneKind } from './brief.ts';
+import { myTaskWrite, type MyTaskRoute } from './my-tasks.ts';
 import { issuePage, messagePage, newPage, newProject, tabCounts, type FreshProject, type IssueImage } from './pages.ts';
 import { readIssueView } from './reads.ts';
 import { composeLanes, readBadgeLanes } from './today.ts';
@@ -15,7 +16,7 @@ import { composeLanes, readBadgeLanes } from './today.ts';
 export const issueActions = ['decide', 'done', 'item', 'dispatch', 'comment', 'comment-edit', 'star', 'status', 'priority', 'type', 'labels', 'body',
   'blockers/add', 'blockers/remove', 'land-order'] as const;
 export type IssueAction = typeof issueActions[number];
-export type WriteRoute = { kind: 'issue'; id: string; action: IssueAction } | { kind: 'new' } | { kind: 'landed' };
+export type WriteRoute = { kind: 'issue'; id: string; action: IssueAction } | { kind: 'new' } | { kind: 'landed' } | MyTaskRoute;
 export type WriteContext = {
   issueImages?: (issueId: string) => Promise<IssueImage[]>;
   db: SqlExecutor;
@@ -85,7 +86,7 @@ function issueId(value: string, what: string): string {
   try { return parseIssueId(value.trim()); } catch { throw new Refusal(400, `${what} “${value.trim().slice(0, 40)}” is not an issue id, such as pd-65.`); }
 }
 
-const run = (ctx: WriteContext, input: Record<string, unknown>) => executeOperation(ctx.db, parseOperation(input), ctx.viewer.actor);
+const run = (ctx: WriteContext, input: Record<string, unknown>) => executeScreenOperation(ctx.db, parseOperation(input), ctx.viewer.actor);
 
 async function current(ctx: WriteContext, id: string): Promise<{ issue: Issue; claim: ClaimInspection }> {
   const shown = await run(ctx, { op: 'show', id });
@@ -254,7 +255,7 @@ async function resolveItem(ctx: WriteContext, id: string, form: URLSearchParams)
   if (to === 'waived' && note === '') throw new Refusal(400, 'A waiver needs a reason. Nothing changed.');
   const operation: ItemResolve = { op: 'item_resolve', id, n: Number(nText), to, surface: 'page', ...(answer === undefined ? {} : { answer }), ...(note === '' ? {} : { note }) };
   try {
-    await executeOperation(ctx.db, operation, ctx.viewer.actor);
+    await executeScreenOperation(ctx.db, operation, ctx.viewer.actor);
   } catch (error) {
     if (!(error instanceof PolylinedbError) || error.code !== 'item_conflict') throw error;
     const now = (error.details as { item?: { state?: string; answer?: string | null; note?: string | null } } | undefined)?.item;
@@ -523,6 +524,7 @@ function failureSentence(error: PolylinedbError): string {
 
 /** Runs one write and shapes the answer. A reader never reaches the store; the store still checks every write again. */
 export async function uiWrite(route: WriteRoute, form: URLSearchParams | 'invalid', json: boolean, ctx: WriteContext): Promise<WriteAnswer> {
+  if (route.kind === 'my') return myTaskWrite(ctx.db, ctx.viewer, route, form);
   ctx = {...ctx}; // Keep the issue clock local to this write.
   const fallback = route.kind === 'issue' ? `/ui/i/${route.id}` : route.kind === 'new' ? '/ui/new' : '/ui/landing';
   // Dispatch reads its own form and decides who may press it, so its sentences stay the dispatcher's.

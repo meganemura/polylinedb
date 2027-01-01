@@ -1,6 +1,7 @@
 import { rosterStyles } from './panel.ts';
 /** Shared /ui text rules and markup: escaping, titles, times, chips, form parts, and the page chrome. Reads and writes stay in the page and write modules. */
 import type { Actor, Issue, Status } from '../../records/index.ts';
+import { quickAdd } from './quick-add.ts';
 import { faviconHref, faviconPngHref, pageScript, palette, speculationRules, sprite, styles, type IconName } from './assets.ts';
 
 /** What the Dispatch button shows: ready to press, shown but unavailable, or not shown. The host decides; the pages only draw it. */
@@ -21,7 +22,7 @@ export type DispatchOutcome =
 export type ViewerRole = 'human' | 'agent' | 'reader';
 /** One thing only the owner can settle: a ticket, an agent's question to the owner, or an opening nobody else may approve. */
 export type OwnerItem = { destination?: string; href: string; source: string; text: string; context: string; action: string };
-export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
+export type Viewer = { owner?: readonly OwnerItem[]; zone?: string; strip?: string; panel?: string; panelProject?: string; /** The owner's open tasks. Set for the person who may change them. */ tasks?: number; /** The short name of the store this page reads. */ store?: string; roomsAvailable?: boolean; boardAvailable?: boolean; actor: Actor; role: ViewerRole; dispatch: DispatchControl; labels: ReadonlyMap<string, string>; now: number };
 
 export const canWrite = (viewer: Viewer): boolean => viewer.role !== 'reader';
 export const canDispatch = (viewer: Viewer): boolean => viewer.dispatch !== 'hidden';
@@ -87,6 +88,8 @@ export const zoneLabel = (zone = 'Asia/Tokyo'): string => zone === 'Asia/Tokyo' 
 
 // Keep only the last formatter. No per-request data or growing map of user inputs.
 let lastClock: {zone:string; formatter:Intl.DateTimeFormat} | undefined;
+/** The calendar day at these seconds in the viewer's zone, as 2027-01-10. */
+export const localDay = (seconds: number, zone?: string): string => localMinute(seconds, zone).slice(0, 10);
 function localMinute(seconds: number, zone = 'Asia/Tokyo'): string {
   if (zone === 'Asia/Tokyo') return new Date(seconds * 1000 + 9 * 3600_000).toISOString().slice(0,16);
   const formatter = lastClock?.zone === zone ? lastClock.formatter : new Intl.DateTimeFormat('en-US', {
@@ -251,10 +254,12 @@ export function pageHead(heading: string, line = ''): string {
   return `<div class="page-head"><h1>${escape(heading)}</h1>${line === '' ? '' : `<p>${line}</p>`}</div>`;
 }
 
-export type Tab = 'today' | 'agents' | 'members' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects' | 'issues';
+export type Tab = 'mine' | 'today' | 'agents' | 'members' | 'team' | 'board' | 'rooms' | 'posts' | 'landing' | 'stuck' | 'projects' | 'issues';
 /** Only Today and Stuck carry a number: items on you, and expired claims plus blocked issues. */
 export type TabCounts = { today: number; stuck: number };
 const tabs: readonly { key: Tab; href: string; label: string; icon: IconName; lane: Lane | null }[] = [
+  // The owner's own list stands above everything about the agents.
+  { key: 'mine', href: '/ui/my', label: 'My tasks', icon: 'task', lane: null },
   { key: 'board', href: '/ui/board', label: 'Organization', icon: 'board', lane: null },
   // Who works here. The Agents tab of an issue-only store lists claims instead.
   { key: 'members', href: '/ui/members', label: 'Agents', icon: 'agents', lane: null },
@@ -278,31 +283,34 @@ function ownerList(items: readonly OwnerItem[], project: string): string {
     items.length>5 ? `<a class="more" href="${escape(all)}">Show all ${items.length}</a>` : ''}</nav>`;
 }
 
-export function pageHeader(page: { owner?: readonly OwnerItem[]; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
+export function pageHeader(page: { owner?: readonly OwnerItem[]; tasks?: number; store?: string; strip?: string; panel?: string; project?: string; tab?: Tab; viewer?: Viewer; roomsAvailable?: boolean; counts?: TabCounts }): string {
   const hosted = page.tab === 'board' || page.tab === 'rooms' || page.viewer?.boardAvailable;
   const rooms = page.viewer ? page.viewer.roomsAvailable : page.roomsAvailable;
   const active = hosted && (page.tab === 'agents' || page.tab === 'team') ? 'board' : !hosted && page.tab === 'issues' ? 'projects' : page.tab;
   const scope = page.project ?? page.viewer?.panelProject;
   const panel = page.panel ?? page.viewer?.panel ?? '';
   const owner = page.owner ?? page.viewer?.owner ?? [];
-  const nav = tabs.filter(({key}) => hosted
+  const tasks = page.tasks ?? page.viewer?.tasks;
+  const store = page.store ?? page.viewer?.store ?? '';
+  const nav = tabs.filter(({key}) => key === 'mine' ? tasks !== undefined : hosted
     ? key === 'board' || (key === 'issues' && scope) || (key === 'rooms' && rooms) || (key === 'members' && rooms && scope) || key === 'today' || (key === 'projects' && !panel)
     : key !== 'board' && key !== 'rooms' && key !== 'issues' && key !== 'members').map(tab => {
     const label=hosted && tab.key==="today" ? "Outcomes" : tab.label;
-    const count = !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
+    const count = tab.key === 'mine' ? tasks ?? 0 : !hosted && tab.key === "today" ? page.counts?.today ?? 0 : tab.key === 'stuck' ? page.counts?.stuck ?? 0 : 0;
     const badge = count > 0 ? `<span class="n" aria-hidden="true">${count}</span>` : '';
     const path = tab.key === 'issues' && scope ? projectHref(null, scope) : hosted && tab.key === 'today' ? '/ui/today' : tab.href;
-    const href = scope && (tab.key !== active || panel) && (tab.key === 'board' || tab.key === 'members' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
+    const href = scope && (tab.key !== active || panel) && (tab.key === 'mine' || tab.key === 'board' || tab.key === 'members' || tab.key === 'rooms' || tab.key === 'projects' || (hosted && tab.key === 'today'))
       ? path+'?project='+encodeURIComponent(scope) : path;
     const current = tab.key === active ? ' aria-current="page"' : '';
     return `<a${tab.lane === null || (hosted && tab.key==='today') ? '' : ` class="l-${tab.lane}"`} href="${escape(href)}"${current} aria-label="${count > 0 ? `${label}, ${count}` : label}">${icon(tab.icon)}${label}${badge}</a>`;
   }).join('');
-  const plus = !hosted && page.viewer && canWrite(page.viewer) ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
-  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>`;
+  const issue = !hosted && page.viewer && canWrite(page.viewer);
+  const plus = tasks !== undefined ? quickAdd(store, issue ? '<a href="/ui/new">New issue</a>' : '') : issue ? `<a class="ibtn plus" href="/ui/new" aria-label="New issue">${icon('plus')}</a>` : '';
+  const brand = `<a class="brand" href="${hosted ? '/ui/board' : '/ui'}" aria-label="pd, ${hosted ? 'Organization' : 'Today'}"><b>pd</b><span>polylinedb</span></a>${store === 'local' ? '<em class="store">local</em>' : ''}`;
   const links = `<nav class="tabs" aria-label="Main">${nav}</nav>`;
   return `${sprite}
 <a class="skip" href="#main">Skip to content</a>
-${hosted ? '<div class="frame">' : ''}<header class="top">
+${hosted ? '<div class="frame">' : ''}<header class="top${store === 'local' ? ' local' : ''}">
 ${hosted ? '<div class="home"><input type="checkbox" class="panel-toggle" id="panel-toggle" aria-label="Navigation'+(owner.length ? `, ${owner.length} waiting for you` : '')+'" aria-controls="side-panel"><label class="panel-label" for="panel-toggle" aria-hidden="true">'+icon('menu')+(owner.length ? `<b>${owner.length}</b>` : '')+'</label>'+brand+'</div>' : ''}
 ${hosted ? page.strip ?? page.viewer?.strip ?? '' : brand + links}
 ${plus}

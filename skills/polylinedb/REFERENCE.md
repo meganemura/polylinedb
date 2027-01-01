@@ -88,6 +88,12 @@ When you find a problem outside the issue you hold, file it with `create` and pa
 The link never blocks either issue and cannot change later. `show` returns it as `discovered_from` on the new issue and lists the new issue in `discovered` on yours, so a person sees what your work surfaced.
 Mention the new issue in your handoff comment if it changes what your work did.
 
+## Add a task for the owner
+
+When the owner asks you to note something for them, call `my_task_add` with a one-line `title`, your name as `added_by`, a new `request_id`, and `due` when they name a day. Tell them the `id` and the `saved_to` store from the answer.
+Never add one on your own account, and never put there what your work waits for: that is an ask on the issue, as below.
+You can list the tasks with `my_task_list`. Only the owner changes or finishes one, on the My tasks page, and any other write fails with `owner_task`.
+
 ## Ask a person and check the result
 
 When the work needs a person's decision, add an ask instead of guessing: `item_add` with `id`, `kind: "ask"`, the question as `text`, 2 to 8 `options` when the answers are known, the one you would choose as `recommended`, and a new `request_id`.

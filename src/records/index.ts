@@ -1,5 +1,7 @@
 // Exposes record commands and their domain types; storage and snapshot details use the persistence entry.
-export { executeOperation, parseOperation, operationSchemas } from './operations.ts';
+export { executeOperation, executeScreenOperation, parseOperation, operationSchemas } from './operations.ts';
+export { countMyTasks, givenAway, storeName, myTask, myTaskIssues, myTaskLabel, parseDue, parseTitle, taskBody, withDue } from './my-tasks/my-tasks.ts';
+export type { MyTask, MyTaskOperation, MyTaskResult } from './my-tasks/my-tasks.ts';
 export { recentlyClosedIssues, projectSummaries, recentProjects, projectTools, projectIssues, projectClosedIssues, activeClaimIssues, watchedLeases, startedWithoutClaim, blockedIssues, recentUpdates, issueParent, issueChildren, issueDispatchScope } from './issues/issues.ts';
 export { attentionIssues, noAttention } from './issues/attention.ts';
 export type { Attention, AttentionIssue, AttentionLabel, OpenIssue, OwnerGroup, OwnerLabel, OwnerQueue } from './issues/attention.ts';

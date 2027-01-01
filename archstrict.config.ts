@@ -31,6 +31,7 @@ export default {
     { name: "records/land-order", glob: "src/records/land-order/**", surface: "land-order.ts", visibility: "src/records/**", friends: schemaReadsSql },
     { name: "records/posts", glob: "src/records/posts/**", surface: "posts.ts", visibility: "src/records/**", friends: schemaReadsSql },
     { name: "records/items", glob: "src/records/items/**", surface: "items.ts", visibility: "src/records/**", friends: schemaReadsSql },
+    { name: "records/my-tasks", glob: "src/records/my-tasks/**", surface: "my-tasks.ts", visibility: "src/records/**" },
     { name: "records/projects", glob: "src/records/projects/**", surface: "projects.ts", visibility: "src/records/**" },
     { name: "records/roles", glob: "src/records/roles/**", surface: ["roles.ts", "roles-sql.ts"], visibility: "src/records/**", friends: schemaReadsSql },
     { name: "records/rooms", glob: "src/records/rooms/**", surface: ["tools.ts", "board.ts", "staffing.ts"], visibility: "src/records/**" },
