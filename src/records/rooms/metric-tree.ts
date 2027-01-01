@@ -1,3 +1,4 @@
+import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 
 export type Cause = { name:string; count:number; freed?:number };
@@ -37,4 +38,52 @@ export function breakdown(metric:Record<string,unknown>,args:Counts) {
   });
   if (total!==gap) return invalid('Cause counts must add up to '+gap+'.');
   return JSON.stringify(rows);
+}
+
+type TreeDB = Pick<SqlExecutor,'batch'>;
+type Row = Record<string,unknown>;
+
+// Keep later evidence separate from the original immutable observation.
+export async function explanations(db:TreeDB,rows:readonly Row[]) {
+  const ids=rows.filter(r=>r.causes===null && r.value!==null).map(r=>r.id);
+  if (!ids.length) return;
+  const [extra]=await db.batch([{
+    sql:`SELECT * FROM metric_explanations WHERE measurement IN (SELECT value FROM json_each(?))`,
+    params:[JSON.stringify(ids)],
+  }]);
+  const byId=new Map(extra.rows.map(r=>[r.measurement,r]));
+  for (const row of rows) {
+    const added=byId.get(row.id);
+    if (!added) continue;
+    row.causes=added.causes;
+    row.cause_evidence=added.evidence;
+    row.cause_recorder=added.recorder;
+    row.cause_added=added.created;
+  }
+}
+
+export async function explain(db:TreeDB,metric:Row,agent:string,args:{id?:number;subject?:string;causes?:Cause[];evidence?:string},now:number) {
+  treeReady(metric);
+  const {id,subject='',causes,evidence}=args;
+  if (!id || !causes || !evidence?.trim()) return invalid('Give the measurement id, its subject, causes and evidence.');
+  const key=[id,Number(metric.id),subject];
+  const [found]=await db.batch([{
+    sql:'SELECT * FROM metric_values WHERE id=? AND metric=? AND subject=? AND retracted IS NULL',params:key,
+  }]);
+  const row=found.rows[0];
+  if (!row || row.value===null || row.reason!==null || row.causes!==null)
+    return invalid('Choose an active successful measurement without an original breakdown.');
+  const encoded=breakdown(metric,{causes,value:Number(row.value),numerator:row.numerator as number,denominator:row.denominator as number});
+  const [added,current]=await db.batch([{
+    sql:`INSERT INTO metric_explanations(measurement,causes,evidence,recorder,created)
+      SELECT id,?,?,?,? FROM metric_values WHERE id=? AND metric=? AND subject=? AND retracted IS NULL AND causes IS NULL
+      ON CONFLICT DO NOTHING RETURNING measurement`,
+    params:[encoded,evidence,agent,now,...key],
+  },{
+    sql:`SELECT e.causes,e.evidence FROM metric_values v JOIN metric_explanations e ON e.measurement=v.id
+      WHERE v.id=? AND v.metric=? AND v.subject=? AND v.retracted IS NULL`,params:key,
+  }]);
+  if (current.rows[0]?.causes!==encoded || current.rows[0]?.evidence!==evidence)
+    throw new PolylinedbError('metric_conflict','Measurement withdrawn or different causes already supplied.',409);
+  return {id,metric:metric.name,subject,recorded:added.rows.length>0};
 }

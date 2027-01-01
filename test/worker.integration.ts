@@ -427,6 +427,11 @@ try {
   assert.ok(standing.includes('"causes":[]') && standing.includes('Correctness'),standing);
   assert.ok(standing.includes('"met"') && standing.includes('Shop'),standing);
   assert.equal(((await roomCall('dev','department',{action:'history',metric:'Wrong types',subject:'Shop'})).values as unknown[]).length,1);
+  const delayed=await roomCall('dev','department',{action:'record',metric:'Wrong types',subject:'Second',value:2,measured_at:Date.now(),evidence:'run 2'});
+  const detail={action:'explain',metric:'Wrong types',id:delayed.id,subject:'Second',causes:[{name:'Other',count:2}],evidence:'audit'};
+  assert.equal((await roomCall('lead','department',detail)).recorded,true);
+  assert.equal((await roomCall('lead','department',detail)).recorded,false);
+  assert.ok(JSON.stringify(await roomCall('dev','department',{action:'metrics'})).includes('"cause_evidence":"audit"'));
   await roomCall('dev','department',{action:'assign',role:'開発',issues:[forumIssue]});
   assert.ok(JSON.stringify(await roomCall('dev','department',{action:'issues',role:'開発'})).includes(String(forumIssue)));
   assert.ok((await pageInZone('today?project=parser')).includes('Wrong types'));

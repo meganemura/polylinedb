@@ -547,6 +547,15 @@ the total. Omit causes for partial, overlapping or missing data. An empty
 list means a measured zero. Retract an incorrect measurement before
 replacing it. Both metrics and history return the breakdown when measured.
 
+When a classification arrives later, a leader can add it once with
+department action explain. Use the original metric name, subject and
+measurement id from history, and supply causes and their evidence.
+The value must be successful, active and missing a breakdown. The same
+request is safe to repeat. The original record, evidence and timestamp
+stay unchanged. History and standings return cause_evidence, cause_recorder
+and cause_added for this separate classification. Retracting the original
+keeps its explanation in history, never on a replacement measurement.
+
 Issues get a department only when somebody puts them there. A department's page
 offers the issues its members hold and those of a department merged into it,
 also through several merges. When nobody took over, the top department is

@@ -404,3 +404,50 @@ it('keeps measured causes separate from tree headings and hypotheses across retr
   for (const rate of [49.9,50.1]) await typist('department',value('Boundary '+rate,rate,1,half));
   for (const rate of [49.8999,50.1001]) await typist('department',value('Outside '+rate,rate,1,half),true);
 });
+
+it('adds later evidence once without replacing an existing measurement',async t=>{
+  const {sqlite,chief,typist,count}=await fixture(t);
+  await chief('department',{action:'define',...typed});
+  const sample=value('Shop',40,1,{numerator:4,denominator:10});
+  const {id}=await typist('department',sample);
+  const before=sqlite.prepare('SELECT * FROM metric_values').get();
+  const causes=[{name:'Library',count:5},{name:'Other',count:1}];
+  const detail={action:'explain',metric:typed.metric,subject:'Shop',id,causes,evidence:'Classification 2'};
+  assert.match(await chief('department',detail,true),/metric-tree.sql/);
+  sqlite.exec(load('metric-tree'));
+  await chief('department',{...detail,subject:'Elsewhere'},true);
+  await chief('department',{...detail,causes:[]},true);
+  assert.equal(count('metric_explanations'),0);
+  assert.equal((await chief('department',detail)).recorded,true);
+  assert.equal((await chief('department',detail)).recorded,false);
+  assert.equal((await typist('department',sample)).recorded,false);
+  await chief('department',{...detail,evidence:'Changed'},true);
+  await chief('department',{...detail,causes:[{name:'Other',count:6}]},true);
+  assert.equal(count('metric_explanations'),1);
+  const current=await standing(chief,'Shop');
+  assert.deepEqual([current.value_id,current.causes,current.cause_evidence,current.evidence],[id,causes,detail.evidence,sample.evidence]);
+  const {causes:original,...after}=sqlite.prepare('SELECT * FROM metric_values').get()!;
+  assert.equal(original,null);
+  assert.deepEqual({...after},{...before});
+  await chief('department',{action:'retract',id,reason:'Wrong baseline'});
+  await chief('department',detail,true);
+  const next=await typist('department',sample);
+  assert.notEqual(next.id,id);
+  assert.equal((await standing(chief,'Shop')).causes,undefined);
+  const {values}=await chief('department',{action:'history',metric:typed.metric});
+  assert.deepEqual(values[0].causes,causes);
+  assert.equal(values[1].causes,undefined);
+});
+
+it('shows later causes on a backfilled current method even when an old method has a newer date',async t=>{
+  const {sqlite,chief}=await fixture(t);
+  sqlite.exec(load('metric-tree'));
+  await chief('department',{action:'define',...typed});
+  await chief('department',value('Shop',90,1));
+  await chief('department',{action:'define',metric:typed.metric,method:'Including tests'});
+  const {id}=await chief('department',value('Shop',80,2,{numerator:8,denominator:10}));
+  const causes=[{name:'Argument',count:2}];
+  await chief('department',{action:'explain',id,subject:'Shop',metric:typed.metric,causes,evidence:'New audit'});
+  const current=await standing(chief,'Shop');
+  assert.deepEqual([current.value_id,current.value,current.causes],[id,80,causes]);
+});

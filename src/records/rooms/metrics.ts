@@ -3,7 +3,7 @@
  * to a department, so a renamed, merged or closed department changes only who looks after the number.
  * Needs migrations/metrics.sql. Without it a read answers null and a write says what is missing.
  */
-import { breakdown,treeReady,type Branch,type Cause } from './metric-tree.ts';
+import { breakdown,treeReady,explain,explanations,type Branch,type Cause } from './metric-tree.ts';
 import type { SqlExecutor } from '../store/sql.ts';
 import { PolylinedbError } from '../store/errors.ts';
 
@@ -50,7 +50,7 @@ export const heirs = `later(former,at) AS (SELECT id,successor FROM departments 
 
 export type Point = { value: number | null; measured: number; condition: string };
 export type Standing = {
-  causes?:Cause[];
+  causes?:Cause[]; cause_evidence?:string; cause_recorder?:string; cause_added?:number;
   subject: string; state: 'unmeasured' | 'failed' | 'no_target' | 'met' | 'missed' | 'undecided'; stale: boolean;
   value: number | null; numerator: number | null; denominator: number | null; measured: number | null; recorder: string | null; evidence: string | null;
   reason: string | null; revision: string; tools: string; options: string; value_id: number | null;
@@ -86,11 +86,18 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
     }]);
   } catch (error) { if (metricsMissing(error)) return null; throw error; }
   const [metrics,links,values,targets] = reads.map(read => read.rows) as [Row[],Row[],Row[],Row[]];
+  // Rows are oldest first per subject. A backfilled current method may
+  // predate the last sample of a former method.
+  const versions=new Map(metrics.map(m=>[m.id,m.version]));
+  const latest=new Map<string,Row>();
+  for (const row of values) if (versions.get(row.metric)===row.version)
+    latest.set(JSON.stringify([row.metric,row.subject]),row);
+  await explanations(db,[...latest.values()]);
   const open = links.filter(link => link.closed === null);
   // A pair holds in both directions, whichever of the two names the other.
   const partners = (name: unknown, id: unknown) => new Set([...open.filter(link => link.metric === id && link.pair).map(link => String(link.pair)),
     ...open.filter(link => link.pair === name).map(link => String(metrics.find(metric => metric.id === link.metric)!.name))]);
-  const newest = (metric: Row, subject: string) => values.filter(row => row.metric === metric.id && row.version === metric.version && row.subject === subject).at(-1);
+  const newest = (metric: Row, subject: string) => latest.get(JSON.stringify([metric.id,subject]));
   return metrics.map(metric => {
     const own = values.filter(row => row.metric === metric.id);
     const aims = targets.filter(row => row.metric === metric.id);
@@ -110,6 +117,7 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
         return numeric((newest(other,subject) ?? newest(other,''))?.value) === null;
       });
       return {
+        ...row?.cause_evidence ? {cause_evidence:String(row.cause_evidence),cause_recorder:String(row.cause_recorder),cause_added:Number(row.cause_added)} : {},
         ...row?.causes ? {causes:JSON.parse(String(row.causes)) as Cause[]} : {},
         subject,state:!row ? 'unmeasured' : value === null ? 'failed' : !target ? 'no_target' : !reached ? 'missed' : unpaired ? 'undecided' : 'met',
         stale:!!row && now-Number(row.measured) > Number(metric.stale_days)*dayMs,
@@ -269,8 +277,10 @@ async function history(db: DB, project: string, args: MetricArgs) {
       ORDER BY v.measured,v.id LIMIT ?`,
     params:[Number(metric.id),args.subject ?? null,args.subject ?? null,args.from ?? 0,args.until ?? Number.MAX_SAFE_INTEGER,args.after ?? null,args.after ?? null,historyPage+1],
   }]);
-  const values = page.rows.slice(0,historyPage).map(({id,version,subject,value,numerator,denominator,measured,revision,tools,options,evidence,reason,recorder,retracted,retraction,causes})=>({
+  await explanations(db,page.rows);
+  const values = page.rows.slice(0,historyPage).map(({cause_evidence,cause_recorder,cause_added,id,version,subject,value,numerator,denominator,measured,revision,tools,options,evidence,reason,recorder,retracted,retraction,causes})=>({
     id,version,subject,value,numerator,denominator,measured_at:measured,revision,tools,options,evidence,reason,recorder,retracted_at:retracted,retraction,
+    ...cause_evidence ? {cause_evidence,cause_recorder,cause_added} : {},
     ...causes ? {causes:JSON.parse(String(causes))} : {},
   }));
   return {metric:metric.name,unit:metric.unit,values,...page.rows.length>historyPage ? {after:values.at(-1)!.id} : {}};
@@ -290,6 +300,7 @@ export async function metricAction(db: DB, project: string, who: Who, agent: str
     if (action === 'retract') return retract(db,project,agent,args,now);
     if (action === 'target') return setTarget(db,project,agent,args,now);
     await requireLeader(db,project,who,action === 'define' ? undefined : args.role);
+    if (action==='explain') return explain(db,await metricNamed(db,project,args.metric),agent,args,now);
     if (action==='arrange') {
       const metric=await metricNamed(db,project,args.metric);
       treeReady(metric);

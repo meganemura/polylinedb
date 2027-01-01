@@ -854,6 +854,7 @@
           "metrics",
           "history",
           "record",
+          "explain",
           "retract",
           "target",
           "define",
