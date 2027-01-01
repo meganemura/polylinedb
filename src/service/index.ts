@@ -101,6 +101,12 @@ function rpcError(id: string | number | null, code: number, message: string, sta
   return json({ jsonrpc: '2.0', id, error: { code, message } }, status);
 }
 
+// Only fixed categories reach the log. These failures precede tool dispatch.
+function rejectedMcp(reason:'protocol'|'missing_body'|'invalid_json'|'envelope'|'missing_id'|'invalid_id', message:string) {
+  console.warn({event:'mcp_request_rejected',reason});
+  return rpcError(null,reason==='missing_body' || reason==='invalid_json' ? -32700 : -32600,message,400);
+}
+
 type FailedAt = { route: string; op?: string };
 
 // The caller gets a fixed message, so the log line is the only record of what failed. It names the route and the operation, never the input or the actor's token.
@@ -219,26 +225,26 @@ async function mcp(request: Request, env: Environment, caller: Caller): Promise<
   }
   const version = request.headers.get('mcp-protocol-version');
   if (version !== null && version !== protocolVersion) {
-    return rpcError(null, -32600, 'Unsupported MCP protocol version.', 400);
+    return rejectedMcp('protocol','Unsupported MCP protocol version.');
   }
   let message: unknown;
   try { message = await readJson(request); }
   catch (error) {
-    if (error instanceof PolylinedbError && error.code === 'invalid_json') return rpcError(null, -32700, error.message, 400);
+    if (error instanceof PolylinedbError && error.code === 'invalid_json') return rejectedMcp(request.body ? 'invalid_json' : 'missing_body',error.message);
     throw error;
   }
   if (!object(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
-    return rpcError(null, -32600, 'Invalid JSON-RPC request.', 400);
+    return rejectedMcp('envelope','Invalid JSON-RPC request.');
   }
   if (!('id' in message)) {
     if (message.method === 'notifications/initialized' || message.method === 'notifications/cancelled') {
       return new Response(null, { status: 202, headers: { 'cache-control': 'no-store' } });
     }
-    return rpcError(null, -32600, 'This method requires a request ID.', 400);
+    return rejectedMcp('missing_id','This method requires a request ID.');
   }
   const id = message.id;
   if (typeof id !== 'string' && !(typeof id === 'number' && Number.isSafeInteger(id))) {
-    return rpcError(null, -32600, 'Invalid request ID.', 400);
+    return rejectedMcp('invalid_id','Invalid request ID.');
   }
   const result = (value: unknown) => json({ jsonrpc: '2.0', id, result: value });
   if (message.params !== undefined && !object(message.params)) return rpcError(id, -32602, 'Parameters must be an object.');

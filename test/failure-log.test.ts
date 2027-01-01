@@ -65,3 +65,32 @@ test('a refused operation logs nothing', async t => {
   assert.equal(response.status, 400);
   assert.deepEqual(lines, []);
 });
+
+test('MCP 400s log fixed reasons without input, actor or database access',async t=>{
+  const lines:unknown[][]=[];
+  t.mock.method(console,'warn',(...args:unknown[])=>{lines.push(args);});
+  const env=failingEnvironment(new Error('Unexpected D1 access'));
+  const prepare=t.mock.method(env.DB,'prepare'),batch=t.mock.method(env.DB,'batch');
+  const ping={jsonrpc:'2.0',method:'ping',id:1};
+  const call=(body:unknown,extra:Record<string,string>={})=>handleRequest(new Request('https://issues.example/mcp',{
+    method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',...extra},
+    body:typeof body==='string'?body:JSON.stringify(body),
+  }),env,async()=>caller);
+  for (const [reason,body,code] of [
+    ['protocol',ping,-32600],['missing_body',undefined,-32700],['invalid_json','{private',-32700],
+    ['envelope',{private:true},-32600],['missing_id',{jsonrpc:'2.0',method:'private'},-32600],
+    ['invalid_id',{...ping,id:{private:true}},-32600],
+  ] as const) {
+    const response=await call(body,reason==='protocol'?{'mcp-protocol-version':'private'}:{});
+    assert.equal(response.status,400);
+    const json=await response.json() as {id:unknown;error:{code:number}};
+    assert.equal(json.id,null);
+    assert.equal(json.error.code,code);
+    assert.deepEqual(lines.splice(0),[[{event:'mcp_request_rejected',reason}]]);
+  }
+  assert.equal((await call(ping)).status,200);
+  assert.equal((await call({...ping,method:'tools/call',params:{name:'private'}})).status,200);
+  assert.equal((await call(ping,{accept:'application/json'})).status,406);
+  assert.deepEqual(lines,[]);
+  assert.equal(prepare.mock.callCount()+batch.mock.callCount(),0);
+});
