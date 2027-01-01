@@ -105,23 +105,34 @@ export const roomTools = [
   }, ['message','state']),
 ];
 
-function invalid(): never {
-  throw new PolylinedbError('invalid_input', 'Check the room tool arguments and membership.');
+// A refusal names the argument and its rule, so that the caller repairs the
+// call once. It never repeats a sent value, which may hold private text.
+function invalid(message = 'Check the room tool arguments and membership.'): never {
+  throw new PolylinedbError('invalid_input', message);
 }
 
-function validate(field: Field, value: unknown): void {
+function validate(at: string, field: Field, value: unknown): void {
   if (field.type === 'array') {
-    if (!Array.isArray(value) || value.length < (field.minItems ?? 0) || value.length > field.maxItems!) invalid();
-    if (field.uniqueItems && new Set(value).size !== value.length) invalid();
-    for (const member of value) validate(field.items!, member);
+    const least = field.minItems ?? 0;
+    if (!Array.isArray(value)) invalid(`${at}: expected an array`);
+    if (value.length < least || value.length > field.maxItems!) invalid(`${at}: expected ${least} to ${field.maxItems} items, got ${value.length}`);
+    if (field.uniqueItems && new Set(value).size !== value.length) invalid(`${at}: expected distinct items`);
+    value.forEach((member, index) => validate(`${at}[${index}]`, field.items!, member));
   } else if (field.type === 'integer') {
-    if (!Number.isSafeInteger(value) || Number(value) < (field.minimum ?? 1) || Number(value) > (field.maximum ?? Number.MAX_SAFE_INTEGER)) invalid();
+    const least = field.minimum ?? 1;
+    const most = field.maximum ?? Number.MAX_SAFE_INTEGER;
+    if (!Number.isSafeInteger(value) || Number(value) < least || Number(value) > most) invalid(`${at}: expected an integer from ${least} to ${most}`);
   } else if (field.type === 'boolean') {
-    if (typeof value !== 'boolean') invalid();
-  } else if (typeof value !== 'string' || !value.trim() || value.includes('\0') ||
-    (field.maxLength && value.length > field.maxLength) ||
-    (field.pattern && !new RegExp(field.pattern).test(value)) ||
-    (field.enum && !field.enum.includes(value))) invalid();
+    if (typeof value !== 'boolean') invalid(`${at}: expected true or false`);
+  } else {
+    if (typeof value !== 'string') invalid(`${at}: expected text`);
+    if (!value.trim()) invalid(`${at}: expected text that is not blank`);
+    if (value.includes('\0')) invalid(`${at}: expected text without NUL characters`);
+    if (field.maxLength && value.length > field.maxLength) invalid(`${at}: expected at most ${field.maxLength} characters, got ${value.length}`);
+    if (field.enum && !field.enum.includes(value)) invalid(`${at}: expected one of ${field.enum.join(', ')}`);
+    if (field.pattern && !new RegExp(field.pattern).test(value)) invalid(field.pattern === line.pattern
+      ? `${at}: expected one line` : `${at}: expected a match for ${field.pattern}`);
+  }
 }
 
 type Args = PracticeEdit & {
@@ -171,19 +182,19 @@ export async function executeRoomTool(db: Pick<SqlExecutor,'batch'>, actor: stri
         'Missing signal fields: '+missing.join(', ')+'.'+(missing.includes('need')?' For yellow or red, use need to describe the help or decision required.':''));
     }
   }
-  for (const [key,value] of Object.entries(input)) validate(schema.properties[key], value);
+  for (const [key,value] of Object.entries(input)) validate(key, schema.properties[key], value);
   const args = input as Args;
   if (args.guide) {
-    if (Object.keys(input).some(k=>!['session_id','guide','kind','known_version','entry'].includes(k))) invalid();
+    if (Object.keys(input).some(k=>!['session_id','guide','kind','known_version','entry'].includes(k))) invalid('guide goes only with session_id, kind, known_version and entry');
     return runGuide(args.guide,args.kind,args.known_version);
   }
-  if (args.known_version) invalid();
+  if (args.known_version) invalid('known_version goes with guide');
   if (name === 'pd_run' && args.project === undefined) {
-    if (args.requests_after !== undefined || args.kind !== undefined || args.role !== undefined) invalid();
+    if (args.requests_after !== undefined || args.kind !== undefined || args.role !== undefined) invalid('requests_after, kind and role need project');
     return discoverProjects(db,args.projects_after);
   }
-  if (args.projects_after !== undefined) invalid();
-  if (args.project.trim() !== args.project) invalid();
+  if (args.projects_after !== undefined) invalid('projects_after goes without project');
+  if (args.project.trim() !== args.project) invalid('project: remove the surrounding spaces');
   const {key,current} = await roomProject(db,args.project);
   const response = await runRoomTool(db,actor,name,args,key,current);
   const deliver = name === 'check' || name === 'team_role_join' || (name === 'team_relief' && args.action === 'accept')
@@ -214,16 +225,17 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   if (name === 'team_return') return returnMember(db,project,who);
   if (name === 'team_retire') {
     if (args.pause_role) {
-      if (!args.successor || args.pending || (args.return_at!==undefined && args.return_at>8640000000000000)) invalid();
+      if (!args.successor || args.pending) invalid('pause_role needs successor and goes without pending');
+      if (args.return_at!==undefined && args.return_at>8640000000000000) invalid('return_at: expected Unix milliseconds');
       return relief(db,project,who,args.member!,args.pause_role,args.successor,'offer',args.reason,args.return_at);
     }
-    if (args.return_at!==undefined) invalid();
+    if (args.return_at!==undefined) invalid('return_at needs pause_role');
     return retire(db,project,who,args.member,args.reason,args.successor,args.pending);
   }
   if (name === 'team_close_role') return closeRole(db,project,who,args.role!,args.reason);
   if (name === 'agent_register') {
     const { agent } = args;
-    if (!kind || !room) invalid();
+    if (!kind || !room) invalid('Registration needs kind and room');
     // Run immediately after a successful upsert or rename, in the same batch.
     // A rejected retry must not overwrite a different registration.
     const report = {
@@ -231,7 +243,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
       params: [args.model ?? null,args.effort ?? null,args.model || args.effort ? Date.now() : null,project,actor,session_id],
     };
     if (args.rename_to) {
-      if (args.rename_to===agent || args.role || args.goal) invalid();
+      if (args.rename_to===agent || args.role || args.goal) invalid('rename_to needs a new name and goes without role and goal');
       return {project:current,...await renameAgent(db,project,who,agent,args.rename_to,kind,room,report)};
     }
     // Reserve one name per session. The deferred foreign key is satisfied by
@@ -283,25 +295,25 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
   if (name === 'help_comment') return comment(db,project,id,args.topic,args.body);
   if (name === 'team_role_define') {
-    if (args.kind === 'opening' && (args.parent || args.mission)) invalid();
+    if (args.kind === 'opening' && (args.parent || args.mission)) invalid('An opening uses the existing role: omit parent and mission');
     return propose(db,project,id,args.role!,args.purpose,args.parent,args.priority,args.kind,args.mission);
   }
   if (name === 'team_job_review') return decideJob(db,project,who,args.job,args.decision === 'approve');
   if (name === 'team_reorganize') {
-    if ((args.action === 'transfer') !== !!args.member) invalid();
+    if ((args.action === 'transfer') !== !!args.member) invalid('transfer needs member, and merge goes without it');
     return reorganize(db,project,who,args.source,args.destination,args.reason,args.member);
   }
   if (name === 'team_relief') {
     if (args.action === 'pause') {
-      if (!args.member || !args.reason?.trim() || args.role || args.successor || args.relieve || args.return_at!==undefined || args.pending) invalid();
+      if (!args.member || !args.reason?.trim() || args.role || args.successor || args.relieve || args.return_at!==undefined || args.pending) invalid('pause takes only member and reason, and needs both');
       return recordPause(db,project,who,args.member,args.reason);
     }
     if (args.action === 'offer') {
-      if (!args.member || !args.role || !args.successor || !args.reason || args.relieve || args.pending) invalid();
-      if (args.return_at!==undefined && args.return_at>8640000000000000) invalid();
+      if (!args.member || !args.role || !args.successor || !args.reason || args.relieve || args.pending) invalid('offer needs member, role, successor and reason, and allows return_at');
+      if (args.return_at!==undefined && args.return_at>8640000000000000) invalid('return_at: expected Unix milliseconds');
       return relief(db,project,who,args.member,args.role,args.successor,'offer',args.reason,args.return_at);
     }
-    if (args.action !== 'accept' || !args.role || !args.relieve || args.member || args.successor || args.reason || args.return_at!==undefined || args.pending) invalid();
+    if (args.action !== 'accept' || !args.role || !args.relieve || args.member || args.successor || args.reason || args.return_at!==undefined || args.pending) invalid('accept takes only role and relieve, and needs both');
     return relief(db,project,who,args.relieve,args.role,agent,'accept');
   }
   if (name === 'team_role_join' && args.relieve) return relief(db,project,who,args.relieve,args.role!,agent,'accept');
@@ -310,30 +322,36 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     const {previous,owner_words,approved_at} = args;
     if (previous !== undefined || owner_words !== undefined || approved_at !== undefined) {
       const {project:_project,session_id:_session,role,mission,previous:_previous,owner_words:_words,approved_at:_at,...other} = args;
+      if (!mission || !owner_words || !approved_at || Object.keys(other).length)
+        invalid('A mission that the owner approved takes only role, mission, previous, owner_words and approved_at, and needs all of them. Omit previous if the role has no mission');
       // A clock that runs a little ahead is no reason to refuse.
-      if (!mission || !owner_words || !approved_at || approved_at > Date.now()+300000 || Object.keys(other).length) invalid();
+      if (approved_at > Date.now()+300000) invalid('approved_at: expected the Unix milliseconds of the approval, which lie in the past');
       return saveRootMission(db,project,role!,previous ? missionText(previous) : '',mission,
         {id,name:agent,...who,words:owner_words,at:approved_at});
     }
     if (args.scope || args.slot || args.practice || args.source || args.decided_on || args.remove !== undefined) {
-      if (args.mission || args.purpose || args.reason) invalid();
+      if (args.mission || args.purpose || args.reason) invalid('Edit practices and mission, purpose or reason in separate calls');
       return editPractice(db,project,who,args.role!,args);
     }
-    if (args.mission === undefined && args.purpose === undefined) invalid();
-    if (args.reason && args.mission === undefined) invalid();
+    if (args.mission === undefined && args.purpose === undefined) invalid('Pass mission, purpose, or the fields of one practice');
+    if (args.reason && args.mission === undefined) invalid('reason goes with mission');
     return rewriteRole(db,project,who,id,args.role!,args);
   }
   if (name === 'team_mission_review') {
     const {action,role,mission,reason} = args;
-    if (action === 'ask' ? !role || message || mission : role || !message || !reason || (action === 'propose') !== !!mission) invalid();
+    if (action === 'ask') {
+      if (!role || message || mission) invalid('ask needs role, allows reason, and goes without message and mission');
+    } else if (role || !message || !reason) invalid(action+' needs message and reason, and goes without role');
+    else if ((action === 'propose') !== !!mission) invalid(action === 'keep' ? 'keep goes without mission: use propose for a new text' : 'propose needs mission with the whole new text');
     return missionReview(db,project,who,id,{action,role,message,reason,...(mission ? {mission:missionText(mission)} : {})});
   }
   if (name === 'team_leader_set') return appoint(db,project,who,args.role!,args.member);
   const session = roomSession(db,id);
   if (name === 'check') {
-    if (args.done_messages && !args.finished) invalid();
-    if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid();
-    if ((args.finished && (args.task || args.blocker)) || (args.resolved && args.blocker)) invalid();
+    if (args.done_messages && !args.finished) invalid('done_messages needs finished=true');
+    if (args.standby !== undefined && (!args.finished || args.status !== undefined || !args.standby.trim())) invalid('standby needs finished=true and goes without status');
+    if (args.finished && (args.task || args.blocker)) invalid('finished=true clears task and blocker: omit both');
+    if (args.resolved && args.blocker) invalid('resolved=true clears the blocker: omit blocker');
     if (args.done_messages) await requireAnswered(db,id,args.done_messages);
     const focus = args.finished ? '' : String(args.task ?? tags.rows[0].task ?? '');
     const context = await projectContext(db,current,[focus],args.known_context);
@@ -351,7 +369,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         ...(reminder ? {review_request:report.request} : {}),
       };
     };
-    if (message && args.messages) invalid();
+    if (message && args.messages) invalid('Pass message or messages, not both');
     const ids = args.messages ?? (message ? [message] : []);
     if (!ids.length) return check();
     const now = Date.now();
@@ -369,7 +387,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         WHERE m.id IN (SELECT value FROM json_each(?)) AND writer=? GROUP BY m.id`, params: [now,JSON.stringify(ids),id],
     }]);
     // Reject the entire request before writing presence if any ID is missing or not ours.
-    if (receipt.rows.length !== ids.length) invalid();
+    if (receipt.rows.length !== ids.length) invalid('Receipts are only for messages you sent. To read a message, use inbox');
     const age = (time: number) => Math.max(0, Math.floor((now - time) / 1000));
     const byId = new Map(receipt.rows.map(({message_id,withdrawn,awaiting_since,earliest_expected,...delivery}) =>
       [Number(message_id), { ...delivery, ...(withdrawn ? {withdrawn} : {}),
@@ -380,14 +398,15 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
     return { ...summary, receipts: ids.map(message => ({message,...byId.get(message)})) };
   }
   if (name === 'inbox') {
-    if ((args.other && args.urgent_only) || (message && !args.other)) invalid();
+    if (args.other && args.urgent_only) invalid('Pass other or urgent_only, not both');
+    if (message && !args.other) invalid('message reopens a preview and needs other=true');
     if (message) return session.openPreview(message);
     return session.inbox(!args.other,args.urgent_only);
   }
   if (name === 'request_update') {
     const { state, expected } = args;
-    if ((state === 'started') !== (expected !== undefined)) invalid();
-    if ((state === 'withdrawn') !== (args.recipient !== undefined)) invalid();
+    if ((state === 'started') !== (expected !== undefined)) invalid('started needs expected in Unix milliseconds, and the other states go without it');
+    if ((state === 'withdrawn') !== (args.recipient !== undefined)) invalid('withdrawn needs recipient, and the other states go without it');
     if (state === 'withdrawn') {
       // Only addressed requests start with a non-null state. Keep the delivery
       // for receipts, without manufacturing a read or a recipient decision.
@@ -419,20 +438,25 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
   }
   if (name !== 'send') invalid();
   const names = [...new Set(args.mentions)];
-  if (names.includes(agent) || ((args.direct || kind === 'request') && !names.length)) invalid();
+  if (names.includes(agent)) invalid('mentions: leave out your own name');
+  if ((args.direct || kind === 'request') && !names.length) invalid('A request or a direct message needs mentions');
   const [members] = await db.batch([{
     sql: `WITH addresses AS (
       SELECT name,id FROM agent_tags WHERE project=?
       UNION ALL SELECT name,agent FROM agent_aliases WHERE project=?
     )
-    SELECT a.id FROM addresses a JOIN room_members r ON r.agent=a.id
+    SELECT a.id,a.name FROM addresses a JOIN room_members r ON r.agent=a.id
       WHERE r.project=? AND a.id NOT IN (SELECT agent FROM retired_agents) AND r.room=? AND a.name IN (SELECT value FROM json_each(?))`,
     params: [project,project,project,room,JSON.stringify([agent,...names])],
   }]);
   const ids = members.rows.map(row => Number(row.id));
   if (!ids.includes(id) || ids.length !== names.length + 1 || ids.filter(n=>n===id).length !== 1) {
     await checkPausedRecipients(db,project,names);
-    invalid();
+    const reached = new Set(members.rows.map(row => row.name));
+    const absent = names.filter(name => !reached.has(name));
+    if (!reached.has(agent)) invalid('room: you are not a member of it');
+    if (absent.length) invalid(`mentions: not receiving mail in this room: ${absent.join(', ')}`);
+    invalid('mentions: several of these names reach one member, or one of them is you');
   }
   if (args.reply_to) {
     const [parent] = await db.batch([{
@@ -440,7 +464,7 @@ async function runRoomTool(db: Pick<SqlExecutor,'batch'>, actor: string, name: s
         (writer=? OR EXISTS (SELECT 1 FROM room_delivery WHERE message=room_messages.id AND reader=?))`,
       params: [args.reply_to,project,room,id,id],
     }]);
-    if (!parent.rows.length) invalid();
+    if (!parent.rows.length) invalid('reply_to: expected a message of this room that you sent or received');
   }
   return session.send({ room, body: args.body, mentions: [...new Set(ids.filter(n => n !== id))],
     urgency: args.urgency ?? 'break', kind: kind === 'request' ? 'request' : 'notice',

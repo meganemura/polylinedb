@@ -1902,7 +1902,7 @@ describe('agent rooms over authenticated MCP', () => {
     const notices = () => sqlite.prepare(`SELECT m.body,a.name AS reader FROM room_messages m JOIN room_delivery d ON d.message=m.id
       JOIN agent_tags a ON a.id=d.reader WHERE m.body LIKE '%休止中と記録しました%' ORDER BY m.id`).all() as {body:string;reader:string}[];
     assert.deepEqual(notices().map(n=>n.reader),['member']);
-    assert.match(notices()[0].body,/^lead があなたを休止中と記録しました。理由: 使用量が切れた。<オーナー>/);
+    assert.match(notices()[0].body,/^lead があなたを休止中と記録しました。.*記録は消えます。理由: 使用量が切れた。<オーナー>の再開の指示まで$/);
     // The recorder can correct the text. The member's own words are kept.
     await root('team_relief',{...pause,reason:'Corrected'});
     assert.match(await html(),/Corrected（chief が/);
@@ -2983,6 +2983,35 @@ describe('agent rooms over authenticated MCP', () => {
     assert.match(historical,/Build 未申告 /);
     assert.match(historical,/Faster/);
     assert.doesNotMatch(historical,/Build 継続 /);
+  });
+  it('says which argument to repair without repeating private text',async t=>{
+    const {root,register,sqlite}=await retirementFixture(t);
+    await register('dev');
+    const refused=async(name:string,args:object,expected:RegExp)=>{
+      const {error}=await root(name,args,true);
+      assert.equal(error.code,'invalid_input');
+      assert.match(error.message,expected);
+      assert.doesNotMatch(error.message,/Private details/);
+    };
+    const mail={room:'work',body:'Private details'};
+    const sent=sqlite.prepare('SELECT count(*) n FROM room_messages').get()?.n;
+    await refused('send',{...mail,body:'Private details'.repeat(1000)},/^body: expected at most \d+ characters, got 15000$/);
+    await refused('send',{...mail,urgency:'Private details'},/^urgency: expected one of .*break/);
+    await refused('send',{...mail,mentions:['Private details']},/^mentions\[0\]: expected a match for /);
+    await refused('send',{...mail,mentions:['dev','nobody']},/^mentions: not receiving mail in this room: nobody$/);
+    await refused('send',{...mail,room:'elsewhere'},/^room: you are not a member of it$/);
+    await refused('send',{...mail,kind:'request'},/needs mentions/);
+    await refused('send',{...mail,reply_to:999999},/^reply_to: /);
+    await refused('inbox',{message:1},/needs other=true/);
+    await refused('inbox',{other:true,urgent_only:true},/not both/);
+    await refused('inbox',{message:0},/^message: expected an integer from 1 /);
+    await refused('request_update',{message:1,state:'started'},/needs expected in Unix milliseconds/);
+    await refused('check',{task:'Private details\nsecond line'},/^task: expected one line$/);
+    await refused('check',{finished:true,task:'Private details'},/omit both/);
+    await refused('check',{messages:[1,1]},/^messages: expected distinct items$/);
+    await refused('check',{messages:[]},/^messages: expected 1 to 25 items, got 0$/);
+    await refused('check',{message:999999},/messages you sent/);
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM room_messages').get()?.n,sent);
   });
   it('names missing signal fields without recording incomplete reports',async t=>{
     const {root,sqlite}=await retirementFixture(t);

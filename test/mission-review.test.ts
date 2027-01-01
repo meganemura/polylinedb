@@ -246,7 +246,7 @@ it('leaves a round alone when no mission changed, and refuses everyone without t
   const {message} = await review(build);
   await docs('team_mission_review',{action:'keep',message,reason:'Not mine'},true);
   await parser('team_mission_review',{action:'keep',message,reason:'Not mine'},true);
-  await build('team_mission_review',{action:'keep',message},true);
+  assert.match(await build('team_mission_review',{action:'keep',message},true),/keep needs message and reason/);
   await build('team_mission_review',{action:'ask',role:'Build'},true);
   assert.equal((await review(build)).message,message);
   // A leader in the middle can change a role below it at any time. Only the next level is asked.
@@ -374,7 +374,7 @@ it('registers the mission that the owner approved in a conversation of the top r
   assert.match(await build('team_role_update',approved,true),/joined the top role/,'another role');
   await aide('team_role_join',{role:'HQ'});
   for (const change of [{owner_words:undefined},{approved_at:undefined},{mission:undefined},{purpose:'Wider'},{reason:'Why'},
-    {approved_at:Date.now()+3600000},{owner_words:' '}]) await aide('team_role_update',{...approved,...change},true);
+    {approved_at:Date.now()+3600000},{owner_words:' '}]) assert.match(await aide('team_role_update',{...approved,...change},true),/approved_at|owner_words/);
   assert.match(await chief('team_role_update',{role:'HQ',mission:text},true),/owner_words/,'the leader has no way around the owner');
   for (const previous of ['Older text',undefined]) assert.match(await aide('team_role_update',{...approved,previous},true),/no longer the text in previous/);
   assert.match(await chief('team_role_update',{...approved,role:'Build',previous:'Lead Build'},true),/joined the top role/,'the way is for the top role alone');
