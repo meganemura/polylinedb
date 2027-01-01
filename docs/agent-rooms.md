@@ -1102,6 +1102,20 @@ page of 100 closed pulls costs one public API read, up to 40 per scan.
 Budget for two scans and any individual refreshes per hour. Slow the trigger
 if this would exceed GitHub's shared public limit.
 
+To also collect publication times, apply [release-times.sql](../migrations/release-times.sql)
+after merged-pulls.sql with operator approval. Set POLYLINEDB_PUBLIC_RELEASE_REPOSITORIES
+to one to five comma-separated public owner/repository names at build time.
+The same scheduled scan uses one additional unauthenticated request per listed
+repository for GitHub's latest published release. More than five entries
+disables the entire release list. With three repositories and twelve pages
+of merges twice per hour, budget 30 reads per hour before individual checks.
+Do not infer a publication date from a tag, a draft or a prerelease.
+
+The records function latestReleaseTimes returns Unix milliseconds keyed by
+lowercase owner/repository for the board key. A failed read, missing release,
+absent table or snapshot older than an hour gives no time for that repository.
+Without a confirmed time, leave completed work in its usual group.
+
 The first scan includes today and the preceding six calendar days in Japan.
 Only pulls merged into main count. A partial scan leaves the last snapshot
 intact. An absent snapshot for today differs from a successful empty scan.
