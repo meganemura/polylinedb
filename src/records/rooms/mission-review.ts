@@ -53,6 +53,7 @@ const japanese = (project: string) => `coalesce((SELECT language FROM board_sett
 
 // Runs before the mission is replaced, in the same batch, so the record holds the former text.
 export function changeRecord(change: { project: string; role: string; key: string; mission: string; reason?: string; owner?: boolean;
+  approval?: { words: string; at: number };
   writer: string; writerParams: Params; cte?: string; cteParams?: Params; guard: string; guardParams: Params }): Statement {
   return {
     sql: `${change.cte ?? ''}
@@ -60,10 +61,11 @@ export function changeRecord(change: { project: string; role: string; key: strin
       SELECT project,'#help',${topicOf('role')},review,'notice',
         CASE WHEN review IS NULL THEN 'mission-change:' ELSE 'mission-answer:' END||?,writer,
         json_object('outcome','changed','reason',?,'before',mission,'after',?,'owner',?,
-          'round',CASE WHEN review IS NOT NULL THEN round END),?,'break'
+          'approval',json(?),'round',CASE WHEN review IS NOT NULL THEN round END),?,'break'
       FROM (SELECT b.*,${openReview('b')} AS review,${askedRound('b')} AS round,${change.writer} AS writer FROM board_roles b WHERE b.project=? AND b.role=?)
       WHERE writer IS NOT NULL AND mission IS NOT ? AND ${change.guard}`,
-    params: [...change.cteParams ?? [],change.key,change.reason ?? null,change.mission,Number(!!change.owner),Date.now(),
+    params: [...change.cteParams ?? [],change.key,change.reason ?? null,change.mission,Number(!!change.owner),
+      JSON.stringify(change.approval ?? null),Date.now(),
       ...change.writerParams,change.project,change.role,change.mission,...change.guardParams],
   };
 }
@@ -133,11 +135,14 @@ export function deliverReviews(project: string): Statement[] {
 const lineage = `lineage(role) AS (SELECT ? UNION SELECT r.parent FROM board_roles r JOIN lineage l ON r.role=l.role WHERE r.project=? AND r.parent IS NOT NULL)`;
 const leads = 'SELECT role FROM current_managers WHERE project=? AND actor=? AND session_id=?';
 
+// The owner's words as an agent reported them, and when they were said.
+export type Approval = { words: string; at: number };
+
 export type ReviewRow = {
   role: string; parent: string | null; mission: string | null; leader: string | null; paused: boolean;
   // The open request, its draft if there is one, and who has to act on it.
   review: number | null; proposal: number | null; asked: number | null; waiting_for: string[];
-  last: { outcome: 'changed' | 'kept'; reason: string | null; before: string | null; after: string | null; at: number; by: string | null } | null;
+  last: { outcome: 'changed' | 'kept'; reason: string | null; before: string | null; after: string | null; at: number; by: string | null; approval: Approval | null } | null;
   // The record that last asked the roles below, its round, and the round in which this role was last asked.
   record: number | null; round: number | null; asked_round: number | null;
 };
@@ -170,7 +175,7 @@ export async function missionReviews(db: DB, project: string): Promise<ReviewRow
       review:row.review as number | null,proposal:row.proposal as number | null,asked:row.asked as number | null,
       waiting_for:JSON.parse(String(row.waiting_for)),
       last:last && {outcome:last.outcome,reason:last.reason ?? null,before:last.before ?? null,after:last.after ?? null,
-        at:Number(row.answered_at),by:last.owner ? null : row.writer as string | null},
+        at:Number(row.answered_at),by:last.owner ? null : row.writer as string | null,approval:last.approval ?? null},
       record:row.record as number | null,round:row.round as number | null,asked_round:row.asked_round as number | null};
   });
 }
@@ -331,7 +336,7 @@ export async function missionReview(db: DB, project: string, who: Principal, id:
 }
 
 // Former and new texts stay in the log, so a reader can compare them after the review.
-export type ReviewEntry = { outcome: 'changed' | 'kept' | 'asked'; reason?: string | null; before?: string | null; after?: string | null; at: number; by: string | null };
+export type ReviewEntry = { outcome: 'changed' | 'kept' | 'asked'; reason?: string | null; before?: string | null; after?: string | null; at: number; by: string | null; approval?: Approval | null };
 
 export async function reviewHistory(db: DB, project: string, role: string): Promise<ReviewEntry[]> {
   const [result] = await db.batch([{
@@ -343,6 +348,6 @@ export async function reviewHistory(db: DB, project: string, role: string): Prom
     const record = JSON.parse(String(row.body));
     return {outcome:record.outcome,reason:record.reason,
       before:record.before,after:record.after,
-      at:Number(row.sent_at),by:record.owner ? null : String(row.writer)};
+      at:Number(row.sent_at),by:record.owner ? null : String(row.writer),approval:record.approval ?? null};
   });
 }

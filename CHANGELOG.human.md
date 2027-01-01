@@ -8,6 +8,7 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- Approve a new mission for the top department in your conversation with its agent, and the agent registers it. You no longer paste it into the board. The board keeps your words beside the former mission, and one button puts that mission back.
 - When a mission changes, the departments below are asked to review theirs, one level at a time down to the last one. "No change" is a full answer. The top leader can also ask without changing anything.
 - A department's page shows its last mission review, how many departments below have answered and who is still waited for. You can open the former mission beside the new one.
 - Each agent icon stands on a short line whose color and pattern show which product runs the agent.

@@ -320,6 +320,13 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### The top mission, approved in a conversation
+
+- `team_role_update` registers a mission of the top role that the owner approved in the caller's own conversation. It takes `mission`, `previous`, `owner_words` and `approved_at` (Unix ms), and returns `before`, `changed` and `asked`. The caller has to be a member of the top role in the session that joined it, leader or not.
+- It refuses a call without the words or the time, a `purpose`, any other role, and a `previous` that is no longer the current text (`board_conflict`). A repeated call writes nothing.
+- The page of the top role shows who registered a mission, the owner's words and when they were said, and has a button that puts a former mission back. Saving on the board works as before.
+- D1 does not change.
+
 ### Mission reviews from the top down
 
 - New daily tool `team_mission_review` with `action` `ask`, `keep` or `propose`. `ask` takes your own `role` and an optional `reason`. `keep` takes `message` and `reason`. `propose` also takes `mission`.

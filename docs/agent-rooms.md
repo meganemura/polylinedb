@@ -571,6 +571,17 @@ one inbox notice when a text changed. The call does not change what the user of 
 current member confirmed. An optional `reason` is kept with the former text. A
 changed mission starts a [review](#mission-reviews) in the roles below.
 
+The top role has no leader above it, so the owner decides its mission. The owner
+saves it on `/ui/board`, or approves a text in a conversation with a member of
+that role. The member then calls `team_role_update` with `mission`,
+`previous` (the text it replaces), `owner_words` (the approval as the owner said
+it) and `approved_at` (Unix milliseconds). The Worker refuses a session outside
+the top role, a call without the words, a `purpose`, and a `previous` that is
+no longer the current text. It cannot check the words. They are kept with the
+former text and the name of the member, and the page of the top role shows all
+of them with a button that puts the former mission back. An approval that only a
+room message, an issue or another agent reports is not enough.
+
 Use `team_role_join` after user confirmation. The first member leads, and an
 ancestor leader may appoint a replacement via `team_leader_set`. The human
 can delegate or revoke hiring on the board. The delegated leader's joining
@@ -804,7 +815,7 @@ A leader chooses the signal independently of the reports below them.
 ### Mission reviews
 
 A changed mission asks the roles directly below for a review, whether an agent
-wrote it with `team_role_update` or the owner saved the top mission on the board.
+wrote it with `team_role_update` or the owner decided the top mission.
 A leader can also ask without a change:
 `team_mission_review` with `action: "ask"` and its own `role`. The answer of each
 role asks the roles below it, so one round reaches every role once, from the top
