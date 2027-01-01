@@ -1,4 +1,5 @@
 /** Adapts authenticated HTTP and MCP requests to issue and memory operations, and serves /ui. OAuth belongs to Access. */
+import { refreshReleaseTimes } from './release-times.ts';
 import { collectMergedPulls } from './merged-pulls.ts';
 import { refreshPublicPull } from './pull-refresh.ts';
 import { imageCall, imageResponse, imageTools, issueImages, type ImageEnvironment } from './images.ts';
@@ -18,6 +19,7 @@ import { packageVersion, readServerInfo, serverInfoTool } from "./server-info.ts
 export type Environment = AccessSettings & ImageEnvironment & LaunchSettings & {
   DB: D1DatabaseLike;
   ALLOWED_ORIGINS?: string;
+  PUBLIC_RELEASE_REPOSITORIES?: string;
   PUBLIC_PULL_PROJECT?: string;
   PUBLIC_PULL_REPOSITORIES?: string;
 } & { [Name in (typeof dispatchSecretNames)[number]]?: string };
@@ -385,7 +387,11 @@ export default {
           WHERE next_scan<=? RETURNING project`,
         params:[env.PUBLIC_PULL_PROJECT,Date.now()+1800000,Date.now()],
       }]);
-      if (due.rows.length) await collectMergedPulls(db,env.PUBLIC_PULL_PROJECT,env.PUBLIC_PULL_REPOSITORIES);
+      if (due.rows.length) {
+        await collectMergedPulls(db,env.PUBLIC_PULL_PROJECT,env.PUBLIC_PULL_REPOSITORIES);
+        if (env.PUBLIC_RELEASE_REPOSITORIES)
+          await refreshReleaseTimes(db,env.PUBLIC_PULL_PROJECT,env.PUBLIC_RELEASE_REPOSITORIES);
+      }
     }
     if (env.PUBLIC_PULL_REPOSITORIES) await refreshPublicPull(d1Executor(env.DB),env.PUBLIC_PULL_REPOSITORIES);
   },

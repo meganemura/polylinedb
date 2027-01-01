@@ -1,3 +1,5 @@
+import { refreshReleaseTimes } from '../src/service/release-times.ts';
+import { latestReleaseTimes } from '../src/records/index.ts';
 import { collectMergedPulls } from '../src/service/merged-pulls.ts';
 import { mergedPullCounts, todayJst } from '../src/records/index.ts';
 import { refreshPublicPull } from '../src/service/pull-refresh.ts';
@@ -1756,6 +1758,31 @@ describe('agent rooms over authenticated MCP', () => {
     const removed = await dev('check',{known_practices:[known_practices[0],delta.practices[0].revision]});
     assert.equal(removed.practices,undefined);
     assert.deepEqual(removed.removed_practices,[delta.practices[0].revision]);
+  });
+
+  it('returns only confirmed public release times from the most recent scan',async t=>{
+    const {sqlite,env,project}=await retirementFixture(t);
+    const db=d1Executor(env.DB),now=Date.now(),published_at='2020-01-01T00:00:00Z';
+    assert.deepEqual(await latestReleaseTimes(db,project),{});
+    sqlite.exec(readFileSync(new URL('../migrations/release-times.sql',import.meta.url),'utf8'));
+    const urls:string[]=[];
+    const read=async(url:RequestInfo|URL,init?:RequestInit)=>{
+      const path=String(url);
+      urls.push(path);
+      assert.equal(init?.redirect,'manual');
+      assert.equal(new Headers(init?.headers).has('Authorization'),false);
+      if (path.includes('/none/')) return new Response(null,{status:404});
+      if (path.includes('/missing/')) throw Error('offline');
+      return Response.json({id:5,url:path.replace(/latest$/,'5'),published_at,draft:false,prerelease:path.includes('/preview/')});
+    };
+    await refreshReleaseTimes(db,project,'example/..,example/none,example/missing,example/preview,Example/Good',read,now);
+    assert.equal(urls.length,4);
+    assert.deepEqual(await latestReleaseTimes(db,project,now),{'example/good':Date.parse(published_at)});
+    assert.deepEqual(await latestReleaseTimes(db,'elsewhere',now),{});
+    assert.deepEqual(await latestReleaseTimes(db,project,now+3600001),{});
+    await refreshReleaseTimes(db,project,'example/good',async()=>new Response(null,{status:302}),now+1);
+    await refreshReleaseTimes(db,project,'example/good',read,now);
+    assert.deepEqual(await latestReleaseTimes(db,project,now+1),{});
   });
 
   it('collects merged pulls without registration and keeps incomplete scans off the board',async t=>{
