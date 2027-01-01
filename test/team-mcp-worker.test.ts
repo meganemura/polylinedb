@@ -1800,9 +1800,9 @@ describe('agent rooms over authenticated MCP', () => {
   it('collects merged pulls without registration and keeps incomplete scans off the board',async t=>{
     const {sqlite,env,project,owner,root}=await retirementFixture(t);
     const db=d1Executor(env.DB);
-    assert.equal(await mergedPullCounts(db,project),null);
+    assert.equal(await mergedPullCounts(db,project),undefined);
     sqlite.exec(readFileSync(new URL('../migrations/merged-pulls.sql',import.meta.url),'utf8'));
-    assert.equal(await mergedPullCounts(db,project),null);
+    assert.equal(await mergedPullCounts(db,project),undefined);
     const {issue}=(await callHttp(env,owner,{op:'create',project,tool:'app',prefix:'pd',request_id:randomUUID(),body:'Ship'})).json;
     const session=sqlite.prepare("SELECT actor,session_id FROM agent_sessions WHERE name='chief'").get()!;
     const incarnation=(await callHttp(env,owner,{op:'claim_show',issue_id:issue.id})).json.claim.store_incarnation;

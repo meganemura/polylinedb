@@ -8,6 +8,7 @@ const empty = {total:0,unknown:0,agents:[],roles:[]};
 const text = (html: string) => html.replaceAll(/<[^>]+>/g,' ').replaceAll(/\s+/g,' ').trim();
 
 it('tells a day without a count from a day without a merge',()=>{
+  assert.equal(mergedBlock(undefined,view),'','no block where nobody collects the counts');
   assert.match(text(mergedBlock(null,view)),/今日の分はまだ集めていません/);
   const none = text(mergedBlock({checkedAt:Date.UTC(2027,0,1,7),today:empty,week:empty},view));
   assert.match(none,/ 0本 今日（日本時間） · 2027-01-01 16:00/);

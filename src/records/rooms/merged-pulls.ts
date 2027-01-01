@@ -96,11 +96,13 @@ export async function mergedPullCounts(db:DB,project:string,now=Date.now()) {
         WHERE m.project=? AND m.merged_at>=? AND m.merged_at<=?`,params:[project,start-6*day,now],
     }]);
     const checkedAt = Number(scan.rows[0]?.checked_at);
-    if (!checkedAt || checkedAt<start) return null;
+    // undefined: nobody collects them here. null: the newest count is from an earlier day.
+    if (!checkedAt) return undefined;
+    if (checkedAt<start) return null;
     const rows = pulls.rows.map(r=>({merged:Number(r.merged_at),agent:String(r.agent??''),role:String(r.role??'')}));
     return {checkedAt,today:bucket(rows.filter(r=>r.merged>=start)),week:bucket(rows)};
   } catch (error) {
-    if (/no such table: (main\.)?merged_pull(s|_scans)\b/i.test(String(error))) return null;
+    if (/no such table: (main\.)?merged_pull(s|_scans)\b/i.test(String(error))) return undefined;
     throw error;
   }
 }
