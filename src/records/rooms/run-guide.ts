@@ -180,10 +180,24 @@ A leader gives a role below it a mission and a job description with
 team_role_define, and replaces either one later with team_role_update. The agent
 and its user see both before the agent joins.
 
-Write \`mission\` so that it works when pasted alone after \`/goal\`: one to three
-sentences, at most 1,000 characters. Name the state to bring about, how to tell
-that it holds, and what must stay true meanwhile. Do not list tasks, and do not
-point to other text for its meaning.
+Write \`mission\` so that it works when pasted alone after \`/goal\`, at most 1,000
+characters. Screens show the first line large and fold the rest as a list.
+
+- Line 1: one short sentence, about 40 characters in Japanese, that says what
+  the role brings about for whom.
+- Each line after it starts with \`- \` and holds one short statement: the state
+  to bring about, how to tell that it holds, and what must stay true meanwhile.
+
+\`\`\`text
+Readers find the right page on their first try.
+- Each guide opens with the question it answers.
+- Holds when 9 of 10 new readers finish a task without asking.
+- Never remove a warning to make a page shorter.
+\`\`\`
+
+Do not list tasks, and do not point to other text for its meaning. Saving a
+mission, even with new words alone, starts its progress reports anew. The role
+leader then reports the signal and percentage again at once.
 
 Write \`purpose\` as the job description:
 

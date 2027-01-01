@@ -1,6 +1,7 @@
 import { projectDirectory, projectPicker, panelSettings } from './project-picker.ts';
 import { capabilityList, memberConversation, memberRequests, memberStyles } from './member.ts';
 import { visualBoard, agentDisplay, isPaused, agentFace, roster, departmentLinks } from './roster.ts';
+import { missionParts, missionBlock, missionStyles } from './mission.ts';
 import { rosterStyles, panelScript, panelPolicy } from './panel.ts';
 import { boardAttention, unanswered } from './attention.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
@@ -82,14 +83,15 @@ textarea[name=rootMission]{display:block;box-sizing:border-box;width:100%;font:i
 .node{position:relative;anchor-name:--node;anchor-scope:--node}
 .node:hover,.node:focus-visible{z-index:3}
 .preview,.face-name{display:none;position:absolute;z-index:4;left:0;top:100%;width:100%;padding:10px 12px;background:var(--surface);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 18px #11182724;color:var(--ink);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-.preview{pointer-events:none;top:0;left:calc(100% + 8px);width:min(290px,94vw);max-height:min(128px,96dvh);overflow:hidden}
+.preview{pointer-events:none;top:0;left:calc(100% + 8px);width:min(290px,94vw);max-height:min(150px,96dvh);overflow:hidden}
 .preview>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview>.focus:first-child{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-weight:600}
 .face-chip{display:inline-flex;position:relative;align-items:center;min-width:0;max-width:100%;anchor-name:--face;anchor-scope:--face}
 .face-chip svg{pointer-events:none;flex:none}
 .face-name{z-index:5;top:auto;bottom:100%;width:max-content;max-width:min(230px,85vw);padding:4px 8px;pointer-events:none}
 @supports (anchor-scope:--node) and (top:anchor(bottom)){
 .preview,.face-name{position:fixed;position-try-fallbacks:flip-block}
-.preview{position-anchor:--node;left:calc(anchor(right) + 8px);top:clamp(2dvh,anchor(top),max(2dvh,98dvh - 128px));position-try-fallbacks:flip-inline,--preview-below,--preview-above}
+.preview{position-anchor:--node;left:calc(anchor(right) + 8px);top:clamp(2dvh,anchor(top),max(2dvh,98dvh - 150px));position-try-fallbacks:flip-inline,--preview-below,--preview-above}
 @position-try --preview-below{left:clamp(3vw,anchor(left),calc(97vw - min(290px,94vw)));top:calc(anchor(bottom) + 6px)}
 @position-try --preview-above{left:clamp(3vw,anchor(left),calc(97vw - min(290px,94vw)));top:auto;bottom:calc(anchor(top) + 6px)}
 .face-name{position-anchor:--face;bottom:anchor(top);left:clamp(3vw,anchor(left),calc(97vw - min(230px,85vw)))}
@@ -133,7 +135,9 @@ main{padding-top:10px}main header{padding-bottom:6px}
 
 `;
 
-const brief = (r: Record<string,unknown>) => (r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
+// An older mission is one paragraph and keeps its look.
+const lead = (r: Record<string,unknown>) => text(missionParts(r.mission).lead || 'ミッション未設定');
+const brief = (r: Record<string,unknown>) => (missionParts(r.mission).details.length ? missionBlock(r.mission) : r.mission ? `<p class="pre"><strong>ミッション</strong>　${text(r.mission)}</p>` : '');
 
 // Room membership follows the stable key, while shared notes use the current project name.
 async function roleHandoffs(db: SqlExecutor, project: string, current: string) {
@@ -262,8 +266,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     jobs.some(j=>j.kind==='role' && j.parent===null && j.state==='pending'))
     ? (await db.batch([{sql:"SELECT substr(body,1,1000) AS draft FROM memories WHERE project=? AND title IN ('Project mission draft','Project charter') ORDER BY title='Project mission draft' DESC,updated_at DESC,id LIMIT 1",params:[current]}]))[0].rows[0]?.draft : '';
   const missionField=(value:unknown)=>`<label>プロジェクトのゴール（ミッション）
-    <small>内容を確認してから保存してください。未設定の場合は共有メモの案または憲章を表示します。</small>
-    <textarea name="rootMission" rows="6" maxlength="1000" required>${text(value)}</textarea></label>`;
+    <small>1行目は短い一文にします。2行目からは詳細を1行に1つずつ、- で始めて書きます。内容を確認してから保存してください。未設定の場合は共有メモの案または憲章を表示します。</small>
+    <textarea name="rootMission" rows="10" maxlength="1000" required>${text(value)}</textarea></label>`;
   const openings = jobs.map(job => `<article id="job-${text(job.id)}">
     <div class="board-row"><b>${text(job.role)} · ${job.kind==='role'?'新設':'増員'}</b>
     <span class="badge">${job.state==='open'?'募集中':'承認待ち'}</span></div>
@@ -454,7 +458,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const proposed = parent === undefined ? '' : jobs.filter(j=>j.kind==='role' && j.state==='pending' && j.parent===parent)
       .map(j=>`<li><a class="node proposed" href="${action}&amp;records=1#job-${text(j.id)}">
         <span class="board-row"><b>${text(j.role)}</b><span class="badge">提案中</span></span>
-        <span class="preview"><span class="focus">${text(j.mission || 'ミッション未設定')}</span>
+        <span class="preview"><span class="focus">${lead(j)}</span>
         <span>提案者 ${text(j.proposer)} · 判断待ち ${text(delegatedReviewer(j) ?? "オーナー")}</span></span></a></li>`).join('');
     if (!children.length && !proposed) return '';
     return '<ul>'+children.map(r => {
@@ -485,10 +489,10 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
         busy.length && `取り組み中 ${busy.length}人`,
         blocked.length && `待ち ${blocked.length}人`,
       ].filter(Boolean).join(' · ') || (!group.length ? (jobs.some(j=>j.role===r.role && j.state==='open') ? '募集中' : '担当者なし') : active ? '直近の作業報告なし' : '状況未確認');
-      const lead = busy[0] ?? blocked[0] ?? people[0];
-      const task = busy[0]?.task || (blocked.length ? target(String(lead.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
+      const front = busy[0] ?? blocked[0] ?? people[0];
+      const task = busy[0]?.task || (blocked.length ? target(String(front.blocker)).question.replace(/^オーナー確認[：:]/u,'') : '');
       const href = action+'&amp;dept='+encodeURIComponent(String(r.role));
-      const preview = `<span class="preview"><span class="focus">${text(r.mission || 'ミッション未設定')}</span>
+      const preview = `<span class="preview"><span class="focus">${lead(r)}</span>
         <span class="focus">所属 ${group.length}人 · 直近15分の操作 ${active}人</span>
         <span class="focus">作業中 ${busy.length}人 · 待ち ${blocked.length}人</span>
         ${branches ? `<span class="focus">下位 · 作業 ${below.working}部署 · 相談 ${below.blocked}部署</span>` : ''}
@@ -602,7 +606,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
 
 async function boardResponse(project: string | undefined, roomsAvailable: boolean, title: string, body: string, extraStyles = '', panel = '', strip = '', scripted = !!panel) {
   const html = `<!doctype html><html lang="ja" data-theme="light">
-  <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}</style></head>
+  <head>${pageHeadMetadata(title)}<style>${sharedStyles}${styles}${extraStyles}${rosterStyles}${memberStyles}${missionStyles}</style></head>
   <body>${pageHeader({ tab: 'board', roomsAvailable, project, panel, strip })}<main id="main">${body}</main>${scripted?`<script>${panelScript}</script>`:''}</body></html>`;
   return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',
     'content-security-policy':await panelPolicy(scripted)}});

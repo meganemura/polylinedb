@@ -25,6 +25,7 @@ export const forumStyles = `
 .discussion summary{padding:10px 0;color:var(--ink2)}
 .discussion p{white-space:pre-wrap;line-height:1.7}
 .discussion a{color:var(--you);text-underline-offset:3px}
+.discussion .who{display:inline-flex;align-items:center;gap:7px;overflow-wrap:anywhere}.discussion .who svg{flex:none}
 .forum-grid{width:100%;table-layout:fixed;background:var(--surface);border-spacing:0;border:1px solid var(--hair);border-radius:var(--r2);text-align:left;font-size:14px}
 .forum-grid th,.forum-grid td{padding:10px 14px}
 .forum-grid tr>*+*{text-align:center;width:20%}
@@ -45,7 +46,7 @@ function phase(f: Row) {
 
 // The owner UI has no participating session. It never fetches private drafts.
 // Only a closed, project-scoped forum can supply published entry text.
-export async function forumChannels(db: SqlExecutor, project: {key:string;current:string}, selected: string | null, zone: string) {
+export async function forumChannels(db: SqlExecutor, project: {key:string;current:string}, selected: string | null, zone: string, face: (name: unknown) => string) {
   const [schema] = await db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='forums'",params:[]}]);
   if (!schema.rows.length) return {nav:'',content:''};
   const [list] = await db.batch([{
@@ -103,7 +104,7 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const posted = '<td class="posted">投稿済み</td>';
   const absent = '<td class="absent">欠席</td>';
   const rows = seats.rows.map(s=>`<tr>
-      <th scope="row">${text(s.name)}<small>${s.role ? text(s.role)+' · '+text(s.model) : '未登録'}</small></th>
+      <th scope="row"><span class="who">${face(s.name)}${text(s.name)}</span><small>${s.role ? text(s.role)+' · '+text(s.model) : '未登録'}</small></th>
       ${s.first ? posted : firstOpen && live ? '<td>'+(s.ready?'初稿あり':'初稿待ち')+'</td>' : absent}
       ${s.second ? posted : !s.first || firstOpen ? '<td>—</td>' : live ? '<td>投稿待ち</td>' : absent}
     </tr>`).join('');
@@ -111,9 +112,9 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
   const content = `<section class="discussion">
     <div class="byline"><span class="phase">${state}${live?'　'+progress:''}</span>${issueLink(selected)}</div>
     <h1>${text(title(body))}</h1>
-    <div class="byline"><span>まとめ役　${text(f.moderator)}</span>${live?'<b>'+turn+'</b>':''}</div>
+    <div class="byline"><span class="who">まとめ役　${face(f.moderator)}${text(f.moderator)}</span>${live?'<b>'+turn+'</b>':''}</div>
     ${f.conclusion!==null ? `<h2>まとめ</h2><div class="thread"><article><p>${text(f.conclusion)}</p>
-      <div class="byline"><span>担当　${text(f.assignee)} · ${issueLink(f.action_issue)}</span>
+      <div class="byline"><span class="who">担当　${face(f.assignee)}${text(f.assignee)} · ${issueLink(f.action_issue)}</span>
       <span>方針・採用条件の変更　${f.changed?'あり':'なし'}</span></div></article></div>` : ''}
     <details><summary>前提を確認する（第${text(f.body_v)}版）</summary><p>${text(bodyAfterTitle(body) || body)}</p></details>
     <div class="byline"><span>1周目の締切　${when(f.first_due,zone)}</span><span>2周目の締切　${when(f.second_due,zone)}</span></div>
@@ -121,7 +122,7 @@ export async function forumChannels(db: SqlExecutor, project: {key:string;curren
     <table class="forum-grid" aria-label="参加状況"><thead><tr><th scope="col">担当者・ロール・モデル</th><th scope="col">1周目</th><th scope="col">2周目</th></tr></thead><tbody>${rows}</tbody></table>
     ${f.conclusion===null ? '<p class="room-note">各自の意見は決着後にここで読めます。</p>' : ''}
     ${posts.rows.length ? `<h2>公開された意見</h2><div class="thread">${posts.rows.map(p=>`<article>
-      <div class="byline"><b>${text(p.name)} · ${text(p.round)}周目</b><small>前提 第${text(p.premise_version)}版</small></div><p>${text(p.body)}</p>
+      <div class="byline"><b class="who">${face(p.name)}${text(p.name)} · ${text(p.round)}周目</b><small>前提 第${text(p.premise_version)}版</small></div><p>${text(p.body)}</p>
     </article>`).join('')}</div>` : ''}
   </section>`;
   return {nav,content};
