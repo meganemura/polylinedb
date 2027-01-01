@@ -366,6 +366,17 @@ it('refuses a department or an opening that does not fit, and says why',async t=
   assert.match((await post({job:String(id),role:'Build',decision:'approve'})).headers.get('location')!,/dept=Build#hire$/);
   await chief('team_role_define',{role:'Support',purpose:'Answers',parent:'HQ'});
   await refused(department,409,/提案が、もう承認を待っています/);
+
+  // A name that differs only in case is the same department, before and after the approval.
+  await refused({...department,role:'SUPPORT'},409,/提案が、もう承認を待っています/);
+  await chief('team_role_define',{role:'support',purpose:'Answers',parent:'HQ'},true);
+  sqlite.exec("INSERT INTO staffing_jobs(project,proposer,role,purpose,parent,priority,kind) SELECT project,proposer,'build',purpose,'HQ',priority,'role' FROM staffing_jobs WHERE role='Support'");
+  const late = sqlite.prepare("SELECT id FROM staffing_jobs WHERE role='build'").get()!.id;
+  assert.match(await (await post({job:String(late),decision:'approve'})).text(),/department Build already has this name/);
+  assert.equal((await post({job:String(late),decision:'reject'})).status,303);
+
+  // Many short details fit the field and still pass the limit once each has its mark.
+  await refused({...department,role:'Docs',details:'x\n'.repeat(425)},400,/1000文字以内です。いま\d+文字なので、\d+文字減らして/);
 });
 
 it('takes back what nobody filled, and never loses a text that was sent again',async t=>{
@@ -393,6 +404,10 @@ it('takes back what nobody filled, and never loses a text that was sent again',a
   assert.equal((await post({withdraw:made,role:'Support'})).status,303);
   assert.deepEqual(sqlite.prepare("SELECT role FROM board_roles WHERE role IN ('Support','Docs')").all(),[]);
   assert.match(await (await post({withdraw:made})).text(),/もう開いていません/);
+  // The first form, still open in another tab, no longer answers as if the department were there.
+  const stale = await post(department);
+  assert.equal(stale.status,409);
+  assert.match(await stale.text(),/「Support」は、もう取り消されています/);
 
   // An opening goes alone, and a proposal that waits is refused the usual way.
   const opening = job(await post({add:'opening',key:randomUUID(),role:'Build',work:'a',end:'b'}));

@@ -8,6 +8,12 @@ A release commit turns `## Unreleased` into a version section such as `## X.Y.Z 
 The dated landing entries below are history. Landings after 2026-10-12 add no entry of their own.
 
 ## Unreleased
+- The side menu has Issues: the tickets of the project, highest priority first. Narrow them by state, priority, agent, words, or by whether an agent works on them, they wait for another one, or nobody has them. The address keeps your choice, so you can save it.
+- Rooms shows one line for each message: who wrote to whom, whether it is a request or an answer, and whether a request is settled. Press a line to read the text. Answers stand under their request, and other news folds into one line.
+- The top of each page shows at a glance who is working. Those agents come first, in color and moving. The others stand still in groups that say why: waiting for you, waiting for a result, on call, free, or not seen for 15 minutes.
+- Agent names in the side menu and in Rooms on a phone are no longer cut off.
+- Two departments can no longer have names that differ only in capital letters, also while one of them waits for approval.
+- When the mission of a new department is too long, the page says by how many characters.
 - The side menu lists every agent by product, newest first, with its department, its state and when it was first seen. Paused agents come last in each group.
 - Each mission on Outcomes shows how many agents carry it and who they are. A star marks the leader, and paused agents stand apart.
 - Point at a face, or move to it with the keyboard, to read its state, product and name on three lines. At the top, only the number is bold.

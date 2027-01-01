@@ -28,6 +28,15 @@ type Agent = Awaited<ReturnType<typeof teamBoard>>['agents'][number];
 // infers one from free text or from silence. The next reported task clears it.
 export const isPaused = (agent: Agent) => /^休止中[：:]/u.test(String(agent.standby ?? ''));
 
+// What a member on standby waits for, as it wrote it itself when it stopped. Any
+// other text stays plain standby, since a guess here would look like a report.
+const reasons: [RegExp,ReturnType<typeof agentDisplay>][] = [
+  [/^オーナーのみ[：:]/u,{state:'waiting',label:'オーナー待ち'}],
+  [/^(?:呼ばれ待ち|司令室)[：:]/u,{state:'idle',label:'呼ばれ待ち'}],
+  [/^結果待ち[：:]/u,{state:'thinking',label:'結果待ち'}],
+  [/^手空き[：:]/u,{state:'idle',label:'手が空いている'}],
+];
+
 // Only an explicit owner marker calls for the owner's attention. A stale
 // check is not evidence that work finished or failed.
 export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; label: string } {
@@ -41,7 +50,7 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
       if (/^司令室[：:]/u.test(wake)) return {state:'thinking',label:'司令室が対応'};
       return {state:'thinking',label:scheduled?'次の確認で対応':'依頼の対応待ち'};
     }
-    return { state:'idle', label:'待機中' };
+    return reasons.find(([prefix]) => prefix.test(String(agent.standby)))?.[1] ?? { state:'idle', label:'待機中' };
   }
   if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '状況未確認' };
   if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー待ち' };
@@ -49,21 +58,33 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
   return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '接続中' };
 }
 
+// Only someone at work, or someone the owner has to answer, moves without being pointed at.
+const lively = (display: ReturnType<typeof agentDisplay>) => display.state === 'working' || display.state === 'waiting';
+
 export function agentFace(name: string, display: ReturnType<typeof agentDisplay>, size: 16 | 24, look: Look = { kind: 'unknown' }) {
-  return faceSvg({ name, slot: look.slot, kind: look.kind, state: display.state, title: display.label, size, motion: size === 16 ? 'hover' : 'auto' });
+  return faceSvg({ name, slot: look.slot, kind: look.kind, state: display.state, title: display.label, size, motion: size === 16 || !lively(display) ? 'hover' : 'auto' });
 }
 
 type Board = Awaited<ReturnType<typeof visualBoard>>;
-const states: readonly string[] = ['waiting','thinking','working','idle','offline'] satisfies FaceState[], kinds: readonly string[] = ['claude','codex','grok','antigravity'];
+// The header names each group with its count, so the difference never rests on color or motion alone.
+const groups = ['Working','Waiting for you','Waiting','On call','Free','Not seen','Paused'] as const;
+function groupOf(display: ReturnType<typeof agentDisplay>, paused: boolean): typeof groups[number] {
+  if (paused) return 'Paused';
+  if (display.state === 'working') return 'Working';
+  if (display.state === 'waiting') return 'Waiting for you';
+  if (display.state === 'offline') return 'Not seen';
+  return display.label === '呼ばれ待ち' ? 'On call' : display.label === '手が空いている' ? 'Free' : 'Waiting';
+}
+const kinds: readonly string[] = ['claude','codex','grok','antigravity'];
 // A value outside the list comes last.
 const rank = (list: readonly string[], value: string) => (list.indexOf(value)+list.length+1) % (list.length+1);
 
-/** The agents of a board in the one order every list of faces uses: state, then product, then name. */
+/** The agents of a board in the one order every list of faces uses: what they do, then product, then name. */
 function sorted(board: Pick<Board,'agents'|'looks'>, cutoff: number) {
   return board.agents.map(a => {
-    const name = String(a.name), look = board.looks.get(name);
-    return {name,display:agentDisplay(a,cutoff),look,kind:look?.kind ?? 'unknown',paused:isPaused(a)};
-  }).sort((a,b) => rank(states,a.display.state)-rank(states,b.display.state) || rank(kinds,a.kind)-rank(kinds,b.kind) || (a.name < b.name ? -1 : 1));
+    const name = String(a.name), look = board.looks.get(name), display = agentDisplay(a,cutoff), paused = isPaused(a);
+    return {name,display,look,kind:look?.kind ?? 'unknown',paused,group:groupOf(display,paused)};
+  }).sort((a,b) => rank(groups,a.group)-rank(groups,b.group) || rank(kinds,a.kind)-rank(kinds,b.kind) || (a.name < b.name ? -1 : 1));
 }
 type Person = ReturnType<typeof sorted>[number];
 const agentHref = (project: string, name: string) => `/ui/board?project=${encodeURIComponent(project)}&amp;agent=${encodeURIComponent(name)}`;
@@ -73,7 +94,7 @@ const counted = (count: number, label: string) => `<span class="roster-count"><b
 function faceLink({name,display,look,kind}: Person, project: string, selected = false, leads = false): string {
   const words = [display.label,productName(kind) || 'kind 未登録',name,...(leads ? ['リーダー'] : [])].map(escape);
   const label = [name,...(leads ? ['リーダー'] : []),display.label,productName(kind)].filter(Boolean).map(escape).join(' · ');
-  return `<a class="face-link" href="${agentHref(project,name)}" data-state="${display.label}" title="${words.join('&#10;')}" aria-label="${label}"${selected ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}${leads ? '<span class="leads">★</span>' : ''}</span></a>`;
+  return `<a class="face-link${lively(display) ? '' : ' still'}" href="${agentHref(project,name)}" data-state="${display.label}" title="${words.join('&#10;')}" aria-label="${label}"${selected ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,24,look)}${leads ? '<span class="leads">★</span>' : ''}</span></a>`;
 }
 
 export function roster(board: Board, project: string, selected?: string, cutoff = Date.now() - 15 * 60_000): string {
@@ -81,8 +102,11 @@ export function roster(board: Board, project: string, selected?: string, cutoff 
   const people = sorted(board,cutoff);
   // People who rest stand in a row of their own, so the first row holds only people who may act.
   const row = (paused: boolean) => {
-    const group = people.filter(person => person.paused === paused);
-    return group.length ? `<div class="roster-row${paused ? ' resting' : ''}">${paused ? counted(group.length,'Paused') : ''}${group.map(person => faceLink(person,project,selected === person.name)).join('')}</div>` : '';
+    const shown = groups.filter(group => (group === 'Paused') === paused).map(group => {
+      const members = people.filter(person => person.group === group);
+      return members.length ? `<span class="roster-group${group === 'Working' ? ' on' : ''}">${counted(members.length,group)}${members.map(person => faceLink(person,project,selected === person.name)).join('')}</span>` : '';
+    }).join('');
+    return shown && `<div class="roster-row${paused ? ' resting' : ''}">${shown}</div>`;
   };
   return `<nav class="roster" aria-label="Agents in this project">${counted(people.length,'Agents')}<div>${row(false)}${row(true)}</div></nav>`;
 }
@@ -102,15 +126,15 @@ export function crew(board: Board, project: string, role: string, cutoff = Date.
 /** The side menu's list of agents: one group for each product, the newest first, and those who rest last. */
 export function agentMenu(board: Board, project: string, zone: string, selected?: string | null, cutoff = Date.now() - 15 * 60_000): string {
   if (!board.agents.length) return '';
-  const groups = new Map<string,Person[]>();
-  for (const person of sorted(board,cutoff)) groups.set(person.kind,[...groups.get(person.kind) ?? [],person]);
+  const products = new Map<string,Person[]>();
+  for (const person of sorted(board,cutoff)) products.set(person.kind,[...products.get(person.kind) ?? [],person]);
   const item = ({name,display,look,paused}: Person) => {
     const roles = board.members.filter(member => member.name === name).map(member => String(member.role)).join('・') || 'No department';
     return `<li${paused ? ' class="resting"' : ''}><a href="${agentHref(project,name)}"${selected === name ? ' aria-current="page"' : ''}><span aria-hidden="true">${agentFace(name,display,16,look)}</span>
-      <b>${escape(name)}</b><small>${escape(roles)} · ${display.label}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
+      <b>${escape(name)}</b><small>${display.label} · ${escape(roles)}</small><time>${look?.seen === undefined ? '' : escape(compactTime(look.seen/1000,zone))}</time></a></li>`;
   };
   return `<nav class="context-links agent-menu" aria-label="Agents"><h2 class="menu-heading">Agents <small>first seen, newest first</small></h2>${
-    [...groups].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>
+    [...products].sort(([a],[b]) => rank(kinds,a)-rank(kinds,b) || (a < b ? -1 : 1)).map(([kind,people]) =>
       `<h3 class="menu-heading">${escape(productName(kind) || 'Other')} <small>x${people.length}</small></h3><ul>${people.sort((a,b) =>
         Number(a.paused)-Number(b.paused) || (b.look?.seen ?? 0)-(a.look?.seen ?? 0)).map(item).join('')}</ul>`).join('')}</nav>`;
 }

@@ -2174,6 +2174,42 @@ test('ui: Projects orders by the latest issue update, caps at 200 with a sentenc
   } finally { sqlite.close(); }
 });
 
+test('ui: a project page narrows by priority, work, agent, words and order, and keeps every choice in its links', async () => {
+  const { sqlite, env } = fixture();
+  const token = await assertion();
+  const auth = { 'cf-access-jwt-assertion': token };
+  try {
+    const make = (body: string, more: object = {}) => createIssue(env, token, { tool: 'compiler', project: 'parser', body, ...more });
+    const taken = await make('Taken Parcel', { priority: 1 });
+    const blocked = await make('Blocked parcel', { priority: 1 });
+    const free = await make('Free parcel', { priority: 3 });
+    await operation(env, token, { op: 'dependency_add', dependent_id: blocked, blocker_id: taken, expected_revision: 1, request_id: '22222222-2222-4222-8222-222222222222' });
+    sqlite.prepare("INSERT INTO issue_claims(issue_id,incarnation,actor,session_id,agent_label,generation,revision,acquired_at,changed_at,expires_at) SELECT ?,incarnation,'access:one','11111111-1111-4111-8111-111111111111','claude-one',1,1,unixepoch(),unixepoch(),unixepoch()+900 FROM memory_store_identity").run(taken);
+    const page = async (query: string) => (await viewUi(env, auth, 'GET', `/ui/projects/parser${query}`)).text();
+    const shown = async (query: string) => { const list = panel(await page(query), 'Unfinished'); return [taken, blocked, free].filter(id => list.includes(`/ui/i/${id}"`)); };
+    assert.deepEqual(await shown('?priority=1'), [taken, blocked]);
+    assert.deepEqual(await shown('?work=claimed'), [taken]);
+    assert.deepEqual(await shown('?work=waiting'), [blocked]);
+    assert.deepEqual(await shown('?work=free'), [free]);
+    assert.deepEqual(await shown('?agent=claude-one'), [taken]);
+    assert.deepEqual(await shown('?agent=claude-two'), []);
+    assert.deepEqual(await shown('?words=taken+PARCEL'), [taken]);
+    assert.deepEqual(await shown(`?words=${free}`), [free]);
+    assert.deepEqual(await shown('?priority=&work=&agent=&words=&order='), [taken, blocked, free], 'an empty field of the form is no filter');
+    sqlite.prepare('UPDATE issues SET updated_at=? WHERE id=?').run('2099-01-01T00:00:00.000Z', free);
+    const first = (html: string) => /href="\/ui\/i\/([^"]+)"/.exec(panel(html, 'Unfinished'))?.[1];
+    assert.equal(first(await page('')), taken);
+    assert.equal(first(await page('?order=updated')), free);
+    const kept = await page('?label=ready&priority=1&work=waiting&words=%3Cb%3E&order=updated');
+    assert.ok(kept.includes('href="/ui/projects/parser?status=deferred&amp;label=ready&amp;priority=1&amp;work=waiting&amp;words=%3Cb%3E&amp;order=updated"'));
+    assert.ok(kept.includes('name="label" value="ready"') && kept.includes('value="&lt;b&gt;"') && kept.includes('>Clear filters</a>') && kept.includes('More filters: ready · P1 · waiting on another issue · “&lt;b&gt;” · newest update first</summary>'));
+    assert.ok(!(await page('')).includes('Clear filters'));
+    sqlite.exec('UPDATE issue_claims SET acquired_at=unixepoch()-9,changed_at=unixepoch()-9,expires_at=unixepoch()-1');
+    assert.deepEqual(await shown('?work=claimed'), [], 'an expired claim is nobody at work');
+    for (const query of ['?priority=5', '?work=mine', '?order=oldest', '?words=%00']) assert.equal((await viewUi(env, auth, 'GET', `/ui/projects/parser${query}`)).status, 404, query);
+  } finally { sqlite.close(); }
+});
+
 test('ui: a project page filters by state and label, lists recent closes, and refuses an unknown filter', async () => {
   const { sqlite, env } = fixture();
   const token = await assertion();

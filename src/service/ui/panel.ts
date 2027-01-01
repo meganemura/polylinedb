@@ -129,7 +129,10 @@ export const rosterStyles = `
 .top:has(.roster){position:relative;height:auto;min-height:var(--head-h);padding-block:6px}
 .roster{display:flex;align-items:center;gap:12px;flex:1;min-width:0;white-space:nowrap}
 .roster>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0}
-.roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:2px;max-width:100%}
+.roster-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;max-width:100%}
+.roster-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}
+.roster-group.on{padding:0 6px 0 10px;border-radius:10px;background:var(--agents-wash);box-shadow:inset 0 -2px var(--agents)}
+.face-link.still svg{opacity:.5;filter:saturate(.35)}.face-link.still:is(:hover,:focus-visible) svg{opacity:1;filter:none}
 .roster-row.resting{padding:0 6px 0 10px;border-radius:10px;background:var(--hair)}
 .roster-row+.roster-row.resting a:hover{background:var(--surface)}
 .roster-count{flex:none;color:var(--ink2);font-size:13px;font-weight:400}.roster-count b{font-weight:700;color:var(--ink)}
@@ -144,7 +147,7 @@ export const rosterStyles = `
 .crew.resting .face-link:is(:hover,:focus-visible){opacity:1}
 .context-links small{color:var(--ink2);font-size:12px}
 .face-link[data-state="オーナー待ち"],.face-link[data-state="オーナーが呼ぶ番"]{color:var(--you);background:var(--you-wash)}
-@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
+@media(max-width:970px){.top:has(.roster){align-items:flex-start;padding-inline:6px}.roster{flex-direction:column;align-items:stretch;gap:2px}.roster-row{flex-wrap:nowrap;overflow-x:auto}.roster-group{flex-wrap:nowrap}.roster>div>.resting{align-self:stretch}.roster>div{width:100%}}
 .context-links{display:block;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
 .context-links ul ul{margin-left:12px;border-left:1px solid var(--hair)}
 .context-links ul ul ul ul ul{margin-left:0;border:0}
@@ -156,7 +159,7 @@ export const rosterStyles = `
 .side-panel>.agent-menu{min-height:260px;padding-top:4px;border-top:1px solid var(--hair)}.side-panel>.tabs+.agent-menu{border-top:0}
 .agent-menu ul{list-style:none;margin:0;padding:0}
 .agent-menu a{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:0 8px;padding:5px 10px}
-.agent-menu b,.agent-menu a small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.agent-menu a small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.agent-menu b{overflow-wrap:anywhere;line-height:1.3}
 .agent-menu b{grid-column:2/-1;font-size:13px;font-weight:600}.agent-menu time{grid-column:3;color:var(--ink2);font-size:11px;white-space:nowrap}
 .agent-menu a small{grid-column:2}.agent-menu .resting{opacity:.6}.agent-menu .resting:is(:hover,:focus-within){opacity:1}
 .context-links a:hover,.face-link:hover{background:var(--bg)}

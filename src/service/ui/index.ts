@@ -104,13 +104,13 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
   // A lane page and a done flash, which names the next item in any lane, read every lane; any other page reads only what its badges count.
   const lanesRead = () => lanePages.has(route.page) || done !== null ? readLanes(db, actor) : readBadgeLanes(db);
   const doneRead = done === null ? Promise.resolve(null) : doneIssue(db, done.id, actor);
-  async function withDirectory(tab:'projects'|'today'):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
+  async function withDirectory(tab:'projects'|'today',named=selected):Promise<[Viewer,Awaited<ReturnType<typeof projectDirectory>>?,Awaited<ReturnType<typeof sidePanel>>['board']?]> {
     if (!baseViewer.boardAvailable) return [await viewerRead];
     // Issue-only stores may not have installed the optional rooms tables.
-    const [[schema],viewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='room_projects'",params:[]}]),viewerRead]);
+    const [[schema],viewer] = await Promise.all([db.batch([{sql:"SELECT 1 FROM sqlite_schema WHERE type='table' AND name='board_settings'",params:[]}]),viewerRead]);
     if (!schema.rows.length) return [viewer];
     const directory = await projectDirectory(db);
-    const name = selected ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
+    const name = named ?? directory.find(p=>p.team)?.name ?? directory[0]?.name;
     const room = name ? await roomProject(db,name) : null;
     if (!room || !directory.some(p=>p.name===room.current)) return [viewer,directory];
     const {board,...side} = await sidePanel(db,{projects:directory,project:room,tab,manage:!!viewer.roomsAvailable,url});
@@ -157,14 +157,14 @@ async function pageHtml(db: SqlExecutor, route: UiRoute, baseViewer: Viewer, url
     }
     case 'project': {
       const read = (project: string) => Promise.all([
-        projectIssues(db, route.tool, project, projectIssueLimit, route.status ?? null, route.label ?? null),
+        projectIssues(db, route.tool, project, projectIssueLimit, route.filters),
         projectClosedIssues(db, route.tool, project, closedLimit), projectTools(db, project)]);
       // A rename moves all tools and keeps old names one hop from the current name.
       // Only look up a move for an empty project, not an empty filtered result.
-      const [viewer, reads, original] = await Promise.all([viewerRead, lanesRead(), read(route.project)]);
+      const [[viewer], reads, original] = await Promise.all([withDirectory('projects', route.project), lanesRead(), read(route.project)]);
       const moved = original[2].length === 0 ? await followProject(db, route.project) : undefined;
       const [issues, closed, tools] = moved === undefined ? original : await read(moved);
-      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, ...(route.status === undefined ? {} : { status: route.status }), ...(route.label === undefined ? {} : { label: route.label }),
+      return projectPage({ tools, tool: route.tool, project: moved ?? route.project, filters: route.filters,
         issues: issues.slice(0, shownProjectIssues), more: issues.length > shownProjectIssues, closed }, viewer, tabCounts(composeLanes(reads)));
     }
     case 'search': {

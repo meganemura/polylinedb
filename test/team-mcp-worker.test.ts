@@ -852,12 +852,13 @@ describe('agent rooms over authenticated MCP', () => {
     const hidden=(await reviewer('send',{room,direct:true,mentions:['writer'],body:'direct original only'})).message;
     const late_reply=(await writer('send',{room,reply_to:hidden,mentions:['reviewer'],body:'After a hidden one, @reviewer @nobody and utf-8'})).message;
     const chat=await inspect();
-    // The answer sits folded inside the original, which comes before newer messages.
+    // One closed line says who asked whom, and the answer stands under it, before newer messages.
+    assert.doesNotMatch(chat,/<details class="line"[^>]* open/);
     const original=chat.slice(chat.indexOf('id="msg-'+message+'"'));
-    assert.match(original,/<details class="replies"><summary>[^]*?返信 1件[^]*?<article[^]*?Answered/);
+    assert.match(original,/writer<\/span>[^]*?→[^]*?reviewer<\/span>[^]*?依頼<span class="mark wait">返事待ち<[^]*?<div class="answers"><details class="line"[^]*?reviewer<\/span>[^]*?writer<\/span>[^]*?返答<[^]*?Answered/);
     assert.ok(chat.indexOf('id="msg-'+message+'"')<chat.indexOf('id="msg-'+extra.message+'"'));
     assert.ok(chat.indexOf('id="msg-'+extra.message+'"')<chat.indexOf('id="msg-'+late_reply+'"'));
-    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/<small>返信<\/small>[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
+    assert.match(chat.slice(chat.indexOf('id="msg-'+late_reply+'"')),/返答<[^]*?<a class="at" href="[^"]+agent=reviewer">@reviewer<\/a> @nobody and utf-8/);
     assert.ok(!chat.includes('direct original only') && !chat.includes('#msg-'+hidden));
     assert.doesNotMatch(await boardPage(),/reviewer が返す依頼/);
     await writer('check',{resolved:true});
@@ -1874,7 +1875,7 @@ describe('agent rooms over authenticated MCP', () => {
     assert.doesNotMatch(await html(),/class="node paused"/);
     // A paused member stands in a gray row of its own, below the people who may act.
     const split = await html();
-    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
+    assert.match(split,/<div class="roster-row">(?:(?!<\/div>)[^])*agent=two(?:(?!<\/div>)[^])*<\/div><div class="roster-row resting"><span class="roster-group"><span class="roster-count"><b>x1<\/b> Paused<\/span>(?:(?!<\/div>)[^])*agent=one/);
     assert.match(split,/<span class="faces">(?:(?!class="faces)[^])*two(?:(?!class="faces)[^])*<span class="faces resting">(?:(?!class="faces)[^])*one/);
     assert.match(await html('Alpha'),/two[^]*<section class="resting-people"><h2>Paused<\/h2>[^]*one/);
     await root('send',{room:'work',kind:'request',direct:true,mentions:['one'],body:'Review'});

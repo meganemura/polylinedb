@@ -745,8 +745,8 @@ Only **Today** and **Stuck** show a count on their tab.
 | `/ui/landing` | Issues labeled `main-wait`, per project, in land order, with the lock state and the push command. |
 | `/ui/stuck` | Expired claims, issues behind an active blocker, and started issues with no live claim. |
 | `/ui/projects` | The 200 most recently updated projects, each with unfinished totals and a tool breakdown. Projects with only closed issues are folded below. |
-| `/ui/projects/<encoded-project>` | Across all tools, up to 100 unfinished issues and the 50 most recent closes. Encode the whole project key, including slashes. Choose a tool to narrow the list. After a project move, old bookmarks open the current project with their original filters. |
-| `/ui/p/<tool>/<project>` | One tool in a project, at most 100 unfinished issues, and its last 50 closed issues. `status` and `label` filter it. An old project name follows the move, retaining the tool and filters. |
+| `/ui/projects/<encoded-project>` | Across all tools, up to 100 unfinished issues and the 50 most recent closes. Encode the whole project key, including slashes. The same filters apply, and the side menu links here as **Issues**. Choose a tool to narrow the list. After a project move, old bookmarks open the current project with their original filters. |
+| `/ui/p/<tool>/<project>` | One tool in a project, at most 100 unfinished issues, and its last 50 closed issues. Its links and its form filter by `status`, `label`, `priority`, `work` (`claimed`, `waiting` or `free`), `agent` (the label of the live claim) and `words`, and `order=updated` puts the newest update first. An old project name follows the move, retaining the tool and filters. |
 | `/ui/search?q=` | An issue id, then literal text matches in bodies and comments, at most 50. |
 | `/ui/new` | The new-issue form. `?project=<tool>%0A<project>` selects a project. **New project…** at the end of the list asks for a tool, a project, and an id prefix, to start a project from its first issue. |
 | `/ui/i/<id>` | One issue with its decision or action card, text, agent card, blockers, family, comments, and the Change card. |

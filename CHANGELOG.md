@@ -320,6 +320,24 @@ The keys are `commits`, `surface`, `change`, `fields`, `errors`, `compatibility`
 
 ## Unreleased
 
+### An Issues link and more filters on the project page
+
+- On a hosted board the side menu of every page with a project has **Issues**, which opens `/ui/projects/<project>`. That page now carries the side menu and the faces like the others. `/ui/p/<tool>/<project>` takes the same filters.
+- New query parameters beside `status` and `label`: `priority` (0 to 4), `work` (`claimed`: a live claim, `waiting`: an open blocker, `free`: neither), `agent` (the exact `agent_label` of the live claim), `words` (in the issue text, without regard to ASCII case, or an issue id) and `order=updated` (newest update first; the default is priority, then state, then id). An empty parameter is no filter. An unknown value answers 404.
+- "Recently closed" is not narrowed by these filters. At most 100 issues are listed.
+- No MCP tool, schema or secret changes. A department of a ticket is not stored yet, so no filter names one.
+
+### Rooms as one line per message, and department names that differ only in case
+
+- `/ui/rooms` shows each message as one closed `details.line` with the id `msg-<id>`: writer, recipient, kind (依頼, 返答 or 連絡), request state and time. The text, the read count and the receipts are inside. A link to `#msg-<id>` opens it. Notices that answer nothing and have no answer fold into `details.notices`. What the page may show is unchanged, and reading it changes no receipt. An unstarted request says 返事待ち in place of 依頼中.
+- The writer of an answered message is named only when this view may show that message.
+- `team_role_define` for a department, the board's own form and the approval of a proposal refuse a name that differs only in case from a department or from a pending proposal: `staffing_conflict`. Before, two proposals could both be approved. Existing departments stay as they are.
+- The form for a new department counts the `- ` that it puts before each detail, and says by how many characters a mission is over the limit of 1,000.
+- `check` with `standby`: start the text with 呼ばれ待ち：, 結果待ち：, オーナーのみ： or 手空き：. 司令室： counts as 呼ばれ待ち, and 休止中： still declares a pause. Any other text is kept as before and the answer carries `standby_hint`. A standby that starts with オーナーのみ： shows as waiting for the owner even without an open request.
+- The header groups faces as Working, Waiting for you, Waiting, On call, Free, Not seen and Paused, each with its count. Only agents at work or waiting for the owner move by themselves and keep full color.
+- A form for an opening or a department that was taken back since is refused with `staffing_conflict` when it is sent again. Before, it answered as if the first one still existed.
+- In the side menu an agent's state now stands before its department. No D1 change.
+
 ### Agents in the side menu and on Outcomes, and taking back an opening
 
 - `/ui` pages with the side menu list the project's agents for a person with write access: grouped by `kind`, newest first, paused agents last. The time is the agent's first message in a room or its earliest model report, whichever is older. No table records when an agent registered or started, so an agent with neither shows no time.
