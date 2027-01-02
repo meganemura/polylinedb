@@ -55,7 +55,8 @@ export function agentDisplay(agent: Agent, cutoff: number): { state: FaceState; 
   if (!(Number(agent.last_check) >= cutoff)) return { state: 'offline', label: '未確認' };
   if (/^オーナー確認[：:]/u.test(String(agent.blocker))) return { state: 'waiting', label: 'オーナー確認待ち' };
   if (agent.blocker) return { state: 'thinking', label: /^部署内[：:]/u.test(String(agent.blocker)) ? '回答待ち' : 'ブロック中' };
-  return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: 'オンライン' };
+  // A recent check without a task says only that the member was there. It may be at work, so no state is claimed for it.
+  return String(agent.task ?? '').trim() ? { state: 'working', label: '作業中' } : { state: 'idle', label: '記入なし' };
 }
 
 // Only someone at work, or someone the owner has to answer, moves without being pointed at.
@@ -67,13 +68,13 @@ export function agentFace(name: string, display: ReturnType<typeof agentDisplay>
 
 type Board = Awaited<ReturnType<typeof visualBoard>>;
 // The header names each group with its count, so the difference never rests on color or motion alone.
-const groups = ['Working','Waiting for you','Waiting','On call','Free','Not seen','Paused'] as const;
+const groups = ['Working','Waiting for you','Waiting','No task given','On call','Free','Not seen','Paused'] as const;
 function groupOf(display: ReturnType<typeof agentDisplay>, paused: boolean): typeof groups[number] {
   if (paused) return 'Paused';
   if (display.state === 'working') return 'Working';
   if (display.state === 'waiting') return 'Waiting for you';
   if (display.state === 'offline') return 'Not seen';
-  return display.label === '呼び出し待ち' ? 'On call' : display.label === '空き' ? 'Free' : 'Waiting';
+  return display.label === '呼び出し待ち' ? 'On call' : display.label === '空き' ? 'Free' : display.label === '記入なし' ? 'No task given' : 'Waiting';
 }
 const kinds: readonly string[] = ['claude','codex','grok','antigravity'];
 // A value outside the list comes last.
