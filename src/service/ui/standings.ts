@@ -2,10 +2,10 @@
  * The metrics of the store as the screens show them: value now, distance to the target, a small line of past values, and
  * a mark for an old value. It never averages, and it never joins values measured under different conditions.
  */
-import { countStandings, type Followed, type Standing } from '../../records/index.ts';
+import type { Followed, Standing } from '../../records/index.ts';
 import { compactTime, escape, fullTime } from './html.ts';
-import { amount, causeBars, hopes, metricDetailStyles, metricId, placed, plain, sharedCauses, targetWords, words } from './metric-detail.ts';
-import { metricTable, metricTableStyles } from './metric-table.ts';
+import { amount, causeBars, hopes, light, lights, metricDetailStyles, metricId, placed, plain, sharedCauses, targetWords, words } from './metric-detail.ts';
+import { metricTree, metricTreeStyles } from './metric-tree.ts';
 
 const kinds: Record<string,string> = {result:'成果',leading:'先行',guard:'監視'};
 
@@ -39,7 +39,7 @@ function standingRow(metric: Followed, standing: Standing, view: StandingsView):
   const {state,value,target,distance,measured} = standing;
   const day = (ms: number) => fullTime(ms/1000,view.zone).slice(5,10).replace('-','/');
   const subject = standing.subject || (metric.subjects.length > 1 ? '全体' : '');
-  const [sign,word] = words[state];
+  const [,word] = words[state], [sign] = lights[light(metric,standing)];
   const pairs = metric.departments.map(department => department.pair).filter(Boolean);
   const say = state === 'missed' ? `目標まで ${amount(distance!,metric.unit === '%' ? 'pt' : metric.unit)}`
     : state === 'undecided' ? `${word} · 関連指標${pairs.length ? '（'+escape([...new Set(pairs)].join('・'))+'）' : ''}が未計測`
@@ -51,7 +51,7 @@ function standingRow(metric: Followed, standing: Standing, view: StandingsView):
     <span class="verdict"><span class="light" aria-hidden="true">${sign}</span> ${say}${standing.stale ? ` <em class="old">${Math.floor((view.now-measured!)/86_400_000)}日前の値</em>` : ''}</span>
     ${line}
     ${measured === null ? '' : `<details class="basis"><summary>${escape(compactTime(measured/1000,view.zone,view.now/1000))} · ${escape(standing.recorder ?? '')}</summary>
-      <p>${escape(standing.evidence ?? '')}${standing.numerator === null ? '' : `<br>${plain(standing.numerator)} / ${plain(standing.denominator!)}`}${conditions ? '<br>'+escape(conditions) : ''}</p>${standing.cause_evidence ? `<p>内訳: ${escape(standing.cause_evidence)} · ${escape(standing.cause_recorder ?? '')}</p>` : ''}${past ? `<ol>${past}</ol>` : ''}</details>`}${metric.direction === 'neutral' ? '' : causeBars(standing,placed(metric))}</li>`;
+      <p>${escape(standing.evidence ?? '')}${standing.numerator === null ? '' : `<br>${plain(standing.numerator)} / ${plain(standing.denominator!)}`}${conditions ? '<br>'+escape(conditions) : ''}</p>${standing.cause_evidence ? `<p>内訳: ${escape(standing.cause_evidence)} · ${escape(standing.cause_recorder ?? '')}</p>` : ''}${past ? `<ol>${past}</ol>` : ''}</details>`}${metric.direction === 'neutral' ? '' : standing.earlier ? `<p class="earlier-causes">いまの値の内訳は未計測。次は ${day(standing.earlier.measured)} の ${amount(standing.earlier.value,metric.unit)} のときの内訳</p>${causeBars(standing.earlier,true)}` : causeBars(standing,placed(metric))}</li>`;
 }
 
 // The form saves the owner's own target. It states the one meaning of an empty value.
@@ -86,17 +86,16 @@ function metricCard(metric: Followed, view: StandingsView, all: readonly Followe
 
 export function standingsBlock(metrics: readonly Followed[], view: StandingsView): string {
   if (!metrics.length) return '';
-  const {met,missed,undecided} = countStandings(metrics);
-  const tally = `<p class="tally">🟢 達成 ${met} · 🟡 未達 ${missed} · ⚪\uFE0F 判定不可 ${undecided}</p>`;
+  const seen = metrics.flatMap(metric => metric.direction === 'neutral' ? [] : metric.subjects.map(standing => light(metric,standing)));
+  const tally = `<p class="tally">${(Object.keys(lights) as (keyof typeof lights)[]).map(one => `${lights[one].join(' ')} ${seen.filter(other => other === one).length}`).join(' · ')}</p>`;
   // A department follows a few metrics and works on them, so its page shows them opened.
   if (view.department !== undefined) return `<div class="standings"><h2>Metrics</h2>${tally}
     ${sharedCauses(metrics)}<ul class="standing-list">${metrics.map(metric => metricCard(metric,view,metrics)).join('')}</ul></div>`;
   const goals = [...new Set(metrics.flatMap(metric => metric.path?.[0] ?? []))];
-  return `<div class="standings"><h2>${goals.length === 1 ? escape(goals[0]!) : 'Metrics'}</h2>${tally}
-    ${metricTable(metrics,view.zone,metric => { const {owners,body} = metricParts(metric,view,metrics); return `<p class="owners">${owners}</p>${body}`; })}${sharedCauses(metrics)}</div>`;
+  return `<div class="standings">${metricTree(metrics,goals.length === 1 ? goals[0]! : 'Metrics',view.zone,metric => { const {owners,body} = metricParts(metric,view,metrics); return `<p class="owners">${owners}</p>${body}`; })}${sharedCauses(metrics)}</div>`;
 }
 
-export const standingsStyles = metricDetailStyles+metricTableStyles+`
+export const standingsStyles = metricDetailStyles+metricTreeStyles+`
 .standings{margin:10px 0 26px}.standings .tally{font-size:14px;color:var(--ink2)}
 .standing-list,.standings ul,.standings ol{list-style:none;margin:0;padding:0}
 .standing-list{border:1px solid var(--hair);border-radius:12px;background:var(--surface)}

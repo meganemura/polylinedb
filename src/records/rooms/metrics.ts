@@ -51,6 +51,8 @@ export const heirs = `later(former,at) AS (SELECT id,successor FROM departments 
 export type Point = { value: number | null; measured: number; condition: string };
 export type Standing = {
   causes?:Cause[]; cause_evidence?:string; cause_recorder?:string; cause_added?:number;
+  /** The newest earlier breakdown of the same method, with the value it belongs to. Only where the newest value has none. */
+  earlier?: { causes: Cause[]; value: number; measured: number };
   subject: string; state: 'unmeasured' | 'failed' | 'no_target' | 'met' | 'missed' | 'undecided'; stale: boolean;
   value: number | null; numerator: number | null; denominator: number | null; measured: number | null; recorder: string | null; evidence: string | null;
   reason: string | null; revision: string; tools: string; options: string; value_id: number | null;
@@ -92,7 +94,9 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
   const latest=new Map<string,Row>();
   for (const row of values) if (versions.get(row.metric)===row.version)
     latest.set(JSON.stringify([row.metric,row.subject]),row);
-  await explanations(db,[...latest.values()]);
+  // A metric with a place under the goal also shows an earlier breakdown while its newest value has none.
+  const arranged=new Set(metrics.filter(m=>m.tree && m.observational!==1).map(m=>m.id));
+  await explanations(db,[...new Set([...latest.values(),...values.filter(row=>arranged.has(row.metric) && versions.get(row.metric)===row.version)])]);
   const open = links.filter(link => link.closed === null);
   // A pair holds in both directions, whichever of the two names the other.
   const partners = (name: unknown, id: unknown) => new Set([...open.filter(link => link.metric === id && link.pair).map(link => String(link.pair)),
@@ -111,6 +115,7 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
       const target = aim == null || aim.value === null ? null
         : {value:Number(aim.value),due:numeric(aim.due),words:String(aim.words),approved:Number(aim.approved),common:aim.subject === '' && subject !== ''};
       const value = numeric(row?.value);
+      const before = row && !row.causes && arranged.has(metric.id) ? own.filter(one => one.subject === subject && one.version === metric.version && one.causes).at(-1) : undefined;
       const reached = value !== null && target !== null && (metric.direction === 'up' ? value >= target.value : value <= target.value);
       const unpaired = [...partners(metric.name,metric.id)].some(name => {
         const other = metrics.find(candidate => candidate.name === name)!;
@@ -119,6 +124,7 @@ export async function followedMetrics(db: DB, project: string, now = Date.now())
       return {
         ...row?.cause_evidence ? {cause_evidence:String(row.cause_evidence),cause_recorder:String(row.cause_recorder),cause_added:Number(row.cause_added)} : {},
         ...row?.causes ? {causes:JSON.parse(String(row.causes)) as Cause[]} : {},
+        ...before ? {earlier:{causes:JSON.parse(String(before.causes)) as Cause[],value:Number(before.value),measured:Number(before.measured)}} : {},
         subject,state:!row ? 'unmeasured' : value === null ? 'failed' : !target ? 'no_target' : !reached ? 'missed' : unpaired ? 'undecided' : 'met',
         stale:!!row && now-Number(row.measured) > Number(metric.stale_days)*dayMs,
         value,numerator:numeric(row?.numerator),denominator:numeric(row?.denominator),measured:numeric(row?.measured),
@@ -301,8 +307,8 @@ export async function metricAction(db: DB, project: string, who: Who, agent: str
     const all = await followedMetrics(db,project,now);
     if (!all) return {metrics:null};
     const metrics = args.role ? all.filter(metric => metric.departments.some(department => department.role === args.role)) : all;
-    // The trend is for the screen. An agent that wants the values reads action=history.
-    return {counts:countStandings(metrics),metrics:metrics.map(({subjects,...metric}) => ({...metric,subjects:subjects.map(({trend:_,...standing}) => standing)}))};
+    // The trend and an earlier breakdown are for the screen. An agent that wants them reads action=history.
+    return {counts:countStandings(metrics),metrics:metrics.map(({subjects,...metric}) => ({...metric,subjects:subjects.map(({trend:_,earlier:__,...standing}) => standing)}))};
   }
   return withTables(async () => {
     if (action === 'history') return history(db,project,args);

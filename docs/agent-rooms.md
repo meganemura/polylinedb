@@ -555,13 +555,36 @@ either list. Headings have no score. A hypothesis is a comparison of trends
 for the same subject, never an arithmetic contribution or proof of causality.
 These fields belong to the metric through department changes.
 
-Outcomes shows all metrics in one table under the goal, the first heading
-of their paths. The other headings stand only in the details of a row. An app
-gets a column when more than half of the metrics measure it, at most three.
-The others are counted in the row and listed in its details. Rows follow the
-registered data: shares to raise, then counts and shares to lower, then
-observations. Within these, results stand before leading metrics and guards,
-a metric with hypotheses before one without, and open ones before met ones.
+Outcomes shows the goal, which is the first heading of the paths, its metrics
+and their causes as one tree with nothing folded away. Opening a metric adds
+past values, evidence, other apps and the form for its target.
+
+- A metric stands under the cause of another metric when a heading of its path
+  is that cause's exact name. Else it stands under the first metric whose
+  hypotheses name it, and else under the goal. To place a metric, add the cause
+  to the end of its path: `["Safe changes","Types","No type"]`. Every metric
+  has one place. A dashed line marks it as a hope, never as part of a sum.
+- Of each breakdown the three largest causes stand in sight, and any cause with
+  a metric under it. The others are added up in one box. Counts add up inside
+  one metric only.
+- When the newest value has no breakdown, the newest earlier one of the same
+  method stands there with its date and value.
+- An app gets a column when more than half of the metrics measure it, at most
+  three. The metric counts the others and lists them when opened.
+- Metrics at one place follow the registered data: shares to raise, then counts
+  and shares to lower, then observations. Within these, results stand before
+  leading metrics and guards, a metric with hypotheses before one without, and
+  open ones before met ones.
+
+Each value has a light. The goal and the causes have none.
+
+| Light | Meaning |
+| --- | --- |
+| 🟢 | the target is met |
+| 🟡 | near: at least 80% of a target to reach, at most twice a limit, or at most 5 where the limit is 0 |
+| 🔴 | further away |
+| ⚪ | no target, no value, or a paired metric without a value |
+
 A registered app without a value reads 未確定, never 0. An app that the metric
 has no measurement or target for reads —.
 

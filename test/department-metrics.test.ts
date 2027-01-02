@@ -517,6 +517,27 @@ it('shows later causes on a backfilled current method even when an old method ha
   assert.deepEqual([current.value_id,current.value,current.causes],[id,80,causes]);
 });
 
+it('shows the newest earlier breakdown of the same method on Outcomes, and never as the breakdown of the newest value',async t=>{
+  const {sqlite,chief,get}=await fixture(t);
+  sqlite.exec(load('metric-tree'));
+  await chief('department',{action:'define',...typed});
+  await chief('department',{action:'arrange',metric:typed.metric,path:['Safe'],hypotheses:[]});
+  const today=()=>get('/ui/today?project='+encodeURIComponent(project));
+  await chief('department',value('Shop',70,5,{numerator:7,denominator:10,causes:[{name:'Oldest',count:3}]}));
+  const {id}=await chief('department',value('Shop',80,3,{numerator:8,denominator:10}));
+  await chief('department',{action:'explain',id,subject:'Shop',metric:typed.metric,causes:[{name:'Argument',count:2}],evidence:'Later audit'});
+  await chief('department',value('Shop',90,1,{numerator:9,denominator:10}));
+  const html=await today();
+  assert.match(html,/内訳は前の値のもの（Shop [^（）]* の 80%）/); assert.match(html,/Argument/); assert.doesNotMatch(html,/Oldest/);
+  const now=await standing(chief,'Shop');
+  assert.deepEqual([now.value,now.causes,now.earlier],[90,undefined,undefined],'an agent is not handed causes of another value');
+  await chief('department',{action:'retract',id,reason:'Wrong'});
+  assert.match(await today(),/Oldest/);
+  await chief('department',{action:'define',metric:typed.metric,method:'Including tests'});
+  await chief('department',value('Shop',60,0));
+  assert.doesNotMatch(await today(),/Oldest|内訳は前の値/,'another method has other causes');
+});
+
 it('routes the next ready issue by department before relying on legacy role labels',async t=>{
   const {typist,chief,issue,sqlite}=await fixture(t);
   const next=async (who=typist)=>(await who('check',{finished:true})).issue;
