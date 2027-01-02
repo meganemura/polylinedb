@@ -55,6 +55,9 @@ it('gives a column to the apps most metrics measure, the smaller first, and coun
   const html = show([metric('One',{subjects:on('Big','Rare','Small')}),metric('Two',{subjects:on('Big','Small')}),metric('Three',{subjects:on('Big','Small')})]);
   assert.deepEqual([...html.split('class="apps"')[1]!.split('</div>')[0]!.matchAll(/<span>([^<]+)</g)].map(match => match[1]),['Small','Big']);
   assert.match(closed(html,0),/ほか1アプリ/); assert.doesNotMatch(closed(html,0),/Rare/); assert.match(card(html,0),/Rare/);
+  const rare = show([metric('One',{subjects:on('Rare')}),metric('Two',{subjects:on('Big','Small')}),metric('Three',{subjects:on('Big','Small')})]);
+  assert.equal(closed(rare,0).match(/—<\/strong>/g)!.length,2,'an app the metric was never registered for is not open');
+  assert.doesNotMatch(closed(rare,0),/未確定/); assert.match(closed(rare,0),/ほか1アプリ/);
   assert.match(show([metric('One',{subjects:on('A','B','C','D')})]),/cols-3/);
 });
 

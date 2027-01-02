@@ -562,7 +562,8 @@ The others are counted in the row and listed in its details. Rows follow the
 registered data: shares to raise, then counts and shares to lower, then
 observations. Within these, results stand before leading metrics and guards,
 a metric with hypotheses before one without, and open ones before met ones.
-An app without a value reads 未確定, never 0.
+A registered app without a value reads 未確定, never 0. An app that the metric
+has no measurement or target for reads —.
 
 For example, add project and session_id to these example department calls.
 

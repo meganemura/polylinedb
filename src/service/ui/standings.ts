@@ -101,7 +101,7 @@ export const standingsStyles = metricDetailStyles+metricTableStyles+`
 .standing-list,.standings ul,.standings ol{list-style:none;margin:0;padding:0}
 .standing-list{border:1px solid var(--hair);border-radius:12px;background:var(--surface)}
 .standing-list>li{padding:12px 16px}.standing-list>li+li{border-top:1px solid var(--hair)}
-.metric-head{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.metric-head small{margin-left:auto}
+.metric-head{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.metric-head small{margin-left:auto}.metric-head b{min-width:0;overflow-wrap:anywhere}
 .standings .owners{margin:6px 0 0;font-size:13px;color:var(--ink2)}
 .standings .aim{color:var(--ink2);font-size:14px}
 .standing-row{display:grid;grid-template-columns:minmax(0,8em) minmax(5em,auto) minmax(0,1fr) ${wide}px;gap:2px 14px;align-items:center;padding:6px 0}.standing-row .subject,.standing-row strong,.standing-row .trend{grid-row:1/3}.standing-row .trend{grid-column:4}

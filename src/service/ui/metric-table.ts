@@ -53,8 +53,10 @@ const rounded = (distance: number) => Number(distance >= 1 ? distance.toFixed(1)
 
 function cell(metric: Followed, standing: Standing | undefined, app: string): string {
   const name = app && `<small class="app">${escape(app)}</small>`;
+  // An app the metric was never registered for has nothing left open.
+  if (!standing) return `<span class="cell">${name}<strong class="none">—</strong></span>`;
   // What nobody could measure is not zero and not a failure.
-  if (!standing || standing.value === null) return `<span class="cell">${name}<strong class="none">未確定</strong></span>`;
+  if (standing.value === null) return `<span class="cell">${name}<strong class="none">未確定</strong></span>`;
   const {state,value,distance,stale} = standing, [sign,word] = words[state];
   const say = metric.direction === 'neutral' ? '' : state === 'missed' ? `${sign} あと ${amount(rounded(distance!),metric.unit === '%' ? 'pt' : metric.unit)}`
     : state === 'no_target' ? metric.subjects.some(other => other.target) ? word : '' : `${sign} ${word}`;
@@ -83,7 +85,7 @@ export function metricTable(metrics: readonly Followed[], zone: string | undefin
 export const metricTableStyles = `
 .metric-table{border:1px solid var(--hair);border-radius:12px;background:var(--surface);overflow:hidden;margin:10px 0 16px}
 .metric-table>ul>li+li{border-top:1px solid var(--hair)}.metric-table>ul>li:target{background:var(--you-wash)}
-.metric-table .apps,.metric-table summary{display:grid;gap:4px 22px;padding:11px 40px 11px 16px}
+.metric-table .apps,.metric-table>ul>li>details>summary{display:grid;gap:4px 22px;padding:11px 40px 11px 16px}
 .cols-1 .apps,.cols-1>ul>li>details>summary{grid-template-columns:minmax(0,1.3fr) minmax(0,2fr)}
 .cols-2 .apps,.cols-2>ul>li>details>summary{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr))}
 .cols-3 .apps,.cols-3>ul>li>details>summary{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr))}
@@ -92,13 +94,13 @@ export const metricTableStyles = `
 .metric-table>ul>li>details>summary:after{content:"";position:absolute;right:18px;top:20px;width:7px;height:7px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .metric-table>ul>li>details[open]>summary:after{transform:rotate(-135deg);top:24px}.metric-table>ul>li>details>summary:hover{background:var(--bg)}
 .metric-table .what,.metric-table .cell{display:grid;gap:3px;align-content:start;min-width:0;overflow-wrap:anywhere}.metric-table .what b{font-size:16px}
-.metric-table .more{white-space:nowrap}.metric-table summary small{color:var(--ink2);font-size:13px}.metric-table .app{display:none}.metric-table .whole{grid-column:2/-1}.metric-table .whole .app{display:block}
+.metric-table .more{white-space:nowrap}.metric-table .what small,.metric-table .cell small{color:var(--ink2);font-size:13px}.metric-table .app{display:none}.metric-table .whole{grid-column:2/-1}.metric-table .whole .app{display:block}
 .metric-table .cell strong{font-size:18px;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}.metric-table .cell strong.none{color:var(--ink2);font-weight:400;font-size:15px}
 .metric-table .cell svg{display:block;width:100%;height:8px;border-radius:4px}.metric-table .track{fill:var(--hair)}.metric-table .cell .fill{fill:var(--you)}.metric-table .cell .met .fill{fill:var(--agents)}
 .metric-table .goal{stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}.metric-table .old{font-style:normal;color:var(--stuck,#a15c00)}
 .metric-table .detail{padding:4px 16px 14px;border-top:1px dashed var(--hair)}
 @media(max-width:720px){.metric-table>.apps{display:none}.metric-table>ul>li>details>summary{gap:5px 16px;padding:10px 12px}
 .cols-1>ul>li>details>summary{grid-template-columns:minmax(0,1fr)}.cols-2>ul>li>details>summary{grid-template-columns:repeat(2,minmax(0,1fr))}.cols-3>ul>li>details>summary{grid-template-columns:repeat(3,minmax(0,1fr))}
-.metric-table .what{grid-column:1/-1;padding-right:26px;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline}.metric-table .whole{grid-column:1/-1}.metric-table .app{display:block}
+.metric-table .what{grid-column:1/-1;padding-right:26px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}.metric-table .what>*{max-width:100%}.metric-table .whole{grid-column:1/-1}.metric-table .app{display:block}
 .metric-table .cell{gap:2px}.metric-table .detail{padding:4px 12px 12px}.metric-table>ul>li>details>summary:after{top:14px}.metric-table>ul>li>details[open]>summary:after{top:18px}}
 `;
