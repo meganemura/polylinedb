@@ -101,7 +101,8 @@ it('marks only the largest cause, and tells no breakdown from nothing missing',(
 });
 
 it('names a cause that several metrics share, and leaves every count with its own metric',()=>{
-  const shared = show(metrics).split('class="shared"')[1]!.split('</div>')[0]!;
+  assert.doesNotMatch(show(metrics),/class="shared"/,'nothing follows the tree');
+  const shared = show(metrics,'Types').split('class="shared"')[1]!.split('</div>')[0]!;
   assert.match(shared,/<b>No &lt;type&gt;<\/b> <a href="#metric-0">Renames<\/a>（Shop 50件）、<a href="#metric-1">Bugs found<\/a>（Shop 1件）/);
   assert.doesNotMatch(shared,/51|Unread|Same type/);
 });
@@ -117,7 +118,7 @@ it('calls a hoped-for effect a hope, and draws both lines of each subject they s
 
 it('does not call the rest of two breakdowns a shared cause',()=>{
   const rest = (name: string) => metric(name,{path:['Safe'],subjects:[at('Shop',50,[{name:'その他',count:5}])]});
-  assert.doesNotMatch(show([rest('One'),rest('Two')]),/class="shared"/);
+  assert.doesNotMatch(show([rest('One'),rest('Two')],'Types'),/class="shared"/);
 });
 
 it('keeps five causes in sight and counts the ones behind the line',()=>{

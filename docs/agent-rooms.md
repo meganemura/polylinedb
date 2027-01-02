@@ -557,7 +557,11 @@ These fields belong to the metric through department changes.
 
 Outcomes shows the goal, which is the first heading of the paths, its metrics
 and their causes as one tree with nothing folded away. Opening a metric adds
-past values, evidence, other apps and the form for its target.
+past values, evidence, other apps and the form for its target. Nothing follows
+the tree. What departments report stands on their Board pages. The top
+department's page also shows the causes several metrics share and the merged
+pull requests. A project without a registered metric keeps the page with one
+bar for each department.
 
 - A metric stands under the cause of another metric when a heading of its path
   is that cause's exact name. Else it stands under the first metric whose
@@ -1167,12 +1171,16 @@ work define a goal for a fixed period. If no meaningful target exists, keep
 the signal alone. Cite an observed result in evidence. Never infer a score
 from ticket or PR counts or make a separate call just to report a percentage.
 
-The outcome page opens with one bar for each role, in the order of the side panel,
-then the same order as a tree. A role without a current percentage says 未申告. Its
+A department's Board page shows its estimate under the newest report, with the
+change from a day and a week before, its definition of 100% and up to three
+reports of the last seven days.
+
+Until a project registers a metric, the outcome page opens with one bar for
+each role, in the order of the side panel, then the same order as a tree. A role without a current percentage says 未申告. Its
 earlier estimate, if any, is a pale bar with the date. There is no average, because
 each role defines its own 100%.
 
-The outcome page shows the latest report's estimate when present. If omitted,
+Both pages show the latest report's estimate when present. If omitted,
 it labels the last active estimate for the same leader, membership and mission
 with its date and target, without a delta. A role that has not reported since its
 mission or leader changed shows the last estimate from before in the same way. Point
@@ -1305,8 +1313,8 @@ Without a confirmed time, leave completed work in its usual group.
 The first scan includes today and the preceding six calendar days in Japan.
 Only pulls merged into main count. Each repository is saved by itself: one
 that cannot be read in full keeps its last count and is tried again at the
-next scan. A total holds only repositories counted today. Outcomes names the
-others. An absent snapshot for today differs from a successful empty scan.
+next scan. A total holds only repositories counted today. The page of the top department
+names the others. An absent snapshot for today differs from a successful empty scan.
 The timestamp is the oldest reading in the total.
 
 A failed read emits merged_pull_collection_failed or release_time_failed with

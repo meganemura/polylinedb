@@ -9,6 +9,7 @@ import { delegatedReviewer, unanswered } from './attention.ts';
 import { addByOwner, departmentForm, openingForm, withdrawForm, hireStyles } from './hire.ts';
 import { launchParts, launchPress, type BoardLauncher } from './launch.ts';
 import { departmentPress, departmentSections, departmentStyles } from './department.ts';
+import { departmentReports, reportStyles } from './reports.ts';
 import { glossary, glossaryStyles } from './glossary.ts';
 import { currentRole, launches, withdrawJob, missionReviews, reviewHistory, practiceRows, pullHistory, teamSummary, boardTerms, missionTerms, PolylinedbError, saveRootMission, grantHiring, decideJob, appoint, roomProject, setLanguage } from '../../records/index.ts';
 import type { SqlExecutor } from '../../records/persistence/persistence.ts';
@@ -417,8 +418,12 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
       task:String(a.task ?? ''),claims:claims.filter(c=>c.name===a.name).map(issue).join('')}) : '';
   }
   const department = url.searchParams.get('dept');
-  const sections = department !== null && project && current && roles.some(r=>r.role===department)
-    ? await departmentSections(db,{project,current,role:department,manage,action,zone,board:manage ? board : null}) : '';
+  const opened = department === null ? undefined : roles.find(r=>r.role===department);
+  const below = (parent: unknown): string[] => roles.filter(r=>r.parent===parent).flatMap(r=>[String(r.role),...below(r.role)]);
+  const [sections,reported] = opened && project && current ? await Promise.all([
+    departmentSections(db,{project,current,role:department!,manage,action,zone,board:manage ? board : null,...(opened.parent===null ? {order:below(null)} : {})}),
+    departmentReports(db,project,department!,zone,opened.evidence),
+  ]) : ['',null];
   function pausedRole(role: unknown) {
     const names = new Set(members.filter(m=>m.role===role).map(m=>m.name));
     const people = agents.filter(a=>names.has(a.name));
@@ -428,7 +433,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
   // A decision someone asked for stays open while the role is paused.
   const settled = (r:Record<string,unknown>) => pausedRole(r.role) && r.signal!=='red';
   function signalLabel(r:Record<string,unknown>,detail=false) {
-    if (!r.signal) return '<span class="badge outlook">未報告</span>';
+    const estimate = detail && reported ? reported.progress+reported.earlier : '';
+    if (!r.signal) return '<span class="badge outlook">未報告</span>'+estimate;
     const at = Number(r.reported);
     const stale = Date.now()-at>86400000;
     const label = r.signal==='red'?'🔴 要判断':r.signal==='yellow'?'🟡 注意':'🟢 順調';
@@ -436,8 +442,8 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     const tag = `<span class="badge outlook${stale?" older":""}">${stale?'前回 · ':''}${label}</span>`;
     if (!detail) return tag+(stale?'<small>'+stamp+'</small>':'');
     return `<section><h2>Mission report</h2>${tag} <small>${stamp}</small>
-      <p>進捗　${text(r.progress)}</p><p>根拠　${text(r.evidence)}</p>
-      ${r.need?'<p>必要なこと　'+text(r.need)+'</p>':''}
+      <p>進捗　${text(r.progress)}</p><p>根拠　${reported ? reported.evidence(String(r.evidence ?? '')) : text(r.evidence)}</p>
+      ${r.need?'<p>必要なこと　'+text(r.need)+'</p>':''}${estimate}
       <small>早めの報告は支援につながります。操作の承認は別途必要です。</small></section>`;
   }
 
@@ -542,7 +548,7 @@ export async function serveBoard(request: Request, db: SqlExecutor, manage: bool
     }
     return boardResponse(current,manage,department,
       `<header><a href="${action}#dept-${encodeURIComponent(department)}">← Organization</a></header>
-      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}'+(sections ? departmentStyles : ''),panel,strip);
+      <ul class="department">${detail}</ul>`,'.department{list-style:none;margin:0;padding:0}'+reportStyles+(sections ? departmentStyles : ''),panel,strip);
   }
   const unassigned = agents.filter(a=>!assigned.has(a.name));
   const outside = claims.filter(c=>!agents.some(a=>a.name===c.name));

@@ -33,7 +33,7 @@ export function trendLine(standing: Pick<Standing,'trend'|'target'>, label: stri
     + `<circle class="now" r="3" cx="${x(last.measured)}" cy="${y(last.value)}"/></svg>`;
 }
 
-export type StandingsView = { zone?: string; now: number; action: string; manage: boolean; department?: string };
+export type StandingsView = { zone?: string; now: number; action: string; manage: boolean; department?: string; top?: boolean };
 
 function standingRow(metric: Followed, standing: Standing, view: StandingsView): string {
   const {state,value,target,distance,measured} = standing;
@@ -90,9 +90,9 @@ export function standingsBlock(metrics: readonly Followed[], view: StandingsView
   const tally = `<p class="tally">${(Object.keys(lights) as (keyof typeof lights)[]).map(one => `${lights[one].join(' ')} ${seen.filter(other => other === one).length}`).join(' · ')}</p>`;
   // A department follows a few metrics and works on them, so its page shows them opened.
   if (view.department !== undefined) return `<div class="standings"><h2>Metrics</h2>${tally}
-    ${sharedCauses(metrics)}<ul class="standing-list">${metrics.map(metric => metricCard(metric,view,metrics)).join('')}</ul></div>`;
+    ${view.top ? '' : sharedCauses(metrics)}<ul class="standing-list">${metrics.map(metric => metricCard(metric,view,metrics)).join('')}</ul></div>`;
   const goals = [...new Set(metrics.flatMap(metric => metric.path?.[0] ?? []))];
-  return `<div class="standings">${metricTree(metrics,goals.length === 1 ? goals[0]! : 'Metrics',view.zone,metric => { const {owners,body} = metricParts(metric,view,metrics); return `<p class="owners">${owners}</p>${body}`; })}${sharedCauses(metrics)}</div>`;
+  return `<div class="standings">${metricTree(metrics,goals.length === 1 ? goals[0]! : 'Metrics',view.zone,metric => { const {owners,body} = metricParts(metric,view,metrics); return `<p class="owners">${owners}</p>${body}`; })}</div>`;
 }
 
 export const standingsStyles = metricDetailStyles+metricTreeStyles+`
