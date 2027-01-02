@@ -68,13 +68,13 @@ export function causeBars({causes,value}: Pick<Standing,'causes'|'value'>, expec
 const leftover = /^(そのほか|その他|others?)$/i;
 
 /** The causes more than one metric names. Repairing one of them may move several numbers, and only these are worth the headline. */
-export function sharedCauses(metrics: readonly Followed[]): string {
+export function sharedCauses(metrics: readonly Followed[], page = ''): string {
   const found = new Map<string,{metric:Followed;subjects:Standing[]}[]>();
   for (const metric of metrics) for (const name of new Set(metric.subjects.flatMap(standing => standing.causes?.filter(cause => cause.count).map(cause => cause.name) ?? []))) {
     found.set(name,[...found.get(name) ?? [],{metric,subjects:metric.subjects}]);
   }
   const rows = [...found].filter(([name,places]) => places.length > 1 && !leftover.test(name)).map(([name,places]) => `<li><b>${escape(name)}</b> ${places.map(({metric,subjects}) =>
-    `<a href="#${metricId(metrics,metric.name)}">${escape(metric.name)}</a>（${subjects.flatMap(standing => {
+    `<a href="${page}#${metricId(metrics,metric.name)}">${escape(metric.name)}</a>（${subjects.flatMap(standing => {
       const cause = standing.causes?.find(one => one.name === name);
       return cause?.count ? [`${standing.subject ? escape(standing.subject)+' ' : ''}${count(cause.count)}件`] : [];
     }).join('、')}）`).join('、')}</li>`);

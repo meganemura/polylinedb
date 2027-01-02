@@ -591,3 +591,47 @@ it('keeps observations measurable without assigning a goal or a gap',async t=>{
   assert.throws(()=>sqlite.exec("INSERT INTO metric_targets(metric,starts,words,approved,recorder,created) SELECT id,1,'x',1,'x',1 FROM metrics WHERE observational=1"),/cannot have targets/);
   assert.equal(count('metric_targets'),0);
 });
+
+it('keeps nothing below the tree on Outcomes, and shows what stood there on the department pages',async t=>{
+  const {sqlite,chief,typist,get,visit,issue} = await fixture(t);
+  const today = '/ui/today?project='+encodeURIComponent(project), page = (role: string) => get('/ui/board?project='+encodeURIComponent(project)+'&dept='+role);
+  for (const name of ['metric-tree','merged-pulls']) sqlite.exec(load(name));
+  const ticket = await issue('Repair the parser');
+  const signal = {signal_role:'Types',signal:'blue',target:'Every <place>'};
+  const shift = (days: number) => sqlite.prepare('UPDATE mission_signals SET reported=reported-?').run(days*day);
+  await typist('check',{...signal,progress:'First rule',evidence:'Run 1',percent:30}); shift(6);
+  await typist('check',{...signal,progress:'Second rule',evidence:'Run 2',percent:50}); shift(1);
+  assert.match(await get(today),/Progress by department/,'a project without a metric keeps its page');
+  await typist('check',{...signal,progress:'Third rule',evidence:`${ticket} utf-8 https://github.com/sample/test/pull/8`,percent:42});
+  for (const metric of [typed,wrong]) {
+    await chief('department',{action:'define',...metric});
+    await chief('department',{action:'arrange',metric:metric.metric,path:['Safe'],hypotheses:[]});
+    await typist('department',{...value('app',metric === typed ? 50 : 5,0,metric === typed ? {numerator:5,denominator:10} : {}),metric:metric.metric,causes:[{name:'No type',count:5}]});
+  }
+  await chief('department',{action:'follow',metric:'Typed share',role:'Types',kind:'result',reason:'Mission'});
+  sqlite.prepare('INSERT INTO merged_pull_scans VALUES(?,?,?)').run(project,Date.now(),'["example/repo"]');
+  for (const [number,days] of [[1,0],[2,0],[3,3]] as const) sqlite.prepare('INSERT INTO merged_pulls VALUES(?,?,?,?,?,?)').run(project,'example/repo',number,Date.now()-days*day,'a'.repeat(40),'topic');
+
+  for (const query of ['','&days=7']) {
+    const html = await get(today+query);
+    assert.match(html,/<h1>Outcomes[^]*<p class="purpose">Lead HQ<\/p>[^]*class="metric-tree/);
+    assert.doesNotMatch(html,/Progress by department|Pull requests merged|共通する原因|outcome-tree|aria-label="Period"|自己報告|Third rule/);
+  }
+  const types = await page('Types');
+  assert.match(types,/Mission report[^]*Third rule[^]*href="\/ui\/i\/[^]*PR #8[^]*達成率 <b>42%<\/b> <small>前日比 −8pt · 前週比 \+12pt<\/small>[^]*100%の基準　Every &lt;place&gt;/);
+  assert.ok(types.includes(`href="/ui/i/${ticket}"`)); assert.ok(!types.includes('/ui/i/utf-8'));
+  assert.match(types,/7日以内の前の報告 · 1<\/summary>[^]*Second rule<\/b> 50%[^]*Run 2/);
+  assert.doesNotMatch(types,/Pull requests merged|共通する原因/);
+  const top = await page('HQ');
+  assert.match(top,/共通する原因[^]*<b>No type<\/b> <a href="\/ui\/today\?project=[^"]*#metric-\d">/);
+  assert.match(top,/Pull requests merged[^]*<b>3本<\/b>[^]*7日間[^]*今日 <b>2本<\/b>/);
+  const missing = [...top.matchAll(/#(metric-\d)"/g)].map(match => match[1]!), tree = await get(today);
+  for (const id of missing) assert.ok(tree.includes(`id="${id}"`));
+  assert.equal((await visit(today+'&days=7')).status,200);
+
+  // A report without a percentage keeps the earlier estimate apart, and a new mission starts over.
+  await typist('check',{signal_role:'Types',signal:'yellow',progress:'Fourth rule',evidence:'Run 4',need:'Time'});
+  assert.match(await page('Types'),/Fourth rule[^]*達成率 <b>未報告<\/b> <small>前回 42%（\d\d\/\d\d）<\/small>[^]*前回の100%の基準　Every &lt;place&gt;[^]*前の報告 · 2/);
+  await chief('team_role_update',{role:'Types',mission:'Another mission'});
+  assert.match(await page('Types'),/未報告<\/span>[^]*担当・ミッション変更前<\/small> <b>Fourth rule/);
+});
