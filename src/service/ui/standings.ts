@@ -4,17 +4,10 @@
  */
 import { countStandings, type Followed, type Standing } from '../../records/index.ts';
 import { compactTime, escape, fullTime } from './html.ts';
-import { causeBars, hopes, metricId, metricTree, metricTreeStyles, placed, sharedCauses } from './metric-tree.ts';
+import { amount, causeBars, hopes, metricDetailStyles, metricId, placed, plain, sharedCauses, targetWords, words } from './metric-detail.ts';
+import { metricTable, metricTableStyles } from './metric-table.ts';
 
 const kinds: Record<string,string> = {result:'成果',leading:'先行',guard:'監視'};
-// A share such as 0.79 keeps its digits, and a sum such as 0.1+0.2 shows none of its rounding.
-const plain = (value: number) => String(Number(value.toPrecision(10)));
-const amount = (value: number, unit: string) => escape(plain(value)+(unit === '%' ? '%' : ' '+unit));
-
-const words: Record<Standing['state'],[string,string]> = {
-  met:['🟢','達成'],missed:['🟡','未達'],undecided:['⚪\uFE0F','判定不可'],no_target:['⚪\uFE0F','目標なし'],
-  failed:['⚪\uFE0F','計測エラー'],unmeasured:['⚪\uFE0F','未計測'],
-};
 
 const wide = 132, high = 34, edge = 4;
 /** Points stand by time. A new condition starts a new line, and a failed measurement breaks it. */
@@ -72,36 +65,44 @@ function targetForm(metric: Followed, view: StandingsView): string {
     <small>目標を空にすると、目標なしになります。前の目標は記録に残ります。</small><button>目標を保存</button></form></details>`;
 }
 
-function metricCard(metric: Followed, view: StandingsView, all: readonly Followed[]): string {
-  const aims = [...new Map(metric.subjects.filter(standing => standing.target).map(({subject,target}) => [target!.common ? '' : subject,target!])).entries()];
-  const goal = aims.map(([subject,target]) => `${subject ? escape(subject)+' ' : ''}${amount(target.value,metric.unit)}${metric.direction === 'up' ? '以上' : '以下'}${target.due ? '（'+fullTime(target.due/1000,view.zone).slice(5,10).replace('-','/')+' まで）' : ''}`).join('、');
+function metricParts(metric: Followed, view: StandingsView, all: readonly Followed[]): { owners: string; body: string } {
   const owners = metric.departments.filter(department => department.role !== view.department)
     .map(department => `<a href="${view.action}&amp;dept=${encodeURIComponent(department.role)}">${escape(department.role)}</a> ${kinds[department.kind] ?? ''}`);
   const mine = metric.departments.find(department => department.role === view.department);
   const nobody = metric.departments.length ? '' : `<em>担当なし</em>${metric.former ? '（前は '+escape(metric.former.role)+(metric.former.successor ? '、候補は '+escape(metric.former.successor) : '')+'）' : ''}`;
-  return `<li id="${metricId(all,metric.name)}"><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${metric.direction === 'neutral' ? '観測のみ' : goal ? '目標 '+goal : '目標未設定'}</span>
-    <small>${[mine ? kinds[mine.kind] ?? '' : '',...owners,nobody].filter(Boolean).join(' · ')}</small></div>
-    <ul class="standing-rows">${metric.subjects.map(standing => standingRow(metric,standing,view)).join('')}</ul>${hopes(metric,all,trendLine)}
-    <div class="metric-foot"><details class="about"><summary>内容・計測方法</summary><p>${escape(metric.confirms)}</p><p>${escape(metric.method)}${metric.version > 1 ? '（'+metric.version+'版）' : ''}</p></details>
-    ${view.manage && metric.direction !== 'neutral' ? targetForm(metric,view) : ''}</div></li>`;
+  return {owners:[mine ? kinds[mine.kind] ?? '' : '',...owners,nobody].filter(Boolean).join(' · '),
+    body:`<ul class="standing-rows">${metric.subjects.map(standing => standingRow(metric,standing,view)).join('')}</ul>${hopes(metric,all,trendLine)}
+    <div class="metric-foot"><details class="about"><summary>内容・計測方法</summary><p>${escape(metric.confirms)}</p><p>${escape(metric.method)}${metric.version > 1 ? '（'+metric.version+'版）' : ''}</p>${
+      metric.path?.length ? '<p>'+metric.path.map(escape).join(' › ')+'</p>' : ''}</details>
+    ${view.manage && metric.direction !== 'neutral' ? targetForm(metric,view) : ''}</div>`};
+}
+
+function metricCard(metric: Followed, view: StandingsView, all: readonly Followed[]): string {
+  const {owners,body} = metricParts(metric,view,all);
+  return `<li id="${metricId(all,metric.name)}"><div class="metric-head"><b>${escape(metric.name)}</b><span class="aim">${targetWords(metric,view.zone)}</span>
+    <small>${owners}</small></div>
+    ${body}</li>`;
 }
 
 export function standingsBlock(metrics: readonly Followed[], view: StandingsView): string {
   if (!metrics.length) return '';
   const {met,missed,undecided} = countStandings(metrics);
-  // A department's page lists only its own, where a tree of a few branches would say less than the list.
-  const card = (metric: Followed) => metricCard(metric,view,metrics);
-  const tree = view.department === undefined ? metricTree(metrics,card) : '', loose = tree ? metrics.filter(metric => !placed(metric)) : metrics;
-  return `<div class="standings"><h2>Metrics</h2><p class="tally">🟢 達成 ${met} · 🟡 未達 ${missed} · ⚪\uFE0F 判定不可 ${undecided}</p>
-    ${sharedCauses(metrics)}${tree}${loose.length ? `${tree ? '<h3 class="others">ツリーに入っていない指標</h3>' : ''}<ul class="standing-list">${loose.map(card).join('')}</ul>` : ''}</div>`;
+  const tally = `<p class="tally">🟢 達成 ${met} · 🟡 未達 ${missed} · ⚪\uFE0F 判定不可 ${undecided}</p>`;
+  // A department follows a few metrics and works on them, so its page shows them opened.
+  if (view.department !== undefined) return `<div class="standings"><h2>Metrics</h2>${tally}
+    ${sharedCauses(metrics)}<ul class="standing-list">${metrics.map(metric => metricCard(metric,view,metrics)).join('')}</ul></div>`;
+  const goals = [...new Set(metrics.flatMap(metric => metric.path?.[0] ?? []))];
+  return `<div class="standings"><h2>${goals.length === 1 ? escape(goals[0]!) : 'Metrics'}</h2>${tally}
+    ${metricTable(metrics,view.zone,metric => { const {owners,body} = metricParts(metric,view,metrics); return `<p class="owners">${owners}</p>${body}`; })}${sharedCauses(metrics)}</div>`;
 }
 
-export const standingsStyles = metricTreeStyles+`
+export const standingsStyles = metricDetailStyles+metricTableStyles+`
 .standings{margin:10px 0 26px}.standings .tally{font-size:14px;color:var(--ink2)}
 .standing-list,.standings ul,.standings ol{list-style:none;margin:0;padding:0}
 .standing-list{border:1px solid var(--hair);border-radius:12px;background:var(--surface)}
 .standing-list>li{padding:12px 16px}.standing-list>li+li{border-top:1px solid var(--hair)}
-.standings .others{margin:22px 0 8px;font-size:16px}.metric-head{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.metric-head small{margin-left:auto}
+.metric-head{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.metric-head small{margin-left:auto}.metric-head b{min-width:0;overflow-wrap:anywhere}
+.standings .owners{margin:6px 0 0;font-size:13px;color:var(--ink2)}
 .standings .aim{color:var(--ink2);font-size:14px}
 .standing-row{display:grid;grid-template-columns:minmax(0,8em) minmax(5em,auto) minmax(0,1fr) ${wide}px;gap:2px 14px;align-items:center;padding:6px 0}.standing-row .subject,.standing-row strong,.standing-row .trend{grid-row:1/3}.standing-row .trend{grid-column:4}
 .standing-row strong{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}.standing-row strong.none{color:var(--ink2);font-weight:400}
