@@ -26,20 +26,27 @@ type Period={now:number;zone?:string;week:boolean;compare:number;role?:string};
 /** The newest reports of a day or of seven, for one role or for all. compare is how many days back the point change looks. */
 export async function readReports(db:SqlExecutor,key:string,{now,zone,week,compare,role=undefined}:Period) {
   const start=firstDay(now,zone,week);
+  // A department's page opens often and shows three reports, so it reads the newest ones, however many were written.
+  // Only the newest active report is compared, so only it looks through the reports between.
+  const one=role??null;
   const [result]=await db.batch([{
     sql:`SELECT l.role,l.parent,r.mission,s.progress,s.evidence,s.reported,s.signal,s.percent,s.target,
         earlier.id AS earlier_id,earlier.percent AS last_percent,earlier.reported AS last_date,earlier.target AS last_target,
         (s.active=1 AND s.leader IS l.leader AND s.membership IS m.joined AND s.mission IS r.mission) AS current_report,
         prev.percent AS previous,prev.reported AS previous_date,
         (prev.mission<>s.mission OR prev.target<>s.target OR earlier.mission<>s.mission OR earlier.target<>s.target
-          OR EXISTS(SELECT 1 FROM mission_signals mid WHERE mid.project=l.project AND mid.role=l.role
+          OR (s.id=(SELECT id FROM mission_signals WHERE project=l.project AND role=l.role AND active=1 ORDER BY id DESC LIMIT 1)
+            AND EXISTS(SELECT 1 FROM mission_signals mid WHERE mid.project=l.project AND mid.role=l.role
+            AND mid.reported BETWEEN prev.reported AND s.reported
             AND mid.percent IS NOT NULL AND mid.id>prev.id AND mid.id<s.id
-            AND (mid.mission<>s.mission OR mid.target<>s.target))) AS changed
+            AND (mid.mission<>s.mission OR mid.target<>s.target)))) AS changed
       FROM board_leads l JOIN board_roles r ON r.project=l.project AND r.role=l.role
       LEFT JOIN current_managers m ON m.project=l.project AND m.role=l.role
       LEFT JOIN mission_signals s ON s.project=l.project AND s.role=l.role
         AND (?=1 OR (s.active=1 AND s.leader=l.leader AND s.membership=m.joined AND s.mission=r.mission))
         AND s.reported>=? AND s.reported<?
+        AND (? IS NULL OR s.id IN (SELECT id FROM (SELECT id FROM mission_signals WHERE project=? AND role=? AND active=1 ORDER BY id DESC LIMIT 20)
+          UNION ALL SELECT id FROM (SELECT id FROM mission_signals WHERE project=? AND role=? AND active=0 ORDER BY id DESC LIMIT 20)))
       LEFT JOIN mission_signals prev ON s.percent IS NOT NULL AND prev.id=(
         SELECT p.id FROM mission_signals p
         WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL
@@ -52,7 +59,7 @@ export async function readReports(db:SqlExecutor,key:string,{now,zone,week,compa
             AND p.mission=s.mission AND p.reported<=s.reported))
         ORDER BY p.reported DESC,p.id DESC LIMIT 1)
       WHERE l.project=? AND (? IS NULL OR l.role=?) ORDER BY l.role,s.reported DESC,s.id DESC`,
-    params:[week?1:0,Date.parse(start)-86400000,(now+60)*1000,compare-1,key,role??null,role??null],
+    params:[week?1:0,Date.parse(start)-86400000,(now+60)*1000,one,key,one,key,one,compare-1,key,one,one],
   }]);
   const groups=new Map<string,Record<string,unknown>[]>();
   const roles=new Map<string,Record<string,unknown>>();

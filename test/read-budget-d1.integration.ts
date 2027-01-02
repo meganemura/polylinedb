@@ -5,6 +5,7 @@ import { d1Executor } from '../src/service/d1.ts';
 import type { D1DatabaseLike } from '../src/service/d1.ts';
 import { executeOperation, parseOperation } from '../src/records/index.ts';
 import { projectDirectory } from '../src/service/ui/project-picker.ts';
+import { departmentReports } from '../src/service/ui/reports.ts';
 import { readFileSync } from 'node:fs';
 import { SCHEMA_STATEMENTS, schemaUpgradeStatements } from '../src/records/persistence/persistence.ts';
 import { SCHEMA_V13_STATEMENTS } from '../src/records/persistence/schema-v13.ts';
@@ -107,5 +108,23 @@ try {
       [['small',false,'pd',3,'2026-01-02T00:00:00.000Z'],['large',true,'pd',0,'2026-01-02T00:00:00.000Z']]);
     assert.ok(menu.rowsRead() <= 120, `the project list read ${menu.rowsRead()} rows in a store of ${others} issues`);
   }
+  // A department's page shows a few reports. Two hundred in a week must not each be compared with all the others.
+  for (const file of ['pd-run', 'role-mission', 'mission-signals', 'mission-distance']) {
+    const sql = readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8');
+    await fresh.batch(sql.match(/CREATE TRIGGER[^]*?\nEND;|[^;]*\S[^;]*;/g)!.map(part => fresh.prepare(part)));
+  }
+  await fresh.batch([
+    "INSERT INTO board_roles(project,role,parent,purpose,mission) VALUES ('small','Lead',NULL,'Lead','Ship')",
+    "INSERT INTO board_members(joined,project,role,agent,actor,session_id) SELECT 1,a.project,'Lead',a.id,s.actor,s.session_id FROM agent_tags a JOIN agent_sessions s ON s.project=a.project AND s.name=a.name WHERE a.project='small'",
+  ].map(sql => fresh.prepare(sql)));
+  const signals = 200;
+  await fresh.prepare(`INSERT INTO mission_signals(project,role,leader,membership,mission,signal,progress,evidence,reported,active,percent,target)
+    SELECT 'small','Lead',(SELECT id FROM agent_tags WHERE project='small'),1,'Ship','blue','Step '||n,'Run',?-(${signals}-n)*2400000,1,n%100,'All'
+    FROM (WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < ${signals}) SELECT n FROM c)`).bind(Date.now()).all();
+  const page = metered(fresh), reported = await departmentReports(d1Executor(page.db), 'small', 'Lead', 'Asia/Tokyo', '');
+  assert.match(reported.progress, /<b>0%<\/b>/);
+  assert.match(reported.earlier, /Step 199[^]*Step 198/);
+  process.stdout.write(`a department's reports: ${page.rowsRead()} rows for ${signals} reports\n`);
+  assert.ok(page.rowsRead() <= 2000, `a department's reports read ${page.rowsRead()} rows for ${signals} reports`);
   process.stdout.write('PASS: workerd D1 shows, claims, lists, searches, ranks ready work, and reads one team board in one project without reading the rest of the store, on a fresh schema 16 and on an upgrade from 13\n');
 } finally { await runtime.dispose(); }
