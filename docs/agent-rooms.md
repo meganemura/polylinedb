@@ -555,6 +555,15 @@ either list. Headings have no score. A hypothesis is a comparison of trends
 for the same subject, never an arithmetic contribution or proof of causality.
 These fields belong to the metric through department changes.
 
+Outcomes shows all metrics in one table under the goal, the first heading
+of their paths. The other headings stand only in the details of a row. An app
+gets a column when more than half of the metrics measure it, at most three.
+The others are counted in the row and listed in its details. Rows follow the
+registered data: shares to raise, then counts and shares to lower, then
+observations. Within these, results stand before leading metrics and guards,
+a metric with hypotheses before one without, and open ones before met ones.
+An app without a value reads 未確定, never 0.
+
 For example, add project and session_id to these example department calls.
 
 ```json

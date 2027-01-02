@@ -1,17 +1,36 @@
 /**
- * The metrics as a tree: headings from the goal down, each metric at its end, and under a value what the missing part
- * consists of. Counts add up inside one metric only. A hoped-for effect of one metric on another is shown as a hope,
- * beside the two lines that can confirm it, and no number ever moves up the tree.
+ * What a metric says behind its current value: its words and target, what the missing part consists of, and which other
+ * metrics might move it. Counts add up inside one metric only. A hoped-for effect of one metric on another is shown as a
+ * hope, beside the two lines that can confirm it.
  */
 import type { Cause, Followed, Standing } from '../../records/index.ts';
-import { escape } from './html.ts';
+import { escape, fullTime } from './html.ts';
 
-type Node = { heads: Map<string,Node>; metrics: Followed[] };
 const count = (value: number) => value.toLocaleString('en-US');
+// A share such as 0.79 keeps its digits, and a sum such as 0.1+0.2 shows none of its rounding.
+export const plain = (value: number) => String(Number(value.toPrecision(10)));
+export const amount = (value: number, unit: string) => escape(plain(value)+(unit === '%' || unit === 'pt' ? unit : ' '+unit));
+
+export const words: Record<Standing['state'],[string,string]> = {
+  met:['🟢','達成'],missed:['🟡','未達'],undecided:['⚪\uFE0F','判定不可'],no_target:['⚪\uFE0F','目標なし'],
+  failed:['⚪\uFE0F','計測エラー'],unmeasured:['⚪\uFE0F','未計測'],
+};
+
+/** The target in words. Apps are named only where their targets differ, or where some of them have none. */
+export function targetWords(metric: Followed, zone: string | undefined): string {
+  if (metric.direction === 'neutral') return '観測のみ';
+  const aimed = metric.subjects.filter(standing => standing.target);
+  const said = aimed.map(({subject,target}) => [target!.common ? '' : subject,`${amount(target!.value,metric.unit)}${
+    metric.direction === 'up' ? '以上' : target!.value ? '以下' : ''}${target!.due ? '（'+fullTime(target!.due/1000,zone).slice(5,10).replace('-','/')+' まで）' : ''}`]);
+  if (!said.length) return '目標未設定';
+  if (aimed.length === metric.subjects.length && new Set(said.map(([,goal]) => goal)).size === 1) return '目標 '+said[0]![1];
+  return '目標 '+[...new Set(said.map(([subject,goal]) => (subject ? escape(subject)+' ' : '')+goal))].join('、');
+}
+
 /** Where a link to this metric lands. Names are free text, so the place in the project's list names it. */
 export const metricId = (metrics: readonly Followed[], name: string) => `metric-${metrics.findIndex(metric => metric.name === name)}`;
 
-/** Metrics that have a place in the tree. The others stay in the plain list. */
+/** Metrics a leader gave a place under the goal. Only these owe a breakdown. */
 export const placed = (metric: Followed) => !!metric.path?.length;
 
 // A breakdown can have a dozen causes. The question is where to begin, so the small ones wait behind a line.
@@ -65,28 +84,8 @@ export function hopes(metric: Followed, metrics: readonly Followed[], line: (sta
     pairs.length ? `<details><summary>推移を並べて確かめる</summary><ul>${pairs.join('')}</ul></details>` : ''}</div>`;
 }
 
-/** card draws one metric, the same way the plain list does. */
-export function metricTree(metrics: readonly Followed[], card: (metric: Followed) => string): string {
-  const empty = (): Node => ({heads:new Map(),metrics:[]}), root = empty();
-  for (const metric of metrics.filter(placed)) {
-    let at = root;
-    for (const head of metric.path!) {
-      if (!at.heads.has(head)) at.heads.set(head,empty());
-      at = at.heads.get(head)!;
-    }
-    at.metrics.push(metric);
-  }
-  const draw = (node: Node): string => node.metrics.map(card).join('')+[...node.heads].map(([head,below]) => `<li class="head"><h3>${escape(head)}</h3><ul>${draw(below)}</ul></li>`).join('');
-  return root.heads.size ? `<ul class="metric-tree">${draw(root)}</ul>` : '';
-}
-
-export const metricTreeStyles = `
-.metric-tree,.metric-tree ul{list-style:none;margin:0;padding:0}
-.metric-tree h3{margin:0;font-size:16px}.metric-tree>.head>h3{font-size:19px}
-.metric-tree .head{margin-top:14px}.metric-tree .head>ul{margin:8px 0 0 5px;padding-left:16px;border-left:2px solid var(--hair)}
-.metric-tree .head>ul>li:not(.head){padding:12px 16px;border:1px solid var(--hair);border-radius:12px;background:var(--surface)}
-.metric-tree .head>ul>li+li{margin-top:10px}.metric-tree .head>ul>li+.head{margin-top:18px}
-.standings li:target{border-color:var(--you)}
+export const metricDetailStyles = `
+.standing-list>li:target{background:var(--you-wash)}
 .standing-row .breakdown,.standing-row .causes-none{grid-column:1/-1}.breakdown details{margin:0 0 8px}.breakdown summary{font-size:13px;color:var(--ink2);cursor:pointer}
 .standings .causes{display:grid;gap:5px;margin:4px 0 8px;font-size:14px}
 .causes li{display:grid;grid-template-columns:minmax(0,13em) minmax(60px,1fr) 8em minmax(0,11em);gap:2px 12px;align-items:center}
@@ -97,6 +96,5 @@ export const metricTreeStyles = `
 .shared{margin:12px 0;padding:12px 16px;border-radius:12px;background:var(--you-wash)}.shared h3{margin:0 0 4px;font-size:15px}.shared ul{margin:0;padding:0;list-style:none;font-size:14px}.shared li{margin-top:4px;overflow-wrap:anywhere}
 .hopes{margin-top:6px;font-size:14px}.hopes p{margin:0}.hopes .hope{padding:1px 8px;border:1px dashed var(--edge);border-radius:9px;font-size:13px}
 .hopes details{margin:4px 0 0}.hopes summary{font-size:13px;color:var(--ink2);cursor:pointer}.hopes li{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:end;padding:8px 0}.hopes li>b{flex-basis:100%}.hopes li>span{display:grid}
-@media(max-width:720px){.metric-tree .head>ul{margin-left:2px;padding-left:9px}.metric-tree .head>ul>li:not(.head){padding:10px 12px}
-.causes li{grid-template-columns:minmax(0,1fr) auto}.causes svg{grid-column:1/-1;grid-row:2}.causes small{grid-column:1/-1}}
+@media(max-width:720px){.causes li{grid-template-columns:minmax(0,1fr) auto}.causes svg{grid-column:1/-1;grid-row:2}.causes small{grid-column:1/-1}}
 `;
