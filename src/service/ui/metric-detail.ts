@@ -16,6 +16,18 @@ export const words: Record<Standing['state'],[string,string]> = {
   failed:['⚪\uFE0F','計測エラー'],unmeasured:['⚪\uFE0F','未計測'],
 };
 
+export type Light = 'green' | 'yellow' | 'red' | 'grey';
+export const lights: Record<Light,[string,string]> = {green:['🟢','達成'],yellow:['🟡','あと少し'],red:['🔴','遠い'],grey:['⚪\uFE0F','目標なし・未確定']};
+/**
+ * How far one value is from its target. Near means four fifths of a target to reach, twice a limit to stay under, or
+ * five left where none should be. Without a target or a value there is nothing to judge, so it is neither good nor bad.
+ */
+export function light({direction}: Pick<Followed,'direction'>, {state,value,target}: Standing): Light {
+  if (state === 'met') return 'green';
+  if (state !== 'missed' || value === null || !target) return 'grey';
+  return (direction === 'up' ? value >= target.value*0.8 : value <= (target.value ? target.value*2 : 5)) ? 'yellow' : 'red';
+}
+
 /** The target in words. Apps are named only where their targets differ, or where some of them have none. */
 export function targetWords(metric: Followed, zone: string | undefined): string {
   if (metric.direction === 'neutral') return '観測のみ';
@@ -37,8 +49,7 @@ export const placed = (metric: Followed) => !!metric.path?.length;
 const shown = 5;
 
 /** What a value still misses, by cause. Only the largest has a colour, so the eye lands on where to begin. */
-export function causeBars(standing: Standing, expected: boolean): string {
-  const {causes,value} = standing;
+export function causeBars({causes,value}: Pick<Standing,'causes'|'value'>, expected: boolean): string {
   if (!causes) return expected && value !== null ? '<p class="causes-none">内訳は未計測</p>' : '';
   const total = causes.reduce((sum,cause) => sum+cause.count,0);
   if (!total) return '<p class="causes-none">届いていない分はありません</p>';
@@ -86,13 +97,13 @@ export function hopes(metric: Followed, metrics: readonly Followed[], line: (sta
 
 export const metricDetailStyles = `
 .standing-list>li:target{background:var(--you-wash)}
-.standing-row .breakdown,.standing-row .causes-none{grid-column:1/-1}.breakdown details{margin:0 0 8px}.breakdown summary{font-size:13px;color:var(--ink2);cursor:pointer}
+.standing-row .breakdown,.standing-row .causes-none,.standing-row .earlier-causes{grid-column:1/-1}.breakdown details{margin:0 0 8px}.breakdown summary{font-size:13px;color:var(--ink2);cursor:pointer}
 .standings .causes{display:grid;gap:5px;margin:4px 0 8px;font-size:14px}
 .causes li{display:grid;grid-template-columns:minmax(0,13em) minmax(60px,1fr) 8em minmax(0,11em);gap:2px 12px;align-items:center}
 .causes span{overflow-wrap:anywhere}.causes b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}.causes i{display:inline-block;min-width:3em;font-style:normal;font-weight:400;color:var(--ink2);font-size:13px}.causes small{color:var(--ink2);font-size:13px}
 .causes svg{display:block;width:100%;height:8px;border-radius:4px}.causes .track{fill:var(--hair)}.causes .fill{fill:var(--edge)}
 .causes .most .fill{fill:var(--you)}.causes .most span,.causes .most b{font-weight:700}
-.standings .causes-none{margin:0;font-size:13px;color:var(--ink2)}
+.standings .causes-none,.standings .earlier-causes{margin:0;font-size:13px;color:var(--ink2)}
 .shared{margin:12px 0;padding:12px 16px;border-radius:12px;background:var(--you-wash)}.shared h3{margin:0 0 4px;font-size:15px}.shared ul{margin:0;padding:0;list-style:none;font-size:14px}.shared li{margin-top:4px;overflow-wrap:anywhere}
 .hopes{margin-top:6px;font-size:14px}.hopes p{margin:0}.hopes .hope{padding:1px 8px;border:1px dashed var(--edge);border-radius:9px;font-size:13px}
 .hopes details{margin:4px 0 0}.hopes summary{font-size:13px;color:var(--ink2);cursor:pointer}.hopes li{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:end;padding:8px 0}.hopes li>b{flex-basis:100%}.hopes li>span{display:grid}
