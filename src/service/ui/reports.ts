@@ -55,7 +55,7 @@ export async function readReports(db:SqlExecutor,key:string,{now,zone,week,compa
       LEFT JOIN mission_signals earlier ON earlier.id=(
         SELECT p.id FROM mission_signals p
         WHERE p.project=l.project AND p.role=l.role AND p.percent IS NOT NULL AND (s.id IS NULL OR p.id<s.id)
-          AND (s.id IS NULL OR s.percent IS NOT NULL OR (p.active=1 AND p.leader=s.leader AND p.membership=s.membership
+          AND (s.id IS NULL OR s.active=0 OR s.percent IS NOT NULL OR (p.active=1 AND p.leader=s.leader AND p.membership=s.membership
             AND p.mission=s.mission AND p.reported<=s.reported))
         ORDER BY p.reported DESC,p.id DESC LIMIT 1)
       WHERE l.project=? AND (? IS NULL OR l.role=?) ORDER BY l.role,s.reported DESC,s.id DESC`,

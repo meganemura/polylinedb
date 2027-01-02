@@ -633,5 +633,6 @@ it('keeps nothing below the tree on Outcomes, and shows what stood there on the 
   await typist('check',{signal_role:'Types',signal:'yellow',progress:'Fourth rule',evidence:'Run 4',need:'Time'});
   assert.match(await page('Types'),/Fourth rule[^]*達成率 <b>未報告<\/b> <small>前回 42%（\d\d\/\d\d）<\/small>[^]*前回の100%の基準　Every &lt;place&gt;[^]*前の報告 · 2/);
   await chief('team_role_update',{role:'Types',mission:'Another mission'});
+  assert.match(await page('Types'),/未報告<\/span>[^]*達成率 <b>未報告<\/b> <small>前回 42%[^]*Every &lt;place&gt;/,'the last estimate is from before the newest report of the former mission');
   assert.match(await page('Types'),/未報告<\/span>[^]*担当・ミッション変更前<\/small> <b>Fourth rule/);
 });
