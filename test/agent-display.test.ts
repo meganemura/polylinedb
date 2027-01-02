@@ -9,7 +9,7 @@ test('board and roster use explicit signals and a shared activity cutoff', () =>
   const current = { last_check: 100, task: 'check a change' };
   assert.equal(agentDisplay(current, 100).state, 'working');
   assert.equal(agentDisplay(current, 101).state, 'offline');
-  assert.equal(agentDisplay({ ...current, task: '   ' }, 100).state, 'idle');
+  for (const task of ['   ', '', null]) assert.deepEqual(agentDisplay({ ...current, task }, 100), { state: 'idle', label: '記入なし' });
   assert.equal(agentDisplay({ ...current, blocker: '部署内：相談' }, 100).state, 'thinking');
   assert.equal(agentDisplay({ ...current, blocker: '部署内：相談' }, 101).state, 'offline');
   assert.equal(agentDisplay({ ...current, task: 'オーナー確認：相談' }, 100).state, 'working');
@@ -37,13 +37,15 @@ test('the roster is sorted by what they do, then product, then name', () => {
 
 test('the header groups agents by what they wait for, as they wrote it', () => {
   const agents = ([['busy',{task:'Work'}],['call',{standby:'呼ばれ待ち：claude-pd'}],['lead',{standby:'司令室：次の依頼'}],['ci',{standby:'結果待ち：CI'}],
-    ['owner',{standby:'オーナーのみ：公開'}],['free',{standby:'手空き：終わりました'}],['old',{standby:'CI を待っています'}],['gone',{task:'Work',last_check:1}]] as const)
+    ['owner',{standby:'オーナーのみ：公開'}],['free',{standby:'手空き：終わりました'}],['old',{standby:'CI を待っています'}],['gone',{task:'Work',last_check:1}],
+    ['silent',{task:''}],['never',{task:null}],['asked',{task:'',blocker:'部署内：相談'}]] as const)
     .map(([name,rest]) => ({name,kind:'claude',last_check:100,...rest}));
   const html = roster({agents,looks:new Map()} as unknown as Parameters<typeof roster>[0],'demo',undefined,100);
   const shown = html.split('<span class="roster-group').slice(1).map(part => [part.match(/<b>(x\d+)<\/b> ([^<]+)/)!.slice(1).join(' '),...[...part.matchAll(/aria-label="([^ ]+) · ([^ "]+)/g)].map(match => match[1]+' '+match[2])]);
-  assert.deepEqual(shown,[['x1 Working','busy 作業中'],['x1 Waiting for you','owner オーナー確認待ち'],['x2 Waiting','ci 結果待ち','old 待機中'],
+  assert.deepEqual(shown,[['x1 Working','busy 作業中'],['x1 Waiting for you','owner オーナー確認待ち'],['x3 Waiting','asked 回答待ち','ci 結果待ち','old 待機中'],
+    ['x2 No task given','never 記入なし','silent 記入なし'],
     ['x2 On call','call 呼び出し待ち','lead 呼び出し待ち'],['x1 Free','free 空き'],['x1 Not seen','gone 未確認']]);
-  assert.deepEqual([...html.matchAll(/class="face-link still"[^>]*agent=(\w+)/g)].map(match => match[1]),['ci','old','call','lead','free','gone']);
+  assert.deepEqual([...html.matchAll(/class="face-link still"[^>]*agent=(\w+)/g)].map(match => match[1]),['asked','ci','old','never','silent','call','lead','free','gone']);
 });
 
 test('each mission lists its own agents and the list shows all of them by product', () => {

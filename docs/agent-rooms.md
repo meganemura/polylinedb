@@ -1008,8 +1008,10 @@ Only an owner wake request enters the waiting group. Other requests stay behind 
 Standby starts with what the member waits for: 呼ばれ待ち： (a call from someone),
 結果待ち： (CI or another outside result), オーナーのみ： (only the owner can wake it)
 or 手空き： (finished, free for the next work). Mission Control： counts as 呼ばれ待ち. Older 司令室： entries still work. The header
-groups the faces by it: Working, Waiting for you, Waiting, On call, Free, Not seen
-and Paused, each with its count. Text without such a start stays 待機中 in Waiting,
+groups the faces by it: Working, Waiting for you, Waiting, No task given, On call,
+Free, Not seen and Paused, each with its count. No task given (記入なし) holds members
+with a recent check and no task, blocker or standby: they may be at work, and the
+board cannot tell. Text without such a start stays 待機中 in Waiting,
 and check returns standby_hint. The board never guesses a reason from the text. On entry to standby, review_request may
 identify a read, unfinished request. Verify its outcome before marking it done.
 With operator approval, apply [standby-notices.sql](../migrations/standby-notices.sql)
